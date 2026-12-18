@@ -1,0 +1,53 @@
+# modèles et sorties : jamais versionnés
+models/
+logs/
+__pycache__/
+*.pyc
+*.log
+
+# sources tierces et artefacts de build (garder : radio.ps1, build-*.cmd)
+tools/src/
+tools/src-transcribe/
+tools/build-cuda75/
+tools/build-ninja/
+tools/build-transcribe/
+tools/Release/
+tools/cuda/
+
+# Sillage (Rust + Tauri)
+sillage/target/
+sillage/target-spikes/
+sillage/node_modules/
+sillage/build/
+sillage/.svelte-kit/
+sillage/sorties/
+sillage/dlls/
+sillage/spikes/*/lib/
+sillage/src-tauri/target/
+sillage/src-tauri/gen/
+
+# données d'exécution de Sillage (historique SQLite, segments audio)
+sillage/donnees/
+
+
+# propre à cette machine ou personnel : jamais publié
+# (catalogue des applications installées et ses vecteurs : régénérés au lancement s'ils manquent)
+docs/apps-installees.json
+docs/apps-installees.txt
+docs/apps-embeddings.npz
+sillage/ressources/donnees/apps-installees.json
+sillage/ressources/donnees/apps-embeddings.bin
+tests/micro_test.wav
+tests/snapshots/
+sillage/fixtures/vues.json
+sillage/fixtures/semantique.json
+# golden volumineux (81 Mo), régénéré par scripts/parite/exporter.py
+sillage/fixtures/requetes.json
+# contenus de tiers (démo et documentation d'autres projets)
+docs/demo.gif
+docs/demo-frames/
+docs/recherche/
+scripts/extrait_frames_demo.py
+# documents de travail internes (plans d'implémentation)
+docs/superpowers/
+sillage/docs/PLAN_LOT*.md

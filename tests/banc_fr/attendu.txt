@@ -1,0 +1,18 @@
+nav_param_systeme	Ouvre les paramètres et va dans la section système.
+nav_param_ecran	Ouvre les paramètres et va dans la section écran.
+nav_param_apps	Va dans les paramètres, côté applications, pour désinstaller.
+nav_onglet	Va dans l'onglet Wikipédia.
+multi_blocnotes	Ouvre le bloc-notes, ouvre un nouvel onglet et note-moi ceci.
+tache_numero	Ouvre le bloc-notes et note-moi ce numéro.
+num_telephone	Zéro sept soixante-six douze quarante-huit zéro trois.
+num_montants	Deux cent vingt, deux cent quinze, trois cent vingt, deux cent dix-sept, deux cent soixante-dix.
+num_montants_f	Deux cent vingt ou non. Deux cent quinze. Je ne sais pas, trois cent vingt.
+cmd_ferme	Ferme Spotify même s'il n'est pas au premier plan.
+cmd_musique	Je veux écouter Non-Stop de Drake.
+recit_film	Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe quand même.
+recit_telephone	Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.
+anglais_bruit	Okay, two hundred feet. Two hundred twenty or not what I have, not fair. Two fifteen.
+bruit_blanc	
+bruit_rose	
+silence	
+dictee_rdv	Rendez-vous chez le dentiste jeudi à dix-huit heures.
