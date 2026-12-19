@@ -1,0 +1,1329 @@
+{
+ "test": "banc",
+ "total": 147,
+ "cas": [
+  {
+   "id": "banc:lum_down",
+   "etiquette": "banc",
+   "nom": "lum_down",
+   "wav": "f664936fddda1d9e.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Baisse la luminosité."
+  },
+  {
+   "id": "banc:lum_down_ecran",
+   "etiquette": "banc",
+   "nom": "lum_down_ecran",
+   "wav": "582a3ae993b35fce.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Baisse la luminosité de l'écran."
+  },
+  {
+   "id": "banc:lum_down_log",
+   "etiquette": "banc",
+   "nom": "lum_down_log",
+   "wav": "4012682d20a33a72.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Diminue la luminosité."
+  },
+  {
+   "id": "banc:lum_up",
+   "etiquette": "banc",
+   "nom": "lum_up",
+   "wav": "894f6fb71c11223b.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Augmente la luminosité."
+  },
+  {
+   "id": "banc:lum_up_peu",
+   "etiquette": "banc",
+   "nom": "lum_up_peu",
+   "wav": "af7babb737ba7fc6.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Augmente un peu la luminosité."
+  },
+  {
+   "id": "banc:lum_up_log",
+   "etiquette": "banc",
+   "nom": "lum_up_log",
+   "wav": "aaec6e65435b9b75.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Augmente la luminosité au maximum."
+  },
+  {
+   "id": "banc:lum_down_min_log",
+   "etiquette": "banc",
+   "nom": "lum_down_min_log",
+   "wav": "6bb10306e47f15e8.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Diminue la luminosité au minimum."
+  },
+  {
+   "id": "banc:lum_set60",
+   "etiquette": "banc",
+   "nom": "lum_set60",
+   "wav": "e8476016f24813c8.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mets la luminosité à soixante."
+  },
+  {
+   "id": "banc:lum_set60_nav",
+   "etiquette": "banc",
+   "nom": "lum_set60_nav",
+   "wav": "3a2c5007e1451f7c.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Va dans l'écran des paramètres et règle la luminosité A60."
+  },
+  {
+   "id": "banc:wifi_on",
+   "etiquette": "banc",
+   "nom": "wifi_on",
+   "wav": "6446acc85a97c538.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Active le wifi."
+  },
+  {
+   "id": "banc:wifi_off",
+   "etiquette": "banc",
+   "nom": "wifi_off",
+   "wav": "be8b416827edca02.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Couple Wi-Fi"
+  },
+  {
+   "id": "banc:bt_on",
+   "etiquette": "banc",
+   "nom": "bt_on",
+   "wav": "acedf76e6a71b216.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Active le Bluetooth."
+  },
+  {
+   "id": "banc:bt_off",
+   "etiquette": "banc",
+   "nom": "bt_off",
+   "wav": "a1c7d5899950ff24.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désactive le Bluetooth."
+  },
+  {
+   "id": "banc:avion_on",
+   "etiquette": "banc",
+   "nom": "avion_on",
+   "wav": "8112cf901087c169.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Active le mode avion."
+  },
+  {
+   "id": "banc:avion_on_log",
+   "etiquette": "banc",
+   "nom": "avion_on_log",
+   "wav": "95cbbc3d1933d293.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Active le mode d'ion."
+  },
+  {
+   "id": "banc:avion_off",
+   "etiquette": "banc",
+   "nom": "avion_off",
+   "wav": "cf83ef4293d1ddd1.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désactive le mode avion."
+  },
+  {
+   "id": "banc:avion_bascule",
+   "etiquette": "banc",
+   "nom": "avion_bascule",
+   "wav": "1994ac9a6f3111a7.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Bascule le mode avion."
+  },
+  {
+   "id": "banc:son_coupe",
+   "etiquette": "banc",
+   "nom": "son_coupe",
+   "wav": "749fa5f5e5e8f434.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Couple son."
+  },
+  {
+   "id": "banc:son_remets_log",
+   "etiquette": "banc",
+   "nom": "son_remets_log",
+   "wav": "03aeacdcfd1a23f0.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Prenez le son."
+  },
+  {
+   "id": "banc:son_coupe_fen",
+   "etiquette": "banc",
+   "nom": "son_coupe_fen",
+   "wav": "749fa5f5e5e8f434.wav",
+   "contexte": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »",
+   "attente": false,
+   "stt_python": "Couple son."
+  },
+  {
+   "id": "banc:vol_down_win",
+   "etiquette": "banc",
+   "nom": "vol_down_win",
+   "wav": "12c2d57cdfb621bf.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Baisse le volume de Windows."
+  },
+  {
+   "id": "banc:vol_up_win",
+   "etiquette": "banc",
+   "nom": "vol_up_win",
+   "wav": "6eae23054da9f577.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Monte le volume."
+  },
+  {
+   "id": "banc:vol_up_fen",
+   "etiquette": "banc",
+   "nom": "vol_up_fen",
+   "wav": "eef2661cbc384923.wav",
+   "contexte": "FENÊTRE de l'utilisateur : spotify.exe « Spotify Premium »",
+   "attente": false,
+   "stt_python": "Monte le volume."
+  },
+  {
+   "id": "banc:sombre",
+   "etiquette": "banc",
+   "nom": "sombre",
+   "wav": "f118c6aebe98b86f.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Active le mode sombre."
+  },
+  {
+   "id": "banc:mus_joue",
+   "etiquette": "banc",
+   "nom": "mus_joue",
+   "wav": "850a78d4e38648a3.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Jeudrec."
+  },
+  {
+   "id": "banc:mus_nonstop",
+   "etiquette": "banc",
+   "nom": "mus_nonstop",
+   "wav": "340ad67c1721d273.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Je veux écouter non-stop de Drek."
+  },
+  {
+   "id": "banc:mus_ksa",
+   "etiquette": "banc",
+   "nom": "mus_ksa",
+   "wav": "2c73ed1a23eb23e7.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Lansking Sony a day."
+  },
+  {
+   "id": "banc:mus_cette",
+   "etiquette": "banc",
+   "nom": "mus_cette",
+   "wav": "4951cf2f5470cc61.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Joue cette chanson."
+  },
+  {
+   "id": "banc:mus_next",
+   "etiquette": "banc",
+   "nom": "mus_next",
+   "wav": "4712017b9c1a626b.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Change de musique."
+  },
+  {
+   "id": "banc:mus_next2",
+   "etiquette": "banc",
+   "nom": "mus_next2",
+   "wav": "4d0f1a68fd6eba95.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Passe à la suivante."
+  },
+  {
+   "id": "banc:mus_prev",
+   "etiquette": "banc",
+   "nom": "mus_prev",
+   "wav": "8fffa2d05b35f251.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Revient à la chanson précédente."
+  },
+  {
+   "id": "banc:mus_fort",
+   "etiquette": "banc",
+   "nom": "mus_fort",
+   "wav": "60c084bd12af60cc.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "C'est trop fort."
+  },
+  {
+   "id": "banc:mus_pause",
+   "etiquette": "banc",
+   "nom": "mus_pause",
+   "wav": "cfba942cc0ce01f4.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mais pause."
+  },
+  {
+   "id": "banc:mus_ou_spotify",
+   "etiquette": "banc",
+   "nom": "mus_ou_spotify",
+   "wav": "850a78d4e38648a3.wav",
+   "contexte": "FENÊTRE de l'utilisateur : spotify.exe « Spotify Premium »",
+   "attente": false,
+   "stt_python": "Jeudrec."
+  },
+  {
+   "id": "banc:mus_recherche_app",
+   "etiquette": "banc",
+   "nom": "mus_recherche_app",
+   "wav": "6599772d5ef49abb.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Cherche King Sony Hade."
+  },
+  {
+   "id": "banc:mus_amour",
+   "etiquette": "banc",
+   "nom": "mus_amour",
+   "wav": "dd2d46010e56be56.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Lance amour plastique."
+  },
+  {
+   "id": "banc:app_spotify",
+   "etiquette": "banc",
+   "nom": "app_spotify",
+   "wav": "14f81a9bd9004e20.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": ""
+  },
+  {
+   "id": "banc:app_calc",
+   "etiquette": "banc",
+   "nom": "app_calc",
+   "wav": "f038535952d8544b.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre la calculatrice."
+  },
+  {
+   "id": "banc:app_obs",
+   "etiquette": "banc",
+   "nom": "app_obs",
+   "wav": "d1beb1059ffeddb5.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre au Bs."
+  },
+  {
+   "id": "banc:app_taskmgr",
+   "etiquette": "banc",
+   "nom": "app_taskmgr",
+   "wav": "fff8304e612fc589.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre le gestionnaire des tâches."
+  },
+  {
+   "id": "banc:app_notepad",
+   "etiquette": "banc",
+   "nom": "app_notepad",
+   "wav": "02cca8a87b5c1365.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre le bloc-notes."
+  },
+  {
+   "id": "banc:app_parametres",
+   "etiquette": "banc",
+   "nom": "app_parametres",
+   "wav": "fa9ca29bff7b5010.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre les paramètres."
+  },
+  {
+   "id": "banc:win_ferme_spotify",
+   "etiquette": "banc",
+   "nom": "win_ferme_spotify",
+   "wav": "ef7582b0a7119199.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ferme Spotify."
+  },
+  {
+   "id": "banc:win_ferme_le",
+   "etiquette": "banc",
+   "nom": "win_ferme_le",
+   "wav": "eb33a54d3f6999ad.wav",
+   "contexte": "FENÊTRE de l'utilisateur : spotify.exe « Spotify Premium »",
+   "attente": false,
+   "stt_python": "Ferme-le."
+  },
+  {
+   "id": "banc:win_ferme_fen_log",
+   "etiquette": "banc",
+   "nom": "win_ferme_fen_log",
+   "wav": "28c0925546125495.wav",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "attente": false,
+   "stt_python": "Ferme la fenêtre."
+  },
+  {
+   "id": "banc:win_max",
+   "etiquette": "banc",
+   "nom": "win_max",
+   "wav": "281543821c03e389.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Agrandis le terminal."
+  },
+  {
+   "id": "banc:win_max_le",
+   "etiquette": "banc",
+   "nom": "win_max_le",
+   "wav": "19b30805780c3741.wav",
+   "contexte": "FENÊTRE de l'utilisateur : cmd.exe « C:\\Windows\\system32\\cmd.exe »",
+   "attente": false,
+   "stt_python": "Agrandis-le."
+  },
+  {
+   "id": "banc:win_min",
+   "etiquette": "banc",
+   "nom": "win_min",
+   "wav": "82c2a69db92e509a.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Réduit le bloc-notes."
+  },
+  {
+   "id": "banc:bureau",
+   "etiquette": "banc",
+   "nom": "bureau",
+   "wav": "09b2b6c853bb0c91.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mets-moi sur le bureau."
+  },
+  {
+   "id": "banc:focus_zen",
+   "etiquette": "banc",
+   "nom": "focus_zen",
+   "wav": "0a6e531a0ff36f83.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Passe sur zen."
+  },
+  {
+   "id": "banc:url_youtube",
+   "etiquette": "banc",
+   "nom": "url_youtube",
+   "wav": "2c8266b5334f1a62.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Va sur YouTube."
+  },
+  {
+   "id": "banc:nav_sys",
+   "etiquette": "banc",
+   "nom": "nav_sys",
+   "wav": "7912cba6194e4778.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre les paramètres et va dans la section système."
+  },
+  {
+   "id": "banc:nav_sys_fen",
+   "etiquette": "banc",
+   "nom": "nav_sys_fen",
+   "wav": "7912cba6194e4778.wav",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "attente": false,
+   "stt_python": "Ouvre les paramètres et va dans la section système."
+  },
+  {
+   "id": "banc:nav_ecran",
+   "etiquette": "banc",
+   "nom": "nav_ecran",
+   "wav": "d16214c06cf112ca.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Va dans les paramètres et va dans la section écran."
+  },
+  {
+   "id": "banc:nav_apps_desinstall",
+   "etiquette": "banc",
+   "nom": "nav_apps_desinstall",
+   "wav": "ed9a3ee41f411808.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Va dans les paramètres, côté application, pour désinstaller."
+  },
+  {
+   "id": "banc:nav_apps_log",
+   "etiquette": "banc",
+   "nom": "nav_apps_log",
+   "wav": "b351c489912e1516.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre les paramètres et va dans les applications installées."
+  },
+  {
+   "id": "banc:nav_sys_ecran",
+   "etiquette": "banc",
+   "nom": "nav_sys_ecran",
+   "wav": "deecb410072277f9.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre les paramètres, va dans Système, Écran."
+  },
+  {
+   "id": "banc:nav_onglet_fen",
+   "etiquette": "banc",
+   "nom": "nav_onglet_fen",
+   "wav": "084291db81817b8e.wav",
+   "contexte": "FENÊTRE de l'utilisateur : msedge.exe « Personnalisés et autres »",
+   "attente": false,
+   "stt_python": "Va dans l'onglet Wikipedia."
+  },
+  {
+   "id": "banc:nav_onglet_musique",
+   "etiquette": "banc",
+   "nom": "nav_onglet_musique",
+   "wav": "52e1278d29c6837f.wav",
+   "contexte": "FENÊTRE de l'utilisateur : msedge.exe « Personnalisés et autres »",
+   "attente": false,
+   "stt_python": "Va dans l'onglet musique."
+  },
+  {
+   "id": "banc:nav_enregistrer",
+   "etiquette": "banc",
+   "nom": "nav_enregistrer",
+   "wav": "be37369040dd9e1f.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Clique sur le bouton Enregistrer."
+  },
+  {
+   "id": "banc:nav_cherche_vlc_fen",
+   "etiquette": "banc",
+   "nom": "nav_cherche_vlc_fen",
+   "wav": "43b7b1a1661feec5.wav",
+   "contexte": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »",
+   "attente": false,
+   "stt_python": "Cherche vlc."
+  },
+  {
+   "id": "banc:txt_bonjour",
+   "etiquette": "banc",
+   "nom": "txt_bonjour",
+   "wav": "0e8c1a387461d5c6.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Tape bonjour le monde."
+  },
+  {
+   "id": "banc:txt_bonjour_log",
+   "etiquette": "banc",
+   "nom": "txt_bonjour_log",
+   "wav": "20e261e17ca19f34.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Tap bonjour le monde."
+  },
+  {
+   "id": "banc:txt_dentiste",
+   "etiquette": "banc",
+   "nom": "txt_dentiste",
+   "wav": "842050b111650e58.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Note-moi rendez-vous chez le dentiste jeudi à 18h."
+  },
+  {
+   "id": "banc:txt_dentiste_log",
+   "etiquette": "banc",
+   "nom": "txt_dentiste_log",
+   "wav": "4eceb70cf5610572.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Tape, rendez-vous chez le dentiste jeudi à 18h."
+  },
+  {
+   "id": "banc:txt_recettes",
+   "etiquette": "banc",
+   "nom": "txt_recettes",
+   "wav": "6b0d56b683ded459.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Écrire recette de poulet dans la barre de recherche."
+  },
+  {
+   "id": "banc:txt_attente_log",
+   "etiquette": "banc",
+   "nom": "txt_attente_log",
+   "wav": "f29213b45a0fdac9.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Note-moi ce numéro."
+  },
+  {
+   "id": "banc:txt_multi",
+   "etiquette": "banc",
+   "nom": "txt_multi",
+   "wav": "3f83571b76ab0f1b.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre le bloc-notes, tape Bonjour, puis ferme-le."
+  },
+  {
+   "id": "banc:tache_num",
+   "etiquette": "banc",
+   "nom": "tache_num",
+   "wav": "66be18334ffb0354.wav",
+   "contexte": "TÂCHE EN COURS : ouvrir le bloc-notes et noter le numéro. Déjà fait : j'ouvre bloc-notes. Il manque : le numéro à noter.",
+   "attente": true,
+   "stt_python": "zéro sept soixante-six douze quarante-huit zéro trois"
+  },
+  {
+   "id": "banc:uninstall_vlc_log",
+   "etiquette": "banc",
+   "nom": "uninstall_vlc_log",
+   "wav": "d730ee078d184024.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désinstalle VLC."
+  },
+  {
+   "id": "banc:uninstall_vlc_log2",
+   "etiquette": "banc",
+   "nom": "uninstall_vlc_log2",
+   "wav": "9122eee2949f4f03.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désinstalle VLC."
+  },
+  {
+   "id": "banc:uninstall_7zip",
+   "etiquette": "banc",
+   "nom": "uninstall_7zip",
+   "wav": "881cd50855c38b9a.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désinstalle cette zip."
+  },
+  {
+   "id": "banc:uninstall_discord",
+   "etiquette": "banc",
+   "nom": "uninstall_discord",
+   "wav": "f25f5b02ec2fb2ae.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Supprime l'application Discord."
+  },
+  {
+   "id": "banc:uninstall_nu",
+   "etiquette": "banc",
+   "nom": "uninstall_nu",
+   "wav": "f05ebbd859cb38b4.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désinstalle."
+  },
+  {
+   "id": "banc:uninstall_pron",
+   "etiquette": "banc",
+   "nom": "uninstall_pron",
+   "wav": "17e1d93630988516.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Va dans les paramètres, application installée, cherche VLC et désinstalle-le."
+  },
+  {
+   "id": "banc:uninstall_fen",
+   "etiquette": "banc",
+   "nom": "uninstall_fen",
+   "wav": "46e65cc64df6b419.wav",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "attente": false,
+   "stt_python": "Désinstalle VLC."
+  },
+  {
+   "id": "banc:app_vs_musique_vlc",
+   "etiquette": "banc",
+   "nom": "app_vs_musique_vlc",
+   "wav": "b65e509e1fe3b4d6.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Cherche VLC."
+  },
+  {
+   "id": "banc:app_vs_musique_vlc_fen",
+   "etiquette": "banc",
+   "nom": "app_vs_musique_vlc_fen",
+   "wav": "b65e509e1fe3b4d6.wav",
+   "contexte": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »",
+   "attente": false,
+   "stt_python": "Cherche VLC."
+  },
+  {
+   "id": "banc:fen_lum",
+   "etiquette": "banc",
+   "nom": "fen_lum",
+   "wav": "1e5bbb0d423f8011.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Baisse la luminosité."
+  },
+  {
+   "id": "banc:fen_lum_terminal",
+   "etiquette": "banc",
+   "nom": "fen_lum_terminal",
+   "wav": "d0297a2b666578ff.wav",
+   "contexte": "FENÊTRE de l'utilisateur : cmd.exe « C:\\Windows\\system32\\cmd.exe »",
+   "attente": false,
+   "stt_python": "Réduit la luminosité."
+  },
+  {
+   "id": "banc:fen_reduis_fen",
+   "etiquette": "banc",
+   "nom": "fen_reduis_fen",
+   "wav": "6d3a8631d1c794b6.wav",
+   "contexte": "FENÊTRE de l'utilisateur : cmd.exe « C:\\Windows\\system32\\cmd.exe »",
+   "attente": false,
+   "stt_python": ""
+  },
+  {
+   "id": "banc:fen_stop",
+   "etiquette": "banc",
+   "nom": "fen_stop",
+   "wav": "1b2e818262fe4197.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Arrête-toi."
+  },
+  {
+   "id": "banc:fen_quitte",
+   "etiquette": "banc",
+   "nom": "fen_quitte",
+   "wav": "b0c13c7ede1d927f.wav",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "attente": false,
+   "stt_python": ""
+  },
+  {
+   "id": "banc:nc_film",
+   "etiquette": "banc",
+   "nom": "nc_film",
+   "wav": "f40fa77116f47397.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe quand même."
+  },
+  {
+   "id": "banc:nc_film_fen",
+   "etiquette": "banc",
+   "nom": "nc_film_fen",
+   "wav": "f40fa77116f47397.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe quand même."
+  },
+  {
+   "id": "banc:nc_telephone",
+   "etiquette": "banc",
+   "nom": "nc_telephone",
+   "wav": "6499d6f1d3254436.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Oui je suis en route, j'arrive dans 20 minutes, il y a beaucoup de circulation sur le pont."
+  },
+  {
+   "id": "banc:nc_merci",
+   "etiquette": "banc",
+   "nom": "nc_merci",
+   "wav": "f367e949356028ff.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ok merci, c'est bien."
+  },
+  {
+   "id": "banc:nc_c_est_tout",
+   "etiquette": "banc",
+   "nom": "nc_c_est_tout",
+   "wav": "bd76edb41d1ebede.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "C'est tout, merci."
+  },
+  {
+   "id": "banc:nc_charabia",
+   "etiquette": "banc",
+   "nom": "nc_charabia",
+   "wav": "601649cf984204d3.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "0 quiz plus petit que 0 quizon."
+  },
+  {
+   "id": "banc:nc_jasper",
+   "etiquette": "banc",
+   "nom": "nc_jasper",
+   "wav": "a14f80a9b1a56819.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "The Jasper."
+  },
+  {
+   "id": "banc:nc_gavon",
+   "etiquette": "banc",
+   "nom": "nc_gavon",
+   "wav": "f5db2ad9900752d4.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Gavon Du"
+  },
+  {
+   "id": "banc:nc_like",
+   "etiquette": "banc",
+   "nom": "nc_like",
+   "wav": "2698f8ae6e26478c.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "It's like"
+  },
+  {
+   "id": "banc:nc_you_are",
+   "etiquette": "banc",
+   "nom": "nc_you_are",
+   "wav": "cdecd0b2d2aaea47.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": ""
+  },
+  {
+   "id": "banc:nc_systeme",
+   "etiquette": "banc",
+   "nom": "nc_systeme",
+   "wav": "45cf04e7a88b33fd.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Je ne te donne pas l'autorisation de relancer le système."
+  },
+  {
+   "id": "banc:nc_logs",
+   "etiquette": "banc",
+   "nom": "nc_logs",
+   "wav": "e7588ff4db8841f8.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Si tu regardes les logs que je viens de t'envoyer."
+  },
+  {
+   "id": "banc:nc_cles",
+   "etiquette": "banc",
+   "nom": "nc_cles",
+   "wav": "4fa06fad727f79b1.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Où sont mes clés?"
+  },
+  {
+   "id": "banc:nc_rappelle",
+   "etiquette": "banc",
+   "nom": "nc_rappelle",
+   "wav": "44924728bbe341db.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Attends, je te rappelle."
+  },
+  {
+   "id": "banc:gb_ouvra",
+   "etiquette": "banc",
+   "nom": "gb_ouvra",
+   "wav": "80ad8997b4653012.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvra Spotify."
+  },
+  {
+   "id": "banc:gb_bess",
+   "etiquette": "banc",
+   "nom": "gb_bess",
+   "wav": "795f062c2866a750.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Baisse le volume."
+  },
+  {
+   "id": "banc:gb_desinstall",
+   "etiquette": "banc",
+   "nom": "gb_desinstall",
+   "wav": "9122eee2949f4f03.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désinstalle VLC."
+  },
+  {
+   "id": "banc:stop_arrete",
+   "etiquette": "banc",
+   "nom": "stop_arrete",
+   "wav": "1b2e818262fe4197.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Arrête-toi."
+  },
+  {
+   "id": "aveugle:av_atténue",
+   "etiquette": "aveugle",
+   "nom": "av_atténue",
+   "wav": "6814f83aa83cc7b2.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Atténue la luminosité."
+  },
+  {
+   "id": "aveugle:av_à_fond",
+   "etiquette": "aveugle",
+   "nom": "av_à_fond",
+   "wav": "c94c8006dec3f813.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Remets la luminosité à fond."
+  },
+  {
+   "id": "aveugle:av_éteins",
+   "etiquette": "aveugle",
+   "nom": "av_éteins",
+   "wav": "3346c17c0ed99fc3.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Éteins la luminosité."
+  },
+  {
+   "id": "aveugle:av_wifi_off",
+   "etiquette": "aveugle",
+   "nom": "av_wifi_off",
+   "wav": "2732c90cb63d3fd7.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mais le Wi-Fi hors service."
+  },
+  {
+   "id": "aveugle:av_bt_connecte",
+   "etiquette": "aveugle",
+   "nom": "av_bt_connecte",
+   "wav": "cd48dd8fc7537c1c.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Connecte le Bluetooth."
+  },
+  {
+   "id": "aveugle:av_bt_coffee",
+   "etiquette": "aveugle",
+   "nom": "av_bt_coffee",
+   "wav": "fa9f143df790a607.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Coupe le Bluetooth s'il te plaît."
+  },
+  {
+   "id": "aveugle:av_avion_passe",
+   "etiquette": "aveugle",
+   "nom": "av_avion_passe",
+   "wav": "62a4b28f785b74dd.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Passe en mode avion."
+  },
+  {
+   "id": "aveugle:av_avion_enlève",
+   "etiquette": "aveugle",
+   "nom": "av_avion_enlève",
+   "wav": "63704bb837981ee6.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Enlève le mode avion."
+  },
+  {
+   "id": "aveugle:av_sourdine",
+   "etiquette": "aveugle",
+   "nom": "av_sourdine",
+   "wav": "ca5b21a25230db82.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mais en sourdine."
+  },
+  {
+   "id": "aveugle:av_sourdine_out",
+   "etiquette": "aveugle",
+   "nom": "av_sourdine_out",
+   "wav": "175c90c83be3631b.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Enlève la sourdine."
+  },
+  {
+   "id": "aveugle:av_son_comme_avant",
+   "etiquette": "aveugle",
+   "nom": "av_son_comme_avant",
+   "wav": "b453f28cc8a2695e.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Remets le son comme avant."
+  },
+  {
+   "id": "aveugle:av_vol_baisse",
+   "etiquette": "aveugle",
+   "nom": "av_vol_baisse",
+   "wav": "4fbc6106751b48e4.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Descend le son de Windows."
+  },
+  {
+   "id": "aveugle:av_lum_fen_param",
+   "etiquette": "aveugle",
+   "nom": "av_lum_fen_param",
+   "wav": "1e5bbb0d423f8011.wav",
+   "contexte": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »",
+   "attente": false,
+   "stt_python": "Baisse la luminosité."
+  },
+  {
+   "id": "aveugle:av_lum_fen_spot",
+   "etiquette": "aveugle",
+   "nom": "av_lum_fen_spot",
+   "wav": "f664936fddda1d9e.wav",
+   "contexte": "FENÊTRE de l'utilisateur : spotify.exe « Spotify Premium »",
+   "attente": false,
+   "stt_python": "Baisse la luminosité."
+  },
+  {
+   "id": "aveugle:av_écran",
+   "etiquette": "aveugle",
+   "nom": "av_écran",
+   "wav": "62833f7b64d86609.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Baisse l'écran."
+  },
+  {
+   "id": "aveugle:av_jazz",
+   "etiquette": "aveugle",
+   "nom": "av_jazz",
+   "wav": "c57f476dd28f7b5e.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Joe du jazz."
+  },
+  {
+   "id": "aveugle:av_de_la_musique",
+   "etiquette": "aveugle",
+   "nom": "av_de_la_musique",
+   "wav": "a6ca28598b2b4135.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mets de la musique."
+  },
+  {
+   "id": "aveugle:av_entends",
+   "etiquette": "aveugle",
+   "nom": "av_entends",
+   "wav": "1a394f7a27c29c8a.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Je veux entendre something good to give."
+  },
+  {
+   "id": "aveugle:av_suivant",
+   "etiquette": "aveugle",
+   "nom": "av_suivant",
+   "wav": "7460b7825d4357d2.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Titre suivant."
+  },
+  {
+   "id": "aveugle:av_suivant_nu",
+   "etiquette": "aveugle",
+   "nom": "av_suivant_nu",
+   "wav": "89688d4e8a94c8e1.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Suivant."
+  },
+  {
+   "id": "aveugle:av_avant",
+   "etiquette": "aveugle",
+   "nom": "av_avant",
+   "wav": "3b110684c6ebd24b.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Chanson d'avant."
+  },
+  {
+   "id": "aveugle:av_d_avant2",
+   "etiquette": "aveugle",
+   "nom": "av_d_avant2",
+   "wav": "89d2e16acb073882.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Mais la chanson d'avant."
+  },
+  {
+   "id": "aveugle:av_obs",
+   "etiquette": "aveugle",
+   "nom": "av_obs",
+   "wav": "5a395705e44880f7.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Blanc Roubs."
+  },
+  {
+   "id": "aveugle:av_ferme_param",
+   "etiquette": "aveugle",
+   "nom": "av_ferme_param",
+   "wav": "44c4fd2520b9ccc6.wav",
+   "contexte": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »",
+   "attente": false,
+   "stt_python": "Ferme les paramètres."
+  },
+  {
+   "id": "aveugle:av_word",
+   "etiquette": "aveugle",
+   "nom": "av_word",
+   "wav": "1ee2b76aa585fb7d.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Overworld"
+  },
+  {
+   "id": "aveugle:av_taskmgr2",
+   "etiquette": "aveugle",
+   "nom": "av_taskmgr2",
+   "wav": "a63ed55bc1c30b2d.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre le gestionnaire de tâches."
+  },
+  {
+   "id": "aveugle:av_bureau2",
+   "etiquette": "aveugle",
+   "nom": "av_bureau2",
+   "wav": "e761d487325ab58f.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Affichez au bureau."
+  },
+  {
+   "id": "aveugle:av_bureau3",
+   "etiquette": "aveugle",
+   "nom": "av_bureau3",
+   "wav": "70a496fb284bed77.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Montre le bureau."
+  },
+  {
+   "id": "aveugle:av_retour_spotify",
+   "etiquette": "aveugle",
+   "nom": "av_retour_spotify",
+   "wav": "73a4d7a4a18fc178.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Reviens sur Spotify."
+  },
+  {
+   "id": "aveugle:av_youtube",
+   "etiquette": "aveugle",
+   "nom": "av_youtube",
+   "wav": "6bcfa75727d26b78.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre youtube.com"
+  },
+  {
+   "id": "aveugle:av_max_fen",
+   "etiquette": "aveugle",
+   "nom": "av_max_fen",
+   "wav": "ad1c19400984e2f5.wav",
+   "contexte": "FENÊTRE de l'utilisateur : cmd.exe « C:\\Windows\\system32\\cmd.exe »",
+   "attente": false,
+   "stt_python": "Agrandis la fenêtre."
+  },
+  {
+   "id": "aveugle:av_nav_bluetooth",
+   "etiquette": "aveugle",
+   "nom": "av_nav_bluetooth",
+   "wav": "6bb5d4d7b2b9e30f.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre les paramètres Windows et va dans Bluetooth."
+  },
+  {
+   "id": "aveugle:av_nav_reseau",
+   "etiquette": "aveugle",
+   "nom": "av_nav_reseau",
+   "wav": "3823a8200e7da85d.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Va dans réseau et Internet."
+  },
+  {
+   "id": "aveugle:av_nav_personnalisation",
+   "etiquette": "aveugle",
+   "nom": "av_nav_personnalisation",
+   "wav": "ba00f34dfd578345.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Ouvre la personnalisation des paramètres."
+  },
+  {
+   "id": "aveugle:av_note_midi",
+   "etiquette": "aveugle",
+   "nom": "av_note_midi",
+   "wav": "2408728850b20a9d.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Note ceci, rendez-vous à midi."
+  },
+  {
+   "id": "aveugle:av_courses",
+   "etiquette": "aveugle",
+   "nom": "av_courses",
+   "wav": "686028e47c67d855.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Écrit pens bête course."
+  },
+  {
+   "id": "aveugle:av_ecris_notepad",
+   "etiquette": "aveugle",
+   "nom": "av_ecris_notepad",
+   "wav": "686028e47c67d855.wav",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "attente": false,
+   "stt_python": "Écrit pens bête course."
+  },
+  {
+   "id": "aveugle:av_desinstall_spotify",
+   "etiquette": "aveugle",
+   "nom": "av_desinstall_spotify",
+   "wav": "c249b43da3aa4f10.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Désinstalle Specify."
+  },
+  {
+   "id": "aveugle:av_enlève_vlc",
+   "etiquette": "aveugle",
+   "nom": "av_enlève_vlc",
+   "wav": "fc8a4ff6dd89e446.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Enlève VLC de l'ordinateur."
+  },
+  {
+   "id": "aveugle:av_supprime_discord",
+   "etiquette": "aveugle",
+   "nom": "av_supprime_discord",
+   "wav": "0afed87a8fbcded6.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Supprim Discorps."
+  },
+  {
+   "id": "aveugle:av_stop_nu",
+   "etiquette": "aveugle",
+   "nom": "av_stop_nu",
+   "wav": "43fa8f361317a96b.wav",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "attente": false,
+   "stt_python": "Parê."
+  },
+  {
+   "id": "aveugle:av_nc_à_taheur",
+   "etiquette": "aveugle",
+   "nom": "av_nc_à_taheur",
+   "wav": "170bffca0e59e69f.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Je te dis à tout à l'heure."
+  },
+  {
+   "id": "aveugle:av_nc_anyway",
+   "etiquette": "aveugle",
+   "nom": "av_nc_anyway",
+   "wav": "e94803eea8f9b9ec.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Anyway, et toi ça gratte."
+  },
+  {
+   "id": "aveugle:av_nc_train",
+   "etiquette": "aveugle",
+   "nom": "av_nc_train",
+   "wav": "e288cb3d8a6f3d11.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Le train de dix-huit heures est-il à l'heure?"
+  },
+  {
+   "id": "aveugle:av_nc_merci_bcp",
+   "etiquette": "aveugle",
+   "nom": "av_nc_merci_bcp",
+   "wav": "c3314bd879cd38d7.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "Merci beaucoup."
+  },
+  {
+   "id": "aveugle:av_nc_hier",
+   "etiquette": "aveugle",
+   "nom": "av_nc_hier",
+   "wav": "3ef265d8232bf5ae.wav",
+   "contexte": "",
+   "attente": false,
+   "stt_python": "C'était bien hier."
+  }
+ ]
+}

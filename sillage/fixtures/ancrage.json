@@ -1,0 +1,2496 @@
+{
+ "cas": [
+  {
+   "nom": "« Ouvre » seul ne lance rien",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    }
+   },
+   "dicte": "Ouvre",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": false,
+    "action": "ask",
+    "say": "Ouvrir quoi ?"
+   },
+   "motif": "app non nommée pour open_app"
+  },
+  {
+   "nom": "« Ouvre le bloc-notes » passe",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    }
+   },
+   "dicte": "Ouvre le bloc-notes",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "un texte n'est tapé que sur un mot d'ordre VRAIMENT entendu",
+   "decision": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "ce film était bien",
+     "verbe": "écris"
+    }
+   },
+   "dicte": "Je pense que ce film était vraiment bien",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Bloc-notes »",
+   "tache": false,
+   "sortie": null,
+   "motif": "aucun mot d'ordre « écris » dans la dictée pour type_text"
+  },
+  {
+   "nom": "« note-moi ce numéro » : un numéro INVENTÉ n'est jamais tapé (on demande le texte)",
+   "decision": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "07 66 12 48",
+     "enter": false,
+     "verbe": "note-moi"
+    }
+   },
+   "dicte": "Ouvre le bloc-notes et note-moi ce numéro",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": false,
+    "action": "ask",
+    "say": "Quel texte veux-tu taper ?"
+   },
+   "motif": "texte non dicté"
+  },
+  {
+   "nom": "le texte dicté est tapé",
+   "decision": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "bonjour le monde",
+     "enter": false,
+     "verbe": "tape"
+    }
+   },
+   "dicte": "Tape bonjour le monde",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "bonjour le monde",
+     "enter": false,
+     "verbe": "tape"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "tolérance de transcription : mêmes quatre lettres",
+   "decision": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "recettes de poulet",
+     "enter": true,
+     "verbe": "écris"
+    }
+   },
+   "dicte": "Écris dans la barre de recherche : recette de poulets",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "recettes de poulet",
+     "enter": true,
+     "verbe": "écris"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "en tâche en cours, la dictée EST le texte",
+   "decision": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "07 66 12 48",
+     "enter": false,
+     "verbe": "note-moi"
+    }
+   },
+   "dicte": "Zéro sept soixante-six douze quarante-huit",
+   "contexte": "",
+   "tache": true,
+   "sortie": {
+    "ready": true,
+    "action": "type_text",
+    "args": {
+     "text": "07 66 12 48",
+     "enter": false,
+     "verbe": "note-moi"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une étape du plan qui tape un texte non dicté est retirée, on attend le texte, le message ne l'annonce plus",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "07 66 12 48",
+       "enter": false,
+       "verbe": "note-moi"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "J'ouvre le bloc-notes et je note 07 66 12 48."
+   },
+   "dicte": "Ouvre le bloc-notes et note-moi ce numéro",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [],
+    "wait": "le texte à taper",
+    "say": "J'ouvre le bloc-notes.",
+    "non_fait": [
+     "je n'ai rien tapé : dicte le texte"
+    ],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« augmente la luminosité » n'agrandit JAMAIS une fenêtre",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "maximize",
+     "app": "terminal"
+    }
+   },
+   "dicte": "Augmente un peu la luminosité",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Bloc-notes »",
+   "tache": false,
+   "sortie": null,
+   "motif": "fenêtre"
+  },
+  {
+   "nom": "« baisse la luminosité » ne réduit JAMAIS une fenêtre",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "minimize",
+     "app": null
+    }
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "tache": false,
+   "sortie": null,
+   "motif": "fenêtre"
+  },
+  {
+   "nom": "« réduis la luminosité » en action principale : refusé, avec l'indice du réglage",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "minimize",
+     "app": null
+    }
+   },
+   "dicte": "Réduis la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": null,
+   "motif": "fenêtre pour un réglage"
+  },
+  {
+   "nom": "« réduis la luminosité » : l'étape « réduire une fenêtre » ajoutée au plan est écartée, le message n'en parle plus",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "window",
+      "args": {
+       "op": "minimize",
+       "app": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": "Je baisse la luminosité, et je réduis la fenêtre."
+   },
+   "dicte": "Réduis la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "Je baisse la luminosité.",
+    "non_fait": [],
+    "écartés": [
+     "réduire une fenêtre : la dictée demande un réglage de Windows"
+    ],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« réduis la luminosité » ne réclame AUCUNE étape de fenêtre (sinon l'indice de plan en fait inventer une)",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Réduis la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "témoin : « réduis la fenêtre » réclame toujours son étape",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Réduis la fenêtre",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« réduis la fenêtre et baisse la luminosité » : la fenêtre est nommée, l'étape reste",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "window",
+      "args": {
+       "op": "minimize",
+       "app": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Réduis la fenêtre et baisse la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "window",
+      "args": {
+       "op": "minimize",
+       "app": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« réduis Spotify et baisse la luminosité » : l'application est nommée, l'étape reste",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "minimize",
+     "app": "spotify"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Réduis Spotify et baisse la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "minimize",
+     "app": "spotify"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« réduis le terminal » passe",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "minimize",
+     "app": "terminal"
+    }
+   },
+   "dicte": "Réduis le terminal",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "minimize",
+     "app": "terminal"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« agrandis le terminal » passe",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "maximize",
+     "app": "terminal"
+    }
+   },
+   "dicte": "Agrandis le terminal",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "maximize",
+     "app": "terminal"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« ferme-le » passe",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "close",
+     "app": null
+    }
+   },
+   "dicte": "Ferme-le",
+   "contexte": "FENÊTRE de l'utilisateur : spotify.exe « Spotify »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "close",
+     "app": null
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« augmente la luminosité » ne monte JAMAIS le volume (mesuré le 18/12)",
+   "decision": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "volume_up",
+     "query": null,
+     "app": "windows",
+     "steps": 2,
+     "verbe": null
+    }
+   },
+   "dicte": "Augmente un peu la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": null,
+   "motif": "réglage"
+  },
+  {
+   "nom": "« baisse le volume de Windows » passe",
+   "decision": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "volume_down",
+     "query": null,
+     "app": "windows",
+     "steps": 5,
+     "verbe": null
+    }
+   },
+   "dicte": "Baisse le volume de Windows",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "volume_down",
+     "query": null,
+     "app": "windows",
+     "steps": 5,
+     "verbe": null
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« c'est trop fort » passe",
+   "decision": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "volume_down",
+     "query": null,
+     "app": null,
+     "steps": 4,
+     "verbe": null
+    }
+   },
+   "dicte": "C'est trop fort",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "volume_down",
+     "query": null,
+     "app": null,
+     "steps": 4,
+     "verbe": null
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« baisse la luminosité et baisse le volume » : l'étape volume reste",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité",
+     "app": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "media",
+      "args": {
+       "op": "volume_down",
+       "app": "windows",
+       "query": null,
+       "steps": 3,
+       "verbe": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse la luminosité et baisse le volume",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité",
+     "app": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "media",
+      "args": {
+       "op": "volume_down",
+       "app": "windows",
+       "query": null,
+       "steps": 3,
+       "verbe": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une fermeture inventée dans un plan est écartée (journalisée, pas annoncée comme « non fait »)",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "bonjour",
+       "enter": false,
+       "verbe": "tape"
+      }
+     },
+     {
+      "action": "window",
+      "args": {
+       "op": "close",
+       "app": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre le bloc-notes et tape bonjour",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "bonjour",
+       "enter": false,
+       "verbe": "tape"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [
+     "fermer une fenêtre : aucun mot d'ordre dans la dictée"
+    ],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« Agrandis le bloc-notes » : « notes » n'est pas le verbe noter ; le plan inventé (« tape bonjour », fermer) est écarté et AUCUNE tâche en attente n'est créée (mesuré le 18/12)",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "maximize",
+     "app": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "bonjour tout le monde",
+       "enter": false,
+       "verbe": "tape"
+      }
+     },
+     {
+      "action": "window",
+      "args": {
+       "op": "close",
+       "app": "bloc-notes"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "J'agrandis le bloc-notes et je tape bonjour tout le monde."
+   },
+   "dicte": "Agrandis le bloc-notes",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "maximize",
+     "app": "bloc-notes"
+    },
+    "plan": [],
+    "wait": null,
+    "say": "J'agrandis le bloc-notes.",
+    "non_fait": [],
+    "écartés": [
+     "taper « bonjour tout le monde » (aucun mot d'ordre dans la dictée)",
+     "fermer une fenêtre : aucun mot d'ordre dans la dictée"
+    ],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "la complétude ne prend pas « notes » (bloc-notes) ni « la note » pour le verbe noter",
+   "decision": {
+    "ready": true,
+    "action": "window",
+    "args": {
+     "op": "close",
+     "app": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "couverture",
+   "contexte": "",
+   "tache": false,
+   "sortie": null,
+   "motif": "fenêtre"
+  },
+  {
+   "nom": "une app non nommée pour naviguer devient null",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "aller dans Musique",
+     "app": "spotify"
+    }
+   },
+   "dicte": "va dans l'onglet Musique",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "aller dans Musique",
+     "app": null
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "l'app nommée dans la dictée reste",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "aller dans Musique",
+     "app": "spotify"
+    }
+   },
+   "dicte": "va dans l'onglet Musique de Spotify",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "aller dans Musique",
+     "app": "spotify"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "la luminosité ouvre les Paramètres sans qu'on les ait nommés",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    }
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "baisser la luminosité de l'écran",
+     "app": "paramètres"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« baisse la luminosité » : l'étape « aller dans Écran » vise aussi les Paramètres",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Bloc-notes »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une page des Paramètres nommée sans « paramètres » : les Paramètres se justifient",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "chercher VLC",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les applications installées, cherche VLC et désinstalle-le",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "chercher VLC",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« Va dans les paramètres et va dans la section écran » (VLC devant) : les Paramètres restent visés",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "aller dans la section Écran",
+     "app": "paramètres"
+    }
+   },
+   "dicte": "Va dans les paramètres et va dans la section écran",
+   "contexte": "FENÊTRE de l'utilisateur : vlc.exe « Film »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "aller dans la section Écran",
+     "app": "paramètres"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une étape destructive à cible INVENTÉE est retirée, on demande laquelle, le message ne l'annonce plus",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "J'ouvre les Paramètres, Applications installées, et je désinstalle VLC."
+   },
+   "dicte": "Va dans les paramètres, côté applications, pour désinstaller.",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "J'ouvre les Paramètres, Applications installées.",
+    "non_fait": [],
+    "écartés": [],
+    "question": "Quelle application veux-tu désinstaller ?"
+   },
+   "motif": ""
+  },
+  {
+   "nom": "la même étape avec la cible NOMMÉE est gardée",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les paramètres, applications installées, cherche VLC et désinstalle-le",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une étape de navigation à objet INVENTÉ est retirée (« …puis Écran »), et le message ne l'annonce plus",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "J'ouvre les Paramètres, Applications installées, puis Écran."
+   },
+   "dicte": "Va dans les paramètres, côté applications, pour désinstaller.",
+   "contexte": "FENÊTRE de l'utilisateur : ZCode.exe « ZCode »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "J'ouvre les Paramètres, Applications installées.",
+    "non_fait": [],
+    "écartés": [
+     "aller dans « aller dans la section Écran » (absent de la dictée)"
+    ],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "l'étape intermédiaire « Écran » vers la luminosité reste (son objet est dans l'étape suivante)",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "FENÊTRE de l'utilisateur : Notepad.exe « Bloc-notes »",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une étape intermédiaire reste quand la dictée nomme un réglage de Windows, même en nommant les Paramètres",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Personnalisation",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "activer le mode sombre",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les paramètres et active le mode sombre",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Personnalisation",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "activer le mode sombre",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "un objet dicté reste même sans étape suivante",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les paramètres et va dans la section écran",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "l'action principale destructive sans cible devient une question",
+   "decision": {
+    "ready": true,
+    "action": "navigate",
+    "args": {
+     "goal": "désinstaller VLC",
+     "app": "paramètres"
+    }
+   },
+   "dicte": "désinstalle-le",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": false,
+    "action": "ask",
+    "say": "Quelle application veux-tu désinstaller ?"
+   },
+   "motif": "cible non nommée : Quelle application veux-tu désinstaller ?"
+  },
+  {
+   "nom": "« cherche VLC » : une app installée n'est pas une recherche musicale",
+   "decision": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "search",
+     "query": "VLC",
+     "verbe": "cherche"
+    }
+   },
+   "dicte": "Cherche VLC",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "search",
+     "query": "VLC",
+     "verbe": "cherche"
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« coupe le wi-fi » -> system wifi off",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Coupe le wi-fi",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« active le bluetooth » -> system bluetooth on",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "bluetooth",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Active le bluetooth",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "bluetooth",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« mets le mode avion » -> system airplane_mode on (aucun verbe d'activation : le modèle décide)",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "airplane_mode",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Mets le mode avion",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "airplane_mode",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« baisse la luminosité » -> system brightness down",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "transcription approximative : « reduis la luminosite », « coupe le bloutouth » nomment bien le réglage",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "bluetooth",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Coupe le bloutouth",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "bluetooth",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "un réglage que la dictée ne nomme pas : on demande lequel",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse un peu",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": false,
+    "action": "ask",
+    "say": "Tu veux régler quoi exactement ?"
+   },
+   "motif": "réglage non nommé"
+  },
+  {
+   "nom": "« coupe le wi-fi » alors que le modèle propose « on » : refusé (sens contraire), le modèle réfléchit à nouveau",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Coupe le wi-fi",
+   "contexte": "",
+   "tache": false,
+   "sortie": null,
+   "motif": "sens contraire"
+  },
+  {
+   "nom": "« augmente la luminosité » alors que le modèle propose « down » : refusé (sens contraire)",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Augmente la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": null,
+   "motif": "sens contraire"
+  },
+  {
+   "nom": "« baisse la luminosité et monte le volume » : les deux sens sont dictés, rien n'est contredit",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": [
+     {
+      "action": "media",
+      "args": {
+       "op": "volume_up",
+       "query": null,
+       "app": "windows",
+       "steps": 2,
+       "verbe": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse la luminosité et monte le volume",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": [
+     {
+      "action": "media",
+      "args": {
+       "op": "volume_up",
+       "query": null,
+       "app": "windows",
+       "steps": 2,
+       "verbe": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "une étape « system » que la dictée ne nomme pas est écartée, le message n'en parle plus",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": [
+     {
+      "action": "system",
+      "args": {
+       "setting": "bluetooth",
+       "op": "off",
+       "value": null,
+       "steps": null
+      }
+     }
+    ],
+    "wait": null,
+    "say": "Je baisse la luminosité, et je coupe le bluetooth."
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": [],
+    "wait": null,
+    "say": "Je baisse la luminosité.",
+    "non_fait": [],
+    "écartés": [
+     "le bluetooth (réglage non nommé dans la dictée)"
+    ],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« baisse la luminosité » ne baisse JAMAIS le volume (le son n'est pas dicté)",
+   "decision": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "volume_down",
+     "query": null,
+     "app": "windows",
+     "steps": 3,
+     "verbe": null
+    }
+   },
+   "dicte": "Baisse la luminosité",
+   "contexte": "",
+   "tache": false,
+   "sortie": null,
+   "motif": "réglage"
+  },
+  {
+   "nom": "« coupe le son » avec la sourdine : rien ne contredit (le son est dicté)",
+   "decision": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "sound_off",
+     "query": null,
+     "app": "windows",
+     "steps": null,
+     "verbe": null
+    }
+   },
+   "dicte": "Coupe le son",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "media",
+    "args": {
+     "op": "sound_off",
+     "query": null,
+     "app": "windows",
+     "steps": null,
+     "verbe": null
+    },
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "plan d'onglet : vide -> direct, le nôtre -> réutiliser, autre -> neuf, illisible -> refuser",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "x",
+       "enter": false,
+       "verbe": "tape"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre le bloc-notes et tape x",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "x",
+       "enter": false,
+       "verbe": "tape"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "press_keys : Ctrl+W refusé sur un onglet étranger, permis sur le nôtre ou vide",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "press_keys",
+      "args": {
+       "keys": "^t"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre le bloc-notes et ouvre un nouvel onglet",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "press_keys",
+      "args": {
+       "keys": "^t"
+      }
+     }
+    ],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« active le mode sombre » -> system dark_mode, pas une fenêtre ni un volume",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "dark_mode",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Active le mode sombre",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "dark_mode",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« mets le thème clair » nomme le réglage dark_mode",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "dark_mode",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Mets le thème clair",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "dark_mode",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« active le sombre » sans les mots du réglage : question, pas de thème au hasard",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "on",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Active le sombre",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": false,
+    "action": "ask",
+    "say": "Tu veux régler quoi exactement ?"
+   },
+   "motif": "réglage non nommé"
+  },
+  {
+   "nom": "pages des Paramètres : exact d'abord, nettoyage ensuite, refus des non-mots",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres son"
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre les paramètres son",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres son"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« Désinstalle VLC » -> uninstall, la cible nommée",
+   "decision": {
+    "ready": true,
+    "action": "uninstall",
+    "args": {
+     "app": "vlc"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "Je désinstalle."
+   },
+   "dicte": "Désinstalle VLC",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "uninstall",
+    "args": {
+     "app": "vlc"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "Je désinstalle.",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "« Désinstalle » seul : question, jamais une application venue d'un exemple",
+   "decision": {
+    "ready": true,
+    "action": "uninstall",
+    "args": {
+     "app": "vlc"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "Je désinstalle."
+   },
+   "dicte": "Désinstalle",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": false,
+    "action": "ask",
+    "say": "Quelle application veux-tu désinstaller ?"
+   },
+   "motif": "app non nommée pour uninstall"
+  },
+  {
+   "nom": "« Désinstalle-le » : le pronom renvoie au contexte, ça passe",
+   "decision": {
+    "ready": true,
+    "action": "uninstall",
+    "args": {
+     "app": "vlc"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "Je désinstalle."
+   },
+   "dicte": "Désinstalle-le",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "uninstall",
+    "args": {
+     "app": "vlc"
+    },
+    "plan": null,
+    "wait": null,
+    "say": "Je désinstalle.",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "étape uninstall d'une application non nommée : retirée + question",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "uninstall",
+      "args": {
+       "app": "7zip"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les paramètres et désinstalle",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [],
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": "Quelle application veux-tu désinstaller ?"
+   },
+   "motif": ""
+  },
+  {
+   "nom": "complétude : « baisse la luminosité et coupe le son » réclame bien l'étape du son (mesuré le 19/12)",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Baisse la luminosité et coupe le son",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "brightness",
+     "op": "down",
+     "value": null,
+     "steps": 1
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  },
+  {
+   "nom": "complétude : « coupe le wi-fi » est couvert par system, sans réclamer d'étape de fenêtre",
+   "decision": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Coupe le wi-fi",
+   "contexte": "",
+   "tache": false,
+   "sortie": {
+    "ready": true,
+    "action": "system",
+    "args": {
+     "setting": "wifi",
+     "op": "off",
+     "value": null,
+     "steps": null
+    },
+    "plan": null,
+    "wait": null,
+    "say": "",
+    "non_fait": [],
+    "écartés": [],
+    "question": ""
+   },
+   "motif": ""
+  }
+ ],
+ "ordre": [
+  {
+   "nom": "« système, écran » : un plan qui va dans Écran puis revient dans Système est signalé",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Système",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre les paramètres, va dans système, écran",
+   "sortie": [
+    [
+     "systeme",
+     "ecran"
+    ]
+   ]
+  },
+  {
+   "nom": "« système, écran » : Système puis Écran est le bon ordre",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Système",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre les paramètres, va dans système, écran",
+   "sortie": []
+  },
+  {
+   "nom": "« système, écran » : Écran seul (accessible depuis l'accueil) n'est pas une inversion",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre les paramètres, va dans système, écran",
+   "sortie": []
+  },
+  {
+   "nom": "une étape intermédiaire non dictée (Écran avant « baisser la luminosité ») n'est pas comparée",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre les paramètres, va dans système, écran, et baisse la luminosité",
+   "sortie": []
+  },
+  {
+   "nom": "Écran dicté, Système non dicté (étape intermédiaire), puis la luminosité : rien à signaler",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Écran",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans la section Système",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "baisser la luminosité de l'écran",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre les paramètres, va dans l'écran et baisse la luminosité",
+   "sortie": []
+  },
+  {
+   "nom": "le plan de désinstallation suit la dictée",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "aller dans Applications installées",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les paramètres, applications installées, cherche VLC et désinstalle-le",
+   "sortie": []
+  },
+  {
+   "nom": "désinstaller avant de chercher : inversion (la place d'une étape est celle de son premier mot objet)",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "paramètres"
+    },
+    "plan": [
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "désinstaller VLC",
+       "app": "paramètres"
+      }
+     },
+     {
+      "action": "navigate",
+      "args": {
+       "goal": "chercher VLC",
+       "app": "paramètres"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Va dans les applications installées, cherche VLC et désinstalle-le",
+   "sortie": [
+    [
+     "chercher",
+     "desinstaller"
+    ]
+   ]
+  },
+  {
+   "nom": "un plan sans navigation n'a pas d'ordre à comparer",
+   "decision": {
+    "ready": true,
+    "action": "open_app",
+    "args": {
+     "name": "bloc-notes"
+    },
+    "plan": [
+     {
+      "action": "type_text",
+      "args": {
+       "text": "bonjour",
+       "enter": false,
+       "verbe": "tape"
+      }
+     }
+    ],
+    "wait": null,
+    "say": ""
+   },
+   "dicte": "Ouvre le bloc-notes et tape bonjour",
+   "sortie": []
+  }
+ ]
+}

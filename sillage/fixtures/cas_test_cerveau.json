@@ -1,0 +1,858 @@
+{
+ "test": "test_cerveau",
+ "total_evaluations": 288,
+ "cas": [
+  {
+   "cle": "[\"Ouvre les paramètres et va dans la section système.\", \"\", false]",
+   "dicte": "Ouvre les paramètres et va dans la section système.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre les paramètres et va dans la section système.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre les paramètres et va dans la section système.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans les paramètres, côté applications, pour désinstaller.\", \"\", false]",
+   "dicte": "Va dans les paramètres, côté applications, pour désinstaller.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans les paramètres, côté applications, pour désinstaller.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va dans les paramètres, côté applications, pour désinstaller.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans l'onglet Wikipédia.\", \"\", false]",
+   "dicte": "Va dans l'onglet Wikipédia.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans l'onglet Wikipédia.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va dans l'onglet Wikipédia.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans l'onglet Actualités.\", \"\", false]",
+   "dicte": "Va dans l'onglet Actualités.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans l'onglet Actualités.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va dans l'onglet Actualités.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes, ouvre un nouvel onglet et note-moi ceci.\", \"\", false]",
+   "dicte": "Ouvre le bloc-notes, ouvre un nouvel onglet et note-moi ceci.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes, ouvre un nouvel onglet et note-moi ceci.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre le bloc-notes, ouvre un nouvel onglet et note-moi ceci.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes et note-moi ce numéro.\", \"\", false]",
+   "dicte": "Ouvre le bloc-notes et note-moi ce numéro.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes et note-moi ce numéro.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre le bloc-notes et note-moi ce numéro.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Zéro sept soixante-six douze quarante-huit\", \"TÂCHE EN COURS : ouvrir le bloc-notes et noter le numéro. Déjà fait : j'ouvre bloc-notes. Il manque : le numéro à noter.\", true]",
+   "dicte": "Zéro sept soixante-six douze quarante-huit",
+   "contexte": "TÂCHE EN COURS : ouvrir le bloc-notes et noter le numéro. Déjà fait : j'ouvre bloc-notes. Il manque : le numéro à noter.",
+   "tache": true
+  },
+  {
+   "cle": "[\"Zéro sept soixante-six douze quarante-huit\", \"TÂCHE EN COURS : ouvrir le bloc-notes et noter le numéro. Déjà fait : j'ouvre bloc-notes. Il manque : le numéro à noter.\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", true]",
+   "dicte": "Zéro sept soixante-six douze quarante-huit",
+   "contexte": "TÂCHE EN COURS : ouvrir le bloc-notes et noter le numéro. Déjà fait : j'ouvre bloc-notes. Il manque : le numéro à noter.\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": true
+  },
+  {
+   "cle": "[\"Spotify\", \"COMMANDE INCOMPLÈTE « Ouvre » : tu as demandé « Ouvrir quoi ? »\", false]",
+   "dicte": "Spotify",
+   "contexte": "COMMANDE INCOMPLÈTE « Ouvre » : tu as demandé « Ouvrir quoi ? »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Spotify\", \"COMMANDE INCOMPLÈTE « Ouvre » : tu as demandé « Ouvrir quoi ? »\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Spotify",
+   "contexte": "COMMANDE INCOMPLÈTE « Ouvre » : tu as demandé « Ouvrir quoi ? »\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre la calculatrice\", \"\", false]",
+   "dicte": "Ouvre la calculatrice",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre la calculatrice\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre la calculatrice",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre Obs\", \"\", false]",
+   "dicte": "Ouvre Obs",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre Obs\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre Obs",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ferme Spotify même s'il n'est pas au premier plan.\", \"\", false]",
+   "dicte": "Ferme Spotify même s'il n'est pas au premier plan.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ferme Spotify même s'il n'est pas au premier plan.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ferme Spotify même s'il n'est pas au premier plan.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Réduis le terminal\", \"\", false]",
+   "dicte": "Réduis le terminal",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Réduis le terminal\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Réduis le terminal",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je veux écouter Non-Stop de Drake.\", \"\", false]",
+   "dicte": "Je veux écouter Non-Stop de Drake.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je veux écouter Non-Stop de Drake.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Je veux écouter Non-Stop de Drake.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je veux écouter Drake Godsman\", \"\", false]",
+   "dicte": "Je veux écouter Drake Godsman",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je veux écouter Drake Godsman\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Je veux écouter Drake Godsman",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets la chanson suivante.\", \"\", false]",
+   "dicte": "Mets la chanson suivante.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets la chanson suivante.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Mets la chanson suivante.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"C'est trop fort\", \"\", false]",
+   "dicte": "C'est trop fort",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"C'est trop fort\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "C'est trop fort",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse le volume de Windows.\", \"\", false]",
+   "dicte": "Baisse le volume de Windows.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse le volume de Windows.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Baisse le volume de Windows.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets-moi sur le bureau.\", \"\", false]",
+   "dicte": "Mets-moi sur le bureau.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets-moi sur le bureau.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Mets-moi sur le bureau.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Tape bonjour le monde.\", \"\", false]",
+   "dicte": "Tape bonjour le monde.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Tape bonjour le monde.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Tape bonjour le monde.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Écris dans la barre de recherche : recettes de poulet\", \"\", false]",
+   "dicte": "Écris dans la barre de recherche : recettes de poulet",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Écris dans la barre de recherche : recettes de poulet\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Écris dans la barre de recherche : recettes de poulet",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va sur youtube.\", \"\", false]",
+   "dicte": "Va sur youtube.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va sur youtube.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va sur youtube.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Arrête-toi.\", \"\", false]",
+   "dicte": "Arrête-toi.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Arrête-toi.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Arrête-toi.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre\", \"\", false]",
+   "dicte": "Ouvre",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Yeah.\", \"\", false]",
+   "dicte": "Yeah.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Yeah.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Yeah.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Do you have something without ground? Without ground. Oh my god. Yeah.\", \"\", false]",
+   "dicte": "Do you have something without ground? Without ground. Oh my god. Yeah.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Do you have something without ground? Without ground. Oh my god. Yeah.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Do you have something without ground? Without ground. Oh my god. Yeah.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Okay, two hundred feet. Two hundred twenty or not what I have, not fair. Two fifteen.\", \"\", false]",
+   "dicte": "Okay, two hundred feet. Two hundred twenty or not what I have, not fair. Two fifteen.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Okay, two hundred feet. Two hundred twenty or not what I have, not fair. Two fifteen.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Okay, two hundred feet. Two hundred twenty or not what I have, not fair. Two fifteen.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Well, so I didn't really know you have a small computer.\", \"\", false]",
+   "dicte": "Well, so I didn't really know you have a small computer.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Well, so I didn't really know you have a small computer.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Well, so I didn't really know you have a small computer.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"It's like.\", \"\", false]",
+   "dicte": "It's like.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"It's like.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "It's like.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"You are.\", \"\", false]",
+   "dicte": "You are.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"You are.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "You are.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"That's it. Okay.\", \"\", false]",
+   "dicte": "That's it. Okay.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"That's it. Okay.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "That's it. Okay.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"C'est tout, merci.\", \"\", false]",
+   "dicte": "C'est tout, merci.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"C'est tout, merci.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "C'est tout, merci.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je ne te donne pas l'autorisation de relancer le système.\", \"\", false]",
+   "dicte": "Je ne te donne pas l'autorisation de relancer le système.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je ne te donne pas l'autorisation de relancer le système.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Je ne te donne pas l'autorisation de relancer le système.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"The Jasper\", \"\", false]",
+   "dicte": "The Jasper",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"The Jasper\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "The Jasper",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Zero quiz plus petit que zero quizon.\", \"\", false]",
+   "dicte": "Zero quiz plus petit que zero quizon.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Zero quiz plus petit que zero quizon.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Zero quiz plus petit que zero quizon.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Gavon Du\", \"\", false]",
+   "dicte": "Gavon Du",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Gavon Du\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Gavon Du",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe.\", \"\", false]",
+   "dicte": "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.\", \"\", false]",
+   "dicte": "Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Là, je ne te donne pas l'autorisation de relancer le système de si tôt.\", \"\", false]",
+   "dicte": "Là, je ne te donne pas l'autorisation de relancer le système de si tôt.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Là, je ne te donne pas l'autorisation de relancer le système de si tôt.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Là, je ne te donne pas l'autorisation de relancer le système de si tôt.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Si tu regardes les logs que je viens de t'envoyer\", \"\", false]",
+   "dicte": "Si tu regardes les logs que je viens de t'envoyer",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Si tu regardes les logs que je viens de t'envoyer\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Si tu regardes les logs que je viens de t'envoyer",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Okay merci, c'est bien.\", \"\", false]",
+   "dicte": "Okay merci, c'est bien.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Okay merci, c'est bien.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Okay merci, c'est bien.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Okay.\", \"\", false]",
+   "dicte": "Okay.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Okay.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Okay.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Et donc je lui ai dit qu'on pouvait partir vers dix-huit heures\", \"\", false]",
+   "dicte": "Et donc je lui ai dit qu'on pouvait partir vers dix-huit heures",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Et donc je lui ai dit qu'on pouvait partir vers dix-huit heures\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Et donc je lui ai dit qu'on pouvait partir vers dix-huit heures",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans l'écran des paramètres et règle la luminosité à 60.\", \"\", false]",
+   "dicte": "Va dans l'écran des paramètres et règle la luminosité à 60.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans l'écran des paramètres et règle la luminosité à 60.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va dans l'écran des paramètres et règle la luminosité à 60.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre les paramètres, va dans système, écran, et baisse la luminosité.\", \"\", false]",
+   "dicte": "Ouvre les paramètres, va dans système, écran, et baisse la luminosité.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre les paramètres, va dans système, écran, et baisse la luminosité.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre les paramètres, va dans système, écran, et baisse la luminosité.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre les paramètres, va dans système, écran.\", \"\", false]",
+   "dicte": "Ouvre les paramètres, va dans système, écran.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre les paramètres, va dans système, écran.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre les paramètres, va dans système, écran.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse la luminosité.\", \"\", false]",
+   "dicte": "Baisse la luminosité.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse la luminosité.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Baisse la luminosité.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Augmente un peu la luminosité.\", \"\", false]",
+   "dicte": "Augmente un peu la luminosité.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Augmente un peu la luminosité.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Augmente un peu la luminosité.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Réduis la luminosité.\", \"\", false]",
+   "dicte": "Réduis la luminosité.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Réduis la luminosité.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Réduis la luminosité.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets la luminosité à 50.\", \"\", false]",
+   "dicte": "Mets la luminosité à 50.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets la luminosité à 50.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Mets la luminosité à 50.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse la luminosité au minimum.\", \"\", false]",
+   "dicte": "Baisse la luminosité au minimum.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse la luminosité au minimum.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Baisse la luminosité au minimum.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Diminue la luminosité au minimum.\", \"\", false]",
+   "dicte": "Diminue la luminosité au minimum.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Diminue la luminosité au minimum.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Diminue la luminosité au minimum.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Augmente la luminosité au maximum.\", \"\", false]",
+   "dicte": "Augmente la luminosité au maximum.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Augmente la luminosité au maximum.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Augmente la luminosité au maximum.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets la luminosité au maximum.\", \"\", false]",
+   "dicte": "Mets la luminosité au maximum.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Mets la luminosité au maximum.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Mets la luminosité au maximum.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le mode avion.\", \"\", false]",
+   "dicte": "Active le mode avion.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le mode avion.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Active le mode avion.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Désactive le mode avion.\", \"\", false]",
+   "dicte": "Désactive le mode avion.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Désactive le mode avion.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Désactive le mode avion.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le wi-fi.\", \"\", false]",
+   "dicte": "Active le wi-fi.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le wi-fi.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Active le wi-fi.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Coupe le wi-fi.\", \"\", false]",
+   "dicte": "Coupe le wi-fi.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Coupe le wi-fi.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Coupe le wi-fi.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le bluetooth.\", \"\", false]",
+   "dicte": "Active le bluetooth.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le bluetooth.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Active le bluetooth.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le mode sombre.\", \"\", false]",
+   "dicte": "Active le mode sombre.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Active le mode sombre.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Active le mode sombre.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Désactive le mode sombre.\", \"\", false]",
+   "dicte": "Désactive le mode sombre.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Désactive le mode sombre.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Désactive le mode sombre.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Remets le mode clair.\", \"\", false]",
+   "dicte": "Remets le mode clair.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Remets le mode clair.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Remets le mode clair.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans les paramètres et active le mode sombre.\", \"\", false]",
+   "dicte": "Va dans les paramètres et active le mode sombre.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans les paramètres et active le mode sombre.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va dans les paramètres et active le mode sombre.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Coupe le son.\", \"\", false]",
+   "dicte": "Coupe le son.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Coupe le son.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Coupe le son.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse la luminosité et coupe le son.\", \"\", false]",
+   "dicte": "Baisse la luminosité et coupe le son.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Baisse la luminosité et coupe le son.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Baisse la luminosité et coupe le son.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Remets le son.\", \"\", false]",
+   "dicte": "Remets le son.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Remets le son.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Remets le son.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre Spotify et joue Drake.\", \"\", false]",
+   "dicte": "Ouvre Spotify et joue Drake.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre Spotify et joue Drake.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre Spotify et joue Drake.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes et tape bonjour.\", \"\", false]",
+   "dicte": "Ouvre le bloc-notes et tape bonjour.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes et tape bonjour.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre le bloc-notes et tape bonjour.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes, tape bonjour, puis ferme-le.\", \"\", false]",
+   "dicte": "Ouvre le bloc-notes, tape bonjour, puis ferme-le.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Ouvre le bloc-notes, tape bonjour, puis ferme-le.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Ouvre le bloc-notes, tape bonjour, puis ferme-le.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans les applications installées, cherche VLC et désinstalle-le.\", \"\", false]",
+   "dicte": "Va dans les applications installées, cherche VLC et désinstalle-le.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Va dans les applications installées, cherche VLC et désinstalle-le.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Va dans les applications installées, cherche VLC et désinstalle-le.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Désinstalle VLC.\", \"\", false]",
+   "dicte": "Désinstalle VLC.",
+   "contexte": "",
+   "tache": false
+  },
+  {
+   "cle": "[\"Désinstalle VLC.\", \"\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Désinstalle VLC.",
+   "contexte": "\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Cherche VLC.\", \"INDICE : « VLC media player » est une application installée sur ce PC : ce n'est pas un titre de musique. Une fenêtre de l'utilisateur est ouverte : « cherche » se fait dans cette fenêtre (navigate, app = null).\\nFENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »\", false]",
+   "dicte": "Cherche VLC.",
+   "contexte": "INDICE : « VLC media player » est une application installée sur ce PC : ce n'est pas un titre de musique. Une fenêtre de l'utilisateur est ouverte : « cherche » se fait dans cette fenêtre (navigate, app = null).\nFENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »",
+   "tache": false
+  },
+  {
+   "cle": "[\"Cherche VLC.\", \"INDICE : « VLC media player » est une application installée sur ce PC : ce n'est pas un titre de musique. Une fenêtre de l'utilisateur est ouverte : « cherche » se fait dans cette fenêtre (navigate, app = null).\\nFENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »\\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\", false]",
+   "dicte": "Cherche VLC.",
+   "contexte": "INDICE : « VLC media player » est une application installée sur ce PC : ce n'est pas un titre de musique. Une fenêtre de l'utilisateur est ouverte : « cherche » se fait dans cette fenêtre (navigate, app = null).\nFENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »\nFENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »",
+   "tache": false
+  }
+ ]
+}

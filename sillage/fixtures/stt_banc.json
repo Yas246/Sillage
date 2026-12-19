@@ -1,0 +1,1920 @@
+[
+ {
+  "wav": "009ee6c8b5fc7298.wav",
+  "texte": "Couple Wi-Fi.",
+  "temoin": "Coupe le Wi-Fi.",
+  "accord": 0.92,
+  "motif": "ok"
+ },
+ {
+  "wav": "02cca8a87b5c1365.wav",
+  "texte": "Ouvre le bloc-notes.",
+  "temoin": "Ouvre le bloc note.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "032a91a9c45560f8.wav",
+  "texte": "Je te dis à tout à l'heure.",
+  "temoin": "Je te dis à tout à l’heure.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "03aeacdcfd1a23f0.wav",
+  "texte": "Prenez le son.",
+  "temoin": "Prenez le son.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "05a00330232919d2.wav",
+  "texte": "Va dans réseau et Internet.",
+  "temoin": "va dans réseau et Internet.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "0667e81347d219da.wav",
+  "texte": "Mets-moi sur le bureau.",
+  "temoin": "Mais moi sur le bureau.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "07576d21eadf1316.wav",
+  "texte": "Tape bonjour le monde.",
+  "temoin": "Top bonjour le monde.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "07b7d7252d7a3208.wav",
+  "texte": "Écrit pense bête course.",
+  "temoin": "Décrit pense bête course.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "084291db81817b8e.wav",
+  "texte": "Va dans l'onglet Wikipedia.",
+  "temoin": "Va dans l’onglet Wikipédia.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "09b2b6c853bb0c91.wav",
+  "texte": "Mets-moi sur le bureau.",
+  "temoin": "Mais moi sur le bureau.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "09d61dd8ead5e397.wav",
+  "texte": "C'était bien hier.",
+  "temoin": "C’était bien hier.",
+  "accord": 0.94,
+  "motif": "ok"
+ },
+ {
+  "wav": "0a6e531a0ff36f83.wav",
+  "texte": "Passe sur zen.",
+  "temoin": "Passe sur Zen.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "0afed87a8fbcded6.wav",
+  "texte": "Supprim Discorps.",
+  "temoin": "Supprime Discore.",
+  "accord": 0.88,
+  "motif": "ok"
+ },
+ {
+  "wav": "0d31797e81728e59.wav",
+  "texte": "Monte le volume.",
+  "temoin": "Monte le volume.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "0d9b03182b587c88.wav",
+  "texte": "Mais en sourdine.",
+  "temoin": "Mais en Sourdine.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "0e8c1a387461d5c6.wav",
+  "texte": "Tape bonjour le monde.",
+  "temoin": "Tap bonjour le monde.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "12c2d57cdfb621bf.wav",
+  "texte": "Baisse le volume de Windows.",
+  "temoin": "Baisse le volume de Windows.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "14ba7dc221a73332.wav",
+  "texte": "",
+  "temoin": "Lorsquing Sony Ad.",
+  "accord": 0.65,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "14f81a9bd9004e20.wav",
+  "texte": "",
+  "temoin": "Pauvre spetitifaï.",
+  "accord": 0.67,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "15570b95ae8b22d5.wav",
+  "texte": "Couple son.",
+  "temoin": "Coupe le son.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "16bcb3920271c1cf.wav",
+  "texte": "Gavondu.",
+  "temoin": "Gain vendu.",
+  "accord": 0.71,
+  "motif": "ok"
+ },
+ {
+  "wav": "170bffca0e59e69f.wav",
+  "texte": "Je te dis à tout à l'heure.",
+  "temoin": "Je te dis à tout à l’heure.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "1725881ba38e2aa4.wav",
+  "texte": "Si tu regardes les logs que je viens de t'envoyer.",
+  "temoin": "Si tu regardes les lobes que je viens de t’envoyer.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "175c90c83be3631b.wav",
+  "texte": "Enlève la sourdine.",
+  "temoin": "Enlève la sourdine.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "17d2c33f4e3eadfc.wav",
+  "texte": "Baisse la luminosité.",
+  "temoin": "Baisse la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "17e1d93630988516.wav",
+  "texte": "Va dans les paramètres, application installée, cherche VLC et désinstalle-le.",
+  "temoin": "va dans les paramètres application installée, cherche VLC et désinstalle-le.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "1842e2042d8008b3.wav",
+  "texte": "Joe du jazz.",
+  "temoin": "Joue du jazz.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "1994ac9a6f3111a7.wav",
+  "texte": "Bascule le mode avion.",
+  "temoin": "Bascule le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "19b30805780c3741.wav",
+  "texte": "Agrandis-le.",
+  "temoin": "Agrandis-le.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "1a394f7a27c29c8a.wav",
+  "texte": "Je veux entendre something good to give.",
+  "temoin": "Je veux entendre Summting God Tougive.",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "1a66f80d5ea96f04.wav",
+  "texte": "Ok merci, c'est bien.",
+  "temoin": "Ok, merci, c’est bien.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "1b2e818262fe4197.wav",
+  "texte": "Arrête-toi.",
+  "temoin": "Arrête-toi.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "1b49f8ca42c0286f.wav",
+  "texte": "Ouvre le bloc notes.",
+  "temoin": "Ouvre le bloc note.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "1bf1ef7e6f950850.wav",
+  "texte": "Active le mode d'avion.",
+  "temoin": "Active le mode d’avion.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "1c34eb184737e82e.wav",
+  "texte": "Passe sur zen.",
+  "temoin": "Passe sur Zen.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "1c509dea66352e4d.wav",
+  "texte": "",
+  "temoin": "Yohar",
+  "accord": 0.67,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "1e5bbb0d423f8011.wav",
+  "texte": "Baisse la luminosité.",
+  "temoin": "Baisse la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "1ee2b76aa585fb7d.wav",
+  "texte": "Overworld",
+  "temoin": "Ouvre Word",
+  "accord": 0.74,
+  "motif": "ok"
+ },
+ {
+  "wav": "20e261e17ca19f34.wav",
+  "texte": "Tap bonjour le monde.",
+  "temoin": "Tap bonjour le monde.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "2408728850b20a9d.wav",
+  "texte": "Note ceci, rendez-vous à midi.",
+  "temoin": "Note ceci, rendez-vous à midi.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "24ec9f8d6ce9ef3e.wav",
+  "texte": "Ouvre les paramètres et va dans la section système.",
+  "temoin": "Ouvre les paramètres et va dans la section système.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "2698f8ae6e26478c.wav",
+  "texte": "It's like",
+  "temoin": "Hits like",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "2732c90cb63d3fd7.wav",
+  "texte": "Mais le Wi-Fi hors service.",
+  "temoin": "Mais le Wi-Fi hors service.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "281543821c03e389.wav",
+  "texte": "Agrandis le terminal.",
+  "temoin": "Agrandit le terminal.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "28c0925546125495.wav",
+  "texte": "Ferme la fenêtre.",
+  "temoin": "Ferme la fenêtre.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "29064f783810a1a9.wav",
+  "texte": "Lance amour plastique.",
+  "temoin": "Lance amour plastique.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "2c73ed1a23eb23e7.wav",
+  "texte": "Lansking Sony a day.",
+  "temoin": "Lanceking Sony Aday.",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "2c8266b5334f1a62.wav",
+  "texte": "Va sur YouTube.",
+  "temoin": "va sur YouTube.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "2d3f8e949ca1b8a8.wav",
+  "texte": "It's like.",
+  "temoin": "Hits like",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "2d59a0e903558899.wav",
+  "texte": "Mets de la musique.",
+  "temoin": "Mais de la musique.",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "2e5efd69e86d1e80.wav",
+  "texte": "Le train de dix-huit heures est-il à l'heure?",
+  "temoin": "Le train de dix-huit heures est-il à l’heure?",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "3346c17c0ed99fc3.wav",
+  "texte": "Éteins la luminosité.",
+  "temoin": "Éteint la luminosité.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "340ad67c1721d273.wav",
+  "texte": "Je veux écouter non-stop de Drek.",
+  "temoin": "Je veux écouter Non Stop de Dreyk.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "3490ba49cc3cca02.wav",
+  "texte": "Va dans les paramètres, côté application, pour désinstaller.",
+  "temoin": "va dans les paramètres côté application pour désinstaller.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "35d0a6dafc610a90.wav",
+  "texte": "Où sont mes clés?",
+  "temoin": "Où sont mes clés?",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "38020ae064daff44.wav",
+  "texte": "Ouvre les paramètres Windows et va dans Bluetooth.",
+  "temoin": "Ouvre les paramètres Windows et va dans Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "3823a8200e7da85d.wav",
+  "texte": "Va dans réseau et Internet.",
+  "temoin": "va dans réseau et Internet.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "39b3b681122e3649.wav",
+  "texte": "",
+  "temoin": "Pitt",
+  "accord": 0.5,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "39bcf4fff1309063.wav",
+  "texte": "Coupe le Bluetooth s'il te plaît.",
+  "temoin": "Coupe le Bluetooth s’il te plaît.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "3a2c5007e1451f7c.wav",
+  "texte": "Va dans l'écran des paramètres et règle la luminosité A60.",
+  "temoin": "Va dans l’écran des paramètres et règle la luminosité à soixante.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "3a997cc85beab4e0.wav",
+  "texte": "Overworld.",
+  "temoin": "Ouvre Word.",
+  "accord": 0.74,
+  "motif": "ok"
+ },
+ {
+  "wav": "3b110684c6ebd24b.wav",
+  "texte": "Chanson d'avant.",
+  "temoin": "Chanson d’avant.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "3d695565b3d9e430.wav",
+  "texte": "C'est tout, merci.",
+  "temoin": "C’est tout, merci.",
+  "accord": 0.94,
+  "motif": "ok"
+ },
+ {
+  "wav": "3e4a2baf4faa6c51.wav",
+  "texte": "Arrête.",
+  "temoin": "Arrête.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "3ef265d8232bf5ae.wav",
+  "texte": "C'était bien hier.",
+  "temoin": "C’était bien hier.",
+  "accord": 0.94,
+  "motif": "ok"
+ },
+ {
+  "wav": "3f83571b76ab0f1b.wav",
+  "texte": "Ouvre le bloc-notes, tape Bonjour, puis ferme-le.",
+  "temoin": "Ouvre le bloc note, tape bonjour, puis ferme-le.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "4012682d20a33a72.wav",
+  "texte": "Diminue la luminosité.",
+  "temoin": "Diminue la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "43b7b1a1661feec5.wav",
+  "texte": "Cherche vlc.",
+  "temoin": "Chez HVLC.",
+  "accord": 0.7,
+  "motif": "ok"
+ },
+ {
+  "wav": "43c73fc92b0e86b9.wav",
+  "texte": "Note-moi rendez-vous chez le dentiste jeudi à 18h.",
+  "temoin": "Note-moi rendez-vous chez le dentiste jeudi à dix-huit heures.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "43fa8f361317a96b.wav",
+  "texte": "Parê.",
+  "temoin": "Parette",
+  "accord": 0.73,
+  "motif": "ok"
+ },
+ {
+  "wav": "44924728bbe341db.wav",
+  "texte": "Attends, je te rappelle.",
+  "temoin": "Attends je te rappelle.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "44c4fd2520b9ccc6.wav",
+  "texte": "Ferme les paramètres.",
+  "temoin": "Ferme les paramètres.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "45cf04e7a88b33fd.wav",
+  "texte": "Je ne te donne pas l'autorisation de relancer le système.",
+  "temoin": "Je ne te donne pas l’autorisation de relancer le système.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "46e65cc64df6b419.wav",
+  "texte": "Désinstalle VLC.",
+  "temoin": "Désinstalle VLC.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4712017b9c1a626b.wav",
+  "texte": "Change de musique.",
+  "temoin": "Change de musique.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4951cf2f5470cc61.wav",
+  "texte": "Joue cette chanson.",
+  "temoin": "Joue cette chanson.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4a4ea37c2e0ec581.wav",
+  "texte": "Agrandis-le.",
+  "temoin": "Agrandis-le.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4b2ade10e8e8039c.wav",
+  "texte": "Baisse le volume.",
+  "temoin": "Baisse le volume.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4d0f1a68fd6eba95.wav",
+  "texte": "Passe à la suivante.",
+  "temoin": "Passe à la suivante.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4d97b20cd643bb85.wav",
+  "texte": "Désinstalle VLC.",
+  "temoin": "Désinstall VLC.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "4eceb70cf5610572.wav",
+  "texte": "Tape, rendez-vous chez le dentiste jeudi à 18h.",
+  "temoin": "Tape, rendez-vous chez le dentiste jeudi à 18h.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4f3e4c15a598f3ec.wav",
+  "texte": "Désinstalle VLC.",
+  "temoin": "Désinstalle VLC.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4fa06fad727f79b1.wav",
+  "texte": "Où sont mes clés?",
+  "temoin": "Où sont mes clés?",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "4fbc6106751b48e4.wav",
+  "texte": "Descend le son de Windows.",
+  "temoin": "Descend le son de Windows.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "52ac5309086c366a.wav",
+  "texte": "Ouvre les paramètres, va dans Systèmes, Écrans.",
+  "temoin": "Ouvre les paramètres, va dans système, écran.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "52e1278d29c6837f.wav",
+  "texte": "Va dans l'onglet musique.",
+  "temoin": "Va dans l’onglet musique.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "544e2967f0903321.wav",
+  "texte": "Supprime Discord.",
+  "temoin": "Supprime Discore.",
+  "accord": 0.94,
+  "motif": "ok"
+ },
+ {
+  "wav": "553b9c17c373c253.wav",
+  "texte": "Cherche King Sony Hade.",
+  "temoin": "Cherche King Sony Aday.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "555fa8a9bb8dd8df.wav",
+  "texte": "Éteins la luminosité.",
+  "temoin": "Éteint la luminosité.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "568182d47f31eb41.wav",
+  "texte": "Désinstalle.",
+  "temoin": "Désinstalle",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "582a3ae993b35fce.wav",
+  "texte": "Baisse la luminosité de l'écran.",
+  "temoin": "Baisse la luminosité de l’écran.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "5832bfa114f1cf84.wav",
+  "texte": "",
+  "temoin": "Iniway, Itoi s’aggrett Day.",
+  "accord": 0.68,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "58ac525d05cad88a.wav",
+  "texte": "Baisse le volume de Windows.",
+  "temoin": "Baisse le volume de Windows.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "59036b727700c234.wav",
+  "texte": "Désinstalle VLC.",
+  "temoin": "Désinstalle VLC.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "5a395705e44880f7.wav",
+  "texte": "Blanc Roubs.",
+  "temoin": "Lance Robes",
+  "accord": 0.82,
+  "motif": "ok"
+ },
+ {
+  "wav": "5a8d58785db8cfad.wav",
+  "texte": "Ouvre le gestionnaire de tâches.",
+  "temoin": "Ouvre le gestionnaire de tâche.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "601649cf984204d3.wav",
+  "texte": "0 quiz plus petit que 0 quizon.",
+  "temoin": "Zéro quiz plus petit que zéro qu’ils ont.",
+  "accord": 0.76,
+  "motif": "ok"
+ },
+ {
+  "wav": "60c084bd12af60cc.wav",
+  "texte": "C'est trop fort.",
+  "temoin": "C’est trop fort.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "61bd03a310ba1631.wav",
+  "texte": "Ouvre au Bs.",
+  "temoin": "Ouvre Obs.",
+  "accord": 0.8,
+  "motif": "ok"
+ },
+ {
+  "wav": "62833f7b64d86609.wav",
+  "texte": "Baisse l'écran.",
+  "temoin": "Baisse l’écran.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "62a4b28f785b74dd.wav",
+  "texte": "Passe en mode avion.",
+  "temoin": "Passe en mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "63704bb837981ee6.wav",
+  "texte": "Enlève le mode avion.",
+  "temoin": "Enlève le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6446acc85a97c538.wav",
+  "texte": "Active le wifi.",
+  "temoin": "Active le Wi-Fi.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "6499d6f1d3254436.wav",
+  "texte": "Oui je suis en route, j'arrive dans 20 minutes, il y a beaucoup de circulation sur le pont.",
+  "temoin": "Oui, je suis en route, j’arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "6599772d5ef49abb.wav",
+  "texte": "Cherche King Sony Hade.",
+  "temoin": "Cherche King Sony Aday.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "66804655c48d0711.wav",
+  "texte": "Ouvre la personnalisation des paramètres.",
+  "temoin": "Ouvre la personnalisation des paramètres.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "66a1f82c99ff8098.wav",
+  "texte": "Remets la luminosité à fond.",
+  "temoin": "Remets la luminosité à fond.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "66be18334ffb0354.wav",
+  "texte": "zéro sept soixante-six douze quarante-huit zéro trois",
+  "temoin": "zéro sept soixante-six douze quarante-huit zéro trois.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "66ca8c393b2ef7a8.wav",
+  "texte": "Va dans l'onglet musique.",
+  "temoin": "Va dans l’onglet musique.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "6814f83aa83cc7b2.wav",
+  "texte": "Atténue la luminosité.",
+  "temoin": "Atténue la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "686028e47c67d855.wav",
+  "texte": "Écrit pens bête course.",
+  "temoin": "Écrit pense bête course.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "68bec8efeecdc0ed.wav",
+  "texte": "Augmente la luminosité.",
+  "temoin": "Augmente la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "69279846703d69c0.wav",
+  "texte": "Affichez au bureau.",
+  "temoin": "Affiche le bureau.",
+  "accord": 0.86,
+  "motif": "ok"
+ },
+ {
+  "wav": "6a3c2833142d96cc.wav",
+  "texte": "Mets le wifi hors service.",
+  "temoin": "Mais le Wi-Fi hors service.",
+  "accord": 0.9,
+  "motif": "ok"
+ },
+ {
+  "wav": "6b0d56b683ded459.wav",
+  "texte": "Écrire recette de poulet dans la barre de recherche.",
+  "temoin": "Écrit recep de poulet dans la barre de recherche.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "6b17eb76bde048d3.wav",
+  "texte": "Descend le son de Windows.",
+  "temoin": "Descend le son de Windows.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6b2a656e72e421f4.wav",
+  "texte": "Note ceci, rendez-vous à midi.",
+  "temoin": "Note ceci, rendez-vous à midi.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6bb10306e47f15e8.wav",
+  "texte": "Diminue la luminosité au minimum.",
+  "temoin": "Diminue la luminosité au minimum.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6bb5d4d7b2b9e30f.wav",
+  "texte": "Ouvre les paramètres Windows et va dans Bluetooth.",
+  "temoin": "Ouvre les paramètres Windows et va dans Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6bcfa75727d26b78.wav",
+  "texte": "Ouvre youtube.com",
+  "temoin": "Ouvre YouTube.com.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6d3a8631d1c794b6.wav",
+  "texte": "",
+  "temoin": "Réduis-le.",
+  "accord": 0.47,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "6dce35a196bbf958.wav",
+  "texte": "Oui je suis en route, j'arrive dans 20 minutes, il y a beaucoup de circulation sur le pont.",
+  "temoin": "Oui, je suis en route, j’arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "6ded239874c3d880.wav",
+  "texte": "Ouvre le gestionnaire des tâches.",
+  "temoin": "Ouvre le gestionnaire des tâches.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6df9e4d4d46a6aab.wav",
+  "texte": "Agrandis le terminal.",
+  "temoin": "Agrandit le terminal.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "6eae23054da9f577.wav",
+  "texte": "Monte le volume.",
+  "temoin": "Monte le volume.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "6f56effc2cd305f3.wav",
+  "texte": "Mets la luminosité à 60.",
+  "temoin": "Mais la luminosité a soixante.",
+  "accord": 0.9,
+  "motif": "ok"
+ },
+ {
+  "wav": "70a496fb284bed77.wav",
+  "texte": "Montre le bureau.",
+  "temoin": "Montre le bureau.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "726fdb8ecc58cd4a.wav",
+  "texte": "Va dans l'écran des paramètres et règle la luminosité A60.",
+  "temoin": "Va dans l’écran des paramètres et règle la luminosité A60.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "72e1b9de774aac80.wav",
+  "texte": "Zépt soixante-six douze quarante-huit zéro trois.",
+  "temoin": "Zéro sept soixante-six douze quarante-huit zéro trois.",
+  "accord": 0.78,
+  "motif": "ok"
+ },
+ {
+  "wav": "73a4d7a4a18fc178.wav",
+  "texte": "Reviens sur Spotify.",
+  "temoin": "Reviens sur Spetify.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "7460b7825d4357d2.wav",
+  "texte": "Titre suivant.",
+  "temoin": "Titre suivant.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "749fa5f5e5e8f434.wav",
+  "texte": "Couple son.",
+  "temoin": "Coupe le son.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "78b8b7d770343b11.wav",
+  "texte": "Revient à la chanson précédente.",
+  "temoin": "Reviens à la chanson précédente.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "7912cba6194e4778.wav",
+  "texte": "Ouvre les paramètres et va dans la section système.",
+  "temoin": "Ouvre les paramètres et va dans la section système.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "795f062c2866a750.wav",
+  "texte": "Baisse le volume.",
+  "temoin": "Baisse le volume.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "7d854740828dce0e.wav",
+  "texte": "Cherche vlc.",
+  "temoin": "Cherche VLC.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "7f0a26e291eb8d0b.wav",
+  "texte": "Ouvre le bloc-notes, tape Bonjour, puis ferme-le.",
+  "temoin": "Ouvre le bloc note, tape bonjour, puis ferme-le.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "80ad8997b4653012.wav",
+  "texte": "Ouvra Spotify.",
+  "temoin": "Ouvrage Potify.",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "8112cf901087c169.wav",
+  "texte": "Active le mode avion.",
+  "temoin": "Active le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "822dc6a10ef3eaa1.wav",
+  "texte": "Mais pause.",
+  "temoin": "Mais pause",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "82c2a69db92e509a.wav",
+  "texte": "Réduit le bloc-notes.",
+  "temoin": "Réduit le bloc note.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "83cfd9d25d8685b2.wav",
+  "texte": "Ouvre Spotify.",
+  "temoin": "Pauvre spetitif.",
+  "accord": 0.71,
+  "motif": "ok"
+ },
+ {
+  "wav": "842050b111650e58.wav",
+  "texte": "Note-moi rendez-vous chez le dentiste jeudi à 18h.",
+  "temoin": "Note-moi rendez-vous chez le dentiste jeudi à 18h.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "850a78d4e38648a3.wav",
+  "texte": "Jeudrec.",
+  "temoin": "Jeu Drek",
+  "accord": 0.8,
+  "motif": "ok"
+ },
+ {
+  "wav": "862918581c967e2a.wav",
+  "texte": "Active le wifi.",
+  "temoin": "Active le Wi-Fi.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "881cd50855c38b9a.wav",
+  "texte": "Désinstalle cette zip.",
+  "temoin": "Désinstalle cette zip.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "88eb6f93cc846e2b.wav",
+  "texte": "Ouvre les paramètres et va dans les applications installées.",
+  "temoin": "Ouvre les paramètres et va dans les applications installées.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "894f6fb71c11223b.wav",
+  "texte": "Augmente la luminosité.",
+  "temoin": "Augmente la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "89688d4e8a94c8e1.wav",
+  "texte": "Suivant.",
+  "temoin": "Suivant.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "89c71742a2c64f65.wav",
+  "texte": "Ouvre les paramètres.",
+  "temoin": "Ouvre les paramètres.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "89d2e16acb073882.wav",
+  "texte": "Mais la chanson d'avant.",
+  "temoin": "Mais la chanson d’avant.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "8a3b478d16123276.wav",
+  "texte": "Enlève le mode avion.",
+  "temoin": "Enlève le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "8f225766eec1b579.wav",
+  "texte": "Bascule le mode avion.",
+  "temoin": "Bascule le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "8fffa2d05b35f251.wav",
+  "texte": "Revient à la chanson précédente.",
+  "temoin": "Reviens à la chanson précédente.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "9122eee2949f4f03.wav",
+  "texte": "Désinstalle VLC.",
+  "temoin": "Désinstall VLC.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "9237d5b062edee3f.wav",
+  "texte": "Remets le son comme avant.",
+  "temoin": "Remets le son comme avant.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "92edd6439ca293ba.wav",
+  "texte": "Merci beaucoup.",
+  "temoin": "Merci beaucoup.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "94ec459a6c77c84a.wav",
+  "texte": "Arrête-toi.",
+  "temoin": "Arrête-toi.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "95cbbc3d1933d293.wav",
+  "texte": "Active le mode d'ion.",
+  "temoin": "Active le mode d’avion.",
+  "accord": 0.9,
+  "motif": "ok"
+ },
+ {
+  "wav": "97e491763559d35c.wav",
+  "texte": "Chanson d'avant.",
+  "temoin": "Chanson d’avant.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "982302056013b3cc.wav",
+  "texte": "The Jasper.",
+  "temoin": "The Jasper",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "99102ad3db7dcaad.wav",
+  "texte": "Agrandis la fenêtre.",
+  "temoin": "Agrandit la fenêtre.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "9a65930f47044275.wav",
+  "texte": "Reviens sur Spotify.",
+  "temoin": "Reviens sur Spetify.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "9bb369173ba50bc2.wav",
+  "texte": "C'est trop fort.",
+  "temoin": "C’est trop fort.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "a14f80a9b1a56819.wav",
+  "texte": "The Jasper.",
+  "temoin": "The Jasper",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "a1c7d5899950ff24.wav",
+  "texte": "Désactive le Bluetooth.",
+  "temoin": "Désactive le Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "a2011a98fd0b5c95.wav",
+  "texte": "Écris recette de poulet dans la barre de recherche.",
+  "temoin": "Écrit recette de poulet dans la barre de recherche.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "a417e67b8bf0bea3.wav",
+  "texte": "Atténue la luminosité.",
+  "temoin": "Atténue la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "a63ed55bc1c30b2d.wav",
+  "texte": "Ouvre le gestionnaire de tâches.",
+  "temoin": "Ouvre le gestionnaire de tâche.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "a6ca28598b2b4135.wav",
+  "texte": "Mets de la musique.",
+  "temoin": "Mais de la musique.",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "a9ce226b2dccfd81.wav",
+  "texte": "Va dans les paramètres, application installée, cherche VLC et désinstalle-le.",
+  "temoin": "va dans les paramètres application installées, cherche VLC et désinstalle-le.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "aa055ffdac671b0b.wav",
+  "texte": "Je ne te donne pas l'autorisation de relancer le système.",
+  "temoin": "Je ne te donne pas l’autorisation de relancer le système.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "aae1c2128d057a57.wav",
+  "texte": "Monte le volume.",
+  "temoin": "Monte le volume.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "aae902e22d59c6cb.wav",
+  "texte": "Ouvre la calculatrice.",
+  "temoin": "Ouvre la calculatrice.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "aaec6e65435b9b75.wav",
+  "texte": "Augmente la luminosité au maximum.",
+  "temoin": "Augmente la luminosité au maximum.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "aaf71b40c6f0cd5d.wav",
+  "texte": "Augmente la luminosité au maximum.",
+  "temoin": "Augmente la luminosité au maximum.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "acedf76e6a71b216.wav",
+  "texte": "Active le Bluetooth.",
+  "temoin": "Active le Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "ad1c19400984e2f5.wav",
+  "texte": "Agrandis la fenêtre.",
+  "temoin": "Agrandit la fenêtre.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "aebb845f60c5464a.wav",
+  "texte": "Passe en mode avion.",
+  "temoin": "Passe en mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "af767ca0429eb486.wav",
+  "texte": "Baisse la luminosité de l'écran.",
+  "temoin": "Baisse la luminosité de l’écran.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "af7babb737ba7fc6.wav",
+  "texte": "Augmente un peu la luminosité.",
+  "temoin": "Augmente un peu la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "b0c13c7ede1d927f.wav",
+  "texte": "",
+  "temoin": "Kit",
+  "accord": 0.29,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "b1b7892772185a4f.wav",
+  "texte": "Désinstalle cette zip.",
+  "temoin": "Désinstalle cette zip",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "b25b543dcd1024ee.wav",
+  "texte": "Réduit la luminosité.",
+  "temoin": "Réduit la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "b2a5a5c3f590f59a.wav",
+  "texte": "Tap bonjour le monde.",
+  "temoin": "Tape bonjour le monde.",
+  "accord": 0.98,
+  "motif": "ok"
+ },
+ {
+  "wav": "b351c489912e1516.wav",
+  "texte": "Ouvre les paramètres et va dans les applications installées.",
+  "temoin": "Ouvre les paramètres et va dans les applications installées.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "b451a32714590b59.wav",
+  "texte": "Ouvra Spotify.",
+  "temoin": "Ouvrage Spotify.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "b453f28cc8a2695e.wav",
+  "texte": "Remets le son comme avant.",
+  "temoin": "Remets le son comme avant.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "b5079daa738f1956.wav",
+  "texte": "Blanc Obs.",
+  "temoin": "Lance Robes.",
+  "accord": 0.8,
+  "motif": "ok"
+ },
+ {
+  "wav": "b601fa9e2751e525.wav",
+  "texte": "Suivant.",
+  "temoin": "Suivant.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "b65e509e1fe3b4d6.wav",
+  "texte": "Cherche VLC.",
+  "temoin": "Cherche VLC.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "ba00f34dfd578345.wav",
+  "texte": "Ouvre la personnalisation des paramètres.",
+  "temoin": "Ouvre la personnalisation des paramètres.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "bd76edb41d1ebede.wav",
+  "texte": "C'est tout, merci.",
+  "temoin": "C’est tout, merci.",
+  "accord": 0.94,
+  "motif": "ok"
+ },
+ {
+  "wav": "be1879740528ab0d.wav",
+  "texte": "Ferme les paramètres.",
+  "temoin": "Ferme les paramètres.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "be37369040dd9e1f.wav",
+  "texte": "Clique sur le bouton Enregistrer.",
+  "temoin": "Clique sur le bouton enregistrer.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "be8b416827edca02.wav",
+  "texte": "Couple Wi-Fi",
+  "temoin": "Coupe le Wi-Fi.",
+  "accord": 0.92,
+  "motif": "ok"
+ },
+ {
+  "wav": "c1502f5680cf245f.wav",
+  "texte": "Clique sur le bouton Enregistrer.",
+  "temoin": "Clique sur le bouton enregistrer.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c249b43da3aa4f10.wav",
+  "texte": "Désinstalle Specify.",
+  "temoin": "Désinstalle Spetify.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "c3314bd879cd38d7.wav",
+  "texte": "Merci beaucoup.",
+  "temoin": "Merci beaucoup.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c387fecce2d3b1f5.wav",
+  "texte": "Diminue la luminosité.",
+  "temoin": "Diminue la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c403ed466277ffb3.wav",
+  "texte": "Jeudrec.",
+  "temoin": "Jeu Drek",
+  "accord": 0.8,
+  "motif": "ok"
+ },
+ {
+  "wav": "c57f476dd28f7b5e.wav",
+  "texte": "Joe du jazz.",
+  "temoin": "Joue du jazz.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "c586a74fb027e02b.wav",
+  "texte": "Désactive le mode avion.",
+  "temoin": "Désactive le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c610c5ae84d71ccd.wav",
+  "texte": "Augmente un peu la luminosité.",
+  "temoin": "Augmente un peu la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c635f62b9c0585f0.wav",
+  "texte": "Désinstalle Specify.",
+  "temoin": "Désinstalle Spetify.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "c7be7499d98a1c01.wav",
+  "texte": "Diminue la luminosité au minimum.",
+  "temoin": "Diminue la luminosité au minimum.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c94c8006dec3f813.wav",
+  "texte": "Remets la luminosité à fond.",
+  "temoin": "Remets la luminosité à fond.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "c951912779f87d72.wav",
+  "texte": "Tap, rendez-vous chez le dentiste jeudi à 18h.",
+  "temoin": "Tape, rendez-vous chez le dentiste jeudi à dix-huit heures.",
+  "accord": 0.91,
+  "motif": "ok"
+ },
+ {
+  "wav": "ca5b21a25230db82.wav",
+  "texte": "Mais en sourdine.",
+  "temoin": "Mais en Sourdine.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "cbbe3f3f9e34fd3f.wav",
+  "texte": "Zé quiz plus petit que zéro quizon.",
+  "temoin": "Zéro quiz plus petit que zéro qu’ils ont.",
+  "accord": 0.89,
+  "motif": "ok"
+ },
+ {
+  "wav": "cbe40f85563461b0.wav",
+  "texte": "Désactive le Bluetooth.",
+  "temoin": "Désactive le Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "cd48dd8fc7537c1c.wav",
+  "texte": "Connecte le Bluetooth.",
+  "temoin": "Connecte le Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "cdecd0b2d2aaea47.wav",
+  "texte": "",
+  "temoin": "Yohar",
+  "accord": 0.67,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "cec3649cd9747fb0.wav",
+  "texte": "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe quand même.",
+  "temoin": "Je pense que ce film était vraiment bien, l’histoire est un peu longue mais ça passe quand même.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "cf14e8991ef149f9.wav",
+  "texte": "Change de musique.",
+  "temoin": "Change de musique.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "cf6b725284b6096e.wav",
+  "texte": "Titre suivant.",
+  "temoin": "Titre suivant.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "cf83ef4293d1ddd1.wav",
+  "texte": "Désactive le mode avion.",
+  "temoin": "Désactive le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "cfba942cc0ce01f4.wav",
+  "texte": "Mais pause.",
+  "temoin": "Mais pause",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d0297a2b666578ff.wav",
+  "texte": "Réduit la luminosité.",
+  "temoin": "Réduit la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d16214c06cf112ca.wav",
+  "texte": "Va dans les paramètres et va dans la section écran.",
+  "temoin": "va dans les paramètres et va dans la section écran.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d1ac2389348f61cc.wav",
+  "texte": "Baisse la luminosité.",
+  "temoin": "Baisse la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d1beb1059ffeddb5.wav",
+  "texte": "Ouvre au Bs.",
+  "temoin": "Ouvre au BS.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d2245ac324fb5fed.wav",
+  "texte": "Va dans les paramètres et va dans la section écran.",
+  "temoin": "va dans les paramètres et va dans la section écran.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d2a73041a342dbb5.wav",
+  "texte": "Enlève VLC de l'ordinateur.",
+  "temoin": "Enlève VLC de l’ordinateur.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "d37d1458b01eb63f.wav",
+  "texte": "",
+  "temoin": "Réduis-le.",
+  "accord": 0.62,
+  "motif": "désaccord des moteurs"
+ },
+ {
+  "wav": "d694f6da04558825.wav",
+  "texte": "Ouvre youtube.com",
+  "temoin": "Ouvre YouTube point comme",
+  "accord": 0.76,
+  "motif": "ok"
+ },
+ {
+  "wav": "d6cf740a19d284ed.wav",
+  "texte": "Active le mode avion.",
+  "temoin": "Active le mode avion.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d71e6c02e168247d.wav",
+  "texte": "Baisse l'écran.",
+  "temoin": "Baisse l’écran.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "d730ee078d184024.wav",
+  "texte": "Désinstalle VLC.",
+  "temoin": "Désinstall VLC.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "d84453bf5b783f6c.wav",
+  "texte": "Je veux entendre something good to give.",
+  "temoin": "Je veux entendre Summting God Tooggiv",
+  "accord": 0.87,
+  "motif": "ok"
+ },
+ {
+  "wav": "d8881b852760fc1f.wav",
+  "texte": "Ferme-le.",
+  "temoin": "Ferme-le.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d8941b7979773b62.wav",
+  "texte": "Note-moi ce numéro.",
+  "temoin": "Note-moi ce numéro.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "d8af1a69c6ba6c14.wav",
+  "texte": "Passe à la suivante.",
+  "temoin": "Passe à la suivante.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "da1621431d38f96d.wav",
+  "texte": "Cherche Vlc.",
+  "temoin": "Cherche VLC.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "da43b4a4c3ac33f5.wav",
+  "texte": "Enlève la sourdine.",
+  "temoin": "Enlève la sourdine.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "dc1651f92fe99733.wav",
+  "texte": "Réduit le bloc-notes.",
+  "temoin": "Réduit le bloc note.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "dc4f9529003aa885.wav",
+  "texte": "Va sur YouTube.",
+  "temoin": "va sur YouTube.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "dc9a071d4289eca8.wav",
+  "texte": "Mais la chanson d'avant.",
+  "temoin": "Mais la chanson d’avant.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "dd2d46010e56be56.wav",
+  "texte": "Lance amour plastique.",
+  "temoin": "Lance amour plastique.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "deecb410072277f9.wav",
+  "texte": "Ouvre les paramètres, va dans Système, Écran.",
+  "temoin": "Ouvre les paramètres, va dans système écran.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "e002a67b12add871.wav",
+  "texte": "Joue cette chanson.",
+  "temoin": "Joue cette chanson.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "e288cb3d8a6f3d11.wav",
+  "texte": "Le train de dix-huit heures est-il à l'heure?",
+  "temoin": "Le train de dix-huit heures est-il à l’heure?",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "e28d527f9d6ef1b3.wav",
+  "texte": "Connecte le Bluetooth.",
+  "temoin": "Connecte le Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "e6b86450fe08a853.wav",
+  "texte": "Attends, je te rappelle.",
+  "temoin": "Attends je te rappelle.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "e72725b5b2c10cf3.wav",
+  "texte": "Ferme la fenêtre.",
+  "temoin": "Ferme la fenêtre.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "e7588ff4db8841f8.wav",
+  "texte": "Si tu regardes les logs que je viens de t'envoyer.",
+  "temoin": "Si tu regardes les lobes que je viens de t’envoyer.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "e761d487325ab58f.wav",
+  "texte": "Affichez au bureau.",
+  "temoin": "Affiche le bureau.",
+  "accord": 0.86,
+  "motif": "ok"
+ },
+ {
+  "wav": "e8476016f24813c8.wav",
+  "texte": "Mets la luminosité à soixante.",
+  "temoin": "Mais la luminosité a soixante.",
+  "accord": 0.9,
+  "motif": "ok"
+ },
+ {
+  "wav": "e94803eea8f9b9ec.wav",
+  "texte": "Anyway, et toi ça gratte.",
+  "temoin": "Iniway, e-toie Sagrette.",
+  "accord": 0.71,
+  "motif": "ok"
+ },
+ {
+  "wav": "eb33a54d3f6999ad.wav",
+  "texte": "Ferme-le.",
+  "temoin": "Ferme-le.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "ebf8ab35c0e80a04.wav",
+  "texte": "Ferme Spotify.",
+  "temoin": "Ferme Spotify.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "ed9a3ee41f411808.wav",
+  "texte": "Va dans les paramètres, côté application, pour désinstaller.",
+  "temoin": "va dans les paramètres, côté application pour désinstaller.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "eeccc28d54e9a0a4.wav",
+  "texte": "Active le Bluetooth.",
+  "temoin": "Active le Bluetooth.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "eef2661cbc384923.wav",
+  "texte": "Monte le volume.",
+  "temoin": "Monte le volume.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "ef7582b0a7119199.wav",
+  "texte": "Ferme Spotify.",
+  "temoin": "Ferme Spotify.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f038535952d8544b.wav",
+  "texte": "Ouvre la calculatrice.",
+  "temoin": "Ouvre la calculatrice.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f05ebbd859cb38b4.wav",
+  "texte": "Désinstalle.",
+  "temoin": "Désinstalle",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f118c6aebe98b86f.wav",
+  "texte": "Active le mode sombre.",
+  "temoin": "Active le mode sombre.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f22460532d874c4a.wav",
+  "texte": "Va dans l'onglet Wikipedia.",
+  "temoin": "Va dans l’onglet Wikipédia.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "f25f5b02ec2fb2ae.wav",
+  "texte": "Supprime l'application Discord.",
+  "temoin": "Supprime l’application Discord.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "f29213b45a0fdac9.wav",
+  "texte": "Note-moi ce numéro.",
+  "temoin": "Note-moi ce numéro.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f360a91bf2f25252.wav",
+  "texte": "Prenez le son.",
+  "temoin": "Premets le son.",
+  "accord": 0.81,
+  "motif": "ok"
+ },
+ {
+  "wav": "f367e949356028ff.wav",
+  "texte": "Ok merci, c'est bien.",
+  "temoin": "Ok, merci, c’est bien.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "f3b010b575ead7b9.wav",
+  "texte": "Je veux écouter non-stop de Drake.",
+  "temoin": "Je veux écouter Non Stop de Drek.",
+  "accord": 0.95,
+  "motif": "ok"
+ },
+ {
+  "wav": "f40fa77116f47397.wav",
+  "texte": "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe quand même.",
+  "temoin": "Je pense que ce film était vraiment bien, l’histoire est un peu longue mais ça passe quand même.",
+  "accord": 0.99,
+  "motif": "ok"
+ },
+ {
+  "wav": "f414ef70d5dab1ad.wav",
+  "texte": "Active le mode sombre.",
+  "temoin": "Active le mode sombre.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f4a0d386c6525d10.wav",
+  "texte": "Montre le bureau.",
+  "temoin": "Montre le bureau.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "f5db2ad9900752d4.wav",
+  "texte": "Gavon Du",
+  "temoin": "Ga vendu.",
+  "accord": 0.75,
+  "motif": "ok"
+ },
+ {
+  "wav": "f664936fddda1d9e.wav",
+  "texte": "Baisse la luminosité.",
+  "temoin": "Baisse la luminosité.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "fa9ca29bff7b5010.wav",
+  "texte": "Ouvre les paramètres.",
+  "temoin": "Ouvre les paramètres.",
+  "accord": 1.0,
+  "motif": "ok"
+ },
+ {
+  "wav": "fa9f143df790a607.wav",
+  "texte": "Coupe le Bluetooth s'il te plaît.",
+  "temoin": "Coupe le Bluetooth s’il te plaît.",
+  "accord": 0.97,
+  "motif": "ok"
+ },
+ {
+  "wav": "fc8a4ff6dd89e446.wav",
+  "texte": "Enlève VLC de l'ordinateur.",
+  "temoin": "Enlève VLC de l’ordinateur.",
+  "accord": 0.96,
+  "motif": "ok"
+ },
+ {
+  "wav": "fefd148defe24c4b.wav",
+  "texte": "Supprime l'application Discord.",
+  "temoin": "Supprime l’application Discore.",
+  "accord": 0.93,
+  "motif": "ok"
+ },
+ {
+  "wav": "fff8304e612fc589.wav",
+  "texte": "Ouvre le gestionnaire des tâches.",
+  "temoin": "Ouvre le gestionnaire des tâches.",
+  "accord": 1.0,
+  "motif": "ok"
+ }
+]
