@@ -1,0 +1,37 @@
+[package]
+name = "sillage"
+version.workspace = true
+edition.workspace = true
+description = "Agent vocal local pour Windows en français"
+
+[lib]
+name = "sillage_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+noyau = { path = "../noyau" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+log = { version = "0.4", features = ["std"] }
+thiserror = "2"
+chrono = "0.4"
+hound = "3"
+ureq = { version = "2", features = ["json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+unicode-normalization = "0.1"
+windows = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_SystemInformation",
+] }

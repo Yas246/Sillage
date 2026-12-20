@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sillage",
+  "version": "0.1.0",
+  "identifier": "fr.sillage.agent",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sillage",
+        "width": 900,
+        "height": 600,
+        "visible": true,
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ],
+          "state": "active"
+        }
+      },
+      {
+        "label": "capsule",
+        "title": "Sillage",
+        "width": 400,
+        "height": 150,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focusable": false,
+        "visible": false,
+        "resizable": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../dlls/sherpa-onnx-c-api.dll": "sherpa-onnx-c-api.dll",
+      "../dlls/onnxruntime.dll": "onnxruntime.dll",
+      "../ressources/cerveau/indices.json": "ressources/cerveau/indices.json",
+      "../ressources/cerveau/prompt_cible.json": "ressources/cerveau/prompt_cible.json",
+      "../ressources/cerveau/prompt_commande.json": "ressources/cerveau/prompt_commande.json",
+      "../ressources/cerveau/prompt_navigation.json": "ressources/cerveau/prompt_navigation.json",
+      "../ressources/cerveau/schemas.json": "ressources/cerveau/schemas.json",
+      "../ressources/donnees/apps-installees.json": "ressources/donnees/apps-installees.json",
+      "../ressources/donnees/apps-embeddings.bin": "ressources/donnees/apps-embeddings.bin",
+      "../ressources/donnees/pages-parametres.json": "ressources/donnees/pages-parametres.json",
+      "../ressources/donnees/pages-embeddings.bin": "ressources/donnees/pages-embeddings.bin"
+    }
+  }
+}
