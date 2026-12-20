@@ -12,7 +12,7 @@ Application de bureau 100 % Rust + Tauri 2 (WebView2) à parité complète avec 
   - `windows/` : actions Win32/UIA natives, luminosité WMI/COM, thème Registre, radios WinRT, sourdine `IAudioEndpointVolume`, `winget`, catalogue des applications, protection absolue du Bloc-notes à onglets.
   - `semantique.rs` : MiniLM multilingue (`candle` CPU) + caches binaires (`apps-embeddings.bin`, `pages-embeddings.bin`).
   - `orchestrateur.rs`, `session.rs`, `historique.rs` (SQLite local), `etat.rs`, `evenements.rs`.
-- `src-tauri/` + `src/` : interface bureau Fluent Windows 11 Mica (Svelte 5 + TypeScript), fenêtre principale 8 pages, fenêtre capsule 420 px sans vol de focus, tray, raccourci global, sons de retour.
+- `src-tauri/` + `src/` : interface bureau Fluent Windows 11 Mica (Svelte 5 + TypeScript), fenêtre principale 8 pages, fenêtre capsule (carte opaque à la hauteur de son contenu, sans vol de focus), tray, raccourci global, sons de retour.
 - `ressources/` : prompts et schémas gelés (`cerveau/`), catalogue d'apps et pages Paramètres (`donnees/`).
 - `fixtures/` : jeux de référence exportés depuis Python pour les tests de parité.
 
@@ -39,6 +39,14 @@ cargo run -p noyau --release --bin sillage-cli -- parite vues
 cargo run -p noyau --release --bin sillage-cli -- parite semantique
 cargo run -p noyau --release --bin sillage-cli -- parite stt
 
+# Décisions du cerveau sur les cas collectés, puis juge par rejeu des tests Python
+# (un seul llama-server par suite, préchauffé une fois)
+cargo run -p noyau --release --bin sillage-cli -- parite cerveau --cas fixtures/cas_test_cerveau.json --sortie sorties/test_cerveau_rust.json
+cargo run -p noyau --release --bin sillage-cli -- parite banc --cas fixtures/cas_banc.json --sortie sorties/banc_rust.json
+cargo run -p noyau --release --bin sillage-cli -- parite vues-llm --cas fixtures/cas_vues.json --sortie sorties/vues_rust.json
+python -X utf8 ../scripts/parite/rejeu.py collecte test_cerveau
+python -X utf8 ../scripts/parite/rejeu.py juge test_cerveau sorties/test_cerveau_rust.json
+
 # Utilisation en ligne de commande
 cargo run -p noyau --release --bin sillage-cli -- texte "Ouvre les paramètres et va dans la section système"
 cargo run -p noyau --release --bin sillage-cli -- ecran
@@ -54,7 +62,8 @@ npm run check
 npm run build
 npm run tauri dev
 npm run tauri build
-python scripts/verifier_focus.py     # au départ de sillage/ : démarrage, focus de la capsule, captures
+python scripts/verifier_focus.py     # application compilée : démarrage, capsule, commandes, fermeture, captures clair et sombre
+python scripts/apercu_capsule.py      # la capsule seule dans chaque état, sans compiler l'application (npm run build suffit)
 ```
 
 ## Compiler et installer
@@ -80,4 +89,10 @@ Un second lancement parle à l'instance déjà ouverte : `lance_sillage.cmd --te
 2. Dictez, relâchez : la transcription retenue, l'intention et le plan s'affichent, chaque étape est vérifiée avant d'être annoncée.
 3. Les actions sensibles (désinstaller, fermer une fenêtre non nommée, arrêter) demandent une confirmation : « Non » au bout du délai, toujours.
 
-Le micro n'est ouvert que pendant l'appui ; les moteurs (reconnaissance, cerveau) sont chargés au lancement de l'application pour que la première dictée soit comprise immédiatement.
+La capsule est une carte opaque, en bas et au centre de l'écran, à la hauteur exacte de ce qu'elle a à dire : une ligne pour « Écoute… », plus pour le plan ou la confirmation. Elle se masque d'elle-même un instant après chaque commande ; son épingle (en haut à droite, quand la souris passe dessus) la garde affichée.
+
+## Démarrage
+
+Au lancement, l'application charge la reconnaissance (le micro s'ouvre dès l'appui) et démarre le cerveau dans un fil à part. Sur une GTX 1650 : fenêtre en moins d'une seconde, serveur lancé en 5 s, prompt lu en 48 s (10 876 tokens, même coût que la référence Python). L'accueil affiche « Chauffe… » pendant ce temps puis « Prêt » : une dictée faite avant est entendue et transcrite, seule sa décision attend la fin du préchauffage ; les suivantes partent en une à deux secondes. Le serveur reste chaud tant que l'application est ouverte et s'arrête avec elle.
+
+La vérification de l'application (`scripts/verifier_focus.py`) envoie des touches et bouge la souris : elle attend que la machine soit restée 15 s sans entrée avant de commencer.
