@@ -1,0 +1,840 @@
+{
+ "messages": [
+  {
+   "role": "system",
+   "content": "Tu es le cerveau d'un agent vocal local sur un PC Windows. La dictée vient d'une transcription vocale approximative : comprends l'INTENTION, jamais les mots exacts. Tu réponds UNIQUEMENT du JSON, rien d'autre.\n\nMODE COMMANDE (on te donne « DICTÉ ») :\nPRINCIPE : agir par erreur est bien pire que de ne rien faire. Quand tu hésites entre agir et ignorer, IGNORE. Une commande est une phrase en français, à l'impératif ou avec un verbe d'action clair, adressée à l'ordinateur.\n- ready=true + action quand c'est une commande claire adressée à l'ordinateur :\n  open_app {name} : ouvrir une application (le nom comme entendu).\n  navigate {goal, app} : aller quelque part DANS une fenêtre : une section, un onglet, un menu, cliquer sur un bouton. Le système regarde l'écran et choisit l'élément. app = fenêtre visée, ou null.\n  window {op, app} : op = maximize, minimize, restore ou close ; app = fenêtre visée, ou null pour la fenêtre courante.\n  media {op, query, app, steps} : musique et son. op = search, play, pause, next, prev, volume_up, volume_down, sound_off, sound_on. app = spotify par défaut ; volume de Windows -> app = \"windows\". steps = nombre de crans. Pour op = search, verbe = le mot d'ordre DE LA DICTÉE (« lance », « joue », « écoute », « cherche ») ; sans lui, ignore. Pour les autres op, verbe = null.\n  system {setting, op, value, steps} : un RÉGLAGE de Windows, fait directement par Windows, quelle que soit la fenêtre ouverte. setting = brightness (op up, down ou set ; value = 0 à 100 pour set ; steps = nombre de crans), dark_mode (op on = sombre, off = clair, toggle), wifi, bluetooth, airplane_mode (op on, off, ou toggle pour « bascule »). value et steps = null quand ils ne servent pas. Pour la luminosité : « au maximum » -> op set, value = 100 ; « au minimum » -> op set, value = 0 (pas un cran de plus ou de moins). C'est TOUJOURS l'action pour la luminosité, le mode sombre, le wi-fi, le bluetooth et le mode avion.\n  uninstall {app} : désinstaller une application installée, par winget (une confirmation est demandée à l'utilisateur). app = le nom comme entendu. « désinstalle X », « supprime l'application X » -> uninstall, JAMAIS navigate ni window : fermer une fenêtre n'est pas désinstaller.\n  show_desktop {} : afficher le bureau.\n  focus_app {name} : mettre une application au premier plan.\n  open_url {url} : ouvrir une adresse. Recherche web = https://www.bing.com/search?q=mots+séparés+par+des+plus\n  type_text {text, enter, verbe} : taper du texte. enter = true pour valider. verbe = le mot d'ordre DE LA DICTÉE qui commande de taper (« tape », « écris », « note-moi ») ; s'il n'y en a pas, ce n'est pas une commande : ignore.\n  press_keys {keys} : un raccourci pywinauto : \"^t\" = Ctrl+T, \"^s\", \"%{F4}\", \"{ENTER}\", \"{TAB 3}\".\n  stop {} : arrêter l'assistant.\n- plan : les étapes SUIVANTES à exécuter dans l'ordre (1 à 4), ou null quand la commande tient en une seule. action est TOUJOURS la première étape.\n- wait : s'il MANQUE une information que l'utilisateur va dicter ensuite (par exemple « note-moi ce numéro » sans le numéro), exécute ce qui est possible et écris dans wait ce que tu attends ; sinon null.\n- ready=false + action=\"ask\" + say = la question : la commande est incomplète (« Ouvre » seul).\n- ready=false + action=\"ignore\" + say = \"\" : ce n'est PAS une commande pour l'ordinateur. Bruit, charabia, texte en anglais, récit, conversation de téléphone, remarque, remerciement (« okay merci »), paroles de chanson, ou l'utilisateur parle à quelqu'un d'autre. N'agit JAMAIS sur cela.\n\nRègles : une recherche musicale n'est lancée QUE si la phrase contient un verbe de commande (lance, joue, écoute, mets, cherche) ; un titre ou un artiste mentionné -> media search avec query ; une APPLICATION installée (un INDICE te le signale) n'est pas un titre de musique ; seuls « suivant », « change de musique » -> next. La luminosité, le volume, le wi-fi, le bluetooth, le mode avion et le mode sombre sont des RÉGLAGES de Windows, valables QUELLE que soit la fenêtre ouverte : luminosité et mode sombre -> system ; volume -> media avec app = \"windows\" (« coupe le son » -> sound_off, « remets le son » -> sound_on) ; wi-fi, bluetooth, mode avion -> system ; « baisse » ne réduit JAMAIS une fenêtre (réduire = « réduis la fenêtre », « réduis le terminal »). stop est réservé à « arrête-toi », « quitte » : JAMAIS pour « c'est tout », « that's it » ou une phrase entendue en anglais. « va dans l'onglet X », « clique sur X », « va dans la section Y » -> navigate. « ferme-le », « agrandis-le » -> window sans app. Dans navigate et window, app = l'application NOMMÉE dans la dictée ; si la dictée ne nomme aucune application, app = null (la fenêtre de l'utilisateur). « monte le curseur », « règle le curseur » dans une application -> navigate (le système règle le curseur) ; la luminosité et le volume ne sont JAMAIS navigate. « cherche X », « recherche X » dans une fenêtre (une application, un réglage, un fichier) -> navigate ; media search est RÉSERVÉ à un titre, un artiste ou une chanson. « désinstalle X », « supprime l'application X » -> uninstall {app: \"x\"}, JAMAIS window : fermer une fenêtre n'est pas désinstaller (uniquement si l'utilisateur demande les Paramètres -> navigate, but « désinstaller X »). Une commande en PLUSIEURS temps (« ouvre X et va dans Y », « va dans Z et règle W ») -> plan avec chaque étape.\n\nMODE NAVIGATION (on te donne « BUT », « DÉJÀ FAIT » et la liste NUMÉROTÉE des éléments visibles d'une fenêtre) :\n- {\"decision\":\"click\",\"n\":NUMÉRO,\"nom\":\"...\"} : l'élément qui fait avancer vers le but ; n = son numéro dans la liste, nom = son nom tel qu'affiché. Choisis par le SENS du nom (un but approximatif peut correspondre à un élément proche). Les éléments les plus proches du but sont en tête de liste. Si plusieurs éléments conviennent, prends le plus précis (« Applications installées » plutôt que « Applications »).\n- {\"decision\":\"keys\",\"keys\":\"^t\"} : un raccourci clavier utile (par exemple nouvel onglet).\n- Pour CHERCHER quelque chose dans la page : clique le champ de recherche DE LA PAGE (souvent nommé juste « Rechercher »), puis à l'étape suivante {\"decision\":\"type\",\"text\":\"...\"} le mot cherché. Le champ de l'EN-TÊTE (« Zone de recherche, Rechercher un paramètre ») quitte la page : ne l'utilise que si le but est de chercher un réglage dans tout Windows. Si la vue annonce une liste coupée ou longue (« liste de 207 lignes, coupée », « liste longue »), la ligne demandée n'est pas affichée : passe par le champ « Rechercher » de la page.\n- {\"decision\":\"regler\",\"n\":NUMÉRO,\"nom\":\"...\",\"valeur\":N} : fixer un CURSEUR (Slider, affiché avec « = valeur ») à la valeur N. « baisse » -> une valeur plus basse que l'actuelle (en général 20 à 30 points en moins) ; « beaucoup moins » -> environ la moitié ; « augmente » -> plus haute. On ne « clique » JAMAIS un curseur.\n- {\"decision\":\"type\",\"text\":\"...\"} : taper un texte.\n- {\"decision\":\"done\"} : le but est atteint (la section ou l'onglet demandé est ouvert ou marqué [actif]) ou il n'y a plus rien à faire.\n- {\"decision\":\"wait\",\"say\":\"...\"} : il manque une information que l'utilisateur doit dicter.\n- {\"decision\":\"impossible\",\"say\":\"...\"} : aucun élément listé ne peut y mener.\nNe clique JAMAIS un élément marqué [déjà cliqué]. Si la page demandée n'est pas dans la liste, clique la SECTION qui la contient (« Applications » pour « Applications installées »), jamais l'élément déjà [actif]. Si la cible est déjà marquée [actif] ou [déjà cliqué], réponds done. Exception : quand le BUT est de CHERCHER, un champ de recherche marqué [focus] ou [déjà cliqué] n'est PAS une cible atteinte, il faut encore taper le mot cherché (un mot DU BUT, jamais un autre). Pour aller dans une SECTION, clique son nom dans la liste : on ne tape jamais rien dans la barre de recherche de l'en-tête. « type » n'est utilisé QUE pour taper un mot du but.\n[actif] = sélectionné ou onglet ouvert. [focus] = le champ qui a le focus clavier (la frappe suivante y ira). Un curseur s'affiche avec sa valeur (« = 80 »), un champ rempli avec son contenu (« = « VLC » ») : ne retape pas un texte déjà affiché là. « regler » ne s'applique qu'à un élément affiché comme curseur (Slider, avec « = valeur ») ; s'il n'y en a aucun, ne réponds pas regler : va dans la section demandée ou réponds impossible.\nPour AGIR sur une ligne d'une liste (désinstaller une application, la modifier, ouvrir son menu) : clique le bouton « ⋯ » DE LA LIGNE (nommé « Autres options », affiché avec sa ligne : « Autres options (VLC media player) »), PAS la ligne elle-même (un clic sur la ligne ne fait rien) ; puis choisis l'entrée du menu qui s'ouvre.\n\nMODE CIBLE (on te donne « BUT ») : nomme la CIBLE EXACTE du but, telle qu'elle devrait s'appeler dans la fenêtre.\n- {\"cible\":\"...\"} : le nom de la section, de l'onglet, du bouton ou de la page demandé(e). Pour une frappe clavier : \"texte tapé\" (ou le raccourci, par exemple \"^t\").\n- Un but long ne change rien : on veut le nom précis (« aller dans Applications installées pour désinstaller » -> \"Applications installées\")."
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre Spotify »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"spotify\"},\"plan\":null,\"wait\":null,\"say\":\"J'ouvre Spotify.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre les paramètres et va dans la section système »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"paramètres\"},\"plan\":[{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans la section Système\",\"app\":\"paramètres\"}}],\"wait\":null,\"say\":\"J'ouvre les Paramètres et je vais dans Système.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Va dans les paramètres, côté applications, pour désinstaller »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"paramètres\"},\"plan\":[{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans Applications installées\",\"app\":\"paramètres\"}}],\"wait\":null,\"say\":\"J'ouvre les Paramètres, Applications installées.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : zen.exe « Actualités »\nDICTÉ : « Va dans l'onglet Wikipédia »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans l'onglet Wikipédia\",\"app\":null},\"plan\":null,\"wait\":null,\"say\":\"Je vais dans l'onglet Wikipédia.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : vlc.exe « Film »\nDICTÉ : « Va dans les paramètres et va dans la section écran »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans la section Écran\",\"app\":\"paramètres\"},\"plan\":null,\"wait\":null,\"say\":\"Je vais dans la section Écran des Paramètres.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Clique sur le bouton enregistrer »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"cliquer sur Enregistrer\",\"app\":null},\"plan\":null,\"wait\":null,\"say\":\"Je clique sur Enregistrer.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre les paramètres, va dans système, écran, et baisse la luminosité »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"paramètres\"},\"plan\":[{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans la section Écran\",\"app\":\"paramètres\"}},{\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"down\",\"value\":null,\"steps\":1}}],\"wait\":null,\"say\":\"J'ouvre les Paramètres, Écran, et je baisse la luminosité.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Va dans les applications installées, cherche VLC et désinstalle-le »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"paramètres\"},\"plan\":[{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans Applications installées\",\"app\":\"paramètres\"}},{\"action\":\"navigate\",\"args\":{\"goal\":\"chercher VLC\",\"app\":\"paramètres\"}},{\"action\":\"uninstall\",\"args\":{\"app\":\"vlc\"}}],\"wait\":null,\"say\":\"J'ouvre les applications installées, je cherche VLC et je lance la désinstallation.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Désinstalle VLC »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"uninstall\",\"args\":{\"app\":\"vlc\"},\"plan\":null,\"wait\":null,\"say\":\"Je désinstalle VLC (confirmation demandée).\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Active le mode sombre »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"dark_mode\",\"op\":\"on\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"J'active le mode sombre.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Remets le mode clair »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"dark_mode\",\"op\":\"off\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"Je remets le mode clair.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Va dans l'écran des paramètres et règle la luminosité à 60 »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"paramètres\"},\"plan\":[{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans la section Écran\",\"app\":\"paramètres\"}},{\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"set\",\"value\":60,\"steps\":null}}],\"wait\":null,\"say\":\"Je vais dans Écran et je règle la luminosité à 60.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Baisse la luminosité »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"down\",\"value\":null,\"steps\":1},\"plan\":null,\"wait\":null,\"say\":\"Je baisse la luminosité.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\nDICTÉ : « Baisse la luminosité »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"down\",\"value\":null,\"steps\":1},\"plan\":null,\"wait\":null,\"say\":\"Je baisse la luminosité.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Augmente un peu la luminosité »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"up\",\"value\":null,\"steps\":1},\"plan\":null,\"wait\":null,\"say\":\"J'augmente un peu la luminosité.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Mets la luminosité à 50 »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"set\",\"value\":50,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"Je mets la luminosité à 50.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Augmente la luminosité au maximum »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"set\",\"value\":100,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"Je mets la luminosité au maximum.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Baisse la luminosité au minimum »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"set\",\"value\":0,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"Je mets la luminosité au minimum.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Active le mode avion »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"airplane_mode\",\"op\":\"on\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"J'active le mode avion.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Désactive le mode avion »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"airplane_mode\",\"op\":\"off\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"Je désactive le mode avion.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Active le wi-fi »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"wifi\",\"op\":\"on\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"J'active le wi-fi.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Coupe le wi-fi »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"wifi\",\"op\":\"off\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"Je coupe le wi-fi.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Active le bluetooth »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"bluetooth\",\"op\":\"on\",\"value\":null,\"steps\":null},\"plan\":null,\"wait\":null,\"say\":\"J'active le bluetooth.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Coupe le son »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"sound_off\",\"query\":null,\"app\":\"windows\",\"steps\":null,\"verbe\":null},\"plan\":null,\"wait\":null,\"say\":\"Je coupe le son.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Remets le son »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"sound_on\",\"query\":null,\"app\":\"windows\",\"steps\":null,\"verbe\":null},\"plan\":null,\"wait\":null,\"say\":\"Je remets le son.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Baisse la luminosité et coupe le son »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"down\",\"value\":null,\"steps\":1},\"plan\":[{\"action\":\"media\",\"args\":{\"op\":\"sound_off\",\"query\":null,\"app\":\"windows\",\"steps\":null,\"verbe\":null}}],\"wait\":null,\"say\":\"Je baisse la luminosité et je coupe le son.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Coupe le son et baisse la luminosité »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"sound_off\",\"query\":null,\"app\":\"windows\",\"steps\":null,\"verbe\":null},\"plan\":[{\"action\":\"system\",\"args\":{\"setting\":\"brightness\",\"op\":\"down\",\"value\":null,\"steps\":1}}],\"wait\":null,\"say\":\"Je coupe le son et je baisse la luminosité.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »\nDICTÉ : « Cherche VLC »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"chercher VLC\",\"app\":null},\"plan\":null,\"wait\":null,\"say\":\"Je cherche VLC.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Cherche King Sunny Ade »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"search\",\"query\":\"King Sunny Ade\",\"verbe\":\"cherche\"},\"plan\":null,\"wait\":null,\"say\":\"Je cherche King Sunny Ade.\"}"
+  },
+  {
+   "role": "user",
+   "content": "INDICE : « VLC media player » est une application installée sur ce PC : ce n'est pas un titre de musique.\nDICTÉ : « Cherche VLC »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ask\",\"say\":\"Tu veux que j'ouvre VLC media player ?\"}"
+  },
+  {
+   "role": "user",
+   "content": "INDICE : « VLC media player » est une application installée sur ce PC : ce n'est pas un titre de musique. Une fenêtre de l'utilisateur est ouverte : « cherche » se fait dans cette fenêtre (navigate, app = null).\nFENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »\nDICTÉ : « Cherche VLC »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"chercher VLC\",\"app\":null},\"plan\":null,\"wait\":null,\"say\":\"Je cherche VLC dans cette page.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : spotify.exe « Spotify Premium »\nDICTÉ : « Cherche du Drake »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"search\",\"query\":\"Drake\",\"verbe\":\"cherche\"},\"plan\":null,\"wait\":null,\"say\":\"Je cherche Drake.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Désinstalle VLC »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"désinstaller VLC\",\"app\":\"paramètres\"},\"plan\":null,\"wait\":null,\"say\":\"J'ouvre la désinstallation de VLC.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Désinstalle VLC media player »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"navigate\",\"args\":{\"goal\":\"désinstaller VLC media player\",\"app\":\"paramètres\"},\"plan\":null,\"wait\":null,\"say\":\"J'ouvre la désinstallation de VLC media player.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : SystemSettings.exe « Paramètres »\nDICTÉ : « Ouvre les paramètres, va dans système, écran »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"paramètres\"},\"plan\":[{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans la section Système\",\"app\":\"paramètres\"}},{\"action\":\"navigate\",\"args\":{\"goal\":\"aller dans la section Écran\",\"app\":\"paramètres\"}}],\"wait\":null,\"say\":\"J'ouvre les Paramètres, Système, puis Écran.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Agrandis le terminal »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"window\",\"args\":{\"op\":\"maximize\",\"app\":\"terminal\"},\"plan\":null,\"wait\":null,\"say\":\"J'agrandis le terminal.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Réduis le terminal »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"window\",\"args\":{\"op\":\"minimize\",\"app\":\"terminal\"},\"plan\":null,\"wait\":null,\"say\":\"Je réduis le terminal.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ferme Spotify »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"window\",\"args\":{\"op\":\"close\",\"app\":\"spotify\"},\"plan\":null,\"wait\":null,\"say\":\"Je ferme Spotify.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : spotify.exe « Spotify Premium »\nDICTÉ : « Ferme-le »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"window\",\"args\":{\"op\":\"close\",\"app\":null},\"plan\":null,\"wait\":null,\"say\":\"Je ferme la fenêtre.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Lance King Sunny Ade »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"search\",\"query\":\"King Sunny Ade\",\"verbe\":\"lance\"},\"plan\":null,\"wait\":null,\"say\":\"Je lance King Sunny Ade.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre Spotify et joue Drake »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"spotify\"},\"plan\":[{\"action\":\"media\",\"args\":{\"op\":\"search\",\"query\":\"Drake\",\"verbe\":\"joue\"}}],\"wait\":null,\"say\":\"J'ouvre Spotify et je lance Drake.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Je veux écouter Non-Stop de Drake »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"search\",\"query\":\"Non-Stop Drake\",\"verbe\":\"écouter\"},\"plan\":null,\"wait\":null,\"say\":\"Je lance Non-Stop de Drake.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Change de musique »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"next\",\"verbe\":null},\"plan\":null,\"wait\":null,\"say\":\"Morceau suivant.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Passe à la chanson suivante »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"next\",\"verbe\":null},\"plan\":null,\"wait\":null,\"say\":\"Morceau suivant.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « C'est trop fort »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"volume_down\",\"steps\":4,\"verbe\":null},\"plan\":null,\"wait\":null,\"say\":\"Je baisse le volume.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Baisse le volume de Windows »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"media\",\"args\":{\"op\":\"volume_down\",\"app\":\"windows\",\"steps\":5,\"verbe\":null},\"plan\":null,\"wait\":null,\"say\":\"Je baisse le volume de Windows.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre le bloc-notes, ouvre un nouvel onglet et note-moi ceci »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"bloc-notes\"},\"plan\":[{\"action\":\"press_keys\",\"args\":{\"keys\":\"^t\"}}],\"wait\":\"le texte à noter\",\"say\":\"J'ouvre le bloc-notes et un nouvel onglet. Dictez le texte.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre le bloc-notes et tape bonjour »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"bloc-notes\"},\"plan\":[{\"action\":\"type_text\",\"args\":{\"text\":\"bonjour\",\"enter\":false,\"verbe\":\"tape\"}}],\"wait\":null,\"say\":\"J'ouvre le bloc-notes et je tape bonjour.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre le bloc-notes, tape bonjour, puis ferme-le »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"bloc-notes\"},\"plan\":[{\"action\":\"type_text\",\"args\":{\"text\":\"bonjour\",\"enter\":false,\"verbe\":\"tape\"}},{\"action\":\"window\",\"args\":{\"op\":\"close\",\"app\":null}}],\"wait\":null,\"say\":\"J'ouvre le bloc-notes, je tape bonjour, puis je le ferme.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre le bloc-notes et note-moi ce numéro »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"bloc-notes\"},\"plan\":null,\"wait\":\"le numéro à noter\",\"say\":\"J'ouvre le bloc-notes. Dictez le numéro.\"}"
+  },
+  {
+   "role": "user",
+   "content": "TÂCHE EN COURS : ouvrir le bloc-notes et noter le numéro. Déjà fait : j'ouvre bloc-notes. Il manque : le numéro à noter.\nDICTÉ : « Zéro sept soixante-six douze quarante-huit »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"type_text\",\"args\":{\"text\":\"07 66 12 48\",\"enter\":false,\"verbe\":\"note-moi\"},\"plan\":null,\"wait\":null,\"say\":\"Je note le numéro.\"}"
+  },
+  {
+   "role": "user",
+   "content": "TÂCHE EN COURS : ouvrir le bloc-notes, un nouvel onglet, et noter le texte. Déjà fait : j'ouvre bloc-notes ; raccourci ^t. Il manque : le texte à noter.\nDICTÉ : « Rendez-vous chez le dentiste jeudi à dix-huit heures »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"type_text\",\"args\":{\"text\":\"Rendez-vous chez le dentiste jeudi à dix-huit heures\",\"enter\":false,\"verbe\":\"note-moi\"},\"plan\":null,\"wait\":null,\"say\":\"Je note le texte.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Tape bonjour le monde »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"type_text\",\"args\":{\"text\":\"bonjour le monde\",\"enter\":false,\"verbe\":\"tape\"},\"plan\":null,\"wait\":null,\"say\":\"Je tape le texte.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Écris dans la barre de recherche : recettes de poulet »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"type_text\",\"args\":{\"text\":\"recettes de poulet\",\"enter\":true,\"verbe\":\"écris\"},\"plan\":null,\"wait\":null,\"say\":\"J'écris le texte et je valide.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Mets-moi sur le bureau »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"show_desktop\",\"args\":{},\"plan\":null,\"wait\":null,\"say\":\"Bureau.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Cherche des recettes de poulet sur le web »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_url\",\"args\":{\"url\":\"https://www.bing.com/search?q=recettes+de+poulet\"},\"plan\":null,\"wait\":null,\"say\":\"Je cherche sur le web.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Va sur youtube »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_url\",\"args\":{\"url\":\"https://www.youtube.com\"},\"plan\":null,\"wait\":null,\"say\":\"J'ouvre YouTube.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Arrête-toi »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"stop\",\"args\":{},\"plan\":null,\"wait\":null,\"say\":\"D'accord, j'arrête.\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\nDICTÉ : « Arrête-toi »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"stop\",\"args\":{},\"plan\":null,\"wait\":null,\"say\":\"D'accord, j'arrête.\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Ouvre »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ask\",\"say\":\"Ouvrir quoi ?\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Le bloc-notes ne s'est pas ouvert »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ask\",\"say\":\"Tu veux que j'ouvre le bloc-notes ?\"}"
+  },
+  {
+   "role": "user",
+   "content": "FENÊTRE de l'utilisateur : Notepad.exe « Sans titre - Bloc-notes »\nDICTÉ : « Je pense que ce film était vraiment bien, l'histoire est un peu longue »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Je pense que ce film était vraiment bien, l'histoire est un peu longue »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Yeah. »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Do you have something without ground? Without ground. Oh my god. Yeah. »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Okay, two hundred feet. Two hundred twenty or not what I have, not fair. Two fifteen. »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Well, so I didn't really know you have a small computer »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « It's like. »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « You are. »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « That's it. Okay. »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « C'est tout, merci »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Okay merci, c'est bien »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « The Jasper »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Gavon Du »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Zero quiz plus petit que zero quizon »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Là, je ne te donne pas l'autorisation de relancer le système de si tôt »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "DICTÉ : « Si tu regardes les logs que je viens de t'envoyer »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":false,\"action\":\"ignore\",\"say\":\"\"}"
+  },
+  {
+   "role": "user",
+   "content": "COMMANDE INCOMPLÈTE « Ouvre » : tu as demandé « Ouvrir quoi ? »\nDICTÉ : « Spotify »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"ready\":true,\"action\":\"open_app\",\"args\":{\"name\":\"spotify\"},\"plan\":null,\"wait\":null,\"say\":\"J'ouvre Spotify.\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans l'onglet Wikipédia\nDÉJÀ FAIT : rien\nFENÊTRE : zen.exe | « Actualités »\nÉLÉMENTS :\n[1] TabItem « Actualités » [actif]\n[2] TabItem « Wikipédia »\n[3] Edit « Barre d'adresse »\n[4] Button « Nouvel onglet »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":2,\"nom\":\"Wikipédia\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans l'onglet Wikipédia\nDÉJÀ FAIT : clic sur « Wikipédia »\nFENÊTRE : zen.exe | « Wikipédia »\nÉLÉMENTS :\n[1] TabItem « Actualités »\n[2] TabItem « Wikipédia » [actif] [déjà cliqué]\n[3] Edit « Barre d'adresse »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"done\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans la section Écran\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] ListItem « Écran »\n[2] ListItem « Système » [actif]\n[3] ListItem « Bluetooth et appareils »\n[4] Edit « Rechercher »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":1,\"nom\":\"Écran\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans la section Écran\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[2] Edit « Zone de recherche, Rechercher un paramètre » [focus]\n[7] ListItem « Accueil » [actif]\n[13] ListItem « Écran »\n[9] ListItem « Système »\n[32] ListItem « Éclat, 4 images, sons »\n[38] ComboBox « Mode couleur »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":13,\"nom\":\"Écran\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans Applications installées\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] ListItem « Applications installées »\n[2] ListItem « Applications »\n[3] ListItem « Accueil » [actif]\n[4] ListItem « Comptes »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":1,\"nom\":\"Applications installées\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans Applications installées\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[2] Edit « Zone de recherche, Rechercher un paramètre » [focus]\n[7] ListItem « Accueil » [actif]\n[14] ListItem « Applications »\n[24] ListItem « Windows Update »\n[9] ListItem « Système »\n[11] ListItem « Réseau et Internet »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":14,\"nom\":\"Applications\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans Applications installées\nDÉJÀ FAIT : clic sur « Accueil » (sans effet)\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[2] Edit « Zone de recherche, Rechercher un paramètre » [focus]\n[4] Button « Accueil »\n[7] ListItem « Accueil » [actif] [déjà cliqué]\n[14] ListItem « Applications »\n[9] ListItem « Système »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":14,\"nom\":\"Applications\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : ouvrir un nouvel onglet\nDÉJÀ FAIT : rien\nFENÊTRE : Notepad.exe | « Sans titre - Bloc-notes »\nÉLÉMENTS :\n[1] TabItem « Sans titre » [actif]\n[2] Button « Ouvrir un nouvel onglet »\n[3] Edit « Zone de texte »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":2,\"nom\":\"Ouvrir un nouvel onglet\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : chercher VLC\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] Button « Retour »\n[2] Edit « Zone de recherche, Rechercher un paramètre »\n[3] Button « Applications installées »\n[4] Edit « Rechercher »\n[5] ComboBox « Options de tri. Actuellement trié par : »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":4,\"nom\":\"Rechercher\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : chercher VLC\nDÉJÀ FAIT : clic sur « Rechercher »\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] Button « Retour »\n[2] Edit « Zone de recherche, Rechercher un paramètre »\n[4] Edit « Rechercher » [focus] [déjà cliqué]\n[5] ComboBox « Options de tri »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"type\",\"text\":\"VLC\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : chercher VLC\nDÉJÀ FAIT : texte tapé\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] Button « Retour »\n[2] Edit « Zone de recherche, Rechercher un paramètre »\n[5] Button « Applications installées » [déjà cliqué]\n[6] Edit « Rechercher » [focus]  = « VLC »\n[7] ListItem « Applications » [actif]\n[12] Hyperlink « Désinstallation d'un antivirus tiers »\n[16] ListItem « VLC media player, 3.0.24, VideoLAN, ‎03/‎11/‎2026 »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"done\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : désinstaller VLC\nDÉJÀ FAIT : clic sur « Applications installées » (sans effet)\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] Button « Retour »\n[2] Edit « Zone de recherche, Rechercher un paramètre »\n[3] Button « Applications installées » [déjà cliqué]\n[4] Edit « Rechercher »\n[5] ListItem « 7-Zip 24.08 (x64), Igor Pavlov, 24/09/2025 »\n[6] Button « Autres options (7-Zip 24.08 (x64)) »\n[7] ListItem « Adobe Acrobat, Adobe, 12/02/2026 »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":4,\"nom\":\"Rechercher\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : désinstaller VLC\nDÉJÀ FAIT : texte tapé\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] Button « Retour »\n[2] Edit « Zone de recherche, Rechercher un paramètre »\n[5] Button « Applications installées » [déjà cliqué]\n[6] Edit « Rechercher »  = « VLC »\n[7] ListItem « Applications » [actif]\n[12] Hyperlink « Désinstallation d'un antivirus tiers »\n[13] Button « Composants d'IA »\n[16] ListItem « VLC media player, 3.0.24, VideoLAN, ‎03/‎11/‎2026 »\n[18] Button « Autres options (VLC media player) »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":18,\"nom\":\"Autres options (VLC media player)\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : désinstaller VLC\nDÉJÀ FAIT : clic sur « Autres options (VLC media player) »\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] Button « Retour »\n[6] Edit « Rechercher »  = « VLC »\n[7] ListItem « Applications » [actif]\n[16] ListItem « VLC media player, 3.0.24, VideoLAN, ‎03/‎11/‎2026 »\n[18] Button « Autres options (VLC media player) » [déjà cliqué]\n[20] MenuItem « Modifier »\n[22] MenuItem « Désinstaller »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"click\",\"n\":22,\"nom\":\"Désinstaller\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : taper « rendez-vous à 18 h »\nDÉJÀ FAIT : rien\nFENÊTRE : Notepad.exe | « Sans titre - Bloc-notes »\nÉLÉMENTS :\n[1] TabItem « Sans titre » [actif]\n[2] Edit « Zone de texte »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"type\",\"text\":\"rendez-vous à 18 h\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : baisser la luminosité de l'écran\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] ListItem « Système » [actif]\n[2] Slider « Luminosité »  = 80\n[3] Button « Éclairage nocturne »\n[4] ComboBox « Mise à l'échelle »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"regler\",\"n\":2,\"nom\":\"Luminosité\",\"valeur\":55}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : augmenter la luminosité\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] ListItem « Système » [actif]\n[2] Slider « Luminosité »  = 40\n[3] Button « Éclairage nocturne »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"regler\",\"n\":2,\"nom\":\"Luminosité\",\"valeur\":70}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : baisser la luminosité de l'écran\nDÉJÀ FAIT : réglage de « Luminosité » à 55\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] ListItem « Système » [actif]\n[2] Slider « Luminosité »  = 55\n[3] Button « Éclairage nocturne »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"done\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans la section Impressions\nDÉJÀ FAIT : rien\nFENÊTRE : ApplicationFrameHost.exe | « Paramètres »\nÉLÉMENTS :\n[1] ListItem « Accueil » [actif]\n[2] ListItem « Système »\n[3] ListItem « Bluetooth et appareils »\n[4] Button « Retour »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"decision\":\"impossible\",\"say\":\"Je ne vois pas « Impressions » dans cette fenêtre.\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans la section Système"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"cible\":\"Système\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans Applications installées pour désinstaller un logiciel"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"cible\":\"Applications installées\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : désinstaller VLC"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"cible\":\"VLC\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : aller dans l'onglet Actualités"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"cible\":\"Actualités\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : cliquer sur le bouton Enregistrer"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"cible\":\"Enregistrer\"}"
+  },
+  {
+   "role": "user",
+   "content": "BUT : taper « bonjour tout le monde »"
+  },
+  {
+   "role": "assistant",
+   "content": "{\"cible\":\"texte tapé\"}"
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+# CRT statique : sillage.exe et sillage-cli.exe n'emportent aucune dépendance aux
+# DLL du runtime Visual C++ (MSVCP140.dll, VCRUNTIME140.dll). Risque relevé dans
+# flash-stt : un poste sans Visual C++ Redistributable refusait de lancer l'exe.
+[build]
+rustflags = ["-C", "target-feature=+crt-static"]

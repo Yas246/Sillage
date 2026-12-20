@@ -1,0 +1,5654 @@
+{
+ "commande": {
+  "oneOf": [
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "open_app"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "navigate"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "goal": {
+        "type": "string"
+       },
+       "app": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "goal",
+       "app"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "window"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "op": {
+        "type": "string",
+        "enum": [
+         "maximize",
+         "minimize",
+         "restore",
+         "close"
+        ]
+       },
+       "app": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "op",
+       "app"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "media"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "op": {
+        "type": "string",
+        "enum": [
+         "search",
+         "play",
+         "pause",
+         "next",
+         "prev",
+         "volume_up",
+         "volume_down",
+         "sound_off",
+         "sound_on"
+        ]
+       },
+       "query": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "app": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "steps": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "verbe": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "op",
+       "query",
+       "app",
+       "steps",
+       "verbe"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "system"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "setting": {
+        "type": "string",
+        "enum": [
+         "brightness",
+         "dark_mode",
+         "wifi",
+         "bluetooth",
+         "airplane_mode"
+        ]
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "on",
+         "off",
+         "toggle",
+         "up",
+         "down",
+         "set"
+        ]
+       },
+       "value": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "steps": {
+        "type": [
+         "integer",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "setting",
+       "op",
+       "value",
+       "steps"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "uninstall"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "app": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "app"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "show_desktop"
+     },
+     "args": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "focus_app"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "open_url"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "type_text"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "enter": {
+        "type": "boolean"
+       },
+       "verbe": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "text",
+       "enter",
+       "verbe"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "press_keys"
+     },
+     "args": {
+      "type": "object",
+      "properties": {
+       "keys": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "keys"
+      ],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": true
+     },
+     "action": {
+      "const": "stop"
+     },
+     "args": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+     },
+     "plan": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "navigate"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "goal": {
+             "type": "string"
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "goal",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "window"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "maximize",
+              "minimize",
+              "restore",
+              "close"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "media"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "op": {
+             "type": "string",
+             "enum": [
+              "search",
+              "play",
+              "pause",
+              "next",
+              "prev",
+              "volume_up",
+              "volume_down",
+              "sound_off",
+              "sound_on"
+             ]
+            },
+            "query": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "app": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "verbe": {
+             "type": [
+              "string",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "op",
+            "query",
+            "app",
+            "steps",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "system"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "setting": {
+             "type": "string",
+             "enum": [
+              "brightness",
+              "dark_mode",
+              "wifi",
+              "bluetooth",
+              "airplane_mode"
+             ]
+            },
+            "op": {
+             "type": "string",
+             "enum": [
+              "on",
+              "off",
+              "toggle",
+              "up",
+              "down",
+              "set"
+             ]
+            },
+            "value": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "steps": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "setting",
+            "op",
+            "value",
+            "steps"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "uninstall"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "app": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "app"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "show_desktop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "focus_app"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "name": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "name"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "open_url"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "url": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "url"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "type_text"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "text": {
+             "type": "string"
+            },
+            "enter": {
+             "type": "boolean"
+            },
+            "verbe": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text",
+            "enter",
+            "verbe"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "press_keys"
+          },
+          "args": {
+           "type": "object",
+           "properties": {
+            "keys": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "keys"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "action": {
+           "const": "stop"
+          },
+          "args": {
+           "type": "object",
+           "properties": {},
+           "required": [],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "action",
+          "args"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      }
+     },
+     "wait": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "args",
+     "plan",
+     "wait",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "ready": {
+      "const": false
+     },
+     "action": {
+      "type": "string",
+      "enum": [
+       "ask",
+       "ignore"
+      ]
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ready",
+     "action",
+     "say"
+    ],
+    "additionalProperties": false
+   }
+  ]
+ },
+ "navigation": {
+  "oneOf": [
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "click"
+     },
+     "n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 400
+     },
+     "nom": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "n",
+     "nom"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "regler"
+     },
+     "n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 400
+     },
+     "nom": {
+      "type": "string"
+     },
+     "valeur": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     }
+    },
+    "required": [
+     "decision",
+     "n",
+     "nom",
+     "valeur"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "keys"
+     },
+     "keys": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "keys"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "type"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "wait"
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "impossible"
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "done"
+     }
+    },
+    "required": [
+     "decision"
+    ],
+    "additionalProperties": false
+   }
+  ]
+ },
+ "navigation_sans_regler": {
+  "oneOf": [
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "click"
+     },
+     "n": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 400
+     },
+     "nom": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "n",
+     "nom"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "keys"
+     },
+     "keys": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "keys"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "type"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "text"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "wait"
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "impossible"
+     },
+     "say": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "decision",
+     "say"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "type": "object",
+    "properties": {
+     "decision": {
+      "const": "done"
+     }
+    },
+    "required": [
+     "decision"
+    ],
+    "additionalProperties": false
+   }
+  ]
+ },
+ "cible": {
+  "type": "object",
+  "properties": {
+   "cible": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "cible"
+  ],
+  "additionalProperties": false
+ }
+}

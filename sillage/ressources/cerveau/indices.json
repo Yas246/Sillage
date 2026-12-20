@@ -1,0 +1,16 @@
+{
+ "REFUS_FENÊTRE": "fenêtre",
+ "REFUS_TEXTE": "texte non dicté",
+ "REFUS_RÉGLAGE": "réglage",
+ "REFUS_FENÊTRE_RÉGLAGE": "fenêtre pour un réglage",
+ "REFUS_SENS": "sens contraire",
+ "INDICE_PLAN": "INDICE : la dictée demande « {manques} » mais AUCUNE étape du plan ne s'en occupe. Réponds avec action = la première étape et plan = les étapes suivantes, dont une s'occupe de « {manques} ».",
+ "INDICE_ORDRE": "INDICE : la dictée nomme « {avant} » AVANT « {apres} » et les étapes suivent l'ordre de la dictée. Réponds avec le même plan, mais « {avant} » d'abord et « {apres} » ensuite.",
+ "INDICES_REFUS": {
+  "fenêtre": "INDICE : la dictée ne contient aucun mot pour modifier une fenêtre. La luminosité, le wi-fi, le bluetooth et le mode avion sont des réglages « system » ; le volume, « media » avec app = \"windows\".",
+  "texte non dicté": "INDICE : ce texte n'est pas dans la dictée : on ne tape jamais un texte qui n'a pas été dicté. S'il manque, écris-le dans wait.",
+  "réglage": "INDICE : la dictée demande un réglage de Windows (luminosité, wi-fi, bluetooth, mode avion…), pas le volume : c'est l'action system (tous les réglages, mode sombre compris, sont l'action system).",
+  "fenêtre pour un réglage": "INDICE : « réduire », « agrandir » ou « rétablir » porte ici sur un réglage de Windows (la luminosité, le volume…), pas sur une fenêtre : la dictée ne nomme aucune fenêtre. La luminosité est le réglage « system » brightness ; le volume, « media » avec app = \"windows\".",
+  "sens contraire": "INDICE : la dictée dit le contraire de l'opération proposée. Regarde le verbe : « active » -> op = on ; « coupe » ou « désactive » -> op = off ; « augmente » -> up ; « baisse » -> down ; le son : « coupe » -> media sound_off, « remets » -> media sound_on."
+ }
+}
