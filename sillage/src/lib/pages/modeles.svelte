@@ -54,18 +54,20 @@
       <div class="grow">
         <div class="label">Fichier GGUF utilisé par llama-server</div>
         <div class="desc">Fichiers détectés dans <code>models/</code></div>
+        <div class="actions">
+          {#if ggufs.length > 0}
+            <select class="choix" bind:value={ggufActif} aria-label="Modèle cerveau">
+              {#each ggufs as g}
+                <option value={g}>{g}</option>
+              {/each}
+            </select>
+          {/if}
+          <button class="btn primary" onclick={enregistrerGguf}><Check size={14} /> Appliquer</button>
+          <button class="btn" onclick={redemarrer} disabled={redemarrage}>
+            <Play size={14} /> {redemarrage ? "Préchauffage…" : "Préchauffer / Mesurer"}
+          </button>
+        </div>
       </div>
-      {#if ggufs.length > 0}
-        <select bind:value={ggufActif}>
-          {#each ggufs as g}
-            <option value={g}>{g}</option>
-          {/each}
-        </select>
-      {/if}
-      <button class="btn primary" onclick={enregistrerGguf}><Check size={14} /> Appliquer</button>
-      <button class="btn" onclick={redemarrer} disabled={redemarrage}>
-        <Play size={14} /> {redemarrage ? "Préchauffage…" : "Préchauffer / Mesurer"}
-      </button>
     </div>
     {#if note}<div class="row"><span class="desc">{note}</span></div>{/if}
   </div>
@@ -95,6 +97,21 @@
 </div>
 
 <style>
+  /* Les options sont longues (nom de microphone, chemin d'un modèle) : la liste passe sous
+     le texte de la ligne et s'arrête avec des points de suspension. */
+  .actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .choix {
+    flex: 1 1 240px;
+    min-width: 0;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
   .barre { margin-bottom: 10px; }
   .grow { flex: 1; min-width: 0; }
   .taille { font-size: 11.5px; color: var(--text-3); margin-left: 6px; font-variant-numeric: tabular-nums; }
