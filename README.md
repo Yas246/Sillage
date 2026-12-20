@@ -1,5 +1,7 @@
 # Sillage
 
+**Français** · [English](README.en.md)
+
 **Parle à ton PC. Il agit.**
 
 Sillage est un agent vocal pour Windows, en français, qui tourne **entièrement sur ta machine** : pas de cloud, pas d'abonnement, une carte graphique de 4 Go suffit. Tu dis « baisse la luminosité », « ouvre les paramètres et va dans la section système » ou « désinstalle VLC » : il comprend, il agit, et il vérifie avant de te dire que c'est fait.
