@@ -1,54 +1,56 @@
 # Sillage
 
-**Français** · [English](README.en.md)
+**English** · [Français](README.fr.md)
 
-**Parle à ton PC. Il agit.**
+**Talk to your PC. It acts.**
 
-Sillage est un agent vocal pour Windows, en français, qui tourne **entièrement sur ta machine** : pas de cloud, pas d'abonnement, une carte graphique de 4 Go suffit. Tu dis « baisse la luminosité », « ouvre les paramètres et va dans la section système » ou « désinstalle VLC » : il comprend, il agit, et il vérifie avant de te dire que c'est fait.
+Sillage is a voice agent for Windows that understands French and runs **entirely on your machine**: no cloud, no subscription, a 4 GB graphics card is enough. Say "baisse la luminosité" (lower the brightness), "ouvre les paramètres et va dans la section système" (open Settings and go to System) or "désinstalle VLC" (uninstall VLC): it understands, acts, and checks the result before telling you it is done.
 
-L'idée est celle de Skydive d'OpenAI (contrôler son ordinateur à la voix), refaite en local. Sillage n'est pas affilié à OpenAI.
+The idea is the one behind OpenAI's Skydive (controlling your computer by voice), rebuilt to run locally. Sillage is not affiliated with OpenAI.
 
-![Fenêtre principale de Sillage](docs/captures/accueil.png)
+![Sillage main window](docs/captures/accueil.png)
 
-| La capsule montre le plan et coche chaque étape vérifiée | Les actions sensibles attendent ta confirmation |
+| The capsule shows the plan and ticks each verified step | Sensitive actions wait for your confirmation |
 |---|---|
-| ![Capsule : plan en cours d'exécution](docs/captures/capsule-plan.png) | ![Capsule : confirmation demandée](docs/captures/capsule-confirmation.png) |
+| ![Capsule: plan being executed](docs/captures/capsule-plan.png) | ![Capsule: confirmation requested](docs/captures/capsule-confirmation.png) |
 
-## Ce que tu peux lui dire
+## What you can say
 
-- « Baisse la luminosité au minimum », « Active le mode sombre », « Coupe le son »
-- « Ouvre les paramètres et va dans la section système »
-- « Désinstalle VLC » (confirmation demandée)
-- « Ouvre le bloc-notes et note-moi ceci : … »
-- « Je veux écouter Non-Stop de Drake », « Chanson suivante »
-- « Agrandis Edge », « Mets-moi sur le bureau », « Ouvre OBS »
+Commands are spoken in French:
 
-Les fautes de la transcription et les reformulations sont comprises par le sens : il n'y a pas de liste de mots-clés.
+- « Baisse la luminosité au minimum », « Active le mode sombre », « Coupe le son » (brightness to minimum, dark mode on, mute)
+- « Ouvre les paramètres et va dans la section système » (open Settings, go to System)
+- « Désinstalle VLC » (uninstall VLC, with confirmation)
+- « Ouvre le bloc-notes et note-moi ceci : … » (open Notepad and write this down)
+- « Je veux écouter Non-Stop de Drake », « Chanson suivante » (play a song on Spotify, next track)
+- « Agrandis Edge », « Mets-moi sur le bureau », « Ouvre OBS » (maximize Edge, show the desktop, open OBS)
 
-## Ce qui tourne
+Transcription mistakes and rephrasings are understood by meaning: there is no keyword list.
 
-| Brique | Choix |
+## What runs
+
+| Component | Choice |
 |---|---|
-| Application | Rust + Tauri 2 (WebView2), interface Fluent Windows 11, thème clair, sombre ou système |
-| Écoute | Silero VAD, puis Parakeet TDT 0.6B v3 int8 (sherpa-onnx, sur CPU, ~0,25 s par phrase), contrôlé par un second modèle français (zipformer) : si les deux ne sont pas d'accord, rien n'est retenu |
-| Cerveau | Qwen3-1.7B Q4 sur GPU via llama-server ; réponse JSON contrainte par un schéma, ~1 à 2 s par décision |
-| Lecture de l'écran | UI Automation de Windows, parcours plafonné |
-| Réglages directs | luminosité (WMI), mode sombre (registre), son (API audio), wi-fi et bluetooth (API radio), mode avion, sans passer par l'écran |
-| Applications | catalogue des applications installées et recherche sémantique (MiniLM), 40 pages des Paramètres ouvertes directement |
-| Autres actions | fenêtres, frappe clavier vérifiée, Spotify, désinstallation par winget, navigation dans les Paramètres |
-| Historique | SQLite, sur la machine |
+| Application | Rust + Tauri 2 (WebView2), Fluent Windows 11 interface, light, dark or system theme |
+| Listening | Silero VAD, then Parakeet TDT 0.6B v3 int8 (sherpa-onnx, on CPU, ~0.25 s per sentence), cross-checked by a second French model (zipformer): if the two disagree, nothing is kept |
+| Brain | Qwen3-1.7B Q4 on GPU through llama-server; JSON answer constrained by a schema, ~1 to 2 s per decision |
+| Screen reading | Windows UI Automation, bounded traversal |
+| Direct settings | brightness (WMI), dark mode (registry), sound (audio API), Wi-Fi and Bluetooth (radio API), airplane mode, without going through the screen |
+| Applications | catalogue of installed applications with semantic search (MiniLM), 40 Settings pages opened directly |
+| Other actions | windows, verified keyboard input, Spotify, uninstall through winget, navigation inside Settings |
+| History | SQLite, on the machine |
 
-## Fiable par conception
+## Reliable by design
 
-- **Le modèle comprend, le code vérifie.** Chaque action proposée est confrontée à ce que tu as réellement dit. Après coup, le code relit l'état de Windows : rien n'est annoncé sans être vérifié, et ce qui n'a pas été fait est dit.
-- **Les actions destructrices se confirment.** Désinstaller, fermer, arrêter : la capsule demande, et sans réponse c'est « Non ».
-- **Mesuré, pas supposé.** Un banc de 147 commandes dictées sert de juge : 84/101 sur le jeu de réglage, 28/46 sur un jeu jamais utilisé pour régler (±2 d'une série à l'autre).
+- **The model understands, the code verifies.** Every proposed action is checked against what you actually said. Afterwards, the code reads Windows' state back: nothing is announced unless it was verified, and what was not done is said.
+- **Destructive actions need confirmation.** Uninstall, close, stop: the capsule asks, and with no answer the default is "No".
+- **Measured, not assumed.** A bench of 147 dictated commands is the judge: 84/101 on the tuning set, 28/46 on a set never used for tuning (±2 from one run to the next).
 
-## Installer
+## Install
 
-Prérequis : Windows 11, une carte NVIDIA d'au moins 4 Go (testé sur une GTX 1650), Rust 1.85 ou plus récent, Node.js, et un build CUDA de `llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp)).
+Requirements: Windows 11, an NVIDIA card with at least 4 GB (tested on a GTX 1650), Rust 1.85 or newer, Node.js, and a CUDA build of `llama-server` ([llama.cpp](https://github.com/ggml-org/llama.cpp)).
 
-Modèles à placer dans `models/` : `Qwen3-1.7B-Q4_K_M.gguf`, Parakeet TDT 0.6B v3 int8 et zipformer français au format sherpa-onnx, `silero_vad.onnx`. Les chemins se règlent dans `sillage/config.json`.
+Models to put in `models/`: `Qwen3-1.7B-Q4_K_M.gguf`, Parakeet TDT 0.6B v3 int8 and the French zipformer in sherpa-onnx format, `silero_vad.onnx`. Paths are set in `sillage/config.json`.
 
 ```bash
 cd sillage
@@ -56,16 +58,16 @@ npm install
 npm run tauri build
 ```
 
-Puis lancer `lance_sillage.cmd`, maintenir **Ctrl+Alt+Espace**, parler, relâcher. Les détails (tests de parité, ligne de commande `sillage-cli`) sont dans [sillage/README.md](sillage/README.md).
+Then run `lance_sillage.cmd`, hold **Ctrl+Alt+Space**, speak, release. Details (parity tests, the `sillage-cli` command line) are in [sillage/README.md](sillage/README.md) (French).
 
-## Organisation du dépôt
+## Repository layout
 
-- `sillage/` : l'application (noyau Rust, interface Tauri, ressources).
-- `src/`, `scripts/`, `tests/` : le prototype Python d'origine, gardé comme référence. Les tests de parité vérifient que Sillage fait au moins aussi bien que lui.
+- `sillage/`: the application (Rust core, Tauri interface, resources).
+- `src/`, `scripts/`, `tests/`: the original Python prototype, kept as a reference. Parity tests check that Sillage does at least as well.
 
-## Limites
+## Limitations
 
-- Windows et français uniquement.
-- Démarrage à froid d'environ une minute, le temps de charger le cerveau ; ensuite une à deux secondes par commande.
-- Les applications sans arbre d'accessibilité (jeux, certaines interfaces dessinées) ne se pilotent qu'au clavier.
-- Les bascules réelles du wi-fi et du bluetooth n'ont pas encore été testées en conditions réelles.
+- Windows only, French only.
+- Cold start of about one minute while the brain loads; then one to two seconds per command.
+- Applications without an accessibility tree (games, some custom-drawn interfaces) can only be driven with the keyboard.
+- Real Wi-Fi and Bluetooth toggles have not been tested in real conditions yet.
