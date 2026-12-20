@@ -42,7 +42,7 @@ Les fautes de la transcription et les reformulations sont comprises par le sens 
 
 - **Le modèle comprend, le code vérifie.** Chaque action proposée est confrontée à ce que tu as réellement dit. Après coup, le code relit l'état de Windows : rien n'est annoncé sans être vérifié, et ce qui n'a pas été fait est dit.
 - **Les actions destructrices se confirment.** Désinstaller, fermer, arrêter : la capsule demande, et sans réponse c'est « Non ».
-- **Mesuré, pas supposé.** Un banc de 147 commandes dictées sert de juge : 85/101 sur le jeu de réglage, 26/46 sur un jeu jamais utilisé pour régler.
+- **Mesuré, pas supposé.** Un banc de 147 commandes dictées sert de juge : 84/101 sur le jeu de réglage, 28/46 sur un jeu jamais utilisé pour régler (±2 d'une série à l'autre).
 
 ## Installer
 

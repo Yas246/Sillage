@@ -44,7 +44,7 @@ Transcription mistakes and rephrasings are understood by meaning: there is no ke
 
 - **The model understands, the code verifies.** Every proposed action is checked against what you actually said. Afterwards, the code reads Windows' state back: nothing is announced unless it was verified, and what was not done is said.
 - **Destructive actions need confirmation.** Uninstall, close, stop: the capsule asks, and with no answer the default is "No".
-- **Measured, not assumed.** A bench of 147 dictated commands is the judge: 85/101 on the tuning set, 26/46 on a set never used for tuning.
+- **Measured, not assumed.** A bench of 147 dictated commands is the judge: 84/101 on the tuning set, 28/46 on a set never used for tuning (±2 from one run to the next).
 
 ## Install
 
