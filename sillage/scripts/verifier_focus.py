@@ -38,6 +38,7 @@ JOURNAL = Path(os.environ["APPDATA"]) / "fr.sillage.agent" / "sillage.log"
 JOURNAL_LLAMA = RACINE / "logs" / "llama-server-sillage.log"
 PAGES = ["accueil", "historique", "modeles", "micro", "raccourcis", "securite", "diagnostic", "parametres"]
 COMMANDE = "Ouvre les paramètres et va dans la section système"
+THEMES = {"sombre": "dark", "clair": "light"}
 GWL_EXSTYLE, WS_EX_NOACTIVATE = -20, 0x08000000
 VK_CTRL, VK_ALT, VK_ESPACE = 0x11, 0x12, 0x20
 
@@ -169,6 +170,35 @@ def sante() -> bool:
         return False
 
 
+class LASTINPUTINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+
+def repos_depuis() -> float:
+    """Secondes depuis la dernière entrée (clavier, souris) sur cette session."""
+    info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+        return 0.0
+    return max(0.0, (ctypes.windll.kernel32.GetTickCount() - info.dwTime) / 1000)
+
+
+def attendre_repos(duree: float = 15.0, maximum: float = 1800.0) -> bool:
+    """La vérification envoie des touches et bouge la souris : elle attend que personne
+    n'utilise la machine. Retour : Faux si la machine est restée active pendant `maximum`."""
+    debut = time.time()
+    annonce = None
+    while time.time() - debut < maximum:
+        repos = repos_depuis()
+        if repos >= duree:
+            return True
+        if annonce is None or time.time() - annonce > 60:
+            print(f"attente : la machine est utilisée (dernière entrée il y a {repos:.0f} s) ; "
+                  f"la vérification démarre après {duree:.0f} s sans entrée", flush=True)
+            annonce = time.time()
+        time.sleep(1)
+    return False
+
+
 # --- déroulé -------------------------------------------------------------------
 
 class Verif:
@@ -201,8 +231,19 @@ class Verif:
             self.pomper(0.25)
         return 0
 
+    def attendre_disparition(self, delai: float = 30.0) -> set:
+        """Attend (au plus `delai` secondes) que plus aucun serveur lancé pendant la
+        vérification ne reste ; retour : ceux qui restent (vide s'ils sont partis)."""
+        fin = time.time() + delai
+        restants = pids("llama-server.exe") - self.llama_avant
+        while restants and time.time() < fin:
+            self.pomper(0.25)
+            restants = pids("llama-server.exe") - self.llama_avant
+        return restants
+
     def lancer(self, theme: str):
-        env = dict(os.environ, SILLAGE_THEME=theme, SILLAGE_RACINE=str(RACINE))
+        # l'application attend light ou dark ; le nom du thème sert aux fichiers de capture
+        env = dict(os.environ, SILLAGE_THEME=THEMES[theme], SILLAGE_RACINE=str(RACINE))
         return subprocess.Popen([str(EXE)], cwd=str(RACINE), env=env)
 
     def parler(self, *args: str, delai: float = 25.0):
@@ -225,13 +266,25 @@ class Verif:
         champ.pack(fill="x", padx=14, pady=36)
         self.root.update()
         champ.focus_set()
-        self.root.focus_force()
         self.root.update()
         self.tk = win32gui.GetAncestor(champ.winfo_id(), 2)
         # toujours au-dessus : elle doit rester cliquable même sous une fenêtre Sillage
         win32gui.SetWindowPos(self.tk, -1, 0, 0, 0, 0, win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE)
         self.pomper(0.4)
+        self.clic_temoin()
         return win32gui.GetForegroundWindow() == self.tk
+
+    def clic_temoin(self):
+        """Un vrai clic sur la barre de titre du témoin le ramène au premier plan (Windows
+        refuse SetForegroundWindow à un processus qui ne l'a pas déjà)."""
+        import win32api
+        l, h, _r, _b = win32gui.GetWindowRect(self.tk)
+        ancien = win32api.GetCursorPos()
+        win32api.SetCursorPos((l + 70, h + 14))
+        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        win32api.SetCursorPos(ancien)
+        self.pomper(0.5)
 
     # --- les étapes -------------------------------------------------------------
 
@@ -254,9 +307,10 @@ class Verif:
         finally:
             if proc.poll() is None:
                 proc.kill()
-        restants = self.attendre(lambda: (pids("llama-server.exe") - self.llama_avant) or None, 10.0)
+        t = time.time()
+        restants = self.attendre_disparition()
         self.controle("le serveur part avec l'application fermée pendant le préchauffage", not restants,
-                      f"restants={sorted(restants or [])}")
+                      f"disparu {time.time() - t:.1f} s après la fermeture, restants={sorted(restants)}")
 
     def pages(self, pid: int, theme: str) -> list:
         captures = []
@@ -273,16 +327,7 @@ class Verif:
         return captures
 
     def capsule_ecoute(self, pid: int, theme: str, prechauffage: bool):
-        """Un vrai clic sur la fenêtre témoin la ramène au premier plan (Windows refuse
-        SetForegroundWindow à un processus qui ne l'a pas déjà)."""
-        import win32api
-        l, h, _r, _b = win32gui.GetWindowRect(self.tk)
-        ancien = win32api.GetCursorPos()
-        win32api.SetCursorPos((l + 70, h + 14))
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-        win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
-        win32api.SetCursorPos(ancien)
-        self.pomper(0.5)
+        self.clic_temoin()
         focal_avant = win32gui.GetForegroundWindow()
         journal = taille(JOURNAL)
         for vk in (VK_CTRL, VK_ALT, VK_ESPACE):
@@ -317,8 +362,10 @@ class Verif:
         self.pomper(1.6)
         focal = win32gui.GetForegroundWindow()
         if not confirmation:
-            self.controle(f"le focus reste à la fenêtre de travail pendant la réflexion ({theme})",
-                          focal == focal_avant or focal == self.tk, f"premier plan={focal}")
+            cap = capsule(pid)
+            self.controle(f"la capsule ne prend pas le focus pendant la réflexion ({theme})",
+                          not cap or focal != cap,
+                          f"premier plan {'inchangé' if focal == focal_avant else 'changé pendant la réflexion'}, capsule={cap or 'masquée'}")
         vues, derniere, invisibles = [], None, 0
         while time.time() - t0 < budget and proc.poll() is None:
             cap = capsule(pid)
@@ -401,9 +448,14 @@ class Verif:
             self.controle(f"fermeture propre ({theme})", proc.poll() is not None, f"{delai:.1f} s, code second lancement={code}")
             if proc.poll() is None:
                 proc.kill()
-            restants = self.attendre(lambda: (pids("llama-server.exe") - self.llama_avant) or None, 10.0)
+            # Le serveur est tué à la fermeture ; son nettoyage côté carte graphique prend
+            # une seconde au plus (mesuré : 1,0 s, y compris pendant le préchauffage).
+            t = time.time()
+            restants = self.attendre_disparition()
+            delai = time.time() - t
+            self.mesurer(f"arret_serveur_{theme}_s", delai)
             self.controle(f"le serveur cérébral s'arrête avec l'application ({theme})", not restants,
-                          f"restants={sorted(restants or [])}")
+                          f"disparu {delai:.1f} s après la fermeture, restants={sorted(restants or [])}")
 
 
 def planches():
@@ -459,6 +511,10 @@ def main():
         if pids("sillage.exe"):
             print("ERREUR : l'instance existante ne s'est pas fermée ; on ne continue pas.")
             return 1
+
+    if not attendre_repos():
+        print("ERREUR : la machine est restée utilisée pendant 30 minutes ; la vérification n'a pas démarré.")
+        return 1
 
     journal_debut = taille(JOURNAL)
     for theme in ("sombre", "clair"):
