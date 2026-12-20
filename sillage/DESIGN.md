@@ -4,7 +4,7 @@
 
 ## Matériaux
 - Fenêtre principale : **Mica** (tauri windowEffects), fond translucide par-dessus. Surfaces internes en blanc/noir alpha.
-- Capsule : carbone translucide séparé (`rgba(24, 24, 28, 0.90)` en sombre, `rgba(250, 250, 252, 0.90)` en clair), radius 8 px.
+- Capsule : **carte opaque** (`#26262a` en sombre, `#fbfbfd` en clair), contour 1 px, radius 8 px. Aucune transparence : le texte doit rester lisible par-dessus n'importe quelle page. Sa fenêtre a la hauteur exacte de son contenu (une ligne pour « Écoute… », plus pour le plan ou la confirmation).
 
 ## Couleurs
 - Accent : suit le réglage utilisateur, défaut **#60cdff** (sombre) / **#0067c0** (clair). Contrôle accent : fond accent, texte contrasté. Jamais en gradient.
@@ -12,6 +12,7 @@
 
 ## Formes
 - Radius : 4 px (contrôles), 8 px (cartes/menus/capsule). Jamais plus.
+- Listes déroulantes aux options longues (microphone, modèle) : sous le texte de la ligne, jamais à côté.
 - Focus ring : 2 px accent + 1 px extérieur.
 
 ## Typographie
@@ -26,4 +27,4 @@
 - **Lucide** (`lucide-svelte`), stroke 1.5, 16 px inline / 17 px sidebar. Aucun emoji.
 
 ## Mouvement
-- Capsule : apparition translation-Y 8 px + fondu 160 ms `cubic-bezier(.1,.9,.2,1)`. Ailleurs : 80 ms sur background.
+- Capsule : apparition par fondu de 120 ms. Ailleurs : 80 ms sur background.

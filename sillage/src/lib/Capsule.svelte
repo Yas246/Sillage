@@ -97,15 +97,9 @@
   /// La fenêtre épouse la carte : aucune bande vide sous le contenu. Côté Rust, la
   /// commande redimensionne puis replace la capsule en bas de l'écran.
   function transmettreHauteur() {
-    if (!carte || !contenu) return;
-    // hauteur du contenu + marges internes et contour de la carte
-    const styles = getComputedStyle(carte);
-    const hauteur =
-      contenu.getBoundingClientRect().height +
-      parseFloat(styles.paddingTop) +
-      parseFloat(styles.paddingBottom) +
-      2;
-    if (hauteur > 0) invoke("ajuster_capsule", { hauteur: Math.ceil(hauteur) }).catch(() => {});
+    if (!carte) return;
+    const hauteur = Math.ceil(carte.getBoundingClientRect().height);
+    if (hauteur > 0) invoke("ajuster_capsule", { hauteur }).catch(() => {});
   }
 
   function chargerApercu(a: URLSearchParams) {
@@ -138,7 +132,7 @@
 
   onMount(() => {
     observation = new ResizeObserver(transmettreHauteur);
-    if (contenu) observation.observe(contenu);
+    if (carte) observation.observe(carte);
     transmettreHauteur();
     if (estApercu) {
       if (ancre) chargerApercu(ancre);
@@ -384,16 +378,20 @@
 </div>
 
 <style>
-  /* Fond opaque à 100 % : lisible par-dessus n'importe quelle page. */
+  /* Fond opaque à 100 % : lisible par-dessus n'importe quelle page. La carte a la
+     hauteur de son contenu et reste collée en bas de sa fenêtre (voir ajuster_capsule) :
+     pendant le temps, bref, où la fenêtre se redimensionne, rien ne paraît plus haut
+     que nécessaire. */
   .capsule {
+    position: fixed;
+    left: 0;
+    bottom: 0;
     width: 100vw;
-    /* la carte remplit toujours sa fenêtre : jamais de zone transparente en dessous */
-    min-height: 100vh;
     box-sizing: border-box;
     padding: 8px 12px 9px 14px;
     background: var(--overlay-bg);
     border: 1px solid var(--overlay-border);
-    border-radius: 10px;
+    border-radius: var(--r-lg);
     color: var(--text);
     font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     font-size: 13px;
@@ -412,8 +410,8 @@
   }
   .capsule.apercu {
     /* largeur fixe : le navigateur d'aperçu ne descend pas sous 500 px de fenêtre */
+    position: static;
     width: 400px;
-    min-height: 0;
     transition: none;
   }
   .tronque {
