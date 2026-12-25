@@ -68,10 +68,11 @@ fn table_apps() -> &'static HashMap<&'static str, &'static str> {
         m.insert("bord", "msedge");
         m.insert("word", "winword");
         m.insert("excel", "excel");
-        // Spotify & Discord (chemins par défaut sur cette machine)
-        let _ = user;
-        m.insert("spotify", r"C:\Users\Administrator\AppData\Roaming\Spotify\Spotify.exe");
-        m.insert("discord", r"C:\Users\Administrator\AppData\Local\Discord\Discord.exe");
+        // Spotify & Discord : dossiers du compte courant (écart : la référence les codait en dur)
+        let appdata = std::env::var("APPDATA").unwrap_or_else(|_| format!(r"{user}\AppData\Roaming"));
+        let local = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| format!(r"{user}\AppData\Local"));
+        m.insert("spotify", Box::leak(format!(r"{appdata}\Spotify\Spotify.exe").into_boxed_str()));
+        m.insert("discord", Box::leak(format!(r"{local}\Discord\Discord.exe").into_boxed_str()));
         m
     })
 }
@@ -110,6 +111,25 @@ fn nom_exe_attendu(cible: &str) -> String {
         .to_string()
 }
 
+/// Processus qui porte vraiment la fenêtre d'une cible de lancement. Écart avec la référence,
+/// qui attendait une fenêtre du nom lancé : sans extension (« msedge »), aucun processus ne
+/// s'appelle ainsi ; et depuis Windows 11, `calc.exe` lance `CalculatorApp.exe` puis se ferme.
+fn exe_reel(exe: &str) -> String {
+    let e = exe.trim();
+    if e.is_empty() || (e.contains(':') && !Path::new(e).is_absolute()) {
+        return e.to_string();
+    }
+    let avec = if Path::new(e).extension().is_none() {
+        format!("{e}.exe")
+    } else {
+        e.to_string()
+    };
+    match avec.to_lowercase().as_str() {
+        "calc.exe" => "CalculatorApp.exe".to_string(),
+        _ => avec,
+    }
+}
+
 fn attendre_fenetre(exe: &str, ancien_fg: isize, delai_s: f64) -> isize {
     let t0 = Instant::now();
     while t0.elapsed().as_secs_f64() < delai_s {
@@ -136,7 +156,23 @@ fn attendre_fenetre(exe: &str, ancien_fg: isize, delai_s: f64) -> isize {
     0
 }
 
+/// Un processus de ce nom tourne-t-il (avec ou sans fenêtre) ?
+fn processus_present(exe: &str) -> bool {
+    let Ok(sortie) = Command::new("tasklist")
+        .args(["/FI", &format!("IMAGENAME eq {exe}"), "/NH", "/FO", "CSV"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    else {
+        return true; // dans le doute, le message prudent d'avant
+    };
+    String::from_utf8_lossy(&sortie.stdout)
+        .to_lowercase()
+        .contains(&format!("\"{}\"", exe.to_lowercase()))
+}
+
 fn demarrer(ctx: &mut ContexteWindows, cible: &str, exe: &str, nom_affiche: &str) -> Value {
+    let reel = exe_reel(exe);
+    let exe = reel.as_str();
     let ancien = crate::windows::fenetres::premier_plan_hwnd();
     let mut dernier_err = String::new();
     for essai in 1..=2 {
@@ -163,9 +199,17 @@ fn demarrer(ctx: &mut ContexteWindows, cible: &str, exe: &str, nom_affiche: &str
     }
     let hwnd = attendre_fenetre(exe, ancien, 5.0);
     if !exe.is_empty() && hwnd == 0 {
+        // Écart : aucun processus de l'application ne tourne -> elle ne s'est pas lancée du
+        // tout (mesuré : `calc.exe` sans la Calculatrice du Store ne fait rien), ne pas
+        // prétendre le contraire.
+        let message = if processus_present(exe) {
+            format!("« {nom_affiche} » a été lancée mais sa fenêtre n'est pas apparue")
+        } else {
+            format!("« {nom_affiche} » ne s'est pas ouverte : l'application n'est sans doute pas installée sur ce PC")
+        };
         return serde_json::json!({
             "ok": false,
-            "message": format!("« {nom_affiche} » a été lancée mais sa fenêtre n'est pas apparue"),
+            "message": message,
             "exe": exe,
             "hwnd": 0,
         });
@@ -197,21 +241,19 @@ pub fn ouvrir_app_detail(ctx: &mut ContexteWindows, racine: &Path, nom: &str) ->
             return demarrer(ctx, cible, "SystemSettings.exe", "les Paramètres");
         }
         if Path::new(cible).is_absolute() {
-            if !Path::new(cible).is_file() {
-                return serde_json::json!({
-                    "ok": false,
-                    "message": format!("« {nom} » est dans la table mais l'exécutable est introuvable"),
-                    "exe": "",
-                    "hwnd": 0,
-                });
+            // Écart : chemin de la table absent sur cette machine (autre dossier
+            // d'installation, version du Store) -> la suite de la cascade le cherche
+            // (alias, catalogue sémantique) au lieu d'abandonner.
+            if Path::new(cible).is_file() {
+                return demarrer(ctx, cible, &nom_exe_attendu(cible), &nom);
             }
-            return demarrer(ctx, cible, &nom_exe_attendu(cible), &nom);
+        } else {
+            let alias = dossier_alias().join(cible);
+            if alias.is_file() {
+                return demarrer(ctx, &alias.to_string_lossy(), cible, &nom);
+            }
+            return demarrer(ctx, cible, cible, &nom);
         }
-        let alias = dossier_alias().join(cible);
-        if alias.is_file() {
-            return demarrer(ctx, &alias.to_string_lossy(), cible, &nom);
-        }
-        return demarrer(ctx, cible, cible, &nom);
     }
     if nom.starts_with("http") || nom.starts_with("www") {
         let url = if nom.starts_with("http") {
@@ -320,11 +362,7 @@ pub fn exe_de_app(racine: &Path, nom_app: &str) -> String {
         if Path::new(cible).is_absolute() {
             return nom_exe_attendu(cible);
         }
-        return if cible.contains('.') {
-            cible.to_string()
-        } else {
-            format!("{cible}.exe")
-        };
+        return exe_reel(cible);
     }
     if let Some(entree) = entree_catalogue(racine, nom_app) {
         if !entree.exe.is_empty() {
