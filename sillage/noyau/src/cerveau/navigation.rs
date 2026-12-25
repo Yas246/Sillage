@@ -13,7 +13,10 @@ use crate::evenements::Confirmateur;
 use crate::texte::mots;
 use crate::windows::apps::fenetres_de_app;
 use crate::windows::clavier::clavier_vers;
-use crate::windows::fenetres::{classe_fenetre, est_blocnotes, est_fenetre, titre_fenetre};
+use crate::windows::fenetres::{
+    classe_fenetre, est_agrandie, est_blocnotes, est_fenetre, hwnds_de_process, nom_processus,
+    operation_fenetre_hwnd, racine as racine_fenetre, titre_fenetre,
+};
 use crate::windows::garde::{blocnotes_touche_refusee, preparer_blocnotes};
 use crate::windows::premier_plan::ContexteWindows;
 use crate::windows::uia::{cliquer_element, dangereux_nom, observer, regler_element, Observation};
@@ -42,6 +45,18 @@ fn est_navigable(ctype: &str) -> bool {
 
 fn est_bascule(ctype: &str) -> bool {
     matches!(ctype, "CheckBox" | "RadioButton" | "MenuItem" | "TreeItem")
+}
+
+/// Bouton « Ouvrir navigation » : présent seulement quand le volet de navigation des Paramètres
+/// est replié (fenêtre trop étroite), et les noms des sections sont alors absents de l'écran.
+fn bouton_volet_replie(obs: &Observation) -> Option<crate::windows::uia::ElementObservation> {
+    obs.elements
+        .iter()
+        .find(|e| {
+            let n = e.name.trim().to_lowercase();
+            e.ctype == "Button" && (n == "ouvrir navigation" || n == "open navigation")
+        })
+        .cloned()
 }
 
 /// Boucle complète de navigation dans une fenêtre Windows.
@@ -159,6 +174,43 @@ pub fn boucle_navigation(
         obs = regarder(ctx, &client.cfg.racine, &mut hwnd, None, 8.0, 2.5, &mut journal);
         if obs.elements.is_empty() {
             journal("nav : écran illisible, je m'arrête sans rien demander au cerveau");
+            return json!({
+                "ok": false,
+                "message": format!("je n'ai pas pu lire la fenêtre pour « {but} » : rien fait"),
+                "fait": fait,
+            });
+        }
+    }
+
+    // Écart avec la référence (ECARTS.md) : une fenêtre des Paramètres trop étroite replie le
+    // volet de navigation, les sections disparaissent de l'écran et aucun clic ne mène au but.
+    // On l'agrandit ; si le volet reste replié (écran étroit, portrait), on l'ouvre.
+    let cadre = racine_fenetre(hwnd);
+    let parametres = hwnds_de_process("SystemSettings.exe")
+        .iter()
+        .any(|&h| h == hwnd || racine_fenetre(h) == cadre)
+        || nom_processus(hwnd).eq_ignore_ascii_case("SystemSettings.exe");
+    if bouton_volet_replie(&obs).is_some() && !parametres {
+        journal(&format!(
+            "nav : volet replié dans une fenêtre qui n'est pas celle des Paramètres ({hwnd}, « {} »)",
+            classe_fenetre(hwnd)
+        ));
+    }
+    if bouton_volet_replie(&obs).is_some() && parametres {
+        if !est_agrandie(cadre) {
+            journal("nav : volet de navigation replié, fenêtre des Paramètres agrandie");
+            operation_fenetre_hwnd(cadre, "maximize");
+            let avant = empreinte(&obs);
+            obs = regarder(ctx, &client.cfg.racine, &mut hwnd, Some(&avant), 3.0, 2.5, &mut journal);
+        }
+        if let Some(bouton) = bouton_volet_replie(&obs) {
+            journal("nav : volet toujours replié (écran étroit), clic sur « Ouvrir navigation »");
+            let avant = empreinte(&obs);
+            if cliquer_element(ctx, &bouton, &obs, false, "", confirmateur).starts_with("clic (") {
+                obs = regarder(ctx, &client.cfg.racine, &mut hwnd, Some(&avant), 3.0, 2.5, &mut journal);
+            }
+        }
+        if obs.elements.is_empty() {
             return json!({
                 "ok": false,
                 "message": format!("je n'ai pas pu lire la fenêtre pour « {but} » : rien fait"),

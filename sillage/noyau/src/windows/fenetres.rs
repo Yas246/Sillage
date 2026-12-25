@@ -288,6 +288,12 @@ pub fn fermer_fenetre(hwnd: isize) -> String {
     "fenêtre fermée".to_string()
 }
 
+/// Fenêtre agrandie (plein écran de travail) ?
+pub fn est_agrandie(hwnd: isize) -> bool {
+    hwnd != 0
+        && unsafe { windows::Win32::UI::WindowsAndMessaging::IsZoomed(hwnd_from_isize(hwnd)).as_bool() }
+}
+
 pub fn restaurer_si_icone(hwnd: isize) -> bool {
     unsafe {
         if windows::Win32::UI::WindowsAndMessaging::IsIconic(hwnd_from_isize(hwnd)).as_bool() {
