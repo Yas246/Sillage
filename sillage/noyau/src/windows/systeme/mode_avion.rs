@@ -11,12 +11,7 @@ use crate::windows::fenetres::{est_fenetre, hwnd_from_isize, hwnds_de_process};
 use crate::windows::uia::interrupteur_mode_avion;
 
 fn ouvrir_uri(uri: &str) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let _ = std::process::Command::new("cmd")
-        .args(["/c", "start", "", uri])
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
+    let _ = crate::windows::apps::lancer_par_start(uri);
 }
 
 fn refermer_parametres(ouverts_avant: &[isize]) {

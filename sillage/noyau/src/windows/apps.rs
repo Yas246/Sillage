@@ -82,22 +82,42 @@ fn dossier_alias() -> PathBuf {
     PathBuf::from(local).join(r"Microsoft\WindowsApps")
 }
 
-fn ouvrir_chemin_windows(cible: &str) -> Result<(), String> {
-    if cible.to_lowercase().starts_with("shell:") {
-        Command::new("cmd")
-            .args(["/c", "start", "", cible])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    } else {
-        Command::new("cmd")
-            .args(["/c", "start", "", cible])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+/// Les entrées et sorties standard de Sillage cessent d'être héritables. Sans cela, une
+/// application lancée et restée ouverte (Spotify, Edge…) garde une copie du tube de sortie de
+/// `sillage-cli`, et le programme qui lit cette sortie attend sa fin tant que l'application
+/// tourne. La référence lance par `os.startfile` ou `Popen` (aucun héritage). Rust duplique
+/// lui-même les descripteurs qu'il transmet volontairement à un enfant : les autres lancements
+/// (llama-server, tasklist, winget) n'en sont pas affectés.
+fn sorties_standard_non_heritables() {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT};
+    let standard = [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ];
+    for h in standard {
+        if !h.is_null() {
+            let _ = unsafe { SetHandleInformation(HANDLE(h), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+        }
     }
+}
+
+/// `cmd /c start "" cible`, sans fenêtre et sans rien transmettre de Sillage à l'application.
+pub(crate) fn lancer_par_start(cible: &str) -> std::io::Result<std::process::Child> {
+    use std::process::Stdio;
+    sorties_standard_non_heritables();
+    Command::new("cmd")
+        .args(["/c", "start", "", cible])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+}
+
+fn ouvrir_chemin_windows(cible: &str) -> Result<(), String> {
+    lancer_par_start(cible).map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn nom_exe_attendu(cible: &str) -> String {
