@@ -14,3 +14,60 @@ test "a_failure_is_said_in_french_with_what_to_do" {
     assert plain_web("API HF: le serveur ne répond plus") == "Je n'ai pas pu joindre le site des modèles : le serveur ne répond plus"
     for s in [flash.core.SystemState.Idle, .Recording, .Transcribing, .Paused, .Session] { assert !busy(s).contains(s.as_str()) || s == .Session }
 }
+
+test "a_broken_disk_is_said_in_french_and_the_cause_goes_to_the_log" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_plain_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let log = std.path.join(tmp.path(), "log.txt")
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let paths = Paths { root: std.path.join(tmp.path(), "a") }
+            let c = app(paths.root, Factory.Fake(FakeVoice {}), Trial {}, flash.core.Settings { log_level: "warn" })?
+            // Ce qui devrait être un fichier est un dossier, et l'inverse.
+            assert broken(paths)
+            let list = try c.history("", 10u32)
+            assert list is .Err(Refused { why }) && why == HISTORY_UNREAD
+            let gone = try c.history_delete(1)
+            assert gone is .Err(Refused { why }) && why == NOT_DELETED
+            let all = try c.history_clear()
+            assert all is .Err(Refused { why }) && why == NOT_CLEARED
+            let kept = try c.save_settings(c.settings())
+            assert kept is .Err(Refused { why }) && why == NOT_SAVED
+            let sessions = try c.sessions()
+            assert sessions is .Err(Refused { why }) && why == SESSIONS_UNREAD
+            c.close()
+            let again = try { open_again(std.path.join(tmp.path(), "a"))? }
+            assert again is .Err(Refused { why }) && why == NO_HISTORY
+            // Un fichier à la place du dossier de l'app.
+            let nowhere = try { open_again(log)? }
+            assert nowhere is .Err(Refused { why }) && why == no_folder(log)
+        }
+        let told = std.sys.Fs.read_text(log)?
+        for said in [HISTORY_UNREAD, NOT_DELETED, NOT_CLEARED, NOT_SAVED, SESSIONS_UNREAD] { assert told.contains("$said Cause : ") }
+    }
+}
+
+priv fn broken(paths: Paths) -> bool needs { std.sys.Fs } {
+    try {
+        for path in [paths.history(), paths.settings()] {
+            std.sys.Fs.remove(path)?
+            std.sys.Fs.make_dir_all(std.path.join(path, "x"))?
+        }
+        std.sys.write_text(paths.sessions(), "x")?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn open_again(root: str)
+    needs { Desk, Pipe, std.sys.Fs, std.sys.Clock, std.Log, flash.core.logging.Control }
+    fails { Refused }
+{
+    let setup = Setup { mic: .Fake, factory: Factory.Fake(FakeVoice {}), tuning: Tuning {}, downloads: "", home: "", dump: .None }
+    let c = Controller.new(Paths { root: root.clone() }, move setup)?
+    c.close()
+}
+
+test "a_failed_export_says_what_to_do" {
+    assert plain_export("/x/y.zip: permission denied").starts_with("L'export n'a pas pu se faire.")
+    assert plain_export("Aucune donnée à exporter.") == "Aucune donnée à exporter."
+}

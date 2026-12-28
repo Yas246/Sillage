@@ -81,13 +81,13 @@ pub fn press(c: Controller, mut seen: Vec<AppEvent>) -> bool {
 /// `Controller` est linéaire : après sa création, les essais ne propagent plus
 /// d'échec, ils l'affirment.
 pub fn save(c: Controller, new: flash.core.Settings)
-    needs { Desk, std.sys.Fs, flash.core.logging.Control, std.test.Asserts }
+    needs { Desk, std.sys.Fs, std.Log, flash.core.logging.Control, std.test.Asserts }
 {
     let done = try c.save_settings(new)
     assert done is .Ok(_)
 }
 
-pub fn past(c: Controller) -> Vec<flash.core.HistoryEntry> needs { std.sys.Fs, std.sys.Clock, std.test.Asserts } {
+pub fn past(c: Controller) -> Vec<flash.core.HistoryEntry> needs { std.sys.Fs, std.sys.Clock, std.Log, std.test.Asserts } {
     let found = try c.history("", 10u32)
     assert found is .Ok(_)
     found.unwrap_or([])

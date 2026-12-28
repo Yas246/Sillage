@@ -151,20 +151,20 @@ pub struct Controller {
 }
 
 priv fn open_history(path: str) -> flash.core.history.HistoryStore
-    needs { std.sys.Fs, std.sys.Clock }
+    needs { std.sys.Fs, std.sys.Clock, std.Log }
     fails { Refused }
 {
     try {
         flash.core.history.HistoryStore.open(path)?
     } catch {
-        e => fail Refused { why: "$e" }
+        e => fail refused(NO_HISTORY, "$e")
     }
 }
 
-priv fn make_dirs(path: str, root: str) needs { std.sys.Fs } fails { Refused } {
+priv fn make_dirs(path: str, root: str) needs { std.sys.Fs, std.Log } fails { Refused } {
     try {
         std.sys.Fs.make_dir_all(path)?
-    } catch { std.sys.IoError { kind, .. } => fail Refused { why: "$root : ${kind.message()}" } }
+    } catch { std.sys.IoError { kind, .. } => fail refused(no_folder(root), "$path : ${kind.message()}") }
 }
 
 /// À appeler une fois, puis `run` dans une tâche à part, et `close` à la fin.
@@ -224,18 +224,18 @@ pub fn Controller.settings(c: Controller) -> flash.core.Settings { c.links.setti
 /// Charge le modèle dès le lancement, pas à la première dictée.
 pub fn Controller.warm_start(c: Controller) { c.links.post(.WarmStart) }
 
-priv fn write_settings(path: str, s: flash.core.Settings) needs { std.sys.Fs } fails { Refused } {
+priv fn write_settings(path: str, s: flash.core.Settings) needs { std.sys.Fs, std.Log } fails { Refused } {
     try {
         flash.core.Settings.save(path, s)?
     } catch {
-        e => fail Refused { why: "Réglages non enregistrés : $e" }
+        e => fail refused(NOT_SAVED, "$e")
     }
 }
 
 /// Enregistre les réglages et applique ce qui en dépend (sons, journal,
 /// modèle). Les raccourcis et l'overlay sont du ressort de l'hôte.
 pub fn Controller.save_settings(c: Controller, new: flash.core.Settings)
-    needs { Desk, std.sys.Fs, flash.core.logging.Control }
+    needs { Desk, std.sys.Fs, std.Log, flash.core.logging.Control }
     fails { Refused }
 {
     let old = c.links.settings.with { mut s =>
@@ -353,7 +353,7 @@ pub fn Controller.diarize_installed(c: Controller) -> bool needs { std.sys.Fs } 
 }
 
 pub fn Controller.set_model(c: Controller, id: str)
-    needs { Desk, Pipe, std.sys.Fs, flash.core.logging.Control }
+    needs { Desk, Pipe, std.sys.Fs, std.Log, flash.core.logging.Control }
     fails { Refused }
 {
     if !flash.core.models.writes_voice(id) { fail Refused { why: "Ce modèle ne met pas la voix en texte." } }
@@ -420,18 +420,18 @@ pub fn Controller.stop_probe(c: Controller) { c.links.post(.Probe(false)) }
 // ---- Historique ----
 
 pub fn Controller.history(c: Controller, query: str, limit: u32) -> Vec<flash.core.HistoryEntry>
-    needs { std.sys.Fs, std.sys.Clock }
+    needs { std.sys.Fs, std.sys.Clock, std.Log }
     fails { Refused }
 {
-    try { c.history.list(query, limit)? } catch { e => fail Refused { why: "$e" } }
+    try { c.history.list(query, limit)? } catch { e => fail refused(HISTORY_UNREAD, "$e") }
 }
 
-pub fn Controller.history_delete(c: Controller, id: i64) needs { std.sys.Fs, std.sys.Clock } fails { Refused } {
-    try { c.history.delete(id)? } catch { e => fail Refused { why: "$e" } }
+pub fn Controller.history_delete(c: Controller, id: i64) needs { std.sys.Fs, std.sys.Clock, std.Log } fails { Refused } {
+    try { c.history.delete(id)? } catch { e => fail refused(NOT_DELETED, "$e") }
 }
 
-pub fn Controller.history_clear(c: Controller) needs { std.sys.Fs, std.sys.Clock } fails { Refused } {
-    try { c.history.clear()? } catch { e => fail Refused { why: "$e" } }
+pub fn Controller.history_clear(c: Controller) needs { std.sys.Fs, std.sys.Clock, std.Log } fails { Refused } {
+    try { c.history.clear()? } catch { e => fail refused(NOT_CLEARED, "$e") }
 }
 
 // ---- Sessions ----
@@ -440,8 +440,8 @@ pub fn Controller.session_toggle(c: Controller) { c.links.post(.SessionToggle) }
 
 pub fn Controller.session_running(c: Controller) -> bool { c.links.session_running.load(std.sync.Ordering.Acquire) }
 
-pub fn Controller.sessions(c: Controller) -> Vec<flash.core.SessionEntry> needs { std.sys.Fs } fails { Refused } {
-    try { flash.core.session.list(c.paths.sessions())? } catch { std.sys.IoError { kind, .. } => fail Refused { why: kind.message() } }
+pub fn Controller.sessions(c: Controller) -> Vec<flash.core.SessionEntry> needs { std.sys.Fs, std.Log } fails { Refused } {
+    try { flash.core.session.list(c.paths.sessions())? } catch { std.sys.IoError { kind, .. } => fail refused(SESSIONS_UNREAD, kind.message()) }
 }
 
 /// Chemin d'une session à partir de son nom de fichier, et de rien d'autre.
@@ -452,12 +452,12 @@ pub fn Controller.session_path(c: Controller, name: str) -> str needs { std.sys.
     path
 }
 
-pub fn Controller.read_session(c: Controller, name: str) -> str needs { std.sys.Fs } fails { Refused } {
+pub fn Controller.read_session(c: Controller, name: str) -> str needs { std.sys.Fs, std.Log } fails { Refused } {
     let path = c.session_path(name)?
     try {
         std.sys.Fs.read_text(path)?
     } catch {
-        std.sys.IoError { kind, .. } => fail Refused { why: kind.message() }
+        std.sys.IoError { kind, .. } => fail refused(SESSION_UNREAD, kind.message())
         std.Malformed { .. } => fail Refused { why: "Ce fichier n'est pas du texte." }
     }
 }
@@ -472,8 +472,8 @@ pub fn Controller.collect_export(c: Controller, dest: str) {
     let _ = c.links.chores.send(Chore.Export { dir: c.paths.collect(), dest: dest.clone() })
 }
 
-pub fn Controller.collect_clear(c: Controller) needs { std.sys.Fs } fails { Refused } {
-    try { flash.core.collect.clear(c.paths.collect())? } catch { std.sys.IoError { kind, .. } => fail Refused { why: kind.message() } }
+pub fn Controller.collect_clear(c: Controller) needs { std.sys.Fs, std.Log } fails { Refused } {
+    try { flash.core.collect.clear(c.paths.collect())? } catch { std.sys.IoError { kind, .. } => fail refused(COLLECT_KEPT, kind.message()) }
 }
 
 pub fn Controller.log_tail(c: Controller, lines: u64) -> Vec<str> needs { std.sys.Fs } {

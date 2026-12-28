@@ -7,6 +7,27 @@ pub const MODEL_BROKEN: str = "Le modèle de voix ne s'ouvre pas. Télécharge-l
 pub const NO_MEMORY: str = "Ton ordi manque de mémoire pour lire ta voix. Ferme quelques apps, ou choisis un modèle plus petit dans la page Modèles."
 pub const NO_SOUND: str = "Je n'ai rien reçu du micro. Regarde s'il est bien branché, puis réessaie."
 
+pub const NOT_A_SOUND: str = "Je n'arrive pas à lire ce fichier. Essaie avec un MP3, un M4A ou un WAV."
+pub const NO_HISTORY: str = "Ton historique ne s'ouvre pas. Redémarre ton ordi, puis rouvre ZeDriver."
+pub const HISTORY_UNREAD: str = "Ton historique ne s'affiche pas. Ferme ZeDriver, puis rouvre-le."
+pub const NOT_DELETED: str = "Cette dictée n'a pas pu être effacée, elle est encore là. Ferme ZeDriver, rouvre-le, puis réessaie."
+pub const NOT_CLEARED: str = "Ton historique n'a pas pu être effacé, il est encore là. Ferme ZeDriver, rouvre-le, puis réessaie."
+pub const NOT_SAVED: str = "Tes réglages n'ont pas pu être enregistrés. Regarde s'il reste de la place sur ton disque, puis réessaie."
+pub const SESSIONS_UNREAD: str = "Tes sessions ne s'affichent pas. Ferme ZeDriver, puis rouvre-le."
+pub const SESSION_UNREAD: str = "Cette session ne s'ouvre pas. Ferme ZeDriver, rouvre-le, puis réessaie."
+pub const COLLECT_KEPT: str = "Les enregistrements n'ont pas pu être effacés, ils sont encore là. Ferme ZeDriver, rouvre-le, puis réessaie."
+
+/// Le dossier de l'app ne se crée pas.
+pub fn no_folder(root: str) -> str {
+    "Je ne peux pas écrire dans mon dossier, $root. Regarde s'il reste de la place sur ton disque, puis rouvre ZeDriver."
+}
+
+/// Dit la panne à la personne, et la cause au journal.
+pub fn refused(said: str, cause: str) -> Refused needs { std.Log } {
+    std.Log.warn("$said Cause : $cause")
+    Refused { why: said.clone() }
+}
+
 /// Une panne du modèle de voix. Ce qui est déjà une phrase passe tel quel.
 pub fn plain(why: str) -> str {
     if why.contains("out of memory") { return NO_MEMORY }
@@ -19,6 +40,11 @@ pub fn plain(why: str) -> str {
 pub fn plain_file(why: str) -> str {
     let said = plain(why)
     if said == UNREAD { "Je n'ai pas pu lire ce fichier." } else { move said }
+}
+
+/// L'export des enregistrements. « Aucune donnée à exporter. » est déjà une phrase.
+pub fn plain_export(why: str) -> str {
+    if why.contains(": ") { "L'export n'a pas pu se faire. Choisis un autre dossier, puis réessaie." } else { why.clone() }
 }
 
 /// Un modèle qui n'arrive pas du site.

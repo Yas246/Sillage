@@ -64,7 +64,10 @@ pub fn chores_handle(move job: Chore, links: Links, home: str, dump: Option<str>
             let audio: Result<Vec<f32>, str> = try {
                 .Ok(flash.speech.audio.decode_file_to_16k(path)?)
             } catch {
-                flash.speech.audio.AudioError { message } => .Err(message.clone())
+                flash.speech.audio.AudioError { message } => {
+                    std.Log.warn("fichier audio : $message")
+                    .Err(NOT_A_SOUND)
+                }
             }
             links.post(.File { name: move name, audio: move audio })
         }
@@ -72,7 +75,10 @@ pub fn chores_handle(move job: Chore, links: Links, home: str, dump: Option<str>
             let done: Result<u64, str> = try {
                 .Ok(flash.core.collect.export_zip(dir, dest)?)
             } catch {
-                flash.core.collect.ExportError { message } => .Err(message.clone())
+                flash.core.collect.ExportError { message } => {
+                    std.Log.warn("export : $message")
+                    .Err(plain_export(message))
+                }
             }
             links.emit(AppEvent.Exported(move done))
         }

@@ -171,7 +171,7 @@ priv fn error_window(start: Start, why: str)
     let quits_alone = start.safe && !trial.lines.is_empty()
     let app = App.new(flash.core.Settings {}, start.safe, move res, start.root, move trial)
     app.ui.now_ms = now_ms()
-    app.ui.say_bad("ZeDriver ne peut pas lire ses données : $why")
+    app.ui.say_bad("ZeDriver ne peut pas s'ouvrir. $why")
     app.open_main()
     let shown = std.sys.Clock.now()
     let shot = false
