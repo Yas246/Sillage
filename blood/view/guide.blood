@@ -25,26 +25,21 @@ pub fn Guide.new(app: Option<str>) -> Guide {
     Guide { app: app.clone() }
 }
 
-/// La voix de l'icône : le nombre de points de chaque colonne. Le dessin est
-/// celui de `website/icons.mjs`, sur 512 points.
-const VOICE: [u64; 5] = [3, 7, 1, 5, 3]
-
-/// L'icône de l'app, tracée : un carré bleu et la voix en points blancs. `ui`
-/// n'ouvre pas le PNG de l'app sans l'envoyer d'abord à la fenêtre.
+/// L'icône de l'app : la mascotte sur sa tuile jaune, tournée vers toi. C'est le même
+/// dessin que dans la bande, aux mesures de l'icône installée (`website/icons.mjs`,
+/// `portrait`) : 440 sur 512, et la tige entière. `ui` n'ouvre pas le PNG de l'app sans
+/// l'envoyer d'abord à la fenêtre.
 pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, size: f32) {
-    let blue = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x3B5BF0u32, 1.0)), radius: size * 112.0 / 512.0 })
-    v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: blue }) { mut v =>
-        v.canvas("voice", ui.Size { w: size, h: size }) { mut c, _ =>
-            let k = size / 512.0
-            let dot = ui.canvas.StrokeStyle { width: 42.0 * k, ink: ui.Color.from_rgb(0xFFFFFFu32, 1.0), caps: ui.CAP_ROUND }
-            for col in 0..5u64 {
-                let x = (256.0 + (col.to_f32() - 2.0) * 84.0) * k
-                let rows = VOICE[col]
-                for row in 0..rows {
-                    let y = (256.0 + (row.to_f32() - (rows - 1u64).to_f32() / 2.0) * 52.0) * k
-                    c.line(ui.canvas.Pt.new(x, y), ui.canvas.Pt.new(x + 0.01, y), dot)
-                }
-            }
+    let tuile = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xFFC91Fu32, 1.0)), radius: size * 112.0 / 512.0 })
+    v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: tuile }) { mut v =>
+        v.canvas("lui", ui.Size { w: size, h: size }) { mut c, _ =>
+            let nuit = ui.Color.from_rgb(0x161B4Du32, 1.0)
+            let taille = size * 440.0 / 512.0
+            let portrait = flash.view.mascotte.Pose { tige: 1.02, ..flash.view.mascotte.pose(.Entend) }
+            // Dans la bande sa tige est raccourcie (`TIGE`) : ici on lui rend le reste.
+            let reste = 62.0 * 1.02 * (1.0 - flash.view.mascotte.TIGE) * taille / 200.0
+            let encres = flash.view.mascotte.Encres { corps: nuit, blanc: ui.Color.from_rgb(0xFFFFFFu32, 1.0), bord: nuit, plein: true }
+            flash.view.mascotte.dessine(mut c, size * 0.5, 0.0, portrait, taille, reste, encres)
         }
     }
     // Un dessin : la commande qui le porte a déjà son nom.

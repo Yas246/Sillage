@@ -1,0 +1,341 @@
+/// La mascotte de ZeDriver, dans la bande : le rétroviseur. Il pend à son bord du
+/// haut, et son regard dit la vérité sur ce que fait l'app.
+///
+/// Les nombres sont ceux de `website/src/mascotte.ts`, dans le dessin « petit »
+/// (moins de 56 points de large). Ici tout est fait de traits : un disque est un
+/// trait sans longueur à bouts ronds, une paupière est un arc de la couleur de son
+/// corps posé sur l'œil. Son corps a la couleur de la plaque : seul son liseré se
+/// dessine, sauf dans « Contraste » clair où il est plein.
+namespace flash.view.mascotte
+
+/// La largeur de son corps dans la bande : 44 points dans Net, 55 dans Contraste.
+pub const TAILLE: f32 = 44.0
+/// Sa tige, plus courte dans la bande que sur sa fiche.
+pub const TIGE: f32 = 0.44
+
+@derive(Copy, Eq, Show)
+pub enum Visage {
+    Dort, Ecoute, Entend, Compris, Travaille, Reflechit, Demande, Accord, Arrive, Bloque, Freine, Pardon,
+}
+
+/// Tous, dans l'ordre.
+pub const TOUS: [Visage; 12] = [.Dort, .Ecoute, .Entend, .Compris, .Travaille, .Reflechit, .Demande, .Accord, .Arrive, .Bloque, .Freine, .Pardon]
+
+/// Toutes les valeurs d'une image de lui.
+@derive(Copy)
+pub struct Pose {
+    /// Où il regarde, de -1 à 1 : vers la droite, vers le bas.
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// Paupières du haut, son œil gauche à l'image puis le droit : 0 fermé, 1 ouvert, 1,3 rond.
+    pub g: f32 = 0.92
+    pub d: f32 = 0.92
+    /// Paupières du bas : 0 au repos, 1 des yeux en arc.
+    pub joue_g: f32 = 0.0
+    pub joue_d: f32 = 0.0
+    /// Pente des paupières, en degrés : plus, il s'excuse.
+    pub pente: f32 = 0.0
+    /// Les pupilles se rapprochent : il te regarde, toi.
+    pub serre: f32 = 0.2
+    /// Il penche la tête, puis il se balance au bout de sa tige, en degrés.
+    pub penche: f32 = 0.0
+    pub balance: f32 = 0.0
+    /// Il tourne la tête, de -1 à 1.
+    pub tourne: f32 = 0.0
+    /// Plus de 1, il s'étire ; moins, il s'écrase.
+    pub etire: f32 = 1.0
+    /// Longueur de tige : 1 au repos.
+    pub tige: f32 = 1.0
+}
+
+/// La pose de chaque visage, au point où il se lit le mieux.
+pub fn pose(v: Visage) -> Pose {
+    match v {
+        .Dort => Pose { g: 0.0, d: 0.0, penche: -9.0, etire: 1.03 }
+        .Ecoute => Pose { x: 0.35, y: 0.6, g: 0.9, d: 0.9, penche: 5.0 }
+        .Entend => Pose { y: -0.05, g: 1.08, d: 1.08, serre: 0.34, penche: -6.0 }
+        .Compris => Pose { g: 1.02, d: 0.0, joue_g: 0.12, joue_d: 0.9, serre: 0.3, penche: 9.0 }
+        .Travaille => Pose { x: 0.85, y: 0.35, g: 0.84, d: 0.84, pente: -7.0, serre: 0.0, tourne: 0.45, penche: 3.0 }
+        .Reflechit => Pose { x: -0.6, y: -0.75, g: 1.0, d: 0.86, serre: 0.0, penche: -11.0, tourne: -0.25 }
+        .Demande => Pose { y: 0.02, g: 1.3, d: 1.3, serre: 0.36, etire: 1.04 }
+        .Accord => Pose { y: -0.3, g: 1.2, d: 1.2, joue_g: 0.48, joue_d: 0.48, etire: 1.07 }
+        .Arrive => Pose { g: 0.0, d: 0.0, joue_g: 1.0, joue_d: 1.0, penche: 6.0, etire: 0.96 }
+        .Bloque => Pose { x: -0.8, y: 0.45, g: 0.78, d: 0.78, pente: 15.0, serre: 0.0, penche: 8.0, tourne: -0.3, etire: 0.97 }
+        .Freine => Pose { y: 0.1, g: 1.22, d: 1.22, serre: 0.15, penche: 7.0 }
+        .Pardon => Pose { y: 0.12, g: 1.2, d: 0.74, serre: 0.34, penche: 15.0 }
+    }
+}
+
+/// Quand plus rien ne bouge, en ms après l'entrée dans le visage : on ne redessine plus.
+pub fn repos(v: Visage) -> f32 {
+    match v {
+        .Dort => 700.0
+        .Ecoute => 340.0
+        .Entend => 320.0
+        .Compris => 800.0
+        .Travaille => 360.0
+        .Reflechit => 2.4e9
+        .Demande => 260.0
+        .Accord => 520.0
+        .Arrive => 1300.0
+        .Bloque => 520.0
+        .Freine => 1170.0
+        .Pardon => 420.0
+    }
+}
+
+fn borne(n: f32) -> f32 { std.num.min<f32>(std.num.max<f32>(n, 0.0), 1.0) }
+fn mele(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+/// Pour aller d'un endroit à l'autre.
+fn rouler(k: f32) -> f32 {
+    let u = borne(k)
+    let r = 2.0 - 2.0 * u
+    if u < 0.5 { 4.0 * u * u * u } else { 1.0 - r * r * r / 2.0 }
+}
+
+/// Pour arriver et se poser.
+fn freiner(k: f32) -> f32 {
+    let r = 1.0 - borne(k)
+    1.0 - r * r * r * r
+}
+
+/// 0, puis 1 à mi-chemin, puis 0.
+fn bosse(t: f32, debut: f32, duree: f32) -> f32 { std.f32.sin(std.f32.PI * borne((t - debut) / duree)) }
+
+/// 70 ms pour fermer, 40 fermé, 130 pour rouvrir. 1 ouvert, 0 fermé.
+fn battement(t: f32) -> f32 {
+    if t <= 0.0 || t >= 240.0 { return 1.0 }
+    if t < 110.0 { 1.0 - rouler(t / 70.0) } else { rouler((t - 110.0) / 130.0) }
+}
+
+/// En attente, quatre battements en 26 secondes, à ces heures, puis plus un : l'app pose un
+/// réveil à chacune. Rien ne tourne entre deux.
+pub const HEURES: [f32; 4] = [4800.0, 11900.0, 12220.0, 19600.0]
+pub fn attente(t: f32) -> f32 {
+    battement(t - HEURES[0]) * battement(t - HEURES[1]) * battement(t - HEURES[2]) * battement(t - HEURES[3])
+}
+
+/// Le coup de frein : une fois, 1 100 ms.
+fn balancement(t: f32, force: f32) -> f32 {
+    if t <= 0.0 { return 0.0 }
+    force * std.f32.sin(2.0 * std.f32.PI * t / 760.0) * std.f32.exp(-t / 520.0) * (1.0 - rouler((t - 300.0) / 800.0))
+}
+
+/// D'une pose à l'autre : les yeux d'abord, la tête ensuite.
+fn entre_deux(a: Pose, b: Pose, yeux: f32, tete: f32) -> Pose {
+    Pose {
+        x: mele(a.x, b.x, yeux), y: mele(a.y, b.y, yeux),
+        g: mele(a.g, b.g, yeux), d: mele(a.d, b.d, yeux),
+        joue_g: mele(a.joue_g, b.joue_g, yeux), joue_d: mele(a.joue_d, b.joue_d, yeux),
+        pente: mele(a.pente, b.pente, yeux), serre: mele(a.serre, b.serre, yeux),
+        penche: mele(a.penche, b.penche, tete), balance: mele(a.balance, b.balance, tete),
+        tourne: mele(a.tourne, b.tourne, tete), etire: mele(a.etire, b.etire, tete), tige: mele(a.tige, b.tige, tete),
+    }
+}
+
+/// Il suit sa main : `dx` et `dy` vont de ses yeux au point qu'il touche.
+pub fn vers_la_main(dx: f32, dy: f32) -> Pose {
+    let loin = std.num.max<f32>(std.f32.sqrt(dx * dx + dy * dy), 160.0)
+    let x = dx / loin
+    Pose { x: x * 0.9, y: std.num.max<f32>(dy / loin, -0.75), tourne: x * 0.5, penche: x * 5.0, ..pose(.Travaille) }
+}
+
+/// Sa pose `t` ms après l'entrée dans `v`. `avant` : la pose qu'il quitte ; `but` : où
+/// il va (`pose(v)`, ou `vers_la_main` quand il touche quelque chose).
+pub fn anime(v: Visage, t: f32, avant: Pose, but: Pose) -> Pose {
+    let (yeux, tete): (f32, f32) = match v {
+        .Entend => (120.0, 260.0)
+        .Compris => (110.0, 260.0)
+        .Travaille => (140.0, 320.0)
+        .Demande => (120.0, 220.0)
+        .Accord => (120.0, 200.0)
+        .Arrive => (110.0, 280.0)
+        .Bloque => (200.0, 480.0)
+        .Freine => (90.0, 260.0)
+        .Pardon => (160.0, 380.0)
+        _ => (140.0, 300.0)
+    }
+    let p = entre_deux(avant, but, freiner(t / yeux), freiner((t - 40.0) / tete))
+    match v {
+        .Ecoute => Pose { g: p.g * attente(t), d: p.d * attente(t), ..p }
+        .Dort => entre_deux(avant, but, rouler(t / 260.0), rouler((t - 120.0) / 580.0))
+        .Entend => Pose { etire: 1.0 + 0.05 * bosse(t, 0.0, 320.0), ..p }
+        .Compris => {
+            // Il te regarde, cligne d'un œil, et repart vers la route.
+            let clin = freiner((t - 140.0) / 90.0) - rouler((t - 400.0) / 160.0)
+            let face = entre_deux(avant, Pose { d: 1.02, joue_g: 0.0, joue_d: 0.0, ..but }, freiner(t / yeux), freiner((t - 40.0) / tete))
+            let part = entre_deux(face, pose(.Ecoute), freiner((t - 480.0) / 160.0), rouler((t - 480.0) / 320.0))
+            Pose { d: part.d * (1.0 - clin), joue_g: 0.12 * clin, joue_d: 0.9 * clin, ..part }
+        }
+        .Reflechit => {
+            let tour = t % 2400.0
+            let k = rouler((tour - 900.0) / 300.0) - rouler((tour - 2100.0) / 300.0)
+            let bat = battement(tour - 940.0) * battement(tour - 2140.0)
+            let ici = Pose { x: mele(but.x, 0.6, k), penche: mele(but.penche, 8.0, k), tourne: mele(but.tourne, 0.25, k), ..but }
+            let q = entre_deux(avant, ici, freiner(t / yeux), freiner((t - 40.0) / tete))
+            Pose { g: q.g * bat, d: q.d * bat, ..q }
+        }
+        .Demande => Pose { tige: 1.0 + 0.12 * bosse(t, 0.0, 260.0), ..p }
+        .Accord => Pose { etire: mele(1.0, but.etire, freiner(t / 160.0)) - 0.16 * bosse(t, 0.0, 160.0), tige: 1.0 - 0.3 * bosse(t, 90.0, 360.0), ..p }
+        .Arrive => {
+            // Un battement heureux : les yeux en arc, 700 ms, puis il te regarde.
+            let k = freiner(t / 110.0) - rouler((t - 820.0) / 180.0)
+            let apres = rouler((t - 820.0) / 420.0)
+            let q = entre_deux(p, entre_deux(but, pose(.Entend), 1.0, apres), rouler((t - 820.0) / 60.0), apres)
+            Pose { g: 1.0 - k, d: 1.0 - k, joue_g: k, joue_d: k, tige: q.tige - 0.2 * bosse(t, 60.0, 320.0), ..q }
+        }
+        .Freine => {
+            let q = entre_deux(avant, Pose { penche: 0.0, ..but }, freiner(t / yeux), freiner((t - 40.0) / tete))
+            Pose { balance: balancement(t, 17.0), penche: q.penche + balancement(t - 70.0, 9.0), ..q }
+        }
+        _ => p
+    }
+}
+
+/// « Réduire les animations », et « Contraste » : la même, déjà arrivée.
+pub fn posee(v: Visage) -> Pose {
+    let t = match v {
+        .Reflechit => 600.0
+        .Travaille => 1300.0
+        _ => repos(v)
+    }
+    anime(v, t, Pose {}, pose(v))
+}
+
+// ------------------------------------------------------------------ le dessin
+
+/// De son repère à lui (un corps large de 200) aux points de la bande.
+@derive(Copy)
+struct Repere { ox: f32, oy: f32, e: f32, long: f32, large: f32, etire: f32, cp: f32, sp: f32, cb: f32, sb: f32 }
+
+fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+fn tete(r: Repere, x: f32, y: f32) -> ui.canvas.Pt {
+    let u = x * r.large
+    let w = y * r.etire
+    let a = u * r.cp - w * r.sp
+    let b = r.long + u * r.sp + w * r.cp
+    pt(r.ox + (a * r.cb - b * r.sb) * r.e, r.oy + (a * r.sb + b * r.cb) * r.e)
+}
+
+/// Le miroir : huit courbes, chacune ses deux poignées et son arrivée.
+const CORPS: [f32; 48] = [
+    62.0, 0.0, 84.0, 2.0, 94.0, 12.0, 102.0, 20.0, 102.0, 36.0, 98.0, 52.0,
+    94.0, 72.0, 90.0, 84.0, 82.0, 98.0, 74.0, 112.0, 56.0, 116.0, 0.0, 116.0,
+    -56.0, 116.0, -74.0, 112.0, -82.0, 98.0, -90.0, 84.0, -94.0, 72.0, -98.0, 52.0,
+    -102.0, 36.0, -102.0, 20.0, -94.0, 12.0, -84.0, 2.0, -62.0, 0.0, 0.0, 0.0,
+]
+
+fn trait_rond(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
+
+fn disque(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, r: f32, ink: ui.Color) { c.line(p, pt(p.x + 0.01, p.y), trait_rond(r * 2.0, ink)) }
+
+/// Un arc qui passe par les deux coins de l'œil, à `demi` du centre, et monte de `h`
+/// au milieu (descend, si `h` est négatif). `dehors` : son épaisseur va au-delà de la
+/// ligne, vers le haut si `haut`, et la ligne reste nette ; sinon elle est centrée.
+fn paupiere(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, demi: f32, h: f32, large: f32, tourne: f32, dehors: f32, st: ui.canvas.StrokeStyle) {
+    let bombe = if std.f32.abs(h) < 0.12 { if h < 0.0 { -0.12 } else { 0.12 } } else { h }
+    let creux = std.f32.abs(bombe)
+    let rayon = (demi * demi + creux * creux) / (2.0 * creux)
+    let sens = if bombe > 0.0 { 1.0 } else { -1.0 }
+    // Le centre du cercle est sous la ligne quand elle monte, au-dessus quand elle descend.
+    let dy = sens * (rayon - creux)
+    let centre = pt(p.x - dy * std.f32.sin(tourne), p.y + dy * std.f32.cos(tourne))
+    let ouvre = std.f32.atan2(demi, rayon - creux)
+    let axe = tourne - sens * std.f32.PI * 0.5
+    c.arc(centre, rayon + sens * dehors * large * 0.5, axe - ouvre * 0.95, axe + ouvre * 0.95, ui.canvas.StrokeStyle { width: large, ..st })
+}
+
+/// `milieu` : la ligne entre ses deux yeux. Chaque œil reste de son côté et dans son cadre :
+/// sa paupière ne mord ni sur l'autre ni hors de son corps.
+fn oeil(mut c: ui.canvas.Ctx, r: Repere, p: Pose, droit: bool, corps: ui.Color, blanc: ui.Color, incline: f32, milieu: f32) {
+    let signe = if droit { 1.0 } else { -1.0 }
+    let ouvert = if droit { p.d } else { p.g }
+    let joue = if droit { p.joue_d } else { p.joue_g }
+    let loin = 1.0 - 0.14 * std.num.max<f32>(0.0, p.tourne * signe)
+    let rayon = 42.0 * (1.0 + std.num.max<f32>(0.0, ouvert - 1.0) * 0.3) * loin
+    let cx = signe * 46.0 + p.tourne * 13.0 + p.x * 3.0
+    let cy = 58.0 + p.y * 3.0
+    let reste = borne(ouvert)
+    let creux = mele(mele(0.52, 1.0, borne(reste * 1.8)), -0.5, joue)
+    let plafond = mele(0.36 - creux, 1.0, reste)
+    let baisse = joue * mele(0.12, 0.34, borne(reste * 2.5)) * rayon
+    let coins = tete(r, cx, cy + baisse)
+    let re = rayon * r.e
+    let centre = tete(r, cx, cy)
+    let cadre = re + 0.6
+    let (gauche, droite) = if droit { (milieu, centre.x + cadre) } else { (centre.x - cadre, milieu) }
+    c.set_clip(ui.Rect.new(gauche, centre.y - cadre, droite - gauche, cadre * 2.0))
+    if reste <= 0.16 {
+        // Fermé : un trait courbe, vers le bas s'il dort, vers le haut s'il est content.
+        paupiere(mut c, coins, re * 0.8, re * (plafond - creux) * 0.5, re * 0.27, incline, 0.0, trait_rond(1.0, blanc))
+        return
+    }
+    let rp = rayon * 0.6
+    let px = cx + (p.x - signe * p.serre) * (rayon - rp) * 0.94
+    let py = cy + p.y * (rayon - rp) * 0.94
+    disque(mut c, tete(r, cx, cy), re, blanc)
+    disque(mut c, tete(r, px, py), rp * r.e, corps)
+    // Le reflet, sauf si une paupière le couperait en deux.
+    let (ex, ey, eclat) = (px + rp * 0.34, py - rp * 0.36, rayon * 0.17)
+    let u = (ex + eclat - cx) / rayon
+    let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * rayon
+    if ey - eclat > cy + baisse - plafond * arc && ey + eclat < cy + baisse + creux * arc { disque(mut c, tete(r, ex, ey), eclat * r.e, blanc) }
+    // Les paupières, par-dessus, de la couleur de son corps.
+    let couvre = ui.canvas.StrokeStyle { width: 1.0, ink: corps }
+    let vide_haut = rayon * (1.0 - plafond) + baisse
+    if vide_haut > rayon * 0.03 {
+        let pente = signe * p.pente * std.f32.PI / 180.0 * borne(reste * 2.0)
+        paupiere(mut c, coins, re, re * plafond, vide_haut * r.e + 0.9, incline + pente, 1.0, couvre)
+    }
+    let vide_bas = rayon * (1.0 - creux) - baisse
+    if vide_bas > rayon * 0.03 {
+        paupiere(mut c, coins, re, -re * creux, vide_bas * r.e + 0.9, incline, 1.0, couvre)
+    }
+}
+
+/// Ses couleurs dans la bande.
+@derive(Copy)
+pub struct Encres {
+    /// La couleur de la plaque, sauf dans « Contraste » clair : noir.
+    pub corps: ui.Color
+    pub blanc: ui.Color
+    /// Le liseré : jaune dans Net, blanc dans « Contraste » sombre, celui du corps en clair.
+    pub bord: ui.Color
+    /// Vrai si son corps n'a pas la couleur de la plaque.
+    pub plein: bool = false
+}
+
+/// Il pend en (`x`, `y`), le bord du haut de la plaque. `plus` allonge sa tige, en points.
+pub fn dessine(mut c: ui.canvas.Ctx, x: f32, y: f32, p: Pose, taille: f32, plus: f32, k: Encres) {
+    let e = taille / 200.0
+    let rad = std.f32.PI / 180.0
+    let long = 62.0 * p.tige * TIGE + plus / e
+    let r = Repere {
+        ox: x, oy: y, e, long,
+        large: (1.0 / std.f32.sqrt(p.etire)) * (1.0 - 0.07 * std.f32.abs(p.tourne)), etire: p.etire,
+        cp: std.f32.cos(p.penche * rad), sp: std.f32.sin(p.penche * rad),
+        cb: std.f32.cos(p.balance * rad), sb: -std.f32.sin(p.balance * rad),
+    }
+    let incline = (p.penche - p.balance) * rad
+    let bord = 2.4 * taille / TAILLE
+    if k.plein {
+        // Trois traits épais à bouts ronds remplissent son corps ; le liseré finit le bord.
+        c.line(tete(r, -68.0, 32.0), tete(r, 68.0, 32.0), trait_rond(62.0 * e, k.corps))
+        c.line(tete(r, -71.0, 50.0), tete(r, 71.0, 50.0), trait_rond(56.0 * e, k.corps))
+        c.line(tete(r, -53.0, 76.0), tete(r, 53.0, 76.0), trait_rond(80.0 * e, k.corps))
+    }
+    let milieu = tete(r, p.tourne * 13.0 + p.x * 3.0, 40.0)
+    oeil(mut c, r, p, false, k.corps, k.blanc, incline, milieu.x)
+    oeil(mut c, r, p, true, k.corps, k.blanc, incline, milieu.x)
+    c.clear_clip()
+    // La tige va du bord jusqu'à dix unités dans le corps ; elle recouvre son liseré.
+    c.line(pt(x, y), tete(r, 0.0, 0.0), ui.canvas.StrokeStyle { width: 26.0 * e + bord, ink: k.bord })
+    for s in 0..8u64 {
+        let i = s * 6u64
+        let from = if s == 0u64 { tete(r, 0.0, 0.0) } else { tete(r, CORPS[i - 2u64], CORPS[i - 1u64]) }
+        c.cubic_bezier(from, tete(r, CORPS[i], CORPS[i + 1u64]), tete(r, CORPS[i + 2u64], CORPS[i + 3u64]), tete(r, CORPS[i + 4u64], CORPS[i + 5u64]), trait_rond(if k.plein { bord } else { bord * 0.5 }, k.bord))
+    }
+    c.line(pt(x, y), tete(r, 0.0, 10.0), ui.canvas.StrokeStyle { width: 26.0 * e, ink: k.corps })
+}

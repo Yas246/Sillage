@@ -10,6 +10,9 @@ pub const FACE_INTER_MEDIUM: u8 = 17u8
 pub const FACE_INTER_SEMIBOLD: u8 = 18u8
 /// Inter avec des chiffres alignés (`tnum`).
 pub const FACE_INTER_TNUM: u8 = 19u8
+/// La voix de ZeDriver : seulement ses phrases à lui, celles écrites dans le code. Jamais
+/// un nom ni un mot dicté, la police n'a que le latin de base.
+pub const FACE_GABARITO: u8 = 20u8
 
 /// Une face à enregistrer : `file` est à prendre dans `app/assets/fonts`,
 /// `features` (OpenType) à poser avec `Window.font_features` s'il n'est pas vide.
@@ -19,12 +22,13 @@ pub struct FontFace {
     pub features: str = ""
 }
 
-pub fn fonts() -> [FontFace; 4] {
+pub fn fonts() -> [FontFace; 5] {
     [
         FontFace { face: FACE_INTER, file: "Inter-Regular.ttf" },
         FontFace { face: FACE_INTER_MEDIUM, file: "Inter-Medium.ttf" },
         FontFace { face: FACE_INTER_SEMIBOLD, file: "Inter-SemiBold.ttf" },
         FontFace { face: FACE_INTER_TNUM, file: "Inter-Regular.ttf", features: "tnum" },
+        FontFace { face: FACE_GABARITO, file: "Gabarito-Bold.ttf" },
     ]
 }
 
