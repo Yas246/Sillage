@@ -11,6 +11,8 @@ pub const WORKING_MS: u64 = 90_000
 /// La note a ce temps pour s'ouvrir (ms) : un petit ordi est lent quand le modèle
 /// tourne. D'ici là, aucun « oui » ne compte.
 pub const NOTE_MS: u64 = 3_000
+/// Une touche pressée si tôt (ns) l'a été avant que la question ne se lise.
+pub const TOO_SOON: u64 = 700_000_000
 
 /// « On y est » se lit au moins ce temps (ms), même si la suite est déjà partie.
 pub const ARRIVED_MS: u64 = 1200
@@ -124,7 +126,8 @@ pub struct Conversation {
     /// La correction qui se fait, telle qu'elle a été dite, tant que la demande
     /// réécrite n'est pas arrivée.
     priv fixing: str = ""
-    /// Quelque chose est déjà parti avec l'accord de la personne.
+    /// Elle vient de dire oui ; et quelque chose est déjà parti avec son accord.
+    priv agreed: bool = false
     priv sent: bool = false
     /// La note à l'écran porte une question.
     priv asking_note: bool = false
@@ -205,7 +208,7 @@ priv fn Conversation.answer(mut c: Conversation, yes: bool, around: Around, mut 
     c.asked_away(mut out)
     out.push(.Answer(yes))
     if yes {
-        c.sent = true
+        c.agreed = true
         out.push(says(.Fait_etape, "", "On y va.", WORKING_MS))
         c.fresh(mut out)
     } else {
@@ -315,6 +318,7 @@ pub fn Conversation.next(mut c: Conversation, around: Around) -> Vec<Act> {
         c.steps = 0
         c.doing = false
         c.sent = false
+        c.agreed = false
         c.unshown = false
         c.request = request.clone()
         c.fixing = if fixed { request.clone() } else { "" }
@@ -416,7 +420,14 @@ pub fn Conversation.tick(mut c: Conversation, turn: u64, around: Around) -> (boo
 pub fn Conversation.pilot_key(mut c: Conversation, around: Around) -> Vec<Act> needs { std.sys.Clock } {
     let out: Vec<Act> = []
     if around.waiting {
-        c.answer(true, around, mut out)
+        let asked = around.asked_at ?? 0
+        if around.unread {
+            out.push(.Apart("Lis d'abord tout le texte."))
+        } else if std.sys.Clock.now().saturating_sub(asked) < TOO_SOON {
+            out.push(.Apart("Lis d'abord, puis appuie encore."))
+        } else {
+            c.answer(true, around, mut out)
+        }
     } else if around.running {
         c.halt(mut out)
     } else if c.talk.on() {
@@ -560,13 +571,14 @@ priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
 
 /// Ce à quoi la personne dit oui, entier et tel quel. Trop long pour la bande, qui
 /// le coupe et le dit, il se lit dans la note.
-priv fn Conversation.question(mut c: Conversation, geste: str, lieu: str, texte: str, keys: str, around: Around, mut out: Vec<Act>) {
-    let haut = if lieu.is_empty() { geste.clone() } else { "$geste dans « $lieu »" }
+priv fn Conversation.question(mut c: Conversation, geste: str, lieu: str, texte: str, reserve: str, keys: str, around: Around, mut out: Vec<Act>) {
+    let haut = if lieu.is_empty() { "$geste$reserve" } else { "$geste dans « $lieu »$reserve" }
     out.push(says(.Demande, haut, texte, WORKING_MS))
     if !c.talk.on() { out.push(.Reponse("$keys : oui. Échap : non.")) }
     if !flash.view.overlay.deborde(haut, texte) { return }
-    // Le geste lui-même est coupé : la note le porte aussi.
-    let whole = if texte.is_empty() { haut } else if flash.view.overlay.deborde(haut, "") { "$haut\n\n$texte" } else { texte.clone() }
+    // Le geste lui-même est coupé, ou il dit quelque chose de ce texte : la note le
+    // porte aussi.
+    let whole = if texte.is_empty() { haut } else if !reserve.is_empty() || flash.view.overlay.deborde(haut, "") { "$haut\n\n$texte" } else { texte.clone() }
     c.asking_note = true
     if flash.view.pointer.note_tient(whole, around.ecran) {
         out.push(.MustRead(move whole))
@@ -606,6 +618,8 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
                 out.push(.Route(c.fixing.clone()))
                 c.fixing = ""
             }
+            if c.agreed { c.sent = true }
+            c.agreed = false
             // Celle d'avant est finie.
             if c.doing { c.steps += 1 }
             c.doing = true
@@ -617,7 +631,9 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             out.push(.Watch)
             return out
         }
-        .Confirm { geste, lieu, texte } => {
+        .Confirm { geste, lieu, texte, reserve } => {
+            // La même se repose si le texte a changé : rien n'est encore parti.
+            c.agreed = false
             // La dernière étape est finie ; celle qui suivra l'accord ne compte
             // pas pour une de plus.
             if c.doing { c.steps += 1 }
@@ -627,7 +643,7 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             out.push(.Play(.Resume))
             for a in move c.ask(around) { out.push(move a) }
             out.push(.Etapes(c.steps))
-            c.question(geste, lieu, texte, keys, around, mut out)
+            c.question(geste, lieu, texte, reserve, keys, around, mut out)
             out.push(.Watch)
             return out
         }

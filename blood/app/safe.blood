@@ -271,8 +271,8 @@ pub layer SafeHands(mac: std.sync.Shared<std.sync.Mutex<SafeMac>>): flash.pilot.
             found
         }
     }
-    fn text() -> Option<str> {
-        std.sync.Shared.with_mutex(mac) { mut m => if m.cursor { .Some(m.fields[m.focus].clone()) } else { .None } }
+    fn text() -> flash.mac.screen.Field {
+        std.sync.Shared.with_mutex(mac) { mut m => if m.cursor { .Text(m.fields[m.focus].clone()) } else { .Nothing } }
     }
     fn insert(text: str) fails { flash.mac.Failed } {
         std.sync.Shared.with_mutex(mac) { mut m => m.typed(text) }

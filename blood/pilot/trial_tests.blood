@@ -46,6 +46,9 @@ pub struct Mac {
     pub mouse_x: f64 = 300.0
     /// Tout le champ est sélectionné : ce qu'on écrit le remplace.
     pub selected: bool = false
+    /// Le champ est un mot de passe, ou l'app ne dit pas ce qu'il contient.
+    pub secret: bool = false
+    pub blind: bool = false
 }
 
 /// Ce que montrent les menus du haut du faux Mac.
@@ -525,8 +528,8 @@ pub layer FakeDesk(mac: std.sync.Shared<std.sync.Mutex<Mac>>): Desk {
             }
         }
     }
-    fn text() -> Option<str> {
-        std.sync.Shared.with_mutex(mac) { mut m => if m.cursor { .Some(m.fields[m.focus].clone()) } else { .None } }
+    fn text() -> flash.mac.screen.Field {
+        std.sync.Shared.with_mutex(mac) { mut m => if !m.cursor { .Nothing } else if m.secret { .Hidden } else if m.blind { .Unreadable } else { .Text(m.fields[m.focus].clone()) } }
     }
     fn insert(text: str) fails { flash.mac.Failed } {
         std.sync.Shared.with_mutex(mac) { mut m => m.typed(text) }
@@ -1239,7 +1242,7 @@ priv fn until_done(pilot: Pilot, yes: bool) -> Vec<str> needs { std.sys.Clock } 
         match event {
             .Compris(s) => seen.push("compris $s"),
             .Step(s) => seen.push("étape $s"),
-            .Confirm { geste, lieu, texte } => {
+            .Confirm { geste, lieu, texte, .. } => {
                 seen.push("accord $geste | $lieu | $texte")
                 pilot.hands.answer(yes)
             }

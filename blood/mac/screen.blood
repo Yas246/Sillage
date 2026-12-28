@@ -601,23 +601,28 @@ pub fn menu(pid: i32, name: str, press: bool) -> Option<str> needs { flash.mac.M
     .Some(f.label.clone())
 }
 
-/// Le champ où se trouve le curseur (à rendre), et ce qu'il est ; zéro : aucun,
-/// ou un mot de passe.
-priv fn cursor() -> (u64, str) needs { flash.mac.Mac } {
-    let .Some(found) = front() else { return (0, "") }
+/// Où est le curseur.
+priv enum At {
+    Nowhere
+    /// Un mot de passe : il ne se lit pas.
+    Secret
+    /// Le champ (à rendre), et sa sorte.
+    In(u64, str)
+}
+
+priv fn cursor() -> At needs { flash.mac.Mac } {
+    let .Some(found) = front() else { return .Nowhere }
     let (pid, _) = found
     let app = application(pid)
-    if app == 0 { return (0, "") }
+    if app == 0 { return .Nowhere }
     let e = attribute(app, "AXFocusedUIElement")
     flash.mac.Mac.ax_free(app)
-    if e == 0 { return (0, "") }
-    let is_field = match kind(words(e, "AXRole")) { .Some(k) => k == "champ", .None => false }
+    if e == 0 { return .Nowhere }
     let subrole = words(e, "AXSubrole")
-    if !is_field || subrole == "AXSecureTextField" {
-        flash.mac.Mac.ax_free(e)
-        return (0, "")
-    }
-    (e, move subrole)
+    let is_field = match kind(words(e, "AXRole")) { .Some(k) => k == "champ", .None => false }
+    if is_field && subrole != "AXSecureTextField" { return .In(e, move subrole) }
+    flash.mac.Mac.ax_free(e)
+    if subrole == "AXSecureTextField" { .Secret } else { .Nowhere }
 }
 
 /// Aucun écran ne montre autant de texte d'un coup, en octets.
@@ -629,25 +634,39 @@ pub fn one_break(text: str) -> str {
     text.replace("\r\n", "\n").replace("\r", "\n").replace("\u{2028}", "\n").replace("\u{2029}", "\n")
 }
 
-/// Ce que contient en ce moment le champ où est le curseur, entier et tel quel.
-/// `.None` : l'app ne le dit pas.
-pub fn field_text() -> Option<str> needs { flash.mac.Mac } {
-    let (e, _) = cursor()
-    if e == 0 { return .None }
-    defer flash.mac.Mac.ax_free(e)
-    let buf: Vec<u8> = Vec.filled(LONGEST_FIELD, 0u8)
-    let len = flash.mac.Mac.ax_text(e, mut buf)
-    if len < 0i64 { return .None }
-    let text = one_break(flash.mac.written(buf, len.to_u64()))
-    // Vide, certaines apps donnent le texte d'attente.
-    let hint = words(e, "AXPlaceholderValue")
-    .Some(if !hint.is_empty() && text.trim() == hint { "" } else { move text })
+/// Ce que contient le champ où est le curseur.
+@derive(Eq, Show)
+pub enum Field {
+    /// Le curseur n'est dans aucun champ.
+    Nothing
+    /// Un mot de passe : même sa longueur ne sort pas d'ici.
+    Hidden
+    /// L'app ne dit pas ce qu'il contient.
+    Unreadable
+    /// Entier, tel quel.
+    Text(str)
+}
+
+pub fn field_text() -> Field needs { flash.mac.Mac } {
+    match cursor() {
+        .Nowhere => .Nothing,
+        .Secret => .Hidden,
+        .In(e, _) => {
+            defer flash.mac.Mac.ax_free(e)
+            let buf: Vec<u8> = Vec.filled(LONGEST_FIELD, 0u8)
+            let len = flash.mac.Mac.ax_text(e, mut buf)
+            if len < 0i64 { return .Unreadable }
+            let text = one_break(flash.mac.written(buf, len.to_u64()))
+            // Vide, certaines apps donnent le texte d'attente.
+            let hint = words(e, "AXPlaceholderValue")
+            .Text(if !hint.is_empty() && text.trim() == hint { "" } else { move text })
+        }
+    }
 }
 
 /// Le champ où se trouve le curseur : son nom, et s'il sert à chercher.
 pub fn focused() -> Option<(str, bool)> needs { flash.mac.Mac } {
-    let (e, subrole) = cursor()
-    if e == 0 { return .None }
+    let .In(e, subrole) = cursor() else { return .None }
     defer flash.mac.Mac.ax_free(e)
     let name = ""
     for n in ["AXTitle", "AXDescription", "AXPlaceholderValue"] {

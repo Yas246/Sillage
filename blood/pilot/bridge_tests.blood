@@ -53,7 +53,7 @@ priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> ne
                 seen.push("étape $s")
                 if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
             }
-            .Confirm { geste, lieu, texte } => {
+            .Confirm { geste, lieu, texte, .. } => {
                 seen.push("accord $geste | $lieu | $texte")
                 pilot.hands.answer(yes)
             }

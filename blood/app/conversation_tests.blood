@@ -56,7 +56,7 @@ fn asking() -> Around { Around { running: true, waiting: true, asked_at: .Some(1
 /// La même, dont le texte entier n'est pas encore à l'écran.
 fn unread() -> Around { Around { running: true, waiting: true, asked_at: .Some(100), state: .Recording, unread: true } }
 /// Il demande s'il peut envoyer ce texte à Paul.
-fn sending(texte: str) -> flash.pilot.PilotEvent { .Confirm { geste: "« Envoyer »", lieu: "Paul Mensah", texte: texte.clone() } }
+fn sending(texte: str) -> flash.pilot.PilotEvent { .Confirm { geste: "« Envoyer »", lieu: "Paul Mensah", texte: texte.clone(), reserve: "" } }
 
 fn opened() -> Conversation needs { std.sys.Clock } {
     let c = Conversation.new()
@@ -174,6 +174,7 @@ test "the_watcher_of_an_old_conversation_does_not_close_the_new_one" {
 test "the_main_key_accepts_stops_then_ends" {
     provide { std.sys.Clock.Test } {
         let c = opened()
+        std.sys.Clock.sleep(std.time.millis(1000))
         assert told(c.pilot_key(asking())) == ["oui", "Moment.Fait_etape On y va."]
         assert told(c.pilot_key(busy())) == ["arrête", "Moment.Arrete Rien de plus n'est fait."]
         assert told(c.pilot_key(recording())) == ["son Sound.Stop", "jette", "fermée"]
@@ -279,7 +280,7 @@ test "what_leaves_is_what_the_note_shows_to_the_letter" {
 }
 
 fn long(texte: str) -> flash.pilot.PilotEvent {
-    .Confirm { geste: "« Envoyer le message »", lieu: "Suivi des ventes et des stocks de Lomé", texte: texte.clone() }
+    .Confirm { geste: "« Envoyer le message »", lieu: "Suivi des ventes et des stocks de Lomé", texte: texte.clone(), reserve: "" }
 }
 
 test "a_long_window_name_is_whole_in_the_note_too" {
@@ -293,13 +294,54 @@ test "a_long_window_name_is_whole_in_the_note_too" {
     }
 }
 
+/// « Envoyer » dans Paul, avec ce qu'il faut savoir du texte.
+fn doubtful(texte: str, reserve: str) -> flash.pilot.PilotEvent {
+    .Confirm { geste: "« Envoyer »", lieu: "Paul", texte: texte.clone(), reserve: reserve.clone() }
+}
+
+test "a_hidden_or_unsure_text_is_said_in_the_question" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let acts = told(c.on_pilot(doubtful("", ", texte caché"), "", idle()))
+        assert acts[3] == "Moment.Demande « Envoyer » dans « Paul », texte caché : "
+        assert !says_one(acts, "à lire")
+        // Dans la note aussi, on sait que ce texte n'a pas été relu.
+        let mail = "Bonjour Awa. ".repeat(20)
+        assert told(c.on_pilot(doubtful(mail, ", je crois avoir écrit :"), "", idle()))[4] == "à lire « Envoyer » dans « Paul », je crois avoir écrit :\n\n$mail"
+    }
+}
+
+test "a_question_asked_again_has_sent_nothing_yet" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let _ = c.on_pilot(sending("Bonsoir"), "", busy())
+        let _ = c.asked("C'est d'accord.", 140, asking())
+        // Le texte a changé : elle se repose, et le non dit vrai.
+        let _ = c.on_pilot(doubtful("Bonsoir Paul", ", le texte a changé :"), "", busy())
+        assert told(c.asked("Non.", 140, asking()))[1] == "Moment.Arrete On n'y va pas. : Rien n'est envoyé."
+    }
+}
+
+test "a_key_pressed_as_the_question_appears_is_not_a_yes" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        std.sys.Clock.sleep(std.time.millis(5000))
+        let at = std.sys.Clock.now()
+        let _ = c.on_pilot(sending("Bonsoir"), "", idle())
+        let around = Around { running: true, waiting: true, asked_at: .Some(at) }
+        assert told(c.pilot_key(around)) == ["à part Lis d'abord, puis appuie encore."]
+        std.sys.Clock.sleep(std.time.millis(800))
+        assert told(c.pilot_key(around))[0] == "oui"
+    }
+}
+
 test "no_yes_counts_before_the_whole_text_is_on_screen" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         let _ = c.on_pilot(sending("a ".repeat(80)), "", idle())
         // Dit, puis à la touche : rien ne part, et on le dit.
         assert told(c.asked("C'est d'accord.", 140, unread())) == ["efface", "à part Lis d'abord tout le texte."]
-        assert told(c.pilot_key(unread())) == []
+        assert told(c.pilot_key(unread())) == ["à part Lis d'abord tout le texte."]
         // Commencé avant que le texte soit là : il ne vaut rien non plus.
         assert told(c.asked("C'est d'accord.", 40, asking())) == ["efface", "à part Redis-le maintenant."]
         // La note est ouverte.
@@ -387,6 +429,7 @@ test "nothing_sent_is_said_only_when_it_is_true" {
         let _ = c.asked("Écris à Paul et à Maman", 10, idle())
         let _ = c.on_pilot(sending("Bonsoir"), "", busy())
         let _ = c.asked("C'est d'accord.", 140, asking())
+        let _ = c.on_pilot(.Step("Je clique sur « Envoyer »"), "", busy())
         // Le premier message est parti : on ne dit plus « Rien n'est envoyé ».
         let _ = c.on_pilot(sending("Bonsoir"), "", busy())
         assert told(c.asked("Non.", 140, asking()))[1] == "Moment.Arrete On n'y va pas. : Je n'y touche pas."

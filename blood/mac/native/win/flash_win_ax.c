@@ -340,7 +340,9 @@ int64_t flash_ax_text(uint64_t element, uint8_t *out, size_t cap) {
     VARIANT v;
     VariantInit(&v);
     int64_t n = -1;
-    if (!flag(e, UIA_IsPasswordPropertyId) && takes_text(role_of(e)) && SUCCEEDED(IUIAutomationElement_GetCachedPropertyValue(e, UIA_ValueValuePropertyId, &v)) && v.vt == VT_BSTR) {
+    // Sans ce motif, Windows répond « vide » pour un champ qu'il ne sait pas lire.
+    bool told = flag(e, UIA_IsValuePatternAvailablePropertyId) && !flag(e, UIA_IsPasswordPropertyId) && takes_text(role_of(e));
+    if (told && SUCCEEDED(IUIAutomationElement_GetCachedPropertyValue(e, UIA_ValueValuePropertyId, &v)) && v.vt == VT_BSTR) {
         int need = v.bstrVal == NULL ? 0 : WideCharToMultiByte(CP_UTF8, 0, v.bstrVal, -1, NULL, 0, NULL, NULL);
         n = need > 1 ? need - 1 : 0;
         if (n > 0) (void)flash_win_put(v.bstrVal, out, cap);

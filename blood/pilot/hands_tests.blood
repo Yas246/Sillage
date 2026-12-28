@@ -27,7 +27,7 @@ priv fn Bench.said(b: Bench) -> Vec<str> {
             .Ok(event) => all.push(match event {
                 .Compris(s) => "compris $s",
                 .Step(s) => "étape $s",
-                .Confirm { geste, lieu, texte } => "accord $geste | $lieu | $texte",
+                .Confirm { geste, lieu, texte, reserve } => "accord $geste | $lieu$reserve | $texte",
                 .Unanswered => "sans réponse",
                 .Point(x, y) => "main",
                 .Done(s) => "fait $s",
@@ -172,7 +172,7 @@ test "delete_and_space_without_a_field_wait" {
         let events = b.said()
         // Personne ne répond : chaque question le dit, ce n'est pas un refus.
         assert events.len() == 6 && events[1] == "sans réponse" && b.hands.unanswered()
-        assert events[0] == "accord Appuyer sur Effacer | Finder | " && events[4] == "accord Appuyer sur Entrée | Finder | "
+        assert events[0] == "accord Appuyer sur Effacer | Finder | " && events[4] == "accord Appuyer sur Entrée | Finder, je ne vois pas le texte | "
         assert tried(b.hands, .Press("bas")) == "Appuyé sur bas"
         assert tried(b.hands, .Press("f13")) == "NON Touche inconnue : f13"
     }
@@ -623,30 +623,116 @@ test "enter_shows_the_field_too_and_a_delete_does_not" {
     b.close()
 }
 
-/// Écrit dans le champ pendant la question, puis dit oui.
-priv fn rewrite_then_yes(b: Bench) needs { std.sys.Clock } {
-    for _ in 0..400 {
-        if b.hands.waiting() {
-            std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = "autre chose" }
-            b.hands.answer(true)
-            return
+/// Dit oui à chaque question ; avant, met dans le champ le texte suivant.
+priv fn yes_after(b: Bench, texts: Vec<str>) needs { std.sys.Clock } {
+    for text in texts {
+        for _ in 0..400 {
+            if b.hands.waiting() { break }
+            std.sys.Clock.sleep(std.time.millis(10))
         }
-        std.sys.Clock.sleep(std.time.millis(10))
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = text.clone() }
+        b.hands.answer(true)
+        for _ in 0..400 {
+            if !b.hands.waiting() || b.events.len() > 0 { break }
+            std.sys.Clock.sleep(std.time.millis(1))
+        }
+        std.sys.Clock.sleep(std.time.millis(70))
     }
 }
 
-test "a_text_changed_during_the_question_does_not_go" {
+priv fn asked_while(b: Bench, texts: Vec<str>) -> str needs { Desk, std.sys.Clock, std.tasks.Tasks } {
+    scope {
+        let person = fork { yes_after(b, texts) }
+        let done = tried(b.hands, .Click(7))
+        person.join_ok()
+        done
+    }
+}
+
+test "what_cannot_be_seen_does_not_change_a_text" {
+    for (a, b, same) in [
+        ("bonsoir", "bonsoir ", true), ("bonsoir", "bonsoir\n", true), ("ça va ?", "ça va\u{00A0}?", true), ("bonsoir", "\u{200B}bonsoir\u{FEFF}", true),
+        ("bonsoir", "bonsoirs", false), ("deux mots", "deux  mots", false), ("un\ndeux", "un deux", false), ("bonsoir", "", false),
+    ] {
+        assert same_to_the_eye(.Text(a.clone()), .Text(b.clone())) == same
+    }
+    assert !same_to_the_eye(.Text(""), .Hidden) && same_to_the_eye(.Hidden, .Hidden)
+}
+
+test "an_app_that_adds_a_space_does_not_refuse_the_person" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        assert asked_while(b, ["bonsoir \n"]) == "Cliqué sur « Envoyer »"
+        assert b.effects() == ["envoi:Paul"]
+    }
+    b.close()
+}
+
+test "a_text_changed_during_the_question_is_asked_again" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        assert asked_while(b, ["bonsoir Paul", "bonsoir Paul"]) == "Cliqué sur « Envoyer »"
+        let asked = b.said()
+        assert asked[1] == "accord « Envoyer » | Telegram | bonsoir"
+        assert asked[2] == "accord « Envoyer » | Telegram, le texte a changé : | bonsoir Paul"
+        std.sync.Shared.with_mutex(b.mac) { mut m => assert m.sent[0].1 == "bonsoir Paul" }
+    }
+    b.close()
+}
+
+test "a_text_erased_during_the_question_is_not_sent_unseen" {
     let b = bench(in_telegram())
     provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
         b.hands.begin()
         let done = scope {
-            let person = fork { rewrite_then_yes(b) }
+            let person = fork {
+                yes_after(b, [""])
+                reply_when_asked(b.hands, false)
+            }
             let done = tried(b.hands, .Click(7))
             person.join_ok()
             done
         }
-        assert done == "NON $MOVED"
+        assert done == "NON $REFUSED"
+        assert b.said()[2] == "accord « Envoyer » | Telegram, le champ est vide maintenant | "
         assert b.effects().is_empty()
+    }
+    b.close()
+}
+
+test "a_password_never_leaves_its_field" {
+    let mac = in_telegram()
+    mac.fields[1] = "Tr3s-Secret"
+    mac.secret = true
+    let b = bench(move mac)
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        assert answered(b, .Click(7), false) == "NON $REFUSED"
+        assert answered(b, .Press("entree"), false) == "NON $REFUSED"
+        let all = std.text.join(b.said(), "\n")
+        assert all.contains("accord « Envoyer » | Telegram, texte caché | ")
+        assert all.contains("accord Appuyer sur Entrée | Telegram, texte caché | ")
+        // Ni ce qu'il est, ni combien de lettres.
+        assert !all.contains("Tr3s") && !all.contains("•") && !all.contains("11")
+    }
+    b.close()
+}
+
+test "a_field_that_cannot_be_read_says_so" {
+    let mac = in_telegram()
+    mac.blind = true
+    let b = bench(move mac)
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        // Un brouillon est peut-être là : la personne sait qu'on ne le voit pas.
+        assert answered(b, .Click(7), false) == "NON $REFUSED"
+        assert b.said()[1] == "accord « Envoyer » | Telegram, je ne vois pas le texte | "
+        assert tried(b.hands, .Write("bonne nuit", .None)) == "Écrit « bonne nuit »"
+        let _ = b.said()
+        assert answered(b, .Click(7), false) == "NON $REFUSED"
+        assert b.said()[1].ends_with(", je crois avoir écrit : | bonne nuit")
     }
     b.close()
 }

@@ -587,7 +587,7 @@ pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot
         match e {
             .Compris(what) => std.Log.info("pilote compris : $what"),
             .Step(what) => std.Log.info("pilote étape : $what"),
-            .Confirm { geste, lieu, texte } => std.Log.info("pilote demande : $geste, « $lieu », « $texte »"),
+            .Confirm { geste, lieu, texte, reserve } => std.Log.info("pilote demande : $geste, « $lieu »$reserve, « $texte »"),
             .Unanswered => std.Log.info("pilote demande : sans réponse"),
             .Point(x, y) => std.Log.info("pilote pointe : $x,$y"),
             .Done(said) => std.Log.info("pilote fini : $said"),
