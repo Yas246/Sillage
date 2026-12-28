@@ -33,6 +33,8 @@ certaines notes ci-dessous citent.
     my life. I will give you the direction later on. Leave the lunch video ». On n'y touche
     plus et on ne dépense rien chez Higgsfield avant sa direction. Ne pas repartir de ce
     brouillon.
+  - Le lancement se fait avec la vidéo du site, `zedriver-demo-route` (Alade, 2026-12-28 :
+    « I will use that video for launch too. »).
   - Des trois directions montrées, Alade a dit du rétroviseur (deux yeux qui regardent) :
     « The third onne look good in some way », puis « We can use it as a mascot to make it
     look fun » (2026-12-28). La route est donc l'identité, et le rétroviseur la mascotte.
