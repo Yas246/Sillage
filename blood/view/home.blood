@@ -79,6 +79,13 @@ fn last(s: flash.view.Ui) -> Option<u64> {
     if s.state is .Recording || s.state is .Transcribing || s.history.len() == 0u64 { Option.None } else { Option.Some(0u64) }
 }
 
+/// Rien n'a encore été dicté, et rien ne s'écrit.
+fn nothing(s: flash.view.Ui) -> bool { s.history.len() == 0u64 && !(s.state is .Recording) && !(s.state is .Transcribing) }
+
+/// Rétro sur la carte vide, et sa tige, plus courte quand les lignes le sont.
+const LUI: f32 = 96.0
+fn tige(l: flash.view.kit.Look) -> f32 { if l.width < 700.0 { 0.2 } else { 0.5 } }
+
 /// La hauteur d'une minuscule des mots dictés (`stage.Line.unit`).
 fn unit(l: flash.view.kit.Look) -> f32 {
     if l.width < 700.0 { 11.0 } else { 13.0 }
@@ -189,7 +196,7 @@ fn bar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look,
     let how = width - (if go_w > 0.0 { go_w + 12.0 } else { 0.0 }) - (if jeter_w > 0.0 { jeter_w + 12.0 } else { 0.0 })
     v.row("bar", ui.Box { gap: 12.0, align: .Center, min_h: 54.0 }) { mut v =>
         v.col("how", ui.Box { w: .Fixed { pt: how }, gap: 3.0 }) { mut v =>
-            flash.view.kit.para(mut v, "state", name, t.heading(), t.ink, how)
+            flash.view.kit.para(mut v, "state", name, t.part(), t.ink, how)
             v.describe_live_polite()
             hint_lines(mut v, l, hints, how)
         }
@@ -257,6 +264,12 @@ fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
     let height = line * LINES.to_f32() + y * 2.0 + foot
     let st = v.style(ui.Style { clip_children: true })
     v.stack("sheet", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: st }) { mut v =>
+        // Il dort, pendu au filet de la carte.
+        if nothing(s) {
+            v.col("lui", ui.Box { pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                flash.view.retro.pend(mut v, "retro", t, LUI, tige(l), s.eveil(), false)
+            }
+        }
         v.col("on", ui.Box { w: .Fixed { pt: x + content }, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
             said(mut v, s, l, content, u, line, font)
         }
@@ -274,8 +287,10 @@ fn said(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let t = l.t
     if last(s) is .Some(i) {
         flash.view.kit.clamp(mut v, "said", s.history[i].entry.text, font, t.ink, width, LINES - 1u64)
-    } else if s.history.len() == 0u64 && !(s.state is .Recording) && !(s.state is .Transcribing) {
-        flash.view.kit.line(mut v, "said", "Tes mots s'écriront ici.", font, t.muted)
+    } else if nothing(s) {
+        v.col("empty", ui.Box { pad: ui.Insets { left: 0.0, top: flash.view.retro.hauteur(LUI, tige(l)) - 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            flash.view.kit.line(mut v, "said", "Tes mots s'écriront ici.", t.part(), t.ink)
+        }
     } else {
         let live = flash.view.stage.Line {
             state: s.state, preview: s.preview.clone(), width, unit: u, lines: LINES, t,
@@ -298,7 +313,7 @@ fn caption(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
         flash.view.kit.button(mut v, "again", l, again, .GhostMuted, flash.view.Msg.Reinsert(s.history[i].entry.text.clone()))
         v.describe_click_label("Écrit ce texte dans la dernière app utilisée")
         flash.view.kit.button(mut v, "copy", l, "Copier", .Neutral, flash.view.Msg.Copy(s.history[i].entry.text.clone()))
-    } else if s.history.len() == 0u64 && !(s.state is .Recording) && !(s.state is .Transcribing) && s.s.voice_commands {
+    } else if nothing(s) && s.s.voice_commands {
         flash.view.kit.line(mut v, "order", "Je peux aussi agir : dis « Ouvre Notes et écris bonjour ».", t.small(), t.muted)
     }
 }
@@ -477,7 +492,6 @@ fn landing(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) {
 fn first_model(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
     let pad = l.pad()
-    let u = unit(l)
     let here: Vec<u64> = []
     let coming: Vec<u64> = []
     for i in 0..s.catalog.len() {
@@ -504,13 +518,12 @@ fn first_model(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.k
     } else {
         ("Choisis le modèle à utiliser.", "Celui des réglages (${s.model_name(s.s.model_name)}) n'est pas sur ${flash.view.MACHINE}.")
     }
-    let font = t.dictated(u, row_height(u))
     let inner = l.inner()
     // La largeur d'une ligne de modèle, dans son panneau.
     let row_w = inner
     v.col("page", ui.Box {}) { mut v =>
         v.col("words", ui.Box { pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: 0.0 } }) { mut v =>
-            flash.view.kit.para(mut v, "said", name, font, t.ink, l.width - pad * 2.0)
+            flash.view.kit.para(mut v, "said", name, t.title(), t.ink, l.width - pad * 2.0)
         }
         v.col("first", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, gap: 24.0, pad: ui.Insets { left: pad, top: 6.0, right: pad, bottom: 32.0 } }) { mut v =>
             flash.view.kit.para(mut v, "sub", sub, t.body(), t.muted, std.num.min<f32>(620.0, l.width - pad * 2.0))

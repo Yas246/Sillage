@@ -145,8 +145,7 @@ fn now(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look)
 /// ce que `under` dessine sur la largeur donnée.
 fn lead(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, name: str, size: Option<u64>, about: str, label: str, move go: Option<flash.view.Msg>, under: |mut ui.View<flash.view.Msg>, f32| -> ()) {
     let t = l.t
-    let title = t.title()
-    let big = ui.Font { size_pt: title.size_pt * 0.86, ..title }
+    let big = t.name()
     let inside = l.inner() - t.inset * 2.0
     let narrow = l.width < 640.0
     let go_w = if label.len() > 0u64 { v.measure_text(label, t.strong()) + 28.0 } else { 0.0 }
@@ -467,7 +466,7 @@ pub fn progress(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look
     let t = l.t
     let ratio: f32 = if d.total > 0u64 { d.done.to_f32() / d.total.to_f32() } else { 0.0 }
     v.col(key, ui.Box { gap: 8.0 }) { mut v =>
-        flash.view.kit.progress(mut v, "bar", l, Option.Some(ratio), width, 4.0, if d.paused { t.muted } else { t.accent })
+        flash.view.route.avance(mut v, "bar", flash.view.route.encres(l.t), ratio, width, d.paused, false)
         download_line(mut v, "line", l, d)
     }
 }
