@@ -17,6 +17,15 @@ certaines notes ci-dessous citent.
   Son dernier état (Rust, prototype Python, voix d'essai) reste sous l'étiquette git
   `sillage-2026-12-28`. Une fonction n'est finie que quand elle marche sur chaque
   système livré. Linux vient après.
+- **Une identité de conducteur** (Alade, 2026-12-28) : « We need a driver like identity ».
+  Tout la suit : l'app, le site, le film de lancement.
+  - « The dark bar that display the message of our agent » se dessine avec soin, états et
+    petits mouvements compris.
+  - « The landing page should change and follow accordingly to the driver them. » Cela
+    remplace « Keep the current website » pour l'allure de la page.
+  - Le film de lancement se fait avec Higgsfield : une personne à l'accent français
+    d'Afrique parle à son ordinateur, « calm sound on the background ». Lui a donc des
+    voix ; le film du site, non.
 - **La vidéo du site part de celle de Benson** (Alade, 2026-12-28) : « Download the video
   on Benson page and make it the basement of our. » On en garde la construction (un bureau
   filmé en entier, une petite barre qui écrit ce qu'elle entend, des ordres courts à la
