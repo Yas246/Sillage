@@ -53,11 +53,15 @@ priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> ne
                 seen.push("étape $s")
                 if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
             }
-            .Confirm(s) => {
-                seen.push("accord $s")
+            .Confirm { geste, lieu, texte } => {
+                seen.push("accord $geste | $lieu | $texte")
                 pilot.hands.answer(yes)
             }
-            .Point(x, y) => {}
+            .Point(_, _) | .Unanswered => {}
+            .Stopped(why) => {
+                seen.push("arrêté $why")
+                break
+            }
             .Done(s) => {
                 seen.push("fait $s")
                 break
@@ -201,7 +205,7 @@ test "a_handed_over_request_goes_through_the_guarded_hands" {
                 say(std.text.join(seen, "\n"))
                 assert seen[0] == "compris Dis à Paul bonne nuit"
                 assert seen[1] == "étape J'ouvre Telegram"
-                assert seen[seen.len() - 2] == "accord « Envoyer » dans « Paul » : « bonne nuit » ?"
+                assert seen[seen.len() - 2] == "accord « Envoyer » | Paul | bonne nuit"
                 assert seen[seen.len() - 1] == "fait C'est fait."
                 // La porte se referme ; la main reste « occupée » 5 s après le dernier geste.
                 assert pilot.running() && !pilot.door_open()
@@ -254,7 +258,7 @@ test "stop_kills_the_agent_and_a_broken_one_says_why" {
                 wait_for_text("$dir/pilot/child.pid")
                 pilot.stop()
                 let seen = follow(pilot, false, "")
-                assert seen[seen.len() - 1] == "raté Arrêté"
+                assert seen[seen.len() - 1] == "arrêté Halt.Stopped"
                 assert std.sys.Clock.now() - began < 10_000_000_000
                 assert pilot.before() == "- « attends » → arrêté par la personne\n"
                 pilot.forget()

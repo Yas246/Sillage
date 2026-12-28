@@ -27,10 +27,12 @@ priv fn Bench.said(b: Bench) -> Vec<str> {
             .Ok(event) => all.push(match event {
                 .Compris(s) => "compris $s",
                 .Step(s) => "étape $s",
-                .Confirm(s) => "accord $s",
+                .Confirm { geste, lieu, texte } => "accord $geste | $lieu | $texte",
+                .Unanswered => "sans réponse",
                 .Point(x, y) => "main",
                 .Done(s) => "fait $s",
                 .Failed(s) => "raté $s",
+                .Stopped(why) => "arrêté $why",
             }),
             .Err(_) => break,
         }
@@ -95,7 +97,7 @@ test "sending_waits_for_the_person_and_no_means_no" {
         assert answered(b, .Click(7), false) == "NON $REFUSED"
         assert b.effects().is_empty()
         let events = b.said()
-        assert events.len() == 2 && events[0] == "main" && events[1] == "accord « Envoyer » dans « Telegram » ?"
+        assert events.len() == 2 && events[0] == "main" && events[1] == "accord « Envoyer » | Telegram | "
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let done = b.effects()
         assert done.len() == 1 && done[0] == "envoi:Paul"
@@ -139,7 +141,7 @@ test "enter_outside_a_search_waits" {
         let _ = b.said()
         assert answered(b, .Press("entree"), false) == "NON $REFUSED"
         let events = b.said()
-        assert events.len() == 1 && events[0] == "accord Entrée dans « Paul » : « j'arrive bientôt » ?"
+        assert events.len() == 1 && events[0] == "accord Appuyer sur Entrée | Paul | j'arrive bientôt"
         let effects = b.effects()
         assert effects.len() == 1 && effects[0] == "texte:Telegram"
         assert answered(b, .Press("entree"), true) == "Appuyé sur entree"
@@ -168,7 +170,9 @@ test "delete_and_space_without_a_field_wait" {
             assert tried(b.hands, .Press(key.clone())) == "NON $REFUSED"
         }
         let events = b.said()
-        assert events.len() == 3 && events[0] == "accord Appuyer sur effacer dans « Finder » ?" && events[2] == "accord Entrée dans « Finder » ?"
+        // Personne ne répond : chaque question le dit, ce n'est pas un refus.
+        assert events.len() == 6 && events[1] == "sans réponse" && b.hands.unanswered()
+        assert events[0] == "accord Appuyer sur Effacer | Finder | " && events[4] == "accord Appuyer sur Entrée | Finder | "
         assert tried(b.hands, .Press("bas")) == "Appuyé sur bas"
         assert tried(b.hands, .Press("f13")) == "NON Touche inconnue : f13"
     }
@@ -296,19 +300,19 @@ test "the_question_says_where_and_what" {
         let _ = b.said()
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let events = b.said()
-        assert events.contains("accord « Envoyer » dans « Paul » : « bonne nuit » ?")
+        assert events.contains("accord « Envoyer » | Paul | bonne nuit")
         // Le message parti ajoute une ligne : les numéros avancent d'un.
         // Parti : la question d'après ne parle plus de ce texte.
         assert answered(b, .Click(9), false) == "NON $REFUSED"
         let after = b.said()
-        assert after.contains("accord « Supprimer le co… » dans « Paul » ?")
-        // Un long texte garde la question entière dans la bande.
+        assert after.contains("accord « Supprimer le compte » | Paul | ")
+        // Un long texte arrive entier : c'est sur lui que la personne dit oui.
         assert tried(b.hands, .Write("mot ".repeat(60), .Some(7))).starts_with("Écrit")
         let _ = b.said()
         assert answered(b, .Click(8), false) == "NON $REFUSED"
         let long = b.said()
         let asked = long[long.len() - 1].clone()
-        assert asked.starts_with("accord « Envoyer » dans « Paul » : « mot") && flash.core.text.count(asked) < 76
+        assert asked == "accord « Envoyer » | Paul | ${flash.core.text.trim("mot ".repeat(60))}"
     }
     b.close()
 }

@@ -100,6 +100,15 @@ priv fn after_words(text: str, left: u64) -> str {
     }
 }
 
+/// Un accord en bonne et due forme. Il ne vaut que dit après la question.
+pub fn full_yes(text: str) -> bool { listed(YES, std.text.join(flash.core.text.words(flash.core.command.plain(text)), " ")) }
+
+/// Un accord trop court pour compter : la question reste, et on le dit.
+pub fn short_yes(text: str) -> bool {
+    let said = std.text.join(flash.core.text.words(flash.core.command.plain(text)), " ")
+    listed(SHORT, said) || (said.starts_with("oui") && count_words(said) <= 4 && !listed(YES, said))
+}
+
 /// Ce que veut dire cette phrase. `asked` : une réponse est attendue, et vrai si
 /// le micro s'est ouvert après la question. Un « oui » commencé avant répondait
 /// à autre chose. `busy` : quelque chose est en train de se faire.
@@ -183,8 +192,11 @@ pub fn Talk.quiet(t: Talk) -> bool needs { std.sys.Clock } {
     }
 }
 
-pub fn Talk.later(mut t: Talk, request: str) {
-    if t.waiting.len() < MOST_WAITING { t.waiting.push(request.clone()) }
+/// Faux si la file est pleine : la demande n'est pas gardée.
+pub fn Talk.later(mut t: Talk, request: str) -> bool {
+    if t.waiting.len() >= MOST_WAITING { return false }
+    t.waiting.push(request.clone())
+    true
 }
 
 pub fn Talk.next(mut t: Talk) -> Option<str> {

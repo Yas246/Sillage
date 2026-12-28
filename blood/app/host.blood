@@ -13,6 +13,8 @@ pub const NOTE_TITLE: str = "flash-note"
 
 /// Le fondu des bandes (ms).
 pub const FADE: u64 = 140
+/// Avant de s'effacer, la bande lui laisse le temps de fermer les yeux (ms).
+pub const DOZE: u64 = 260
 /// Entre deux pas de l'onde, quand une voix est là.
 pub const STEP: u64 = 50
 
@@ -40,6 +42,16 @@ pub enum Job {
     Watch(u64)
     /// Le veilleur de la conversation.
     TalkWatch(u64)
+    /// Celui qui pilote ne dit plus rien : une seconde fois si `late`.
+    Silence { id: u64, late: bool }
+    /// La note qui porte une question a eu le temps de s'ouvrir.
+    NoteCheck(u64)
+    /// Ce qui attendait que « On y est » soit lu.
+    Unhold
+    /// La bande s'efface : il a fermé les yeux.
+    BandAway
+    /// Un mot en marge a été lu.
+    ApartAway(str)
     Reinsert(str)
     /// L'horloge d'une seconde, et celle de la voix.
     Second
@@ -93,6 +105,13 @@ pub struct App {
 
     // ---- Ce qui se passe ----
     pub notice: u64 = 0
+    /// Le dernier guet du pilotage : les précédents ne comptent plus.
+    pub guard: u64 = 0
+    pub hold: Hold = Hold {}
+    /// La question ne se lit en entier que dans la note, et depuis quand celle-ci
+    /// est vraiment à l'écran.
+    pub must_read: bool = false
+    pub read_from: Option<u64> = .None
     pub noted: u64 = 0
     pub pointed: Option<(f64, f64)> = .None
     pub level: Option<f32> = .None

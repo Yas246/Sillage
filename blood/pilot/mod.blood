@@ -6,6 +6,19 @@
 /// supprime attend l'appui de la personne, quel que soit celui qui pilote.
 namespace flash.pilot
 
+/// Pourquoi il s'arrête quand c'est la personne qui l'a voulu : jamais un échec.
+@derive(Copy, Eq, Show)
+pub enum Halt {
+    /// Elle a dit stop, ou pressé Échap.
+    Stopped,
+    /// Elle a repris la souris.
+    Taken,
+    /// Elle a dit non.
+    Refused,
+    /// Elle n'a pas répondu. Ce n'est pas un non : on ne le dit pas pareil.
+    Unanswered,
+}
+
 @derive(Eq)
 pub enum PilotEvent {
     /// La demande telle qu'il la comprend, entière. Une seconde fois si elle est
@@ -13,12 +26,16 @@ pub enum PilotEvent {
     Compris(str),
     /// Ce qui est en train de se faire.
     Step(str),
-    /// Attend l'accord de la personne pour ceci.
-    Confirm(str),
+    /// Attend l'accord de la personne : le geste, la fenêtre où il tombe et le
+    /// texte qui part, entiers. C'est là-dessus qu'elle dit oui.
+    Confirm { geste: str, lieu: str, texte: str },
+    /// La question est restée sans réponse : elle n'est plus posée.
+    Unanswered,
     /// La main va ici, en points depuis le coin de l'écran principal.
     Point(f64, f64),
     Done(str),
     Failed(str),
+    Stopped(Halt),
 }
 
 @derive(Eq)
@@ -56,6 +73,37 @@ pub service World {
     fn stopped() -> bool;
     /// Les apps qu'on peut ouvrir.
     fn apps() -> Vec<str>;
+}
+
+/// Une touche telle qu'on la dit à la personne. Le modèle, lui, garde le nom de
+/// `KEYS`.
+pub fn key_said(name: str) -> str {
+    match name {
+        "entree" => "Entrée",
+        "tab" => "Tab",
+        "espace" => "Espace",
+        "effacer" => "Effacer",
+        "haut" => "Haut",
+        "bas" => "Bas",
+        "gauche" => "Gauche",
+        "droite" => "Droite",
+        "page_bas" => "Page bas",
+        "page_haut" => "Page haut",
+        "tout_selectionner" => "Tout sélectionner",
+        "copier" => "Copier",
+        "coller" => "Coller",
+        "annuler" => "Annuler",
+        "nouveau" => "Nouveau",
+        "chercher" => "Chercher",
+        "nouvel_onglet" => "Nouvel onglet",
+        "echap" => "Échap",
+        "enregistrer" => "Enregistrer",
+        "retablir" => "Rétablir",
+        "recharger" => "Recharger",
+        "fermer_onglet" => "Fermer l'onglet",
+        "onglet_suivant" => "Onglet suivant",
+        _ => name.replace("_", " "),
+    }
 }
 
 /// Les touches qu'on peut demander.
@@ -110,6 +158,8 @@ priv struct HandsState {
     title: str = ""
     ask: Option<Answer> = .None
     asked_at: Option<u64> = .None
+    /// La dernière question est restée sans réponse.
+    unanswered: bool = false
     stop: bool = false
     /// Après un arrêt, les gestes d'un agent extérieur sont refusés un moment.
     stopped_at: Option<u64> = .None
@@ -159,6 +209,7 @@ pub fn Hands.begin(h: Hands) {
         s.settled = .None
         s.mouse = .None
         s.taken = false
+        s.unanswered = false
     }
 }
 
@@ -191,25 +242,15 @@ priv fn unless_taken(h: Hands) needs { Desk, std.sys.Clock } fails { flash.mac.F
     fail flash.mac.Failed { why: TAKEN }
 }
 
-/// `text`, coupé à `most` caractères.
-priv fn cut(text: str, most: u64) -> str {
-    if flash.core.text.count(text) <= most { return text.clone() }
-    let start = flash.core.text.trim(flash.core.text.take(text, most - 1))
-    "$start…"
-}
+/// Sur une ligne : un nom de fenêtre ou de bouton en a parfois plusieurs.
+priv fn one_line(text: str) -> str { std.text.join(flash.core.text.words(text), " ") }
 
-/// Ce à quoi la personne dit oui : le geste, la fenêtre où il tombe et le texte
-/// qui part. « Envoyer ? » seul laissait partir un message chez quelqu'un
-/// d'autre. Tient dans la bande, qui couperait sinon le début.
-priv fn question(h: Hands, what: str, app: str) -> str {
+/// Où le geste tombe, et le texte qui part, entiers. « Envoyer ? » seul laissait
+/// partir un message chez quelqu'un d'autre, et un texte coupé faisait dire oui
+/// à ce qu'on n'avait pas lu.
+priv fn at_stake(h: Hands, app: str) -> (str, str) {
     let (title, written) = std.sync.Shared.with_mutex(h.state) { mut s => (s.title.clone(), s.written.clone()) }
-    let place = cut(if title.is_empty() { app.clone() } else { move title }, 18)
-    let base = "$what dans « $place »"
-    if written.is_empty() { return "$base ?" }
-    let used = flash.core.text.count(base)
-    let left: u64 = if used + 12 < 58 { 58 - used } else { 12 }
-    let text = cut(written, left)
-    "$base : « $text » ?"
+    (one_line(if title.is_empty() { app.clone() } else { move title }), move written)
 }
 
 pub fn Hands.waiting(h: Hands) -> bool {
@@ -275,7 +316,7 @@ priv fn unless_stopped(h: Hands) needs { std.sys.Clock } fails { flash.mac.Faile
 ///
 /// Une seule question à la fois : un « oui » ne doit jamais valoir pour une
 /// autre que celle qui est à l'écran.
-pub fn Hands.confirm(h: Hands, what: str) needs { std.sys.Clock } fails { flash.mac.Failed } {
+pub fn Hands.confirm(h: Hands, geste: str, lieu: str, texte: str) needs { std.sys.Clock } fails { flash.mac.Failed } {
     unless_stopped(h)?
     let start = std.sys.Clock.now()
     let free = std.sync.Shared.with_mutex(h.state) { mut s =>
@@ -284,24 +325,32 @@ pub fn Hands.confirm(h: Hands, what: str) needs { std.sys.Clock } fails { flash.
         } else {
             s.asked_at = .Some(start)
             s.ask = .Some(Answer.Waiting)
+            s.unanswered = false
             true
         }
     }
     if !free { fail flash.mac.Failed { why: "Une demande d'accord est déjà en cours : attends qu'elle soit réglée." } }
-    h.tell(.Confirm(what.clone()))
+    h.tell(.Confirm { geste: geste.clone(), lieu: lieu.clone(), texte: texte.clone() })
     let end = start + PATIENCE
     while std.sys.Clock.now() < end {
         let waiting = std.sync.Shared.with_mutex(h.state) { mut s => s.ask == Option<Answer>.Some(Answer.Waiting) }
         if !waiting { break }
         std.sys.Clock.sleep(std.time.millis(50))
     }
-    let yes = std.sync.Shared.with_mutex(h.state) { mut s =>
+    let (yes, silent) = std.sync.Shared.with_mutex(h.state) { mut s =>
         let given = s.ask == Option<Answer>.Some(Answer.Yes)
+        s.unanswered = s.ask == Option<Answer>.Some(Answer.Waiting)
         s.ask = .None
-        given
+        (given, s.unanswered)
     }
+    if silent { h.tell(.Unanswered) }
     if !yes { fail flash.mac.Failed { why: REFUSED } }
     unless_stopped(h)?
+}
+
+/// La personne n'a pas répondu à la dernière question.
+pub fn Hands.unanswered(h: Hands) -> bool {
+    std.sync.Shared.with_mutex(h.state) { mut s => s.unanswered }
 }
 
 /// Les apps installées, à relire avant chaque demande.
@@ -495,24 +544,18 @@ priv fn searches(field: Option<(str, bool)>) -> bool {
 priv fn press(h: Hands, name: str) -> str needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let field = Desk.focused()
     let searching = searches(field)
+    let said = key_said(name)
     // Entrée envoie, Effacer jette, Espace appuie sur le bouton choisi.
-    let ask: Option<str> = if name == "entree" && !searching {
+    let sends = name == "entree" && !searching
+    if sends || ((name == "effacer" || name == "espace") && field.is_none()) {
         let (_, app) = here(h)?
-        .Some(question(h, "Entrée", app))
-    } else if (name == "effacer" || name == "espace") && field.is_none() {
-        let (_, app) = here(h)?
-        .Some("Appuyer sur $name dans « $app » ?")
-    } else {
-        .None
-    }
-    if ask is .Some(what) {
+        let (lieu, texte): (str, str) = if sends { at_stake(h, app) } else { (move app, "") }
         let (pid, _) = front()?
-        h.confirm(what)?
+        h.confirm("Appuyer sur $said", lieu, texte)?
         let (now, _) = front()?
         if now != pid { fail flash.mac.Failed { why: MOVED } }
     }
-    let spoken = name.replace("_", " ")
-    step(h, "J'appuie sur $spoken")
+    step(h, "J'appuie sur $said")
     unless_stopped(h)?
     match name {
         "entree" => {
@@ -562,8 +605,8 @@ priv fn open(h: Hands, name: str) -> str needs { Desk } fails { flash.mac.Failed
 priv fn allowed(h: Hands, label: str) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     if !flash.core.command.risky(label) { return }
     let (pid, app) = here(h)?
-    let short = cut(label, 16)
-    h.confirm(question(h, "« $short »", app))?
+    let (lieu, texte) = at_stake(h, app)
+    h.confirm("« ${one_line(label)} »", lieu, texte)?
     // Répondre ne prend pas le focus, mais la personne a pu bouger.
     let (now, _) = front()?
     if now != pid { fail flash.mac.Failed { why: MOVED } }
@@ -584,7 +627,7 @@ priv fn twice(h: Hands, id: u64) -> str needs { Desk, std.sys.Clock } fails { fl
     reach(h, id)
     if runs(label) {
         let (pid, app) = here(h)?
-        h.confirm("Lancer « ${cut(label, 30)} » depuis « ${cut(app, 18)} » ?")?
+        h.confirm("Lancer « ${one_line(label)} »", app, "")?
         let (now, _) = front()?
         if now != pid { fail flash.mac.Failed { why: MOVED } }
     } else if kind != "ligne" {
@@ -797,7 +840,7 @@ priv fn carry(h: Hands, order: flash.core.command.Order) -> str needs { Desk, st
     match order {
         .Remove(app) => {
             let app = installed(h, app)?
-            h.confirm("Désinstaller « ${app.shown()} » ?")?
+            h.confirm("Désinstaller « ${app.shown()} »", "", "")?
             step(h, "Je désinstalle ${app.shown()}")
             Desk.carry(.Remove(app))?
         }
@@ -840,7 +883,7 @@ priv fn write(h: Hands, text: str, id: Option<u64>) -> str needs { Desk, std.sys
         fail flash.mac.Failed { why: "Le curseur n'est dans aucun champ : donne le numéro du champ" }
     }
     // Un retour à la ligne enverrait le message dans bien des apps.
-    let one_line = std.text.join(flash.core.text.words(text), " ")
+    let one_line = one_line(text)
     step(h, "J'écris « $one_line »")
     unless_stopped(h)?
     if id is .Some(field) {
@@ -1183,14 +1226,16 @@ priv fn finish(p: Pilot, brain: Brain, request: str, done: std.Result<str, str>,
     let ms = (std.sys.Clock.now() - started) / 1_000_000
     let ok = done is .Ok(_)
     std.Log.info("pilotage $brain fini en $ms ms, réussi : $ok")
+    let silent = p.hands.unanswered()
     p.hands.tell(if taken {
-        .Failed(TAKEN)
+        .Stopped(.Taken)
     } else if stopped {
-        .Failed("Arrêté")
+        .Stopped(.Stopped)
     } else {
         match done {
             .Ok(said) => .Done(said.clone()),
-            .Err(why) => .Failed(why.clone()),
+            // `REFUSED` parle aux agents, jamais à la personne.
+            .Err(why) => if why.contains(REFUSED) { .Stopped(if silent { .Unanswered } else { .Refused }) } else { .Failed(why.clone()) },
         }
     })
 }

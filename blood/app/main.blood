@@ -358,6 +358,10 @@ priv fn turn(
     if app.safe && (c.state() == .Recording || app.ui.probing) && !(app.pending { j => j is .Feed }) { app.later(0, .Feed) }
     app.clocks()
     windows(mut r, mut app)
+    // La note qui porte la question : ouverte pour de vrai, pas seulement voulue.
+    if app.must_read && app.read_from.is_none() && app.answer.up && app.answer.leaving.is_none() && r.window_handle(.Note) != 0 {
+        app.read_from = .Some(std.sys.Clock.now())
+    }
     app.truth(pilot)
     if app.band_only {
         app.band_only = false
@@ -425,10 +429,12 @@ priv fn pilot_tag(e: flash.pilot.PilotEvent) -> str {
     match e {
         .Compris(_) => "pilot:step",
         .Step(_) => "pilot:step",
-        .Confirm(_) => "pilot:confirm",
+        .Confirm { .. } => "pilot:confirm",
+        .Unanswered => "pilot:unanswered",
         .Point(_, _) => "pilot:point",
         .Done(_) => "pilot:done",
         .Failed(_) => "pilot:failed",
+        .Stopped(_) => "pilot:failed",
     }
 }
 
@@ -443,13 +449,35 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
         .NoteAway(id) => if app.noted == id { hide_float(mut app.answer, NOTE_TITLE) },
         .Glide { from, to, step } => app.glide(from, to, step),
         .Watch(id) => {
-            if pilot.running() {
-                app.later(500, .Watch(id))
-            } else if app.notice == id {
-                app.capture_escape(false)
-                app.pointer_away()
-                app.put_away(pilot)
+            // Un guet plus récent a pris le relais.
+            if id == app.guard {
+                if pilot.running() || app.hold.due().is_some() {
+                    app.later(500, .Watch(id))
+                } else {
+                    app.capture_escape(false)
+                    app.pointer_away()
+                    // Un agent extérieur ne dit pas qu'il a fini.
+                    if app.hud.moment == .Fait_etape || app.hud.moment == .Compris || app.hud.moment == .Demande { app.put_away(pilot) }
+                }
             }
+        }
+        .Silence { id, late } => {
+            let around = app.around(c, pilot)
+            let acts = app.talk.silent(id, late, brain(c.settings().pilot_brain) == .Local, around)
+            app.perform(c, pilot, move acts)
+        }
+        .NoteCheck(id) => if app.must_read && app.read_from.is_none() && app.noted == id && pilot.hands.waiting() {
+            let acts = app.talk.unreadable()
+            app.perform(c, pilot, move acts)
+        }
+        .Unhold => {
+            let acts = app.hold.release()
+            app.perform(c, pilot, move acts)
+        }
+        .BandAway => hide_float(mut app.band, BAND_TITLE),
+        .ApartAway(said) => if app.hud.apart == said {
+            app.hud.apart = ""
+            app.dirty = true
         }
         .TalkWatch(turn) => {
             let around = app.around(c, pilot)

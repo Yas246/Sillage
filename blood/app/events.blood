@@ -3,9 +3,13 @@
 namespace flash.app
 
 pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot) -> Around needs { std.sys.Clock } {
+    // Une question se lit d'abord : un « oui » doit avoir commencé après.
+    let asked_at = pilot.hands.asked_at()
+    if app.must_read && asked_at is .Some(t) && app.read_from is .Some(seen) && seen > t { asked_at = .Some(seen) }
     Around {
         waiting: pilot.hands.waiting(),
-        asked_at: pilot.hands.asked_at(),
+        unread: app.must_read && app.read_from.is_none(),
+        asked_at,
         running: pilot.running(),
         state: c.state(),
         obeyed: c.just_obeyed(),
@@ -86,6 +90,7 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
 
 pub fn App.band_in(mut app: App, c: flash.engine.Controller) needs { Native } {
     // La bande suit l'écran de la souris, mais ne saute pas sous les yeux.
+    app.unplan { j => j is .BandAway }
     if !app.band.up {
         app.place(c)
         app.hud.repart()
@@ -93,8 +98,10 @@ pub fn App.band_in(mut app: App, c: flash.engine.Controller) needs { Native } {
     show_float(mut app.band, BAND_TITLE)
 }
 
-pub fn App.band_out(mut app: App) needs { Native, std.sys.Clock } {
-    hide_float(mut app.band, BAND_TITLE)
+/// Les points s'éteignent, il ferme les yeux, puis la fenêtre s'efface.
+pub fn App.band_out(mut app: App) needs { std.sys.Clock } {
+    if !app.band.up || app.band.leaving.is_some() || (app.pending { j => j is .BandAway }) { return }
+    app.later(if app.hud.reduit { 0 } else { DOZE }, .BandAway)
 }
 
 /// Ce que dit la bande, retiré après `ms` si rien ne l'a remplacé.
@@ -103,6 +110,10 @@ pub fn App.show(mut app: App, c: flash.engine.Controller, moment: flash.view.ove
 {
     app.notice += 1
     let id = app.notice
+    if moment == .Demande {
+        app.must_read = false
+        app.hud.accord_ns = 0
+    }
     if app.safe { std.Log.info("bande : $moment « $haut » « $texte »") }
     app.say(moment, texte)
     app.hud.haut = if haut.is_empty() && moment == .Fait_etape { app.hud.demande.clone() } else { haut.clone() }
@@ -257,7 +268,13 @@ pub fn App.hold_escape(mut app: App, want: bool) needs { flash.mac.Mac, std.Log 
 pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move acts: Vec<Act>)
     needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
 {
-    for a in move acts {
+    let now = std.sys.Clock.now()
+    let ready = app.hold.pass(move acts, app.hud.moment, now)
+    if app.hold.due() is .Some(at) {
+        app.unplan { j => j is .Unhold }
+        app.timers.push(Timer { due: at, job: .Unhold })
+    }
+    for a in move ready {
         match move a {
             .Listen => c.listen(),
             .WatchTalk(turn) => app.later(1000, .TalkWatch(turn)),
@@ -269,6 +286,7 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
             .Answer(yes) => {
                 if app.safe { std.Log.info(if yes { "accord : oui" } else { "accord : non" }) }
                 pilot.hands.answer(yes)
+                app.must_read = false
                 app.hud.accord_ns = if yes { std.sys.Clock.now() } else { 0 }
             }
             .StopPilot => pilot.stop(),
@@ -304,7 +322,25 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
                 show_float(mut app.answer, NOTE_TITLE)
             }
             .Escape(on) => app.capture_escape(on),
-            .Watch => app.later(500, .Watch(app.notice)),
+            .Watch => {
+                app.guard += 1
+                app.later(500, .Watch(app.guard))
+            }
+            .Mal(heard) => app.hud.mal = move heard,
+            .Apart(said) => {
+                app.hud.apart = said.clone()
+                app.later(4000, .ApartAway(move said))
+            }
+            .Pense => app.hud.pense = true,
+            .Silence { id, ms } => {
+                app.unplan { j => j is .Silence { .. } }
+                app.later(ms, .Silence { id, late: ms != QUIET_MS })
+            }
+            .MustRead => {
+                app.must_read = true
+                app.read_from = .None
+                app.later(NOTE_MS, .NoteCheck(app.noted))
+            }
             .PointerAway => app.pointer_away(),
             .LessonPress => app.tell(.LessonPress),
             .Toggle => c.toggle_recording(),
@@ -327,6 +363,8 @@ priv fn App.heard_it(mut app: App) {
 priv fn App.talk_closed(mut app: App) needs { Native, std.sys.Clock, std.Log, flash.mac.Mac } {
     app.capture_escape(false)
     app.notice += 1
+    let _ = app.hold.release()
+    app.must_read = false
     app.band_out()
     app.hud.apart = ""
     app.hud.suite = ""
@@ -526,23 +564,16 @@ pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot
         match e {
             .Compris(what) => std.Log.info("pilote compris : $what"),
             .Step(what) => std.Log.info("pilote étape : $what"),
-            .Confirm(what) => std.Log.info("pilote demande : $what"),
+            .Confirm { geste, lieu, texte } => std.Log.info("pilote demande : $geste, « $lieu », « $texte »"),
+            .Unanswered => std.Log.info("pilote demande : sans réponse"),
             .Point(x, y) => std.Log.info("pilote pointe : $x,$y"),
             .Done(said) => std.Log.info("pilote fini : $said"),
             .Failed(why) => std.Log.info("pilote échec : $why"),
+            .Stopped(why) => std.Log.info("pilote arrêté : $why"),
         }
-    }
-    // Ce texte-là s'adresse aux agents : à la personne, on dit autre chose.
-    let event: flash.pilot.PilotEvent = match move e {
-        .Failed(why) => .Failed(if why == flash.pilot.REFUSED { "D'accord, je n'y touche pas." } else { why }),
-        .Compris(what) => .Compris(move what),
-        .Step(what) => .Step(move what),
-        .Confirm(what) => .Confirm(move what),
-        .Point(x, y) => .Point(x, y),
-        .Done(said) => .Done(move said),
     }
     let keys = shown_keys(c.settings().hotkey)
     let around = app.around(c, pilot)
-    let acts = app.talk.on_pilot(event, keys, around)
+    let acts = app.talk.on_pilot(e, keys, around)
     app.perform(c, pilot, move acts)
 }

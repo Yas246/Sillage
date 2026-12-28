@@ -17,6 +17,11 @@ fn kind(a: Act) -> str {
         .Route(r) => "route $r",
         .Etapes(n) => "étapes $n",
         .Reponse(how) => "réponse $how",
+        .Mal(heard) => "mal $heard",
+        .Apart(said) => "à part $said",
+        .Pense => "réfléchit",
+        .Silence { id: _, ms } => "silence $ms",
+        .MustRead => "à lire",
         .Suite { texte, autres } => if texte.is_empty() { "suite" } else { "suite $texte + $autres" },
         .ClearPreview => "efface",
         .Point(x, y) => "pointe $x $y",
@@ -31,17 +36,27 @@ fn kind(a: Act) -> str {
     }
 }
 
+/// Les actes, sans le réveil du silence : il suit chaque nouvelle.
 fn told(acts: Vec<Act>) -> Vec<str> {
     let out: Vec<str> = []
-    for a in acts { out.push(kind(a)) }
+    for a in acts {
+        if !(a is .Silence { .. }) { out.push(kind(a)) }
+    }
     out
 }
+
+fn says_one(acts: Vec<str>, start: str) -> bool { acts.any { a => a.starts_with(start) } }
 
 fn idle() -> Around { Around {} }
 fn busy() -> Around { Around { running: true } }
 fn recording() -> Around { Around { state: .Recording } }
 /// Une question posée à l'instant 100.
 fn asking() -> Around { Around { running: true, waiting: true, asked_at: .Some(100), state: .Recording } }
+
+/// La même, dont le texte entier n'est pas encore à l'écran.
+fn unread() -> Around { Around { running: true, waiting: true, asked_at: .Some(100), state: .Recording, unread: true } }
+/// Il demande s'il peut envoyer ce texte à Paul.
+fn sending(texte: str) -> flash.pilot.PilotEvent { .Confirm { geste: "« Envoyer »", lieu: "Paul Mensah", texte: texte.clone() } }
 
 fn opened() -> Conversation needs { std.sys.Clock } {
     let c = Conversation.new()
@@ -61,15 +76,15 @@ test "a_yes_said_before_the_question_is_refused" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         // La phrase a commencé à 40, la question est arrivée à 100.
-        assert told(c.asked("C'est d'accord.", 40, asking())) == ["efface"]
-        assert told(c.asked("C'est d'accord.", 140, asking())) == ["oui", "efface"]
+        assert told(c.asked("C'est d'accord.", 40, asking())) == ["efface", "à part Redis-le maintenant."]
+        assert told(c.asked("C'est d'accord.", 140, asking())) == ["oui", "Moment.Fait_etape On y va.", "efface"]
     }
 }
 
 test "a_clear_refusal_is_heard_at_once" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.asked("Non.", 40, asking())) == ["non", "efface"]
+        assert told(c.asked("Non.", 40, asking())) == ["non", "Moment.Arrete On n'y va pas. : Rien n'est envoyé.", "efface"]
         assert told(c.asked("Non, dis plutôt demain", 140, asking())) == ["non", "Moment.Corrige Non, dis plutôt demain", "efface"]
         // Le remplacement part quand la main est libre.
         assert told(c.next(idle())) == ["lance Non, dis plutôt demain"]
@@ -79,7 +94,7 @@ test "a_clear_refusal_is_heard_at_once" {
 test "stop_halts_the_work" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.asked("Stop !", 140, busy())) == ["arrête", "efface"]
+        assert told(c.asked("Stop !", 140, busy())) == ["arrête", "Moment.Arrete Rien de plus n'est fait.", "efface"]
         assert c.on()
     }
 }
@@ -90,7 +105,7 @@ test "an_order_said_during_work_waits_and_the_rest_is_answered" {
         assert told(c.asked("200 plus 100", 140, busy())) == ["suite 200 plus 100 + 0", "efface"]
         assert told(c.next(idle())) == ["lance 200 plus 100"]
         // Le reste ne se fait pas, mais on dit l'avoir entendu.
-        assert told(c.asked("Mais qu'est-ce qu'il fait là", 140, busy())) == ["suite", "efface"]
+        assert told(c.asked("Mais qu'est-ce qu'il fait là", 140, busy())) == ["suite", "efface", "à part Je finis d'abord, redis-le après."]
         assert told(c.asked("Voilà.", 140, busy())) == ["efface"]
         let acts = told(c.asked("Ensuite, ouvre l'app Notes.", 150, busy()))
         assert acts == ["suite ouvre l'app Notes. + 0", "efface"]
@@ -159,8 +174,8 @@ test "the_watcher_of_an_old_conversation_does_not_close_the_new_one" {
 test "the_main_key_accepts_stops_then_ends" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.pilot_key(asking())) == ["oui"]
-        assert told(c.pilot_key(busy())) == ["arrête"]
+        assert told(c.pilot_key(asking())) == ["oui", "Moment.Fait_etape On y va."]
+        assert told(c.pilot_key(busy())) == ["arrête", "Moment.Arrete Rien de plus n'est fait."]
         assert told(c.pilot_key(recording())) == ["son Sound.Stop", "jette", "fermée"]
         // Fermée : un appui pendant une dictée la termine.
         assert told(c.pilot_key(recording())) == ["fin de prise"]
@@ -173,12 +188,12 @@ test "the_main_key_accepts_stops_then_ends" {
 test "escape_says_no_then_stop_then_ends" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.escape_pressed(asking())) == ["non"]
-        assert told(c.escape_pressed(busy())) == ["arrête"]
+        assert told(c.escape_pressed(asking())) == ["non", "Moment.Arrete On n'y va pas. : Rien n'est envoyé."]
+        assert told(c.escape_pressed(busy())) == ["arrête", "Moment.Arrete Rien de plus n'est fait."]
         assert told(c.escape_pressed(idle())) == ["son Sound.Stop", "jette", "fermée"]
         // Hors conversation.
-        assert told(c.escape_pressed(asking())) == ["non"]
-        assert told(c.escape_pressed(busy())) == ["arrête"]
+        assert told(c.escape_pressed(asking())) == ["non", "Moment.Arrete On n'y va pas. : Rien n'est envoyé."]
+        assert told(c.escape_pressed(busy())) == ["arrête", "Moment.Arrete Rien de plus n'est fait."]
         assert told(c.escape_pressed(recording())) == ["jette"]
         assert told(c.escape_pressed(idle())) == []
     }
@@ -236,13 +251,223 @@ test "a_held_main_key_does_not_reopen_what_it_closed" {
 test "a_question_reopens_the_mic_for_the_answer" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.on_pilot(.Confirm("Envoyer ?"), "Maj + Cmd + Espace", recording())) == [
-            "son Sound.Resume", "jette", "Moment.Demande Envoyer ? : ", "guette",
+        assert told(c.on_pilot(sending("J'arrive"), "Maj + Cmd + Espace", recording())) == [
+            "son Sound.Resume", "jette", "étapes 0", "Moment.Demande « Envoyer » dans « Paul Mensah » : « J'arrive »", "guette",
         ]
+        // Hors conversation le micro est fermé : on répond avec les touches.
         let _ = c.close(idle())
-        assert told(c.on_pilot(.Confirm("Envoyer ?"), "Maj + Cmd + Espace", idle())) == [
-            "son Sound.Resume", "Moment.Demande Envoyer ? : ", "réponse Maj + Cmd + Espace : oui. Échap : non.", "guette",
+        assert told(c.on_pilot(sending(""), "Maj + Cmd + Espace", idle())) == [
+            "son Sound.Resume", "étapes 0", "Moment.Demande « Envoyer » dans « Paul Mensah » : ", "réponse Maj + Cmd + Espace : oui. Échap : non.", "guette",
         ]
+    }
+}
+
+test "a_long_text_is_whole_in_the_note_and_the_band_says_so" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let mail = "Bonjour Awa, le pagne bleu est arrivé ce matin. ".repeat(5)
+        let acts = told(c.on_pilot(sending(mail), "", idle()))
+        assert acts[3] == "note « Envoyer » dans « Paul Mensah »\n\n« $mail »"
+        assert acts[4].starts_with("Moment.Demande « Envoyer » dans « Paul Mensah » : « Bonjour Awa") && acts[4].ends_with("… » Tout le texte est en haut à droite.")
+        assert acts[5] == "à lire"
+        // Un nom de fenêtre trop long pour la bande s'y lit aussi.
+        let long: flash.pilot.PilotEvent = .Confirm { geste: "« Envoyer le message »", lieu: "Suivi des ventes et des stocks de Lomé", texte: "" }
+        let acts = told(c.on_pilot(long, "", idle()))
+        assert acts[3] == "note « Envoyer le message » dans « Suivi des ventes et des stocks de Lomé »"
+        assert acts[4].ends_with(": Tout le texte est en haut à droite.") && acts[5] == "à lire"
+        // Court, mais sur plusieurs lignes : la bande n'en montrerait qu'une.
+        let acts = told(c.on_pilot(sending("Bonjour\nmerci"), "", idle()))
+        assert acts[5] == "à lire"
+    }
+}
+
+test "no_yes_counts_before_the_whole_text_is_on_screen" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let _ = c.on_pilot(sending("a ".repeat(80)), "", idle())
+        // Dit, puis à la touche : rien ne part, et on le dit.
+        assert told(c.asked("C'est d'accord.", 140, unread())) == ["efface", "à part Lis d'abord tout le texte."]
+        assert told(c.pilot_key(unread())) == []
+        // Commencé avant que le texte soit là : il ne vaut rien non plus.
+        assert told(c.asked("C'est d'accord.", 40, asking())) == ["efface", "à part Redis-le maintenant."]
+        // La note est ouverte.
+        assert told(c.asked("C'est d'accord.", 140, asking())) == ["range 0", "oui", "Moment.Fait_etape On y va.", "efface"]
+    }
+}
+
+test "no_and_escape_work_before_the_text_is_on_screen" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let ask = sending("a ".repeat(80))
+        let refused = ["range 0", "non", "Moment.Arrete On n'y va pas. : Rien n'est envoyé."]
+        let _ = c.on_pilot(ask, "", idle())
+        assert told(c.escape_pressed(unread())) == refused
+        let _ = c.on_pilot(ask, "", idle())
+        assert told(c.asked("Non.", 40, unread()))[1] == "non"
+        let _ = c.on_pilot(ask, "", idle())
+        assert told(c.asked("Stop", 140, unread()))[1] == "arrête"
+        let _ = c.on_pilot(ask, "", idle())
+        assert told(c.asked("Non, dis plutôt demain", 140, unread()))[1] == "non"
+        // Hors conversation, Échap refuse aussi.
+        let _ = c.close(idle())
+        let _ = c.on_pilot(ask, "", idle())
+        assert told(c.escape_pressed(unread())) == refused
+    }
+}
+
+test "a_note_that_never_opens_sends_nothing" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let _ = c.on_pilot(sending("a ".repeat(80)), "", idle())
+        let sorry = "Moment.Bloque Je ne peux pas te montrer tout le texte, je n'ai rien envoyé."
+        assert told(c.unreadable()) == ["range 0", "non", "son Sound.Reject", sorry.clone()]
+        // Ce n'est pas la personne qui a dit non.
+        assert told(c.on_pilot(.Stopped(.Refused), "", idle())) == ["échap false", sorry, "main rangée"]
+    }
+}
+
+test "a_text_too_tall_for_the_note_is_refused_at_once" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        // Peu de lettres, mais douze lignes.
+        let list = "riz\n".repeat(12)
+        assert length(list) < ASK_TEXT && !note_holds(list) && note_holds("riz\nmil\nsel")
+        let acts = told(c.on_pilot(sending(list), "", idle()))
+        assert says_one(acts, "non") && says_one(acts, "Moment.Bloque Je ne peux pas te montrer tout le texte")
+        assert says_one(told(c.on_pilot(sending("é".repeat(500)), "", idle())), "non")
+    }
+}
+
+test "a_short_yes_is_said_and_changes_nothing" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        assert told(c.asked("Oui.", 140, asking())) == ["mal Oui.", "efface"]
+        assert told(c.asked("D'accord", 140, asking())) == ["mal D'accord", "efface"]
+        // Un bruit n'est pas un oui.
+        assert told(c.asked("Voilà.", 140, asking())) == ["efface"]
+    }
+}
+
+test "no_answer_is_not_a_refusal" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let _ = c.on_pilot(sending("J'arrive"), "", idle())
+        assert told(c.on_pilot(.Unanswered, "", busy())) == ["Moment.Arrete Pas de réponse, je n'ai rien envoyé."]
+        assert told(c.on_pilot(.Stopped(.Unanswered), "", idle())) == ["échap false", "Moment.Arrete Pas de réponse, je n'ai rien envoyé.", "main rangée"]
+    }
+}
+
+test "nothing_sent_is_said_only_when_it_is_true" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let _ = c.asked("Écris à Paul et à Maman", 10, idle())
+        let _ = c.on_pilot(sending("Bonsoir"), "", busy())
+        let _ = c.asked("C'est d'accord.", 140, asking())
+        // Le premier message est parti : on ne dit plus « Rien n'est envoyé ».
+        let _ = c.on_pilot(sending("Bonsoir"), "", busy())
+        assert told(c.asked("Non.", 140, asking()))[1] == "Moment.Arrete On n'y va pas. : Je n'y touche pas."
+    }
+}
+
+test "what_the_person_stops_is_not_a_failure" {
+    provide { std.sys.Clock.Test } {
+        for (why, said) in [
+            (flash.pilot.Halt.Stopped, "Moment.Arrete Rien de plus n'est fait."), (flash.pilot.Halt.Taken, "Moment.Arrete ${flash.pilot.TAKEN}"),
+            (flash.pilot.Halt.Refused, "Moment.Arrete On n'y va pas. : Rien n'est envoyé."),
+        ] {
+            let c = Conversation.new()
+            assert told(c.on_pilot(.Stopped(why), "", idle())) == ["échap false", said.clone(), "main rangée"]
+        }
+        // Ce n'était pas une demande : rien n'a bougé, et aucun son d'échec.
+        let c = opened()
+        let _ = c.asked("Il fait beau dehors", 10, idle())
+        assert told(c.on_pilot(.Failed(flash.pilot.NOT_ASKED), "", idle()))[1] == "Moment.Pardon Je n'ai pas bougé. : J'ai entendu « Il fait beau dehors ». Dis-moi quoi faire en une phrase."
+    }
+}
+
+test "finished_steps_are_counted" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let _ = c.asked("Réponds à Paul que j'arrive", 10, idle())
+        let _ = c.on_pilot(.Compris("Réponds à Paul que j'arrive"), "", busy())
+        assert says_one(told(c.on_pilot(.Step("J'ouvre Telegram"), "", busy())), "étapes 0")
+        assert says_one(told(c.on_pilot(.Step("Je clique sur « Paul »"), "", busy())), "étapes 1")
+        assert says_one(told(c.on_pilot(.Step("J'écris « J'arrive »"), "", busy())), "étapes 2")
+        assert says_one(told(c.on_pilot(sending("J'arrive"), "", busy())), "étapes 3")
+        // La relance après l'accord ne compte pas pour une de plus.
+        let _ = c.asked("C'est d'accord.", 140, asking())
+        assert says_one(told(c.on_pilot(.Step("Je clique sur « Envoyer »"), "", busy())), "étapes 3")
+        // Une nouvelle demande repart de zéro.
+        let _ = c.on_pilot(.Done("C'est envoyé."), "", idle())
+        let _ = c.asked("Ouvre Notes", 200, idle())
+        assert says_one(told(c.on_pilot(.Step("J'ouvre Notes"), "", busy())), "étapes 0")
+    }
+}
+
+test "a_long_silence_is_said_twice_then_forgotten" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let asked: Vec<Act> = c.on_pilot(.Step("J'ouvre Telegram"), "", busy())
+        let id: u64 = 0
+        for a in asked {
+            if a is .Silence { id: n, ms } {
+                assert ms == QUIET_MS
+                id = n
+            }
+        }
+        let first = c.silent(id, false, true, busy())
+        assert told(first) == ["Moment.Fait_etape Je réfléchis à la suite…", "réfléchit"]
+        assert first.any { a => a is .Silence { .. } }
+        assert told(c.silent(id, true, true, busy()))[0] == "Moment.Fait_etape Ton ordi est lent, je continue. Échap m'arrête."
+        // La tête est ailleurs : son ordi n'y est pour rien.
+        assert told(c.silent(id, true, false, busy()))[0] == "Moment.Fait_etape C'est long, je continue. Échap m'arrête."
+        // Il t'attend, ou il a fini : ce n'est pas un silence.
+        assert told(c.silent(id, false, true, asking())) == [] && told(c.silent(id, false, true, idle())) == []
+        // Toute nouvelle annule le réveil d'avant.
+        let _ = c.on_pilot(.Point(1.0, 2.0), "", busy())
+        assert told(c.silent(id, false, true, busy())) == []
+    }
+}
+
+/// `pass`, puis ce que ces actes montrent.
+fn passed(mut h: Hold, move acts: Vec<Act>, shown: flash.view.overlay.Moment, now: u64) -> Vec<str> {
+    told(h.pass(move acts, shown, now))
+}
+
+test "arrived_is_read_before_what_comes_next" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let h = Hold {}
+        let _ = c.asked("Ensuite, ouvre Notes.", 10, busy())
+        // Le travail part tout de suite, l'affichage attend.
+        assert passed(mut h, c.on_pilot(.Done("C'est envoyé."), "", idle()), .Fait_etape, 0) == [
+            "échap false", "son Sound.Done", "Moment.Arrive C'est envoyé.", "main rangée", "lance ouvre Notes.",
+        ]
+        let ms: u64 = 1_000_000
+        assert passed(mut h, c.on_pilot(.Compris("ouvre Notes."), "", busy()), .Arrive, 100 * ms) == ["échap true", "guette"]
+        assert passed(mut h, c.on_pilot(.Step("J'ouvre Notes"), "", busy()), .Arrive, 300 * ms) == ["échap true", "guette"]
+        assert h.due() == .Some(ARRIVED_MS * ms)
+        assert told(h.release()) == [
+            "suite", "range 0", "route ouvre Notes.", "Moment.Compris ouvre Notes.", "range 0", "étapes 0", "Moment.Fait_etape J'ouvre Notes",
+        ]
+        assert h.due() is .None
+    }
+}
+
+test "a_question_or_a_stop_never_waits" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let h = Hold {}
+        let _ = passed(mut h, c.on_pilot(.Done("C'est envoyé."), "", idle()), .Fait_etape, 0)
+        let _ = passed(mut h, c.on_pilot(.Compris("Écris à Maman"), "", busy()), .Arrive, 1)
+        let _ = passed(mut h, c.on_pilot(.Step("J'écris « Bonsoir »"), "", busy()), .Arrive, 2)
+        // La route est juste, et l'étape d'avant n'est pas remontrée.
+        assert passed(mut h, c.on_pilot(sending("Bonsoir"), "", busy()), .Arrive, 3) == [
+            "route Écris à Maman", "étapes 0", "son Sound.Resume", "jette", "étapes 1", "Moment.Demande « Envoyer » dans « Paul Mensah » : « Bonsoir »", "guette",
+        ]
+        assert h.due() is .None
+        let _ = passed(mut h, c.on_pilot(.Done("C'est envoyé."), "", idle()), .Fait_etape, 0)
+        assert passed(mut h, c.escape_pressed(busy()), .Arrive, 1) == ["arrête", "Moment.Arrete Rien de plus n'est fait."]
     }
 }
 
@@ -298,7 +523,12 @@ test "a_correction_stops_then_starts_again" {
         let _ = c.open(idle())
         let acts = told(c.asked("Non, plutôt quinze minutes", 150, busy()))
         assert acts == ["arrête", "Moment.Corrige Non, plutôt quinze minutes", "efface"]
-        let after = told(c.on_pilot(.Failed("Arrêté"), "", idle()))
-        assert after[after.len() - 1] == "lance Non, plutôt quinze minutes"
+        // Ni « Je m'arrête », ni son d'échec : la correction part.
+        assert told(c.on_pilot(.Stopped(.Stopped), "", idle())) == ["échap false", "main rangée", "lance Non, plutôt quinze minutes"]
+        // Ses mots ne sont pas la demande : on attend qu'elle soit réécrite.
+        let heard = told(c.on_pilot(.Compris("Non, plutôt quinze minutes"), "", busy()))
+        assert says_one(heard, "Moment.Corrige") && !says_one(heard, "route")
+        let whole = told(c.on_pilot(.Compris("Réponds à Paul que j'arrive dans quinze minutes"), "", busy()))
+        assert says_one(whole, "route Réponds à Paul que j'arrive dans quinze minutes") && says_one(whole, "Moment.Compris Réponds à Paul")
     }
 }
