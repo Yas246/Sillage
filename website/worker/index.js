@@ -1,3 +1,8 @@
+import { SITE } from "../src/site.ts";
+
+// L'ancien installeur, celui de Flash STT. Son lien a circulé : il donne ZeDriver.
+const ANCIEN = "/telecharger/Flash-STT-Setup-x64.exe";
+
 // Worker du site ZeDriver (Cloudflare Workers + fichiers statiques).
 // - /telecharger/<fichier>.exe : l'installeur, servi depuis R2 (liaison
 //   DOWNLOADS), avec reprise des téléchargements interrompus (Range), ou
@@ -10,6 +15,9 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/film.mp4") {
       return film(request, env);
+    }
+    if (pathname === ANCIEN) {
+      return Response.redirect(SITE.windows.url, 302);
     }
     const match = pathname.match(/^\/telecharger\/([A-Za-z0-9._-]+)$/);
     if (match) {

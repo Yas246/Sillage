@@ -114,7 +114,7 @@ certaines notes ci-dessous citent.
 - **Le site vend, il ne liste pas les limites** (Alade, 2026-12-27) : « You oversell and
   you will meet the expectation of the market. » Pas de score d'essai, de prérequis ni de
   section sur ce qui manque. On dit fort ce que l'app fait ; on n'écrit pas qu'elle fait
-  ce qu'elle ne fait pas : la case Windows dit « La dictée », la case Linux « Bientôt ».
+  ce qu'elle ne fait pas : la case Linux dit « Bientôt ».
 - **Le site ne parle pas du Mac** (Alade, 2026-12-27) : « we can't mentioned Mac because
   it's available on all system ». On y dit « ton ordi », « ton ordinateur ». Les systèmes
   ne sont nommés qu'au téléchargement et dans la réponse sur l'ouverture bloquée.
@@ -435,6 +435,7 @@ L'adresse officielle est https://zedriver.zecreator.com (choix d'Alade, 28 déce
 Elle se déploie avec `npm run deploy` dans `website/`. L'ancienne, flashstt.zecreator.com,
 est supprimée.
 
-Le bouton Windows du site donne encore l'installeur de Flash STT (la dictée). Il vit
-dans le R2 de flash-stt.bigwabi01.workers.dev, le compte de Yas246 : cette copie doit
-rester en ligne tant que le bouton y mène (`DOWNLOADS_FROM` dans `wrangler.jsonc`).
+Le bouton Windows donne ZeDriver, depuis GitHub (Alade, 2026-12-28 : « Le bouton
+télécharger renvoie vers le mauvais fichier sur le site »). Il donnait encore Flash STT,
+la dictée seule. L'ancienne adresse, `/telecharger/Flash-STT-Setup-x64.exe`, y renvoie :
+ne la supprime pas, elle a circulé.
