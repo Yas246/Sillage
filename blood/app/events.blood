@@ -153,6 +153,7 @@ priv fn App.say(mut app: App, moment: flash.view.overlay.Moment, texte: str) {
 pub fn App.put_away(mut app: App, pilot: flash.pilot.Pilot) needs { Native, std.sys.Clock } {
     if pilot.running() {
         app.later(1000, .PutAway(app.notice))
+        return
     } else if app.talk.on() {
         app.say(.Attend, "")
         app.hud.demande = ""
@@ -301,6 +302,8 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
         app.unplan { j => j is .Unhold }
         app.timers.push(Timer { due: at, job: .Unhold })
     }
+    // Le veilleur passe chaque seconde : rien à faire, rien à redessiner.
+    if ready.is_empty() { return }
     for a in move ready {
         match move a {
             .Listen => c.listen(),
@@ -415,7 +418,11 @@ pub fn App.on_engine(mut app: App, c: flash.engine.Controller, pilot: flash.pilo
         .Engine(inner) => app.on_dictation(c, pilot, move inner),
         .Session(inner) => app.on_session(move inner),
         .Escape(on) => app.capture_escape(on),
-        .Probe(v) => app.tell(.ProbeLevel(v)),
+        .Probe(v) => {
+            // Le micro répond enfin : l'accueil retire son refus tout de suite.
+            if app.ui.welcome is .Some(w) && w.refused { app.dirty = true }
+            app.hear(.ProbeLevel(v))
+        }
         .ProbeFailed(why) => app.tell(.ProbeFailed(move why)),
         .ListenFailed => {
             let around = app.around(c, pilot)
@@ -471,7 +478,7 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
     match move e {
         .Level(v) => {
             app.level = louder(app.level, v)
-            app.tell(.Level(v))
+            app.hear(.Level(v))
         }
         .State(st) => {
             if app.safe { std.Log.info("état : ${state_name(st)}") }
@@ -552,7 +559,7 @@ priv fn App.on_session(mut app: App, move e: flash.engine.SessionEvent) needs { 
         .Running(on) => app.tell(.SessionRunning(on)),
         .Level(v) => {
             app.level = louder(app.level, v)
-            app.tell(.SessionLevel(v))
+            app.hear(.SessionLevel(v))
         }
         .Text(t) => app.tell(.SessionText(move t)),
         .Diarizing => app.tell(.SessionDiarizing),

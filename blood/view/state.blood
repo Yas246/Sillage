@@ -771,6 +771,16 @@ pub fn Ui.tick(mut ui: Ui, today: flash.core.Local, can_type: bool) {
     ui.tick_welcome()
 }
 
+/// Ce que la page montre d'une voix : pareil, rien à redessiner. Le bruit d'une
+/// pièce calme n'y paraît pas.
+priv fn drawn(w: flash.view.stage.Wave) -> u64 {
+    let flat: u64 = if w.is_flat_line() { 1u64 } else { 0u64 }
+    let level: u64 = if w.level < 0.12 { 0u64 } else { (w.level * 32.0).to_u64() }
+    (w.voiced() * 2u64 + flat) * 33u64 + level
+}
+
+pub fn Ui.voix_cle(ui: Ui) -> (u64, u64) { (drawn(ui.wave), drawn(ui.probe)) }
+
 /// Toutes les 50 ms, comme l'horloge de l'app Rust : la page et la bande
 /// écrivent la voix, et le test du micro aussi.
 pub fn Ui.beat(mut ui: Ui) {

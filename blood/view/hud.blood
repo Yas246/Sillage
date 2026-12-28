@@ -148,6 +148,7 @@ pub fn Hud.prochain(_h: Hud, _now: u64) -> Option<u64> { Option.None }
 pub fn Hud.voix_cle(h: Hud) -> u64 {
     let key: u64 = if h.micro { 1u64 } else { 0u64 }
     for v in h.wave.recent { key = key * 33u64 + (v * 32.0).to_u64() }
+    if h.meter_bar { key = key * 33u64 + (h.wave.level * 32.0).to_u64() }
     key
 }
 

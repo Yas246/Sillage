@@ -124,6 +124,8 @@ pub struct App {
     pub hotkeys: bool = false
     pub dark: bool = true
     pub tray: bool = false
+    /// Ce que l'icône montre.
+    pub face: Face = Face.Repos
     /// Effacements de la page : focus et fin de défilement à refaire.
     pub focus: Option<str> = .None
     pub follow: Vec<str> = []
@@ -131,8 +133,9 @@ pub struct App {
     pub quit: bool = false
     /// Quelque chose a changé : on redessine.
     pub dirty: bool = false
-    /// Seule la bande a changé.
+    /// Seule la bande, ou seule la page, a changé.
     pub band_only: bool = false
+    pub page_only: bool = false
     /// La fenêtre principale vient d'être fermée par la personne.
     pub closing: bool = false
     /// Début de la session, pour la pastille.
@@ -353,6 +356,34 @@ pub fn App.tell(mut app: App, move m: flash.view.Msg) needs { std.sys.Clock } {
     let fx = flash.view.update(mut app.ui, move m)
     for e in move fx { app.asked.push(move e) }
     app.dirty = true
+}
+
+/// Un niveau du micro : il ne se voit qu'au battement suivant (`App.beat`).
+pub fn App.hear(mut app: App, move m: flash.view.Msg) {
+    let fx = flash.view.update(mut app.ui, move m)
+    for e in move fx { app.asked.push(move e) }
+}
+
+/// Un pas de la voix. Rien n'est redessiné si elle se dessine pareil : en silence,
+/// micro ouvert, l'écran ne bouge pas.
+pub fn App.beat(mut app: App) needs { std.sys.Clock } {
+    app.ui.now_ms = now_ms()
+    let (band, page) = (app.hud.voix_cle(), app.ui.voix_cle())
+    if app.ui.engine == .Recording || app.ui.engine == .Session {
+        app.quiet = match app.level {
+            .Some(v) => v,
+            .None => app.quiet * 0.7,
+        }
+        app.level = .None
+        let _ = app.hud.wave.push(app.quiet)
+    } else if app.quiet > 0.0 || !app.hud.wave.is_flat() {
+        app.quiet = 0.0
+        app.level = .None
+        app.hud.wave.rest()
+    }
+    app.hear(.Beat)
+    if app.hud.voix_cle() != band { app.band_only = true }
+    if app.ui.voix_cle() != page { app.page_only = true }
 }
 
 /// Recopie les effets que la page a émis hors d'un message (`attach`,

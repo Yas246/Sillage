@@ -72,13 +72,35 @@ test "the_tray_follows_the_state_and_the_models" {
     let ui = flash.view.Ui.new(flash.core.Settings {})
     let menu = tray_menu(ui)
     assert menu.len() == 5 || menu.len() == 6
-    assert tray_tooltip(.Paused) == "ZeDriver, en pause"
-    assert tray_tooltip(.Recording) == "ZeDriver t'écoute"
-    assert tray_tooltip(.Session) == "ZeDriver"
+    assert tray_tooltip(.Pause) == "ZeDriver, en pause"
+    assert tray_tooltip(.Ecoute) == "ZeDriver t'écoute"
+    assert tray_tooltip(.Repos) == "ZeDriver"
     let res = Resources.workspace("/w")
-    assert res.icon(.Paused) == "/w/app/assets/icons/tray-pause.png"
-    assert res.icon(.Recording) == "/w/app/assets/icons/tray-rec.png"
-    assert res.icon(.Idle) == "/w/app/assets/icons/tray-normal.png"
+    assert res.icon(.Pause) == "/w/app/assets/icons/tray-pause.png"
+    assert res.icon(.Ecoute) == "/w/app/assets/icons/tray-rec.png"
+    assert res.icon(.Repos) == "/w/app/assets/icons/tray-normal.png"
+}
+
+test "the_icon_says_the_microphone_not_the_engine" {
+    let ui = flash.view.Ui.new(flash.core.Settings {})
+    assert face(ui) == .Repos
+    // L'essai du micro à l'accueil : le moteur, lui, ne fait rien.
+    ui.probing = true
+    assert ui.engine == .Idle && face(ui) == .Ecoute
+    ui.probing = false
+    // Une dictée relue : le micro est fermé.
+    ui.engine = .Transcribing
+    assert face(ui) == .Repos
+    // Entre deux phrases d'une conversation, elle ne clignote pas.
+    ui.talking = true
+    assert face(ui) == .Ecoute
+    ui.engine = .Idle
+    assert face(ui) == .Ecoute
+    ui.talking = false
+    ui.engine = .Session
+    assert face(ui) == .Ecoute
+    ui.engine = .Paused
+    assert face(ui) == .Pause
 }
 
 test "resources_are_found_in_a_bundle" {

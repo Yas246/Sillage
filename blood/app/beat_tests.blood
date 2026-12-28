@@ -1,0 +1,47 @@
+/// Le battement de la voix : ce qui se redessine, et surtout ce qui ne bouge pas.
+namespace flash.app
+
+fn app_of() -> App { App.new(flash.core.Settings {}, true, Resources.workspace("/w"), "/w", Test {}) }
+
+/// Un pas de voix à ce niveau : (la bande change, la page change).
+fn beat_at(mut app: App, level: f32) -> (bool, bool) needs { std.sys.Clock } {
+    app.level = .Some(level)
+    app.hear(.Level(level))
+    app.band_only = false
+    app.page_only = false
+    app.beat()
+    (app.band_only, app.page_only)
+}
+
+test "silence_redraws_nothing_and_a_voice_never_redraws_everything" {
+    provide { std.sys.Clock.Test } {
+        let app = app_of()
+        app.ui.engine = .Recording
+        app.hud.micro = true
+        let _ = beat_at(mut app, 0.0005)
+        // Micro ouvert, pièce calme, dix secondes : rien.
+        for i in 0..200 {
+            assert beat_at(mut app, if i % 2 == 0 { 0.0005 } else { 0.0009 }) == (false, false)
+        }
+        let moved: u64 = 0
+        for i in 0..20 {
+            let (band, _) = beat_at(mut app, if i % 2 == 0 { 0.02 } else { 0.08 })
+            if band { moved += 1 }
+        }
+        assert moved >= 18
+        // Ni les niveaux ni les battements ne redessinent toutes les fenêtres.
+        assert !app.dirty
+    }
+}
+
+test "the_voice_goes_flat_when_the_mic_closes" {
+    provide { std.sys.Clock.Test } {
+        let app = app_of()
+        app.ui.engine = .Recording
+        for _ in 0..10 { let _ = beat_at(mut app, 0.08) }
+        app.ui.engine = .Transcribing
+        let (band, _) = beat_at(mut app, 0.0)
+        assert band && app.hud.wave.is_flat()
+        assert beat_at(mut app, 0.0) == (false, false)
+    }
+}

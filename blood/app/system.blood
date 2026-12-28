@@ -151,18 +151,16 @@ pub fn tray_menu(ui: flash.view.Ui) -> Vec<flash.mac.host.TrayItem> {
     items
 }
 
-pub fn tray_tooltip(state: flash.core.SystemState) -> str {
-    match state {
-        .Paused => "ZeDriver, en pause",
-        .Recording => "ZeDriver t'écoute",
-        .Idle => "ZeDriver",
-        .Transcribing => "ZeDriver",
-        .Session => "ZeDriver",
+pub fn tray_tooltip(face: Face) -> str {
+    match face {
+        .Pause => "ZeDriver, en pause",
+        .Ecoute => "ZeDriver t'écoute",
+        .Repos => "ZeDriver",
     }
 }
 
 priv fn App.icon(app: App) -> Option<Vec<u8>> needs { std.sys.Fs, std.Log } {
-    let path = app.res.icon(app.ui.state)
+    let path = app.res.icon(face(app.ui))
     try {
         .Some(std.sys.Fs.read(path)?)
     } catch { std.sys.IoError { .. } => {
@@ -175,12 +173,13 @@ pub fn App.show_tray(mut app: App) needs { std.sys.Fs, std.Log, flash.mac.Mac } 
     if app.safe { return }
     let .Some(png) = app.icon() else { return }
     try {
-        flash.mac.host.tray_show(png.view_of(), tray_tooltip(app.ui.state), tray_menu(app.ui).view_of())?
+        flash.mac.host.tray_show(png.view_of(), tray_tooltip(face(app.ui)), tray_menu(app.ui).view_of())?
         app.tray = true
     } catch { flash.mac.Failed { why } => std.Log.warn("$why") }
 }
 
 pub fn App.refresh_tray(mut app: App) needs { std.sys.Fs, std.Log, flash.mac.Mac } {
+    app.face = face(app.ui)
     if !app.tray { return }
     flash.mac.host.tray_set_menu(tray_menu(app.ui).view_of())
     if app.icon() is .Some(png) {
@@ -188,7 +187,7 @@ pub fn App.refresh_tray(mut app: App) needs { std.sys.Fs, std.Log, flash.mac.Mac
             flash.mac.host.tray_set_icon(png.view_of())?
         } catch { flash.mac.Failed { why } => std.Log.warn("icône : $why") }
     }
-    flash.mac.host.tray_set_tooltip(tray_tooltip(app.ui.state))
+    flash.mac.host.tray_set_tooltip(tray_tooltip(face(app.ui)))
 }
 
 // ---- Ce que macOS raconte ----

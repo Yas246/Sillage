@@ -77,13 +77,22 @@ pub fn Resources.font(r: Resources, face: flash.view.theme.FontFace) -> str {
     std.path.join(r.fonts, face.file)
 }
 
-pub fn Resources.icon(r: Resources, state: flash.core.SystemState) -> str {
-    let name = match state {
-        .Paused => "tray-pause.png",
-        .Recording => "tray-rec.png",
-        .Session => "tray-rec.png",
-        .Idle => "tray-normal.png",
-        .Transcribing => "tray-normal.png",
+/// Ce que dit l'icône près de l'horloge.
+@derive(Copy, Eq, Show)
+pub enum Face { Repos, Ecoute, Pause }
+
+/// Le micro est ouvert, ou une conversation l'est : entre deux phrases il se ferme
+/// une seconde, et l'icône ne clignote pas. L'essai du micro à l'accueil compte aussi.
+pub fn face(ui: flash.view.Ui) -> Face {
+    if ui.engine == .Paused { return .Pause }
+    if ui.micro() || ui.talking { .Ecoute } else { .Repos }
+}
+
+pub fn Resources.icon(r: Resources, face: Face) -> str {
+    let name = match face {
+        .Pause => "tray-pause.png",
+        .Ecoute => "tray-rec.png",
+        .Repos => "tray-normal.png",
     }
     std.path.join(r.icons, name)
 }

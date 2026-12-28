@@ -143,8 +143,8 @@ priv fn say_resources(res: Resources) needs { flash.mac.Mac, std.sys.Fs, std.sys
         if exists(res.font(f)) { fonts += 1 } else { missing += 1 }
     }
     let icons: u64 = 0
-    for state in [flash.core.SystemState.Idle, .Recording, .Paused] {
-        if exists(res.icon(state)) { icons += 1 } else { missing += 1 }
+    for face in [Face.Repos, .Ecoute, .Pause] {
+        if exists(res.icon(face)) { icons += 1 } else { missing += 1 }
     }
     std.Log.info("ressources : $fonts polices (${res.fonts}), $icons icônes (${res.icons}), $missing absentes")
 }
@@ -369,15 +369,16 @@ priv fn turn(
         }
     }
     app.truth(pilot)
-    if app.band_only {
-        app.band_only = false
-        r.invalidate(.Band)
-    }
+    if app.dirty || app.band_only { app.hud.suis(std.sys.Clock.now()) }
     if app.dirty {
-        app.dirty = false
-        app.hud.suis(std.sys.Clock.now())
         r.invalidate_all()
+    } else {
+        if app.band_only && app.band.up { r.invalidate(.Band) }
+        if app.page_only && app.main_open { r.invalidate(.Main) }
     }
+    app.dirty = false
+    app.band_only = false
+    app.page_only = false
     app.wait_band()
     // L'échéance suivante, dans l'horloge de `ui`.
     r.sample_clock()
@@ -391,7 +392,7 @@ priv fn turn(
 }
 
 /// Le micro et ses yeux, tels qu'ils sont à la fin de ce tour.
-priv fn App.truth(mut app: App, pilot: flash.pilot.Pilot) needs { std.sys.Clock } {
+priv fn App.truth(mut app: App, pilot: flash.pilot.Pilot) needs { std.sys.Fs, std.sys.Clock, std.Log, flash.mac.Mac } {
     app.ui.talking = app.talk.on()
     app.ui.working = pilot.running()
     let micro = app.ui.micro()
@@ -399,6 +400,9 @@ priv fn App.truth(mut app: App, pilot: flash.pilot.Pilot) needs { std.sys.Clock 
     if micro != app.hud.micro || eveil != app.hud.eveil { app.dirty = true }
     app.hud.micro = micro
     app.hud.eveil = eveil
+    // L'essai du micro et la conversation ne changent pas l'état du moteur : l'icône
+    // restait endormie.
+    if face(app.ui) != app.face { app.refresh_tray() }
 }
 
 /// Le réveil de la bande : un seul, à l'heure qu'elle demande.
@@ -505,26 +509,8 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
             // Rien de neuf : la page ne se redessine pas pour rien.
             if ticked(app.ui) != before || app.ui.welcome.is_some() { app.dirty = true }
         }
-        .Beat => {
-            app.ui.now_ms = now_ms()
-            if app.ui.engine == .Recording || app.ui.engine == .Session {
-                app.quiet = match app.level {
-                    .Some(v) => v,
-                    .None => app.quiet * 0.7,
-                }
-                app.level = .None
-                let _ = app.hud.wave.push(app.quiet)
-            } else if app.quiet > 0.0 || !app.hud.wave.is_flat() {
-                app.quiet = 0.0
-                app.level = .None
-                app.hud.wave.rest()
-            }
-            app.tell(.Beat)
-        }
-        .Band => {
-            app.hud.suis(std.sys.Clock.now())
-            app.band_only = true
-        }
+        .Beat => app.beat(),
+        .Band => app.band_only = true,
         .Follow => app.follow(),
         .Feed => app.feed(c),
         .Script => app.step_script(c, pilot),
