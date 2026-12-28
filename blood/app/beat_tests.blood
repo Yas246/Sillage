@@ -38,6 +38,7 @@ test "the_voice_goes_flat_when_the_mic_closes" {
     provide { std.sys.Clock.Test } {
         let app = app_of()
         app.ui.engine = .Recording
+        app.hud.micro = true
         for _ in 0..10 { let _ = beat_at(mut app, 0.08) }
         app.ui.engine = .Transcribing
         let (band, _) = beat_at(mut app, 0.0)
