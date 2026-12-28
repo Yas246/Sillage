@@ -3,6 +3,8 @@ namespace flash.view.shell
 
 const WIDE: f32 = 224.0
 const SLIM: f32 = 80.0
+/// Le coin de la page, posée sur la nuit.
+pub const SHEET: f32 = 16.0
 /// La barre de titre du Mac est transparente : les boutons rouges, jaunes et
 /// verts flottent sur la navigation.
 const TOP: f32 = 44.0
@@ -86,24 +88,28 @@ fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
         return
     }
     v.col("sheet", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: t.gutter, right: t.gutter, bottom: t.gutter } }) { mut v =>
-        let st = v.style(ui.Style { bg: .Some(t.page), radius: t.radius + 2.0, border_w: t.edge, border: .Some(t.line), clip_children: true })
+        let st = v.style(ui.Style { bg: .Some(t.page), radius: SHEET, clip_children: true })
         v.col("content", ui.Box { h: .Fill, style: st }) { mut v => page(mut v, s, l) }
     }
 }
 
+/// Le logo et le nom, en haut de la navigation. `t` : ses couleurs à elle.
+pub fn brand(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, slim: bool) {
+    if slim { return }
+    v.row("brand", ui.Box { h: .Fixed { pt: 50.0 }, gap: 10.0, align: .Center, pad: ui.Insets { left: 21.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
+        flash.view.retro.logo(mut v, "logo", t, 28.0)
+        flash.view.kit.txt(mut v, "t", "ZeDriver", flash.view.theme.sa_voix(20.0, 26.0), t.ink)
+    }
+}
+
 /// La navigation : le nom, les pages, puis le modèle et l'état.
-fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, w: f32, slim: bool) {
-    let t = l.t
+fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, sheet: flash.view.kit.Look, w: f32, slim: bool) {
+    let t = sheet.t.on_rail()
+    let l = flash.view.kit.Look { t, ..sheet }
     let rail = v.style(ui.Style { bg: .Some(t.rail) })
     v.stack("nav", ui.Box { w: .Fixed { pt: w }, h: .Fill }) { mut v =>
         v.col("column", ui.Box { h: .Fill, style: rail, gap: 2.0, pad: ui.Insets { left: 0.0, top: TOP, right: 0.0, bottom: 12.0 } }) { mut v =>
-            if !slim {
-                v.col("brand", ui.Box { pad: ui.Insets { left: 23.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
-                    v.row("name", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                        flash.view.kit.txt(mut v, "t", "ZeDriver", t.strong(), t.ink)
-                    }
-                }
-            }
+            brand(mut v, t, slim)
             let entries = pages()
             for i in 0..5u64 {
                 v.col_ix(i, ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
@@ -123,13 +129,17 @@ fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
 fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, page: flash.view.Page, name: str, icon: str, width: f32, slim: bool) {
     let t = l.t
     let on = s.page == page
-    let ink = if on { t.ink } else { t.muted }
-    let fill = if on { t.picked(t.rail) } else { ui.Color.clear() }
+    let ink = if on { t.on_fill } else { t.muted }
+    let fill = if on { t.fill } else { ui.Color.clear() }
     let hover = if on { fill } else { t.hovered(t.rail) }
-    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round })
+    // Le tour du clavier que dessine `ui` est de l'encre de la page, invisible sur la nuit.
+    let st = v.style(ui.Style {
+        bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round,
+        border_w: 2.0, border: .Some(fill), hover_border: .Some(hover), pressed_border: .Some(t.ink),
+    })
     v.stack(name, ui.Box { h: .Fixed { pt: 36.0 } }) { mut v =>
         v.row("row", ui.Box { h: .Fixed { pt: 36.0 }, style: st, gap: 11.0, align: .Center, justify: if slim { .Center } else { .Start }, pad: ui.Insets.xy(if slim { 0.0 } else { 11.0 }, 0.0) }) { mut v =>
-            flash.view.kit.glyph(mut v, "icon", icon, 19.0, if on { t.accent } else { ink })
+            flash.view.kit.glyph(mut v, "icon", icon, 19.0, ink)
             if !slim {
                 flash.view.kit.txt(mut v, "name", name, if on { t.strong() } else { t.label() }, ink)
             }
@@ -261,25 +271,25 @@ fn confirm(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, c: flash.view
     v.on_click(.ConfirmNo)
     v.col("confirm", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
         let st = v.style(ui.Style {
-            bg: .Some(t.page), radius: t.radius, border_w: 1.0, border: .Some(t.line), overlay: true,
+            bg: .Some(t.page), radius: SHEET, border_w: 1.0, border: .Some(t.line), overlay: true,
             shadow_blur: 48.0, shadow_dy: 16.0, shadow_alpha: 0.3,
         })
         v.col("dialog", ui.Box { w: .Fixed { pt: 400.0 }, style: st, gap: 8.0, pad: ui.Insets.all(25.0) }) { mut v =>
-            let title_st = v.style(ui.Style { font: t.heading(), color: .Some(t.ink), overlay: true, blocks_input: false })
-            flash.view.kit.wrapped(mut v, "title", name, t.heading(), title_st, 350.0)
+            let title_st = v.style(ui.Style { font: t.part(), color: .Some(t.ink), overlay: true, blocks_input: false })
+            flash.view.kit.wrapped(mut v, "title", name, t.part(), title_st, 350.0)
             let body_st = v.style(ui.Style { font: t.body(), color: .Some(t.muted), overlay: true, blocks_input: false })
             flash.view.kit.wrapped(mut v, "body", body, t.body(), body_st, 350.0)
             v.row("buttons", ui.Box { gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                 let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }
                 let ghost = v.style(ui.Style {
                     font, color: .Some(t.ink), bg: .Some(t.page), hover_bg: .Some(t.hovered(t.page)), pressed_bg: .Some(t.hovered(t.page)),
-                    radius: 6.0, pad: ui.Insets.xy(12.0, 0.0), overlay: true,
+                    radius: 8.0, pad: ui.Insets.xy(12.0, 0.0), overlay: true,
                 })
                 v.button_box("no", "Annuler", .Hug, .Fixed { pt: 24.0 }, ghost, .ConfirmNo)
                 v.on_key(.Escape, ui.Mods {}, .ConfirmNo)
                 let danger = v.style(ui.Style {
                     font, color: .Some(t.danger), bg: .Some(t.neutral), hover_bg: .Some(t.hovered(t.neutral)), pressed_bg: .Some(t.hovered(t.neutral)),
-                    radius: 6.0, pad: ui.Insets.xy(12.0, 0.0), border_w: 1.0, border: .Some(t.ring), overlay: true,
+                    radius: 8.0, pad: ui.Insets.xy(12.0, 0.0), border_w: 1.0, border: .Some(if t.style == flash.view.theme.Style.Net { t.neutral } else { t.ring }), overlay: true,
                 })
                 v.button_box("yes", action, .Hug, .Fixed { pt: 24.0 }, danger, .ConfirmYes)
                 v.on_key(.Escape, ui.Mods {}, .ConfirmNo)

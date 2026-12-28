@@ -606,11 +606,9 @@ pub fn boxed(mut v: ui.View<flash.view.Msg>, key: str, l: Look, border: ui.Color
     v.col(key, ui.Box { style: st }) { mut v => body(mut v) }
 }
 
-/// Le nom d'une partie de page.
+/// Le nom d'une partie de page, écrit dans le code.
 pub fn part(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str) {
-    let t = l.t
-    let color = if t.gutter > 0.0 { t.muted } else { t.ink }
-    txt(mut v, key, s, if t.gutter > 0.0 { t.label() } else { t.heading() }, color)
+    txt(mut v, key, s, l.t.part(), l.t.ink)
 }
 
 /// Décalage des noms de partie par rapport aux panneaux.
@@ -683,7 +681,7 @@ pub fn blank(mut v: ui.View<flash.view.Msg>, key: str, l: Look, icon: str, name:
 pub fn badge(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str, strong: bool) {
     let t = l.t
     let (fill, ink) = if strong {
-        (flash.view.theme.over(t.surface, t.accent, 0.14), t.accent)
+        (t.picked(t.surface), t.ink)
     } else {
         (flash.view.theme.over(t.surface, t.ink, 0.08), t.ink)
     }
@@ -720,10 +718,10 @@ pub fn button(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, kin
 pub fn button_sized(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, kind: Kind, size: Size, move msg: flash.view.Msg) {
     let t = l.t
     let (height, px, radius): (f32, f32, f32) = match size {
-        .Regular => (24.0, 12.0, 6.0)
-        .Large => (28.0, 14.0, 6.0)
-        .ExtraLarge => (36.0, 18.0, 10.0)
-        .Flush => (24.0, 0.0, 6.0)
+        .Regular => (24.0, 12.0, 8.0)
+        .Large => (28.0, 14.0, 9.0)
+        .ExtraLarge => (36.0, 18.0, 12.0)
+        .Flush => (24.0, 0.0, 8.0)
     }
     let weight = if kind == Kind.GhostMuted { 400u32 } else { 500u32 }
     let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, weight) }
@@ -733,12 +731,15 @@ pub fn button_sized(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: st
         .GhostMuted => t.faint
         _ => t.ink
     }
-    let fill = if kind == Kind.Raised { t.raised } else { t.neutral }
+    let net = t.style == flash.view.theme.Style.Net
+    let fill = if kind == Kind.Raised && !net { t.raised } else { t.neutral }
     let bg = if filled { fill } else { ui.Color.clear() }
     let base = if filled { fill } else { t.page }
     let hover = flash.view.theme.over(base, t.ink, if t.dark { 0.06 } else { 0.05 })
     let pressed = flash.view.theme.over(base, t.ink, if t.dark { 0.10 } else { 0.08 })
-    let (border_w, border): (f32, ui.Color) = if filled {
+    let (border_w, border): (f32, ui.Color) = if filled && net {
+        (0.0, ui.Color.clear())
+    } else if filled {
         (1.0, t.ring)
     } else if kind == Kind.Outline {
         (1.0, t.ring_muted)
@@ -753,26 +754,24 @@ pub fn button_sized(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: st
         // Un bouton plus haut que 2,2 fois son corps passe à la ligne : les
         // marges hautes et basses gardent le libellé sur une seule, centrée.
         pad: ui.Insets.xy(px, (height - 18.0) / 2.0),
-        shadow_blur: if filled { 1.5 } else { 0.0 }, shadow_dy: if filled { 1.0 } else { 0.0 },
-        shadow_alpha: if !filled { 0.0 } else if t.dark { 0.30 } else { 0.12 },
     })
     v.button_box(key, label, .Hug, .Fixed { pt: height }, st, move msg)
 }
 
-/// Le geste principal d'une page : un bouton plein. Il se remarque
+/// Le geste principal d'une page : un bouton plein, à la couleur choisie. Il se remarque
 /// par sa couleur, pas par sa taille.
 pub fn ink_button(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, move msg: flash.view.Msg) {
-    let t = l.t
-    let hover = if t.gutter > 0.0 {
-        flash.view.theme.over(t.primary, t.on_primary, 0.14)
-    } else {
-        flash.view.theme.over(t.primary, t.ink, 0.18)
-    }
-    let st = v.style(ui.Style {
-        font: ui.Font { align: .Center, line_height: 18.0, ..t.strong() }, color: .Some(t.on_primary), bg: .Some(t.primary),
-        hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round, pad: ui.Insets.xy(14.0, 7.0),
-    })
+    let st = v.style(filled(l.t, ui.Font { align: .Center, line_height: 18.0, ..l.t.strong() }, ui.Insets.xy(14.0, 7.0), l.t.round))
     v.button_box(key, label, .Hug, .Fixed { pt: 32.0 }, st, move msg)
+}
+
+/// Un bouton plein : la couleur choisie, son encre, et son tour là où elle se perdrait.
+pub fn filled(t: flash.view.theme.Theme, font: ui.Font, pad: ui.Insets, radius: f32) -> ui.Style {
+    let hover = flash.view.theme.over(t.fill, t.on_fill, 0.12)
+    ui.Style {
+        font, color: .Some(t.on_fill), bg: .Some(t.fill), hover_bg: .Some(hover), pressed_bg: .Some(hover),
+        radius, border_w: 1.5, border: .Some(t.rim), pad,
+    }
 }
 
 /// Ce que les touches font dans un champ de recherche, et la croix qui le vide.
@@ -794,7 +793,7 @@ pub fn search_field(mut v: ui.View<flash.view.Msg>, key: str, l: Look, hint: str
     v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height } }) { mut v =>
         let st = v.style(ui.Style {
             font, color: .Some(if value.len() == 0u64 { flash.view.theme.over(t.page, t.faint, 0.72) } else { t.ink }),
-            bg: .Some(t.page), radius: 6.0, border_w: t.edge, border: .Some(t.line),
+            bg: .Some(t.page), radius: t.round, border_w: t.edge, border: .Some(t.line),
             pad: ui.Insets { left: 30.0, top: (height - font.line_height) / 2.0, right, bottom: (height - font.line_height) / 2.0 },
         })
         v.field("field", hint, value, ui.FieldSpec { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: st }, send)
@@ -890,8 +889,7 @@ pub fn select(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, opt
     v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 } }) { mut v =>
         let st = v.style(ui.Style {
             bg: .Some(if open { hover } else { t.page }), hover_bg: .Some(hover), pressed_bg: .Some(hover),
-            radius: 6.0, border_w: 1.0, border: .Some(t.ring), pad: ui.Insets { left: 8.0, top: 0.0, right: 6.0, bottom: 0.0 },
-            shadow_blur: 1.5, shadow_dy: 1.0, shadow_alpha: if t.dark { 0.30 } else { 0.12 },
+            radius: 9.0, border_w: 1.0, border: .Some(t.line), pad: ui.Insets { left: 9.0, top: 0.0, right: 6.0, bottom: 0.0 },
         })
         v.row("field", ui.Box { h: .Fixed { pt: 28.0 }, style: st, gap: 8.0, align: .Center }) { mut v =>
             v.col("value", ui.Box {}) { mut v => line(mut v, "t", shown, font, t.ink) }
@@ -913,13 +911,13 @@ fn menu(mut v: ui.View<flash.view.Msg>, key: str, l: Look, options: Vec<Opt>, cu
     let fill = if t.dark { t.groove } else { t.page }
     v.col(key, ui.Box { w: .Fixed { pt: width }, pad: ui.Insets { left: 0.0, top: 32.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         let st = v.style(ui.Style {
-            bg: .Some(fill), radius: 6.0, border_w: 1.0, border: .Some(t.ring), overlay: true, blocks_input: false,
+            bg: .Some(fill), radius: 10.0, border_w: 1.0, border: .Some(t.line), overlay: true, blocks_input: false,
             shadow_blur: 8.0, shadow_dy: 4.0, shadow_alpha: if t.dark { 0.30 } else { 0.12 },
         })
         v.col("list", ui.Box { style: st, pad: ui.Insets.all(4.0), gap: 2.0 }) { mut v =>
             let hover = t.hovered(fill)
             let row = v.style(ui.Style {
-                bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: 4.0, overlay: true, blocks_input: false,
+                bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: 7.0, overlay: true, blocks_input: false,
             })
             for i in 0..options.len() {
                 v.row_ix(i, ui.Box { h: .Fixed { pt: 28.0 }, style: row, gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
@@ -938,14 +936,7 @@ pub fn choice(mut v: ui.View<flash.view.Msg>, key: str, l: Look, on: bool, name:
     let hover = t.hovered(t.surface)
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover) })
     v.row(key, ui.Box { style: st, gap: 14.0, align: .Center, pad: ui.Insets.xy(t.inset, 12.0) }) { mut v =>
-        v.canvas("mark", ui.Size { w: 18.0, h: 18.0 }) { mut c, _ =>
-            let center = ui.canvas.Pt.new(9.0, 9.0)
-            let ring = if on { t.accent } else { t.muted }
-            c.arc(center, 8.25, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: ring })
-            if on {
-                c.line(center, ui.canvas.Pt.new(9.01, 9.0), ui.canvas.StrokeStyle { width: 8.0, ink: t.accent, caps: ui.CAP_ROUND })
-            }
-        }
+        radio(mut v, "mark", t, on, 18.0)
         let text_w = l.inner() - t.inset * 2.0 - 32.0
         v.col("about", ui.Box { gap: 1.0 }) { mut v =>
             para(mut v, "name", name, t.label(), t.ink, text_w)
@@ -953,6 +944,25 @@ pub fn choice(mut v: ui.View<flash.view.Msg>, key: str, l: Look, on: bool, name:
         }
     }
     v.on_click(move msg)
+}
+
+/// La pastille d'un choix : vide, ou pleine à la couleur choisie.
+pub fn radio(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, on: bool, size: f32) {
+    v.canvas(key, ui.Size { w: size, h: size }) { mut c, _ =>
+        let center = ui.canvas.Pt.new(size / 2.0, size / 2.0)
+        if on {
+            disc(mut c, center, size, t.rim)
+            disc(mut c, center, size - 3.0, t.fill)
+            disc(mut c, center, size * 0.4, t.on_fill)
+        } else {
+            c.arc(center, size / 2.0 - 0.75, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: t.muted })
+        }
+    }
+}
+
+/// Un disque plein, large de `size`.
+pub fn disc(mut c: ui.canvas.Ctx, center: ui.canvas.Pt, size: f32, ink: ui.Color) {
+    c.line(center, ui.canvas.Pt.new(center.x + 0.01, center.y), ui.canvas.StrokeStyle { width: size, ink, caps: ui.CAP_ROUND })
 }
 
 /// La largeur d'une case de `segmented` : toutes pareilles, à la mesure du mot
@@ -968,16 +978,15 @@ pub fn segment_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, 
 pub fn segmented(mut v: ui.View<flash.view.Msg>, key: str, l: Look, labels: [str], current: u64, pick: |u64| -> flash.view.Msg) {
     let t = l.t
     let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }
-    let st = v.style(ui.Style { bg: .Some(t.groove), radius: 6.0, border_w: 0.5, border: .Some(t.ring) })
+    let st = v.style(ui.Style { bg: .Some(t.groove), radius: 9.0 })
     let width = segment_width(mut v, t, labels)
-    let chosen = flash.view.theme.over(t.page, t.ink, 0.28)
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, style: st }) { mut v =>
         for i in 0..labels.len() {
             let on = i == current
             let cell = v.style(ui.Style {
-                font, color: .Some(if on { t.ink } else { t.faint }), radius: 6.0,
-                bg: .Some(if on { t.page } else { t.groove }), hover_bg: .Some(if on { t.page } else { t.hovered(t.groove) }),
-                border_w: if on { 0.5 } else { 0.0 }, border: .Some(chosen), pad: ui.Insets.xy(12.0, 5.0),
+                font, color: .Some(if on { t.on_fill } else { t.faint }), radius: 9.0,
+                bg: .Some(if on { t.fill } else { t.groove }), hover_bg: .Some(if on { t.fill } else { t.hovered(t.groove) }),
+                border_w: if on { 1.5 } else { 0.0 }, border: .Some(t.rim), pad: ui.Insets.xy(12.0, 5.0),
             })
             v.row_ix(i, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
                 v.button_box("b", labels[i], .Fixed { pt: width }, .Fixed { pt: 28.0 }, cell, pick(i))
@@ -999,8 +1008,8 @@ pub fn slider(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, val
             let y: f32 = 12.0
             c.line(ui.canvas.Pt.new(2.0, y), ui.canvas.Pt.new(width - 2.0, y), ui.canvas.StrokeStyle { width: 4.0, ink: t.track, caps: ui.CAP_ROUND })
             c.line(ui.canvas.Pt.new(2.0, y), ui.canvas.Pt.new(std.num.max<f32>(at, 2.01), y), ui.canvas.StrokeStyle { width: 4.0, ink: t.accent, caps: ui.CAP_ROUND })
-            c.line(ui.canvas.Pt.new(at, y), ui.canvas.Pt.new(at + 0.01, y), ui.canvas.StrokeStyle { width: knob, ink: t.ring, caps: ui.CAP_ROUND })
-            c.line(ui.canvas.Pt.new(at, y), ui.canvas.Pt.new(at + 0.01, y), ui.canvas.StrokeStyle { width: knob - 2.0, ink: t.knob, caps: ui.CAP_ROUND })
+            disc(mut c, ui.canvas.Pt.new(at, y), knob, t.rim)
+            disc(mut c, ui.canvas.Pt.new(at, y), knob - 3.0, t.fill)
         }
     }
     v.on_drag({ ev: ui.DragEvent =>
@@ -1080,20 +1089,13 @@ pub fn keycaps(mut v: ui.View<flash.view.Msg>, key: str, l: Look, combo: str, in
     let t = l.t
     let font = t.small()
     v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
-        let cap = v.style(ui.Style { bg: .Some(fill), radius: 5.0, border_w: 1.0, border: .Some(line_color) })
-        let under = v.style(ui.Style { bg: .Some(line_color), radius: 5.0 })
+        let cap = v.style(ui.Style { bg: .Some(fill), radius: 7.0, border_w: 1.0, border: .Some(line_color) })
         let parts: Vec<str> = []
         for p in combo.split("+") { parts.push(key_name(p)) }
         for i in 0..parts.len() {
             let width = std.num.max<f32>(v.measure_text(parts[i], font) + 14.0, 24.0)
-            v.stack_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 25.5 } }) { mut v =>
-                // L'ombre franche sous la touche.
-                v.col("drop", ui.Box { pad: ui.Insets { left: 0.0, top: 1.5, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.rect("shade", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, style: under })
-                }
-                v.col("cap", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, style: cap, align: .Center, justify: .Center }) { mut v =>
-                    txt(mut v, "name", parts[i], font, ink)
-                }
+            v.col_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, style: cap, align: .Center, justify: .Center }) { mut v =>
+                txt(mut v, "name", parts[i], font, ink)
             }
         }
     }

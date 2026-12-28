@@ -35,7 +35,7 @@ pub fn fonts() -> [FontFace; 5] {
 /// Les deux apparences (réglage `look`).
 @derive(Copy, Eq, Show)
 pub enum Style {
-    /// Panneaux calmes, gris neutres, écriture droite.
+    /// Les couleurs de la marque : la nuit, le blanc, et le jaune en surface.
     Net
     /// Pour lire sans effort : grand, franc, bien cerné.
     Contraste
@@ -62,7 +62,12 @@ pub fn Style.name(s: Style) -> str {
     }
 }
 
-/// La couleur au choix : bleu par défaut.
+/// La couleur au choix, jaune par défaut. Le jaune est une surface, jamais un mot ni un
+/// trait sur du clair : ce qui s'écrit ou se trace y est nuit.
+///
+/// Jusqu'à la 0.4.10, chaque enregistrement écrivait « blue », choisi ou non : rien ne
+/// distingue sur le disque le bleu voulu du bleu d'origine. « blue » veut donc dire
+/// « jamais choisi », et le bleu se choisit sous un nouveau nom, « bleu ».
 pub struct Accent {
     pub id: str
     pub name: str
@@ -70,9 +75,11 @@ pub struct Accent {
     pub on_light: u32
 }
 
-pub fn accents() -> [Accent; 5] {
+pub fn accents() -> [Accent; 6] {
     [
-        Accent { id: "blue", name: "Bleu", on_dark: 0x9CC9F5u32, on_light: 0x1F3FB0u32 },
+        // Dans Contraste, il n'y a ni jaune ni nuit : le même dessin, en noir et blanc.
+        Accent { id: "yellow", name: "Jaune", on_dark: 0xFFFFFFu32, on_light: 0x000000u32 },
+        Accent { id: "bleu", name: "Bleu", on_dark: 0x9CC9F5u32, on_light: 0x1F3FB0u32 },
         Accent { id: "purple", name: "Violet", on_dark: 0xCDB6F5u32, on_light: 0x6A2C91u32 },
         Accent { id: "green", name: "Vert", on_dark: 0xA9DBA0u32, on_light: 0x0B6B3Au32 },
         Accent { id: "orange", name: "Orange", on_dark: 0xF6C383u32, on_light: 0xA84A08u32 },
@@ -80,22 +87,29 @@ pub fn accents() -> [Accent; 5] {
     ]
 }
 
+/// La place d'une couleur dans `accents` ; 0, le jaune, si elle n'a jamais été choisie.
 pub fn accent_index(id: str) -> u64 {
+    let all = accents()
     loop (i = 0u64) {
-        if i >= 5u64 { break 0u64 }
-        if accents()[i].id == id { break i }
+        if i >= all.len() { break 0u64 }
+        if all[i].id == id { break i }
         continue(i + 1u64)
     }
 }
 
-/// Dans Net, les teintes sont plus vives sur les gris neutres (sombre, clair).
+/// Dans Net, les teintes sont plus vives (sombre, clair).
 fn signal(ix: u64) -> (u32, u32) {
-    if ix == 1u64 { (0xCDB8FFu32, 0x7440E8u32) }
-    else if ix == 2u64 { (0x8EDBA9u32, 0x0B7F45u32) }
-    else if ix == 3u64 { (0xFFC28Au32, 0xB9510Au32) }
-    else if ix == 4u64 { (0xFFADCDu32, 0xCB2C74u32) }
-    else { (0xA3B8FFu32, 0x3B5BF0u32) }
+    if ix == 1u64 { (0xA3B8FFu32, 0x3B5BF0u32) }
+    else if ix == 2u64 { (0xCDB8FFu32, 0x7440E8u32) }
+    else if ix == 3u64 { (0x8EDBA9u32, 0x0B7F45u32) }
+    else if ix == 4u64 { (0xFFC28Au32, 0xB9510Au32) }
+    else if ix == 5u64 { (0xFFADCDu32, 0xCB2C74u32) }
+    else { (JAUNE, NUIT) }
 }
+
+/// Les couleurs de la marque (`IDENTITE.md`).
+pub const JAUNE: u32 = 0xFFC91Fu32
+pub const NUIT: u32 = 0x161B4Du32
 
 /// Le réglage `theme` : « light », « dark », sinon celui du système.
 pub fn is_dark(theme: str, system_dark: bool) -> bool {
@@ -130,11 +144,15 @@ pub struct Theme {
     pub alert: ui.Color
     pub ink: ui.Color
     pub muted: ui.Color
+    /// La couleur choisie, pour ce qui se trace et ce qui s'écrit : nuit sur du clair
+    /// quand c'est le jaune.
     pub accent: ui.Color
     pub on_accent: ui.Color
-    /// Bouton principal.
-    pub primary: ui.Color
-    pub on_primary: ui.Color
+    /// La couleur choisie en surface : le bouton principal, ce qui est pris, ce qui est
+    /// fait. `on_fill` s'écrit dessus, `rim` la cerne là où elle se perdrait dans la page.
+    pub fill: ui.Color
+    pub on_fill: ui.Color
+    pub rim: ui.Color
     pub danger: ui.Color
     /// Voile posé au survol (couleur et opacité).
     pub hover: ui.Color
@@ -158,6 +176,10 @@ pub struct Theme {
     pub knob_on: ui.Color
     /// Texte discret des boutons sans fond.
     pub faint: ui.Color
+    /// Le trait vide d'une jauge, sur la page.
+    pub ahead: ui.Color
+    /// La place de la couleur choisie dans `accents`.
+    pub choice: u64
 }
 
 fn rgb(c: u32) -> ui.Color { ui.Color.from_rgb(c, 1.0) }
@@ -189,23 +211,24 @@ struct Palette {
     groove: u32
     track: u32
     track_off: u32
+    ahead: u32
 }
 
 fn palette(style: Style, dark: bool) -> Palette {
     match style {
         .Net => if dark {
             Palette {
-                rail: 0x080808u32, surface: 0x1C1C1Cu32, inset: 16.0, radius: 8.0, round: 6.0, gutter: 8.0, edge: 1.0,
-                page: 0x161616u32, raised: 0x282828u32, line: 0x2A2A2Au32, fine: 0x232323u32, alert: 0xF2706Fu32,
-                ink: 0xF3F3F3u32, muted: 0xA3A3A3u32, on_accent: 0x101010u32, danger: 0xFF8F8Bu32, notice: 0x1C1C1Cu32,
-                faint: 0xAEAEAEu32, groove: 0x1F1F1Fu32, track: 0x2E2E2Eu32, track_off: 0x353535u32,
+                rail: NUIT, surface: 0x151A44u32, inset: 16.0, radius: 12.0, round: 10.0, gutter: 8.0, edge: 1.0,
+                page: 0x0C0F2Eu32, raised: 0x232963u32, line: 0x2B3170u32, fine: 0x1F2453u32, alert: 0xFF7A63u32,
+                ink: 0xFFFFFFu32, muted: 0xB9BDE0u32, on_accent: NUIT, danger: 0xFF9A88u32, notice: 0x151A44u32,
+                faint: 0xA6ABD6u32, groove: 0x151A44u32, track: 0x2B3170u32, track_off: 0x6B72B0u32, ahead: 0x6B72B0u32,
             }
         } else {
             Palette {
-                rail: 0xFAFAFAu32, surface: 0xF8F8F8u32, inset: 16.0, radius: 8.0, round: 6.0, gutter: 8.0, edge: 1.0,
-                page: 0xFFFFFFu32, raised: 0xFFFFFFu32, line: 0xE6E6E6u32, fine: 0xEEEEEEu32, alert: 0xCF2F38u32,
-                ink: 0x161616u32, muted: 0x5C5C5Cu32, on_accent: 0xFFFFFFu32, danger: 0xC2142Fu32, notice: 0xF8F8F8u32,
-                faint: 0x707070u32, groove: 0xEEEEEEu32, track: 0xE9E9E9u32, track_off: 0xDEDEDEu32,
+                rail: NUIT, surface: 0xF5F6FCu32, inset: 16.0, radius: 12.0, round: 10.0, gutter: 8.0, edge: 1.0,
+                page: 0xFFFFFFu32, raised: 0xFFFFFFu32, line: 0xD9DDEFu32, fine: 0xE6E9F5u32, alert: 0xCF2F38u32,
+                ink: NUIT, muted: 0x50557Fu32, on_accent: 0xFFFFFFu32, danger: 0xC2142Fu32, notice: 0xF5F6FCu32,
+                faint: 0x5F648Eu32, groove: 0xE9ECF7u32, track: 0xD9DDEFu32, track_off: 0x7D83AEu32, ahead: 0x7D83AEu32,
             }
         }
         .Contraste => if dark {
@@ -213,14 +236,14 @@ fn palette(style: Style, dark: bool) -> Palette {
                 rail: 0x000000u32, surface: 0x000000u32, inset: 18.0, radius: 6.0, round: 4.0, gutter: 0.0, edge: 2.0,
                 page: 0x000000u32, raised: 0x26282Cu32, line: 0x9A9FA9u32, fine: 0x3B3E45u32, alert: 0xFF8080u32,
                 ink: 0xFFFFFFu32, muted: 0xDADCE1u32, on_accent: 0x000000u32, danger: 0xFF9B9Bu32, notice: 0x1C1E21u32,
-                faint: 0xA4A4A4u32, groove: 0x131313u32, track: 0x202020u32, track_off: 0x282828u32,
+                faint: 0xA4A4A4u32, groove: 0x131313u32, track: 0x3B3E45u32, track_off: 0x6F6F6Fu32, ahead: 0x6F6F6Fu32,
             }
         } else {
             Palette {
                 rail: 0xFFFFFFu32, surface: 0xFFFFFFu32, inset: 18.0, radius: 6.0, round: 4.0, gutter: 0.0, edge: 2.0,
                 page: 0xFFFFFFu32, raised: 0xECEDEFu32, line: 0x4A4D55u32, fine: 0xC9CBD1u32, alert: 0xB3001Bu32,
                 ink: 0x000000u32, muted: 0x33363Du32, on_accent: 0xFFFFFFu32, danger: 0xA80019u32, notice: 0xECEDEFu32,
-                faint: 0x505050u32, groove: 0xECEDEFu32, track: 0xE9E9E9u32, track_off: 0xDEDEDEu32,
+                faint: 0x505050u32, groove: 0xECEDEFu32, track: 0xC9CBD1u32, track_off: 0x767676u32, ahead: 0x949494u32,
             }
         }
     }
@@ -228,8 +251,11 @@ fn palette(style: Style, dark: bool) -> Palette {
 
 /// Le thème des réglages : apparence, clair ou sombre, couleur choisie.
 pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
+    Theme.at(style, dark, accent_index(accent))
+}
+
+fn Theme.at(style: Style, dark: bool, ix: u64) -> Theme {
     let p = palette(style, dark)
-    let ix = accent_index(accent)
     let all = accents()
     let on_dark = all[ix].on_dark
     let on_light = all[ix].on_light
@@ -242,13 +268,11 @@ pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
     }
     let ink = rgb(p.ink)
     let accent = rgb(tint)
-    let net = style == Style.Net
-    let primary = if net { rgb(if dark { 0xEDEDEDu32 } else { 0x202020u32 }) } else { accent }
-    let on_primary = if net {
-        rgb(if dark { 0x161616u32 } else { 0xFFFFFFu32 })
-    } else {
-        rgb(p.on_accent)
-    }
+    // Le jaune ne se voit pas sur du blanc : la surface est jaune, son tour est nuit.
+    let jaune = style == Style.Net && ix == 0u64
+    let fill = if jaune { rgb(JAUNE) } else { accent }
+    let on_fill = if jaune { rgb(NUIT) } else { rgb(p.on_accent) }
+    let rim = if jaune && !dark { ink } else { fill }
     let white = rgb(0xFFFFFFu32)
     let black = rgb(0x000000u32)
     let hover = match style {
@@ -256,31 +280,47 @@ pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
         .Contraste => if dark { white.with_alpha(0.16) } else { black.with_alpha(0.09) }
     }
     let page = rgb(p.page)
-    // Sur fond blanc les boutons prennent le fond relevé ; sur un panneau
-    // sombre, un voile clair les garde visibles.
-    let neutral = if dark { over(rgb(p.surface), ink, 0.13) } else { rgb(p.raised) }
+    // Un bouton neutre est une surface pâle, sans ombre ni liseré ; sur un panneau
+    // sombre, un voile clair le garde visible.
+    let neutral = if dark { over(rgb(p.surface), ink, 0.13) } else if style == Style.Net { rgb(0xE3E7F5u32) } else { rgb(p.raised) }
     Theme {
         dark, style,
         rail: rgb(p.rail), surface: rgb(p.surface), inset: p.inset, radius: p.radius, round: p.round,
         gutter: p.gutter, edge: p.edge, page, raised: rgb(p.raised), line: rgb(p.line), fine: rgb(p.fine),
-        alert: rgb(p.alert), ink, muted: rgb(p.muted), accent, on_accent: rgb(p.on_accent), primary,
-        on_primary, danger: rgb(p.danger), hover, notice: rgb(p.notice),
+        alert: rgb(p.alert), ink, muted: rgb(p.muted), accent, on_accent: rgb(p.on_accent),
+        fill, on_fill, rim, danger: rgb(p.danger), hover, notice: rgb(p.notice),
         neutral,
         // Composés d'avance : `ui` mélange les voiles en lumière linéaire, ce
         // qui les éclaircit beaucoup sur fond sombre.
         ring: over(page, ink, if dark { 0.11 } else { 0.10 }),
         ring_muted: over(page, ink, if dark { 0.24 } else { 0.08 }),
         groove: rgb(p.groove), track: rgb(p.track), track_off: rgb(p.track_off),
-        knob: if dark { ink } else { white },
-        knob_on: white,
-        faint: rgb(p.faint),
+        knob: white,
+        knob_on: if jaune && !dark { rgb(JAUNE) } else { rgb(p.on_accent) },
+        faint: rgb(p.faint), ahead: rgb(p.ahead), choice: ix,
     }
 }
 
-/// Le fond de la page choisie dans la navigation, posé sur `bg`.
+/// Les mêmes pièces posées sur la navigation : dans Net elle est nuit, le jour comme la
+/// nuit, comme la route.
+pub fn Theme.on_rail(t: Theme) -> Theme {
+    if t.style == Style.Contraste { return t }
+    let d = Theme.at(t.style, true, t.choice)
+    let nuit = rgb(NUIT)
+    let ink = rgb(0xFFFFFFu32)
+    Theme {
+        rail: nuit, page: nuit, surface: nuit, raised: nuit, neutral: nuit, line: rgb(0x343A78u32),
+        ring: over(nuit, ink, 0.16), hover: ink.with_alpha(0.08), ..d
+    }
+}
+
+/// Ce qui est pris dans une liste ou des onglets, posé sur `bg` : une teinte de la couleur
+/// choisie. La forme se voit à son tour, `rim`.
 pub fn Theme.picked(t: Theme, bg: ui.Color) -> ui.Color {
-    let a = if t.dark { 0.10 } else if t.style == Style.Net { 0.09 } else { 0.07 }
-    over(bg, t.ink, a)
+    // Du jaune posé sur la nuit donne du brun : là, c'est la nuit qui s'éclaircit.
+    if t.style == Style.Net && t.dark { return over(bg, t.ink, 0.10) }
+    // Le jaune est clair : il en faut deux fois plus que des autres pour le voir.
+    over(bg, t.fill, if t.style == Style.Contraste { 0.08 } else if t.choice == 0u64 { 0.30 } else { 0.14 })
 }
 
 /// Le fond survolé, posé sur `bg`.
@@ -396,11 +436,23 @@ pub fn Theme.display(t: Theme, size: f32, line: f32) -> ui.Font {
 /// Les mots dictés, à la taille de la voix tracée à côté (`unit`, voir `stage`).
 pub fn Theme.dictated(t: Theme, unit: f32, line: f32) -> ui.Font { t.display(unit * 1.62, line) }
 
-/// Titre d'une page.
-pub fn Theme.title(t: Theme) -> ui.Font {
+/// La consigne d'une étape de l'introduction, toujours écrite dans le code.
+pub fn Theme.big(t: Theme) -> ui.Font { if t.style == Style.Net { sa_voix(30.0, 36.0) } else { sa_voix(33.0, 36.0) } }
+
+/// La même, à côté de Rétro dans une petite fenêtre : une taille pour les deux apparences.
+pub fn beside_him() -> ui.Font { sa_voix(28.0, 36.0) }
+
+/// Titre d'une page, écrit dans le code.
+pub fn Theme.title(t: Theme) -> ui.Font { if t.style == Style.Net { sa_voix(25.0, 30.0) } else { sa_voix(30.0, 36.0) } }
+
+/// Titre d'une partie ou d'une question, écrit dans le code.
+pub fn Theme.part(t: Theme) -> ui.Font { if t.style == Style.Net { sa_voix(17.0, 22.0) } else { sa_voix(19.0, 25.0) } }
+
+/// Un nom en grand, qui vient d'ailleurs : un modèle, une app.
+pub fn Theme.name(t: Theme) -> ui.Font {
     match t.style {
-        .Net => set(21.4, 30.0, FACE_INTER_SEMIBOLD)
-        .Contraste => set(27.4, 36.0, FACE_INTER_SEMIBOLD)
+        .Net => set(20.0, 28.0, FACE_INTER_SEMIBOLD)
+        .Contraste => set(25.0, 34.0, FACE_INTER_SEMIBOLD)
     }
 }
 

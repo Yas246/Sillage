@@ -43,14 +43,14 @@ fn opened(s: flash.view.Ui) -> Option<u64> {
 
 fn nothing_yet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
-    v.col("nothing-yet", ui.Box { h: .Fill, justify: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 48.0 } }) { mut v =>
+    v.scroll("nothing-yet", ui.Box { h: .Fill }) { mut v =>
         if !s.model_ready() {
-            flash.view.kit.blank(mut v, "blank", l, flash.view.icons.HISTORY, "Aucune dictée pour l'instant", "Il te faut d'abord un modèle pour transcrire ta voix.") { mut v =>
+            flash.view.retro.vide(mut v, "blank", l, s.eveil(), "Aucune dictée pour l'instant", "Il te faut d'abord un modèle pour transcrire ta voix.") { mut v =>
                 flash.view.kit.button(mut v, "models", l, "Choisir un modèle", .Neutral, flash.view.Msg.Go(flash.view.Page.Models))
             }
         } else {
             let body = "Appuie sur ces touches dans n'importe quelle app et parle. Le texte est gardé ici, sur ${flash.view.MACHINE} uniquement."
-            flash.view.kit.blank(mut v, "blank", l, flash.view.icons.HISTORY, "Aucune dictée pour l'instant", body) { mut v =>
+            flash.view.retro.vide(mut v, "blank", l, s.eveil(), "Aucune dictée pour l'instant", body) { mut v =>
                 flash.view.kit.keycaps(mut v, "keys", l, s.s.hotkey, t.ink, t.line, t.page)
             }
         }
@@ -132,8 +132,11 @@ fn search(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Lo
 
 fn row_key(id: i64) -> str { "row-$id" }
 
+/// Le surligneur d'une recherche. Du jaune étalé sur la nuit donnerait du brun : là, c'est la
+/// nuit qui s'éclaircit.
 fn mark_color(t: flash.view.theme.Theme, on: ui.Color) -> ui.Color {
-    flash.view.theme.over(on, t.accent, if t.dark { 0.32 } else { 0.18 })
+    if t.dark && !t.barred() { return flash.view.theme.over(on, t.ink, 0.28) }
+    flash.view.theme.over(on, t.fill, if t.dark { 0.32 } else if t.choice == 0u64 && !t.barred() { 0.60 } else { 0.18 })
 }
 
 fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, i: u64, open: Option<u64>, needle: str, width: f32) {
@@ -162,7 +165,7 @@ fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let fill = if on { t.picked(t.page) } else { ui.Color.clear() }
     let under = if on { fill } else { t.page }
     let hover = if on { fill } else { t.hovered(t.page) }
-    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: if net { t.radius } else { 0.0 } })
+    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: if net { t.round } else { 0.0 }, border_w: if net && on { 1.0 } else { 0.0 }, border: .Some(t.rim) })
     v.col("line-$id", ui.Box { pad: ui.Insets { left: out, top: 0.0, right: if net { 8.0 } else { 0.0 }, bottom: 0.0 } }) { mut v =>
         v.row(row_key(id), ui.Box { style: st, gap: 12.0, pad: ui.Insets { left: inn, top: 5.0, right: end, bottom: 5.0 } }) { mut v =>
             if on && t.barred() {
@@ -297,16 +300,8 @@ fn actions(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
 
 /// Copier, le geste de la page, plein comme `kit.ink_button`.
 fn copy_button(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, move words: str) {
-    let t = l.t
-    let hover = if t.gutter > 0.0 {
-        flash.view.theme.over(t.primary, t.on_primary, 0.14)
-    } else {
-        flash.view.theme.over(t.primary, t.ink, 0.18)
-    }
-    let st = v.style(ui.Style {
-        font: ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }, color: .Some(t.on_primary), bg: .Some(t.primary),
-        hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: 6.0, pad: ui.Insets.xy(14.0, 5.0),
-    })
+    let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }
+    let st = v.style(flash.view.kit.filled(l.t, font, ui.Insets.xy(14.0, 5.0), 9.0))
     v.button_box("copy", "Copier", .Hug, .Fixed { pt: 28.0 }, st, .Copy(move words))
 }
 

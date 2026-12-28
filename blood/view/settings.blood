@@ -86,11 +86,12 @@ fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
             let fill = if on { t.picked(t.page) } else { ui.Color.clear() }
             let st = v.style(ui.Style {
                 bg: .Some(fill), hover_bg: .Some(if on { fill } else { t.hovered(t.page) }), radius: t.round,
+                border_w: if on && !t.barred() { 1.0 } else { 0.0 }, border: .Some(t.rim),
             })
             // La partie ouverte porte la clé « on » : le focus suit les flèches.
             let key = if on { "on" } else { name }
             v.row(key, ui.Box { h: .Fixed { pt: 36.0 }, style: st, gap: 10.0, align: .Center, pad: ui.Insets.xy(room, 0.0) }) { mut v =>
-                flash.view.kit.glyph(mut v, "icon", icon, 18.0, if on { t.accent } else { ink })
+                flash.view.kit.glyph(mut v, "icon", icon, 18.0, ink)
                 flash.view.kit.line(mut v, "name", name, if on { t.strong() } else { t.label() }, ink)
             }
             v.on_click(.OpenTab(tab))
@@ -164,14 +165,7 @@ fn way(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, on: boo
     let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover) })
     let text_w = l.inner() - t.inset * 2.0 - 32.0
     v.row(key, ui.Box { style: st, gap: 14.0, align: .Center, pad: ui.Insets.xy(t.inset, 7.0) }) { mut v =>
-        let ring = if on { t.accent } else { t.muted }
-        v.canvas("mark", ui.Size { w: 18.0, h: 18.0 }) { mut c, _ =>
-            let center = ui.canvas.Pt.new(9.0, 9.0)
-            c.arc(center, 8.25, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: ring })
-            if on {
-                c.line(center, ui.canvas.Pt.new(9.01, 9.0), ui.canvas.StrokeStyle { width: 8.0, ink: ring, caps: ui.CAP_ROUND })
-            }
-        }
+        flash.view.kit.radio(mut v, "mark", t, on, 18.0)
         v.col("about", ui.Box { w: .Fixed { pt: text_w }, gap: 1.0 }) { mut v =>
             flash.view.kit.para(mut v, "name", name, t.label(), t.ink, text_w)
             if desc.len() > 0u64 { flash.view.kit.para(mut v, "desc", desc, t.small(), t.muted, text_w) }
@@ -297,7 +291,7 @@ pub fn caps_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, combo:
 }
 
 fn caps(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, combo: str) {
-    flash.view.kit.keycaps(mut v, key, l, combo, l.t.ink, l.t.line, l.t.raised)
+    flash.view.kit.keycaps(mut v, key, l, combo, l.t.ink, l.t.line, l.t.page)
 }
 
 fn shortcut(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, which: flash.view.Hotkey, name: str, desc: str, combo: str) {
@@ -632,19 +626,14 @@ fn look(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
         flash.view.looks.picker(mut v, "looks", s, l)
     }
     let themes = flash.view.looks.lighting_width(mut v, l)
-    let ink = loop (i = 0u64) {
-        let all = flash.view.theme.accents()
-        if i >= all.len() { break all[0].name.clone() }
-        if all[i].id == s.s.accent { break all[i].name.clone() }
-        continue(i + 1u64)
-    }
-    let rest = if t.gutter > 0.0 { " et les curseurs." } else { ", les boutons et les curseurs." }
+    // Contraste n'a pas de jaune : la première couleur y est l'encre de la page.
+    let ink = if t.choice == 0u64 && t.barred() { "Noir et blanc" } else { flash.view.theme.accents()[t.choice].name.clone() }
     flash.view.kit.group(mut v, "colors", l, "Thème et couleur") { mut v =>
         flash.view.kit.setting(mut v, "theme", l, "Thème", "", themes) { mut v =>
             flash.view.looks.lighting(mut v, "theme", s, l)
         }
         flash.view.kit.rule(mut v, "r1", l)
-        flash.view.kit.setting(mut v, "accent", l, "Couleur", "$ink, pour ta voix$rest", 190.0) { mut v => accents(mut v, s, l) }
+        flash.view.kit.setting(mut v, "accent", l, "Couleur", "$ink, pour ta voix et les boutons.", 230.0) { mut v => accents(mut v, s, l) }
     }
     let meter: u64 = if s.s.meter_style == "bar" { 1u64 } else { 0u64 }
     let meters = flash.view.looks.segments(mut v, l, ["Tracé", "Barre"])
@@ -676,11 +665,11 @@ fn accents(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
     v.row("accents", ui.Box { gap: 10.0 }) { mut v =>
         for i in 0..n {
             let on = i == current
-            let c = flash.view.theme.Theme.new(t.style, t.dark, all[i].id).accent
-            let ring = v.style(ui.Style { radius: 15.0, border_w: 2.0, border: .Some(if on { c } else { ui.Color.clear() }) })
+            let c = flash.view.theme.Theme.new(t.style, t.dark, all[i].id)
+            let ring = v.style(ui.Style { radius: 15.0, border_w: 2.0, border: .Some(if on { c.rim } else { ui.Color.clear() }) })
             let key = if on { "on" } else { all[i].id }
             v.col(key, ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, style: ring, align: .Center, justify: .Center }) { mut v =>
-                let dot = v.style(ui.Style { bg: .Some(c), radius: 10.0 })
+                let dot = v.style(ui.Style { bg: .Some(c.fill), radius: 10.0, border_w: 1.5, border: .Some(c.rim) })
                 v.rect("dot", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, style: dot })
             }
             v.on_click(.Change(.Accent(all[i].id.clone())))
