@@ -36,15 +36,15 @@ priv fn key(mut sc: ui.Scene<flash.view.Msg>, mut s: flash.view.Ui, k: ui.KeyIn,
 }
 
 /// Sans hôte, `ui` compte 0,6 fois le corps par signe : la phrase du
-/// démarrage passerait à trois lignes qu'elle n'a pas à l'écran. 0,46, c'est
-/// la mesure d'Andika.
+/// démarrage passerait à trois lignes qu'elle n'a pas à l'écran. 0,48, c'est
+/// la mesure d'Inter.
 priv layer Narrow(): ui.engine.MeasureTextHost {
     fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
         let signs = 0u64
         for b in text {
             if b < 128u8 || b >= 192u8 { signs += 1u64 }
         }
-        signs.to_f32() * size_pt * 0.46
+        signs.to_f32() * size_pt * 0.48
     }
 }
 
@@ -82,22 +82,25 @@ priv fn at_step(s: flash.view.Ui, want: flash.view.Step) -> bool {
 /// Essayer les apparences au clavier : le focus et les aperçus restent en
 /// place quand toute la page change autour d'eux.
 test "looks_are_tried_without_losing_ones_place" {
-    let s = demo("welcome-look", "cahier", "light")
+    let s = demo("welcome-look", "net", "light")
     let sc = open(s, 1040.0, 720.0)
     let none = ui.Mods {}
-    let before = top(sc, "net")
+    let before = top(sc, "contraste")
     assert before > 0.0
     for _ in 0..6 {
         if on_a_card(sc) { break }
         key(mut sc, mut s, .Tab, none)
     }
     key(mut sc, mut s, .Right, none)
-    assert s.s.look == "net"
-    // La carte prise s'appelle « on » : c'est maintenant celle de Net.
+    assert s.s.look == "contraste"
+    // La carte prise s'appelle « on » : c'est maintenant celle de Contraste.
     let moved = top(sc, "on") - before
     assert moved > -2.0 && moved < 2.0
+    // Le focus a suivi : la flèche suivante revient à Net.
+    assert on_a_card(sc)
     key(mut sc, mut s, .Right, none)
-    // Le focus a suivi.
+    assert s.s.look == "net"
+    key(mut sc, mut s, .Left, none)
     assert s.s.look == "contraste"
     assert at_step(s, .Look)
 }
@@ -105,13 +108,12 @@ test "looks_are_tried_without_losing_ones_place" {
 /// Le 2026-12-26, la fin de l'introduction glissait et sautait d'une étape à
 /// l'autre.
 test "end_of_introduction_stays_still" {
-    let looks = ["cahier", "net", "contraste"]
+    let looks = ["net", "contraste"]
     let widths: [f32; 2] = [1040.0, 680.0]
     let heights: [f32; 2] = [720.0, 520.0]
     for look in looks {
         for size in 0..2u64 {
             let about: f32 = 0.0
-            let acts: f32 = 0.0
             let first = true
             for scene in ["welcome-say", "welcome-said", "welcome-order", "welcome-start", "welcome-end"] {
                 let s = demo(scene, look, "light")
@@ -129,14 +131,12 @@ test "end_of_introduction_stays_still" {
                     let _ = sc.step_host_text_measured_with(s, mut sh, ht, draw)
                 }
                 let a = top(sc, "about")
-                let b = if look == "cahier" { top(sc, "acts") } else { 0.0 }
                 if first {
                     about = a
-                    acts = b
                     first = false
                 }
                 assert a > 0.0
-                assert a == about && b == acts
+                assert a == about
             }
         }
     }
@@ -184,7 +184,7 @@ priv fn refused(s: flash.view.Ui) -> bool {
 /// Le 2026-12-27, le micro était coupé dans les Réglages et la page disait
 /// « Je n'entends rien » : elle dit le refus, puis repart toute seule.
 test "a_refused_microphone_is_named_and_recovers" {
-    let s = demo("welcome-hello", "cahier", "light")
+    let s = demo("welcome-hello", "net", "light")
     s.probing = true
     let _ = flash.view.update(mut s, .ProbeFailed(flash.core.MIC_REFUSED.clone()))
     assert at_step(s, .Mic) && refused(s)
@@ -207,7 +207,7 @@ test "a_refused_microphone_is_named_and_recovers" {
 /// Le 2026-12-27, « Ouvrir le micro » n'avançait jamais : l'app ne faisait
 /// battre la page que pour le test des réglages.
 test "a_voice_moves_the_introduction_past_the_microphone" {
-    let s = demo("welcome-mic", "cahier", "light")
+    let s = demo("welcome-mic", "net", "light")
     assert at_step(s, .Mic) && !s.listens()
     let _ = flash.view.update(mut s, .Welcome(.Listen))
     assert s.listens()
@@ -235,7 +235,7 @@ priv fn asked_for(fx: Vec<flash.view.Effect>) -> str {
 test "one_click_brings_everything_the_app_needs_to_act" {
     let head = flash.view.catalog.PILOT_FILE
     let voice = flash.view.catalog.SUGGESTED[0]
-    let s = demo("welcome", "cahier", "light")
+    let s = demo("welcome", "net", "light")
     assert at_step(s, .Model) && s.lacks_head()
     assert asked_for(flash.view.update(mut s, .Welcome(.Begin))) == voice
     let _ = flash.view.update(mut s, .DownloadStarted { repo: "r", id: voice.clone() })
@@ -265,11 +265,11 @@ test "one_click_only_fetches_what_is_missing" {
 
 /// Fermée avant la fin, l'introduction laisse un bouton sur la page d'accueil.
 test "an_unfinished_installation_is_one_click_away" {
-    let s = demo("unfinished", "cahier", "light")
+    let s = demo("unfinished", "net", "light")
     let sc = open(s, 1040.0, 720.0)
     assert at(sc, "finish") is .Some(_)
     assert asked_for(flash.view.update(mut s, .FinishSetup)) == flash.view.catalog.PILOT_FILE
     // En route, un second clic n'en lance pas un autre.
-    let going = demo("finishing", "cahier", "light")
+    let going = demo("finishing", "net", "light")
     assert asked_for(flash.view.update(mut going, .FinishSetup)) == ""
 }

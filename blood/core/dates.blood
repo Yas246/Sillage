@@ -91,7 +91,7 @@ pub fn day(t: flash.core.Local, today: flash.core.Local) -> str {
     }
 }
 
-/// « Samedi 26 décembre », comme en haut d'une page de cahier.
+/// « Samedi 26 décembre ».
 pub fn date(t: flash.core.Local) -> str {
     let index = ((days(t.year, t.month, t.day) % 7) + 7) % 7
     let weekday: str = DAYS[index.to_u64()].clone()

@@ -302,7 +302,7 @@ fn sheet_head(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, title: str
     let about_w = width - l.pad() * 2.0 - 16.0 - do_w
     v.row("read-head", ui.Box { gap: 16.0, align: .Center, pad: ui.Insets { left: l.pad(), top: 10.0, right: l.pad(), bottom: 12.0 } }) { mut v =>
         v.col("about", ui.Box { w: .Fixed { pt: about_w }, gap: 2.0 }) { mut v =>
-            flash.view.kit.para(mut v, "title", title, t.hand(20.0, 32.0), t.ink, about_w)
+            flash.view.kit.para(mut v, "title", title, t.display(16.7, 32.0), t.ink, about_w)
             v.describe_heading()
             flash.view.kit.para(mut v, "size", about, t.number(), t.muted, about_w)
         }
@@ -493,8 +493,8 @@ fn live(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
         .None => 0u64
     }
     let time = clock(elapsed)
-    let font = t.hand(24.0, 44.0)
-    let time_w = v.measure_text(time, font) + 2.0
+    let font = t.display(20.0, 44.0)
+    let time_w = std.f32.ceil(v.measure_text(time, font)) + 2.0
     // Ta voix, à côté du temps : la preuve que ça écoute. Sa place est gardée
     // pendant les silences.
     let voice_w = std.num.min<f32>(std.num.max<f32>(l.width * 0.14, 76.0), 180.0)

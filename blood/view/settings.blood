@@ -77,14 +77,13 @@ fn open_at(current: u64, steps: u64) -> flash.view.Msg {
 fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
     let room: f32 = 10.0
-    let edge: f32 = if t.ruled() { 0.0 } else { t.edge }
     let current = index_of(s.tab)
-    v.col("parts", ui.Box { w: .Fixed { pt: LIST - edge }, h: .Fill, gap: 2.0, pad: ui.Insets { left: l.pad() - room, top: 17.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+    v.col("parts", ui.Box { w: .Fixed { pt: LIST - t.edge }, h: .Fill, gap: 2.0, pad: ui.Insets { left: l.pad() - room, top: 17.0, right: 8.0, bottom: 0.0 } }) { mut v =>
         for i in 0..TABS {
             let (tab, name, _, icon) = part_at(i)
             let on = tab == s.tab
             let ink = if on { t.ink } else { t.muted }
-            let fill = if !on { ui.Color.clear() } else if t.ruled() { t.hover } else { t.picked(t.page) }
+            let fill = if on { t.picked(t.page) } else { ui.Color.clear() }
             let st = v.style(ui.Style {
                 bg: .Some(fill), hover_bg: .Some(if on { fill } else { t.hovered(t.page) }), radius: t.round,
             })
@@ -100,10 +99,8 @@ fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
             v.describe_click_label(name)
         }
     }
-    if edge > 0.0 {
-        let line = v.style(ui.Style { bg: .Some(t.line) })
-        v.rect("divider", ui.Box { w: .Fixed { pt: edge }, h: .Fill, style: line })
-    }
+    let line = v.style(ui.Style { bg: .Some(t.line) })
+    v.rect("divider", ui.Box { w: .Fixed { pt: t.edge }, h: .Fill, style: line })
 }
 
 /// Les mêmes en ligne, quand la fenêtre est étroite.
@@ -836,7 +833,7 @@ fn help(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
 fn log(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
     // Le journal s'aligne : chasse fixe, comme dans l'app d'origine.
-    let font = ui.Font { face: ui.FACE_MONO, ..t.ui_font(11.5, 17.0, 400u32) }
+    let font = ui.Font { face: ui.FACE_MONO, ..flash.view.theme.ui_font(11.5, 17.0, 400u32) }
     let width = l.inner() - t.inset * 2.0
     let from = if s.logs.len() > 8u64 { s.logs.len() - 8u64 } else { 0u64 }
     v.col("lines", ui.Box { pad: ui.Insets { left: t.inset, top: 14.0, right: t.inset, bottom: 10.0 } }) { mut v =>

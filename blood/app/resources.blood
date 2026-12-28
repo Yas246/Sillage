@@ -4,15 +4,12 @@ namespace flash.app
 
 pub struct Resources {
     pub fonts: str
-    /// Les polices propres à `view` (`FontFace.local`).
-    pub local_fonts: str
     pub icons: str
 }
 
 pub fn Resources.bundle(contents: str) -> Resources {
     let base = std.path.join(contents, "Resources")
-    let fonts = std.path.join(base, "fonts")
-    Resources { fonts: fonts.clone(), local_fonts: move fonts, icons: std.path.join(base, "icons") }
+    Resources { fonts: std.path.join(base, "fonts"), icons: std.path.join(base, "icons") }
 }
 
 /// Sur Windows, tout est à côté du programme : `ZeDriver/zedriver.exe` et
@@ -30,7 +27,6 @@ priv fn beside(exe: str) -> Option<str> needs { std.sys.Fs } {
 pub fn Resources.workspace(root: str) -> Resources {
     Resources {
         fonts: std.path.join(root, "app/assets/fonts"),
-        local_fonts: std.path.join(root, "view/fonts"),
         icons: std.path.join(root, "app/assets/icons"),
     }
 }
@@ -78,7 +74,7 @@ pub fn Resources.find() -> Resources needs { flash.mac.Mac, std.sys.Fs, std.sys.
 }
 
 pub fn Resources.font(r: Resources, face: flash.view.theme.FontFace) -> str {
-    std.path.join(if face.local { r.local_fonts } else { r.fonts }, face.file)
+    std.path.join(r.fonts, face.file)
 }
 
 pub fn Resources.icon(r: Resources, state: flash.core.SystemState) -> str {

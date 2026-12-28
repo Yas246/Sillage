@@ -145,8 +145,8 @@ fn now(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look)
 /// ce que `under` dessine sur la largeur donnée.
 fn lead(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, name: str, size: Option<u64>, about: str, label: str, move go: Option<flash.view.Msg>, under: |mut ui.View<flash.view.Msg>, f32| -> ()) {
     let t = l.t
-    let big = t.title()
-    if !t.ruled() { big = ui.Font { size_pt: big.size_pt * 0.86, ..big } }
+    let title = t.title()
+    let big = ui.Font { size_pt: title.size_pt * 0.86, ..title }
     let inside = l.inner() - t.inset * 2.0
     let narrow = l.width < 640.0
     let go_w = if label.len() > 0u64 { v.measure_text(label, t.strong()) + 28.0 } else { 0.0 }
@@ -231,7 +231,7 @@ fn compare(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
             let cols: Option<Columns> = match columns(l) {
                 .None => Option.None
                 .Some(c) => {
-                    // La cursive élargit « Télécharger » : la colonne suit.
+                    // Contraste élargit « Télécharger » : la colonne suit.
                     let extra = std.num.max<f32>(flash.view.kit.button_width(mut v, l, "Télécharger") + 2.0 - c.action, 0.0)
                     Option.Some(Columns { name: c.name - extra, action: c.action + extra, ..c })
                 }
@@ -295,9 +295,8 @@ fn level(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, at: Level, widt
         flash.view.kit.para(mut v, "word", at.word, t.small(), if at.rank > 0u8 { t.ink } else { t.muted }, width)
         if at.rank > 0u8 {
             v.row("notches", ui.Box { gap: 2.0 }) { mut v =>
-                let radius: f32 = if t.ruled() { 0.0 } else { 1.0 }
-                let full = v.style(ui.Style { bg: .Some(t.ink), radius })
-                let none = v.style(ui.Style { bg: .Some(off), radius })
+                let full = v.style(ui.Style { bg: .Some(t.ink), radius: 1.0 })
+                let none = v.style(ui.Style { bg: .Some(off), radius: 1.0 })
                 for i in 0u64..5u64 {
                     v.row_ix(i, ui.Box { w: .Hug }) { mut v =>
                         v.rect("notch", ui.Box { w: .Fixed { pt: 11.0 }, h: .Fixed { pt: 4.0 }, style: if i < at.rank.to_u64() { full } else { none } })
@@ -360,7 +359,7 @@ fn name(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.Ca
 fn control_width(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry) -> f32 {
     let t = l.t
     if active(s, m) { return 22.0 + v.measure_text("Actif", t.strong()) }
-    let font = t.ui_font(13.0, 18.0, 500u32)
+    let font = flash.view.theme.ui_font(13.0, 18.0, 500u32)
     // 24 de marges et 2 de bord.
     if m.installed { return v.measure_text("Utiliser", font) + 26.0 }
     if s.download_of(m.info.id) is .Some(at) {
@@ -451,7 +450,7 @@ fn marks(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.C
 fn pair(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, label: str, at: Level, width: f32) {
     let t = l.t
     let taken = v.measure_text(label, t.small()) + 10.0
-    // « Ponctuation » doit tenir entier, même en cursive agrandie.
+    // « Ponctuation » doit tenir entier, même agrandi.
     let room = width - taken
     for word in at.word.split(" ") { room = std.num.max<f32>(room, v.measure_text(word, t.small()) + 1.0) }
     v.row(key, ui.Box { w: .Fixed { pt: taken + room }, gap: 10.0 }) { mut v =>

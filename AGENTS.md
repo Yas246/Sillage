@@ -136,14 +136,14 @@ certaines notes ci-dessous citent.
 - **Aucun modèle dans le binaire ni dans l'installeur** (2026-12-26). La
   personne télécharge le sien, pour qu'on puisse en proposer plusieurs. Le
   premier lancement montre `models::SUGGESTED`, le conseillé en tête.
-- **Le cahier d'écolier** (2026-12-26), aujourd'hui une des trois apparences. Le premier essai, sombre avec une barre
-  latérale et un accent vif, a été refusé : trop vu. Le jour, une page Seyès,
-  la marge rouge et l'encre ; la nuit, l'ardoise et la craie. La voix s'écrit en
-  boucles, puis les mots les remplacent. Pas de lueur, pas de dégradé, pas de
-  cartes empilées. TerpPilot est la référence à dépasser, pas à copier.
-- **Dans Cahier, la cursive est réservée** à ce qui est dicté, à la date et aux titres.
-  Andika sert à tout le reste. Le texte cursif repose toujours sur une ligne
-  (`theme::baseline`, et 2,916 interlignes dans `global.css`).
+- **Deux apparences : Net, par défaut, et Contraste.** Le thème papier (« Cahier »,
+  2026-12-26) a été retiré le 28 décembre 2026 à la demande d'Alade, avec ses lignes,
+  sa cursive et ses polices : n'en remets rien dans l'app. Qui l'avait choisi retrouve
+  l'app en Net. Pas de lueur, pas de dégradé, pas de cartes empilées. TerpPilot est la
+  référence à dépasser, pas à copier.
+- **L'icône est la voix en points blancs sur un carré bleu** `#3B5BF0` (2026-12-28), le
+  dessin de Net. Pas de flèche de curseur : un concurrent a déjà un disque bleu à flèche
+  blanche. Elle est dessinée dans `website/icons.mjs` et, pour l'app, `view/guide.blood`.
 - **La bande par-dessus les apps** laisse passer les clics et ne prend jamais
   le clavier. Elle ne se déplace donc pas à la souris : six places au choix.
 - **Le texte est prêt à l'arrêt** (2026-12-26). `app/src/ahead.rs` transcrit à
@@ -248,11 +248,10 @@ certaines notes ci-dessous citent.
 - **Un agent se branche par `zedriver mcp`** (`pilot/bridge.rs`). Fermé par
   défaut (« Laisser un agent piloter »). Lancé par l'app, l'agent n'a que nos
   outils. Avec lui, le texte à l'écran quitte le Mac : les Réglages le disent.
-- **L'apparence se choisit** (2026-12-26). Le cahier ne plaira pas à tout le
-  monde : l'introduction demande « quelle apparence ? », juste après « Commencer ». La
-  structure des pages est la même partout, professionnelle ; une apparence ne
-  change que les écritures, les couleurs, les surfaces et le dessin de la voix. `theme::Style` : Cahier (par défaut,
-  en premier), Net, Contraste.
+- **L'apparence se choisit** (2026-12-26). L'introduction demande « quelle
+  apparence ? », juste après « Commencer ». La structure des pages est la même partout,
+  professionnelle ; une apparence ne change que les écritures, les couleurs, les
+  surfaces et le dessin de la voix (`flash.view.theme.Style`).
 - **Pas de gros boutons** (2026-12-26). Le bouton principal fait 32 points de
   haut, comme les autres commandes : c'est sa couleur qui le distingue.
 - **Net ressemble à Hex** (2026-12-26, github.com/anomalyco/hex) : fond profond,
@@ -323,8 +322,8 @@ ferme-la aussitôt.
 dix demandes au modèle dans un faux Mac ; il en faut huit. À relancer après toute
 retouche de la consigne, des gestes ou du modèle.
 
-`cargo test --lib` rend chaque scène en trois apparences, trois tailles et deux thèmes. Après une
-retouche visuelle, regarde vraiment l'écran (`--snap`, voir le README) en clair,
+`blood test view` rend chaque scène en deux apparences, trois tailles et deux thèmes. Après une
+retouche visuelle, regarde vraiment l'écran (`snap`, voir `blood/view/README.md`) en clair,
 en sombre et en 680 x 520.
 
 `website/src/site.ts` porte les liens des fichiers réellement servis : à changer au

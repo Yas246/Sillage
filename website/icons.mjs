@@ -3,26 +3,29 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
-import { loopPath } from "./src/loops.ts";
 
 const APP = new URL("../blood/app/assets/icons/", import.meta.url).pathname;
 const SITE = new URL("./public/", import.meta.url).pathname;
-const PAPER = "#fdfdfe";
+/** Ta voix, une colonne par instant : le nombre de points de chacune. */
+const VOICE = [3, 7, 1, 5, 3];
+const SILENCE = [1, 1, 1, 1, 1];
 
-/** Une page de cahier : réglure, marge rouge, deux boucles à l'encre. */
-function page(ink, { small = false, margin = "#e4576e", line = "#b4aedc" } = {}) {
-  const u = small ? 104 : 88;
-  const base = small ? 372 : 356;
-  const x = small ? 172 : 176;
-  const fine = small ? "" : [1, 2, 3].map((i) => `<path d="M0 ${base - u * i}H512" stroke="#d3def0" stroke-width="7"/>`).join("");
+/** Un carré arrondi plein, et la voix en points blancs, comme dans l'app.
+ *  Petit, les points se touchent et tombent sur la grille de 16 pixels. */
+function mark(fill, { small = false, voice = VOICE } = {}) {
+  const across = small ? 96 : 84;
+  const down = small ? 64 : 52;
+  const dot = small ? 62 : 42;
+  const dots = voice.flatMap((count, col) =>
+    Array.from({ length: count }, (_, row) => {
+      const x = 256 + (col - (voice.length - 1) / 2) * across;
+      const y = 256 + (row - (count - 1) / 2) * down;
+      return `<circle cx="${x}" cy="${y}" r="${dot / 2}"/>`;
+    }),
+  );
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <clipPath id="r"><rect width="512" height="512" rx="112"/></clipPath>
-  <g clip-path="url(#r)">
-    <rect width="512" height="512" fill="${PAPER}"/>${fine}
-    <path d="M0 ${base}H512" stroke="${line}" stroke-width="${small ? 26 : 12}"/>
-    <path d="M${small ? 104 : 116} 0V512" stroke="${margin}" stroke-width="${small ? 34 : 18}"/>
-    <path transform="translate(${x} ${base - u * 2.6}) scale(${u})" d="${loopPath([0.98, 0.3], 2.6)}" fill="none" stroke="${ink}" stroke-width="${small ? 0.42 : 0.36}" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
+  <rect width="512" height="512" rx="112" fill="${fill}"/>
+  <g fill="#fff">${dots.join("")}</g>
 </svg>`;
 }
 
@@ -47,9 +50,9 @@ function ico(images) {
   return Buffer.concat([head, ...images.map((i) => i.data)]);
 }
 
-const BLUE = "#1f3fb0";
-const big = page(BLUE);
-const small = page(BLUE, { small: true });
+const BLUE = "#3b5bf0";
+const big = mark(BLUE);
+const small = mark(BLUE, { small: true });
 const art = (size) => png(size <= 64 ? small : big, size);
 
 writeFileSync(`${SITE}mark.svg`, big);
@@ -58,7 +61,7 @@ const sizes = await Promise.all([16, 24, 32, 48, 64, 128, 256].map(async (size) 
 writeFileSync(`${APP}icon.ico`, ico(sizes));
 writeFileSync(new URL("./public/favicon.ico", import.meta.url), ico(sizes.slice(0, 4)));
 
-const tray = { normal: small, rec: page("#c2142f", { small: true }), pause: page("#8a8fa3", { small: true, margin: "#c9ccd8", line: "#d9dbe4" }) };
+const tray = { normal: small, rec: mark("#c2142f", { small: true }), pause: mark("#6b7080", { small: true, voice: SILENCE }) };
 for (const [name, svg] of Object.entries(tray)) {
   writeFileSync(`${APP}tray-${name}.png`, await png(svg, 64));
 }

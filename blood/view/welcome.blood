@@ -2,7 +2,7 @@
 /// `welcome_page.blood` (`flash.view.welcome.view`).
 namespace flash.view
 
-/// Boucles écrites avant de croire qu'une voix, pas un clic, a parlé.
+/// Syllabes entendues avant de croire qu'une voix, pas un clic, a parlé.
 const VOICED: u64 = 3
 /// Sans un son au bout de ce temps, on propose un autre micro.
 pub const DEAF_MS: u64 = 6000
@@ -251,7 +251,7 @@ pub fn Ui.on_accepted(mut ui: Ui) {
     if w.refused { ui.learn { mut w => w.refused = false } }
 }
 
-/// Le stylo vient d'écrire une boucle de plus.
+/// La voix vient de se dessiner un peu plus.
 pub fn Ui.on_voice(mut ui: Ui) {
     if same_step(ui.step(), Option.Some(Step.Mic)) && ui.probe.voiced() >= VOICED {
         ui.learn { mut w => w.voiced = true }

@@ -23,7 +23,7 @@ pub const SCENES: [str; 62] = [
 pub const LAST_SCENE: str = "help"
 
 /// L'état de la scène `name` avec l'apparence, le thème (`light`, `dark`) et
-/// l'encre demandés. `.None` : scène inconnue.
+/// la couleur demandés. `.None` : scène inconnue.
 pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view.Ui> {
     let s = base(look, theme, accent)
     match name {

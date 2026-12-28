@@ -11,7 +11,7 @@ The interface, on Blood's `ui` package. A view reads `Ui` and emits `Msg`.
 | `change.blood` | `Change`: every setting a view can change |
 | `theme.blood` | looks, colours, fonts, `theme.fonts()` |
 | `kit.blood` | page frame, panels, setting rows, buttons, select, slider, keycaps… |
-| `icons.blood`, `stage.blood` | icons, voice drawing and ruled paper |
+| `icons.blood`, `stage.blood` | icons, voice drawing |
 | `shell.blood` | sidebar, page sheet, confirm dialog, toast. Entry: `flash.view.shell.view(v, s)` |
 | `home.blood` | home page, done |
 | `history`, `sessions`, `settings`, `welcome_page` `.blood` | **placeholders** ("Page pas encore portée") |
@@ -34,14 +34,14 @@ blood build flash.snap.main -o snap-view
 ```
 
 Then add the scene names to `DONE` in `ui_tests.blood`: `blood test view`
-lays each one out in 3 looks x 2 themes x 2 sizes and runs `ui.lint_layout`.
+lays each one out in 2 looks x 2 themes x 2 sizes and runs `ui.lint_layout`.
 
 Kit widths: `para(…, width)` wraps at `width`, which must be what is really
 free. `setting(…, control_w, control)` needs the control's width (36 switch,
 200 select or slider, 0 none).
 
 Without `--headless-render` it refuses to start. It runs from the workspace root
-(fonts in `app/assets/fonts` and `view/fonts`). `snap/` is its own package.
+(fonts in `app/assets/fonts`). `snap/` is its own package.
 The references are `refshots/<look>-<theme>-<WxH>-<scene>.png` (2x).
 
 ## Msg and Effect
@@ -52,7 +52,7 @@ The references are `refshots/<look>-<theme>-<WxH>-<scene>.png` (2x).
 - `update(mut ui, move msg) -> Vec<Effect>`; the app runs each effect and answers
   with a `Msg`. Need something new? Add a variant in `state.blood`, never a system call.
 
-The app must: register `theme.fonts()` (`local: true` ones live in `view/fonts`),
+The app must: register `theme.fonts()`,
 set `font_features` once the window is open, call `Ui.new` then `Ui.attach`,
 set `now_ms` and `system_dark`, fill `Dictation.at` with local time, map key
 events to `Msg.CaptureKey`, file hover/drop to `Msg.Dropping`/`Msg.Transcribe`
@@ -65,11 +65,11 @@ events to `Msg.CaptureKey`, file hover/drop to `Msg.Dropping`/`Msg.Transcribe`
   dark. Precompose with `theme.over(bg, fg, a)`, or use `theme.linear_alpha`.
 - **The Mac host ignores `line_height` on text that wraps by itself.** Use
   `kit.para` / `kit.wrapped` and give them the *real* available width.
-- **It ignores `letter_spacing`.** `theme.hand` shrinks the size instead.
+- **It ignores `letter_spacing`.** `theme.display` shrinks the size instead.
 - **A button taller than 2.2 × its font size wraps its label** and pins it to the
   top. Give it vertical padding (see `kit.button_sized`).
-- **A variable font loaded from a file opens at its first instance** (Thin for
-  Playwrite), and `weight` is ignored. Ship a static instance.
+- **A variable font loaded from a file opens at its first instance** (often
+  Thin), and `weight` is ignored. Ship a static instance.
 - A border takes no layout space. Do not pad by the border width.
 - Text in a box of fixed height is cut with "…". There is no `max_lines`
   (use `kit.clamp`), no flex-wrap, no negative margin, no absolute position

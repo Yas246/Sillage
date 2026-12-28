@@ -1,9 +1,8 @@
 /// Les pages de l'introduction (ui/welcome.rs). La logique des étapes est dans
 /// `welcome.blood`.
 ///
-/// Un clic d'abord : tout se télécharge pendant qu'on règle le reste. Le cahier se
-/// remplit ligne après ligne ; ailleurs, les étapes tiennent dans la
-/// navigation (`rail`) et ta voix s'écrit dans un champ (`field`).
+/// Un clic d'abord : tout se télécharge pendant qu'on règle le reste. Les étapes
+/// tiennent dans la navigation (`rail`) et ta voix s'écrit dans un champ (`field`).
 ///
 /// Une étape remplace l'autre d'un coup : fondues ou glissées, leurs phrases
 /// se liraient l'une sur l'autre.
@@ -12,7 +11,7 @@ namespace flash.view.welcome
 const DOES: str = "Tu dis ce que tu veux, ZeDriver le fait dans tes apps."
 /// La calculatrice est sur toutes les machines, et l'ouvrir ne dérange rien.
 const ORDER: str = "Ouvre la calculatrice"
-/// Hauteur de ligne du titre hors du cahier.
+/// Hauteur de ligne du titre.
 const HEAD: f32 = 36.0
 
 @derive(Copy)
@@ -22,7 +21,7 @@ enum Mark {
     Skipped
 }
 
-/// Une ligne déjà écrite : cochée, ou ce qui la remplace dans la marge.
+/// Une étape faite : ce qu'elle a donné, et sa marque.
 struct Written {
     key: str
     words: str
@@ -129,9 +128,6 @@ priv fn percent_of(f: f32) -> str {
     "$n %"
 }
 
-/// Un interligne du cahier.
-priv fn unit(l: flash.view.kit.Look) -> f32 { if l.width < 640.0 { 12.0 } else { 15.0 } }
-
 /// Le nom des étapes, pour la navigation : ce qui reste à faire se voit.
 fn steps(s: flash.view.Ui) -> Vec<Named> {
     let all: Vec<Named> = [
@@ -147,15 +143,16 @@ fn steps(s: flash.view.Ui) -> Vec<Named> {
     all
 }
 
-/// Le blanc au-dessus du titre, hors du cahier. À l'étape de l'apparence, il
-/// met les aperçus exactement où le cahier les met.
+/// Le blanc au-dessus du titre. À l'étape de l'apparence il est petit en fenêtre
+/// basse : les aperçus et « Continuer » tiennent sans défiler.
 priv fn clear(l: flash.view.kit.Look, now: flash.view.Step, height: f32) -> f32 {
-    let u = unit(l)
-    let same = u * 12.0 + (1.0 / flash.view.theme.X_HEIGHT * 0.4715 * u) * 0.5 + 20.0 - HEAD - 10.0
-    if now == .Look { same } else { std.num.min<f32>(std.num.max<f32>(height * 0.2, same), 180.0) }
+    let low = height < 640.0
+    if now == .Look { return if low { 60.0 } else { 160.0 } }
+    let least: f32 = if l.width < 640.0 { 124.0 } else { 160.0 }
+    std.num.min<f32>(std.num.max<f32>(height * 0.2, least), 180.0)
 }
 
-/// `height` : hauteur de la fenêtre. Les trois apparences partagent la même
+/// `height` : hauteur de la fenêtre. Les deux apparences partagent la même
 /// colonne, à la même place : changer d'apparence ne déplace rien sous le
 /// pointeur et garde le focus.
 pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, height: f32) {
@@ -173,192 +170,50 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
                 v.rect("page", ui.Box { w: .Fixed { pt: l.width }, h: .Fill, style: st })
             }
         }
-        // Le défilement s'arrête avant le bord de la fenêtre : au ras du
-        // panneau, et de deux points dans le cahier. Un défilement qui remplit
-        // toute la fenêtre passe pour non rogné.
+        // Le défilement s'arrête avant le bord de la fenêtre, même sans panneau :
+        // celui qui remplit toute la fenêtre passe pour non rogné.
         let below = std.num.max<f32>(t.gutter, 2.0)
         v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: below } }) { mut v =>
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-                head(mut v, s, w, now, l, nav, height)
-                v.col(step_key(now), ui.Box { gap: 20.0, pad: ui.Insets { left: nav + pad, top: if t.ruled() { 20.0 } else { 0.0 }, right: pad + t.gutter, bottom: 28.0 } }) { mut v =>
-                    if t.ruled() {
+                skip(mut v, now, l, clear(l, now, height))
+                v.col(step_key(now), ui.Box { gap: 20.0, pad: ui.Insets { left: nav + pad, top: 0.0, right: pad + t.gutter, bottom: 28.0 } }) { mut v =>
+                    v.col("intro", ui.Box { gap: 10.0 }) { mut v =>
+                        // La promesse, montrée : une voix, puis ses mots.
+                        if now == .Model { sample(mut v, "voice", l, 13.0) }
+                        flash.view.kit.para(mut v, "words", words(s, w, now), t.display(25.0, HEAD), t.ink, cw)
+                        v.describe_heading()
                         about(mut v, s, w, now, l, cw)
-                    } else {
-                        // Hors du cahier, la voix et la phrase n'ont pas de ligne
-                        // où se poser : la phrase est un titre.
-                        v.col("intro", ui.Box { gap: 10.0 }) { mut v =>
-                            if now == .Model { sample(mut v, "voice", l, 13.0) }
-                            let font = t.hand(30.0, HEAD)
-                            flash.view.kit.para(mut v, "words", words(s, w, now), font, t.ink, cw)
-                            v.describe_heading()
-                            about(mut v, s, w, now, l, cw)
-                        }
-                        field(mut v, s, w, now, l, cw)
                     }
+                    field(mut v, s, w, now, l, cw)
                     acts(mut v, s, w, now, l, cw)
                 }
             }
         }
-        if !t.ruled() { rail(mut v, s, l, w, now, nav, height) }
+        rail(mut v, s, l, w, now, nav, height)
     }
 }
 
-/// La page du cahier ou le blanc, et « Passer l'introduction » dans son coin.
-fn head(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, nav: f32, height: f32) {
-    let t = l.t
-    let width = v.width()
-    let high = if t.ruled() { sheet_height(s, w, now, l, height) } else { clear(l, now, height) }
-    v.stack("head", ui.Box { h: .Fixed { pt: high } }) { mut v =>
-        if t.ruled() {
-            sheet(mut v, s, w, now, l, nav, height, width, high)
-        }
-        v.col("skip", ui.Box { align: .End, pad: ui.Insets { left: 0.0, top: 12.0, right: l.pad() - 12.0 + t.gutter, bottom: 0.0 } }) { mut v =>
-            if now != .End {
-                flash.view.kit.button(mut v, "skip", l, "Passer l'introduction", .GhostMuted, .Welcome(.Close))
-            }
+/// Le blanc au-dessus du titre, et « Passer l'introduction » dans son coin.
+fn skip(mut v: ui.View<flash.view.Msg>, now: flash.view.Step, l: flash.view.kit.Look, height: f32) {
+    v.col("head", ui.Box { h: .Fixed { pt: height }, align: .End, pad: ui.Insets { left: 0.0, top: 12.0, right: l.pad() - 12.0 + l.t.gutter, bottom: 0.0 } }) { mut v =>
+        if now != .End {
+            flash.view.kit.button(mut v, "skip", l, "Passer l'introduction", .GhostMuted, .Welcome(.Close))
         }
     }
 }
 
-/// Sous la page : une phrase.
+/// Sous le titre : une phrase.
 fn about(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
     let t = l.t
     let font = t.body()
     let width = std.num.min<f32>(560.0, cw)
-    v.col("about", ui.Box { w: .Fixed { pt: width }, min_h: font.line_height * 2.0 }) { mut v =>
+    // La même place dans les deux apparences tant qu'on choisit : la carte prise
+    // reste sous le pointeur.
+    let high: f32 = if now == .Look { 52.0 } else { font.line_height * 2.0 }
+    v.col("about", ui.Box { w: .Fixed { pt: width }, min_h: high }) { mut v =>
         flash.view.kit.para(mut v, "t", about_text(s, w, now), font, t.ink, width)
     }
     v.describe_live_polite()
-}
-
-/// Les lignes que la page du cahier garde, et la place de celle qu'on écrit.
-struct Page {
-    done: Vec<Written>
-    live: u64
-}
-
-fn page_of(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, height: f32) -> Page {
-    let u = unit(l)
-    let line = u * 4.0
-    let font = l.t.hand(u / flash.view.theme.X_HEIGHT, line)
-    let inner = l.width - l.pad() * 2.0
-
-    // Dès qu'on parle pour de bon, une page neuve : la phrase et les boutons
-    // gardent leur place jusqu'à la fin.
-    let fresh = rank(now) >= rank(.Say)
-    let all: Vec<Written> = []
-    if !fresh {
-        all = written(s, w, now)
-    }
-    // Sa première phrase, en entier.
-    let whole: Option<u64> = if now == .Say && s.state == .Idle {
-        match w.said {
-            .Some(said) => {
-                let fits = std.num.max<f32>(inner / (font.size_pt * 0.5), 1.0).to_u64()
-                Option.Some(std.num.min<u64>(std.num.max<u64>(chars(said) / fits + 1u64, 2u64), 4u64))
-            }
-            .None => Option.None
-        }
-    } else {
-        Option.None
-    }
-    let live: u64 = if now == .Model { 2u64 } else {
-        match whole {
-            .Some(n) => n
-            .None => if fresh { 2u64 } else { 1u64 }
-        }
-    }
-    // La page défile comme un cahier : les plus vieilles lignes sortent par le
-    // haut quand la fenêtre est petite.
-    let room = std.num.max<f32>((height - 250.0) / line, 0.0).to_u64()
-    let most = std.num.max<u64>(room, live + 1u64)
-    let used = all.len() + live + 1u64
-    let extra = if used > most { used - most } else { 0u64 }
-    let done: Vec<Written> = []
-    for i in std.num.min<u64>(extra, all.len())..all.len() {
-        done.push(Written { key: all[i].key.clone(), words: all[i].words.clone(), mark: all[i].mark })
-    }
-    Page { done, live }
-}
-
-priv fn chars(s: str) -> u64 {
-    loop (i = 0u64, n = 0u64) {
-        if i >= s.len() { break n }
-        let b = s.byte(i)
-        continue(i + 1u64, if b >= 128u8 && b < 192u8 { n } else { n + 1u64 })
-    }
-}
-
-fn sheet_height(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, height: f32) -> f32 {
-    let u = unit(l)
-    let line = u * 4.0
-    let base = l.t.baseline(l.t.hand(u / flash.view.theme.X_HEIGHT, line))
-    let p = page_of(s, w, now, l, height)
-    line * (p.done.len() + p.live + 1u64).to_f32() + (base - line / 2.0) * 0.5
-}
-
-/// La page du cahier, qui se remplit ligne après ligne.
-fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, nav: f32, height: f32, width: f32, high: f32) {
-    let t = l.t
-    let u = unit(l)
-    let line = u * 4.0
-    let font = t.hand(u / flash.view.theme.X_HEIGHT, line)
-    let base = t.baseline(font)
-    let x = nav + l.pad()
-    let inner = l.width - l.pad() * 2.0
-    let p = page_of(s, w, now, l, height)
-    let day = t.hand(u * 1.35, line)
-    flash.view.stage.ruling(mut v, "ruling", t, width, high, u, base, true)
-    v.col("lines", ui.Box {}) { mut v =>
-        let top = std.num.max<f32>(base - t.baseline(day), 0.0)
-        v.col("day", ui.Box { h: .Fixed { pt: line }, pad: ui.Insets { left: x, top, right: 0.0, bottom: 0.0 } }) { mut v =>
-            flash.view.kit.txt(mut v, "t", flash.core.dates.date(s.today), day, t.muted)
-        }
-        for i in 0..p.done.len() {
-            v.stack(p.done[i].key, ui.Box { h: .Fixed { pt: line } }) { mut v =>
-                v.col("mark", ui.Box { pad: ui.Insets { left: 0.0, top: base - u * 2.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.row("at", ui.Box { w: .Fixed { pt: nav - 14.0 }, h: .Fixed { pt: u * 2.0 }, align: .Center, justify: .End }) { mut v =>
-                        match p.done[i].mark {
-                            .Tick => tick(mut v, "tick", t.margin, u)
-                            .Percent(f) => flash.view.kit.txt(mut v, "percent", percent_of(f), t.strong(), t.accent)
-                            .Skipped => {
-                                let st = v.style(ui.Style { bg: .Some(t.muted) })
-                                v.rect("dash", ui.Box { w: .Fixed { pt: u }, h: .Fixed { pt: 2.0 }, style: st })
-                            }
-                        }
-                    }
-                }
-                v.col("said", ui.Box { pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.col("words", ui.Box { w: .Fixed { pt: inner } }) { mut v =>
-                        flash.view.kit.line(mut v, "t", p.done[i].words, font, t.muted)
-                    }
-                }
-                if p.done[i].mark is .Percent(f) {
-                    // L'attente est une ligne qu'on repasse à l'encre.
-                    v.col("ink", ui.Box { pad: ui.Insets { left: x, top: base - 1.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                        let st = v.style(ui.Style { bg: .Some(t.accent), radius: 1.5 })
-                        v.rect("bar", ui.Box { w: .Fixed { pt: std.num.max<f32>(inner * f, 2.0) }, h: .Fixed { pt: 3.0 }, style: st })
-                    }
-                }
-            }
-        }
-        v.col("now", ui.Box { h: .Fixed { pt: line * p.live.to_f32() }, pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            v.col("in", ui.Box { w: .Fixed { pt: inner } }) { mut v => current(mut v, s, w, now, l, u, p.live) }
-        }
-    }
-}
-
-/// La coche du maître, d'un seul geste.
-fn tick(mut v: ui.View<flash.view.Msg>, key: str, color: ui.Color, u: f32) {
-    let side = u * 1.6
-    v.canvas(key, ui.Size { w: side, h: side }) { mut c, _ =>
-        let st = ui.canvas.StrokeStyle { width: std.num.max<f32>(u * 0.17, 2.0), ink: color, caps: ui.CAP_ROUND }
-        let xs: [f32; 6] = [0.0, 0.18, 0.5, 0.62, 0.95, 1.6]
-        let ys: [f32; 6] = [0.85, 0.98, 1.5, 1.42, 0.62, 0.0]
-        for i in 1..6u64 {
-            c.line(ui.canvas.Pt.new(xs[i - 1u64] * u, ys[i - 1u64] * u), ui.canvas.Pt.new(xs[i] * u, ys[i] * u), st)
-        }
-    }
 }
 
 /// La ligne que `write` dessine, dans la largeur de la page.
@@ -368,39 +223,7 @@ priv fn written_line(s: flash.view.Ui, l: flash.view.kit.Look, state: flash.core
     }
 }
 
-/// La ligne qu'on est en train d'écrire dans le cahier.
-fn current(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, u: f32, lines: u64) {
-    let speaking = s.state == .Recording || s.state == .Transcribing
-    let width = l.width - l.pad() * 2.0
-    let said = words(s, w, now)
-    if now == .Mic && w.listening is .Some(_) && !w.refused {
-        flash.view.stage.write(mut v, "live", written_line(s, l, .Recording, said, width, u, lines), s.probe)
-        return
-    }
-    if speaking && (now == .Say || now == .Order) {
-        flash.view.stage.write(mut v, "live", written_line(s, l, s.state, s.preview, width, u, lines), s.wave)
-        return
-    }
-    if now == .Model {
-        // La promesse, montrée : une voix, puis ses mots.
-        sample(mut v, "voice", l, u)
-        headline(mut v, "words", said, l, u, 1u64, width)
-        return
-    }
-    // Sa phrase prend la place de la consigne.
-    match w.said {
-        .Some(mine) => {
-            if now == .Say && s.model_ready() {
-                headline(mut v, "words", mine, l, u, lines, width)
-            } else {
-                headline(mut v, "words", said, l, u, lines, width)
-            }
-        }
-        .None => headline(mut v, "words", said, l, u, lines, width)
-    }
-}
-
-/// La consigne, la même dans les trois apparences.
+/// La consigne, la même dans les deux apparences.
 fn words(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
     match now {
         .Look => "Choisis ton apparence."
@@ -425,17 +248,7 @@ fn words(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
     }
 }
 
-fn headline(mut v: ui.View<flash.view.Msg>, key: str, said: str, l: flash.view.kit.Look, u: f32, lines: u64, width: f32) {
-    let font = l.t.hand(u / flash.view.theme.X_HEIGHT, u * 4.0)
-    if lines == 1u64 {
-        flash.view.kit.line(mut v, key, said, font, l.t.ink)
-    } else {
-        flash.view.kit.clamp(mut v, key, said, font, l.t.ink, width, lines)
-    }
-    v.describe_heading()
-}
-
-/// Une voix qui se dessine, dans l'écriture de l'apparence.
+/// Une voix qui se dessine, comme l'apparence la dessine.
 fn sample(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, u: f32) {
     let wave = flash.view.stage.Wave.sample(15u64)
     let line = flash.view.stage.Line {
@@ -444,7 +257,7 @@ fn sample(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, u: f
     flash.view.stage.write(mut v, key, line, wave)
 }
 
-/// Hors du cahier : le champ où ta voix, puis tes mots, s'écrivent. Il est là
+/// Le champ où ta voix, puis tes mots, s'écrivent. Il est là
 /// avant que tu parles, comme celui de l'app où tu dicteras.
 fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
     let U: f32 = 10.0
@@ -478,7 +291,7 @@ fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
                         .None => ""
                     }
                     v.col("said", ui.Box { min_h: U * 8.0, pad: ui.Insets.xy(0.0, 5.0) }) { mut v =>
-                        flash.view.kit.para(mut v, "t", said, t.hand(U / flash.view.theme.X_HEIGHT, 30.0), t.ink, inside)
+                        flash.view.kit.para(mut v, "t", said, t.dictated(U, 30.0), t.ink, inside)
                     }
                 } else {
                     flash.view.stage.write(mut v, "live", written_line(s, l, .Idle, "", inside, U, lines), s.wave)
@@ -488,8 +301,7 @@ fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
     }
 }
 
-/// Hors du cahier : les étapes, à la place et avec le dessin de la future
-/// navigation. Faites, elles disent leur résultat ; en fenêtre étroite il n'en
+/// Les étapes, à la place et avec le dessin de la future navigation. Faites, elles disent leur résultat ; en fenêtre étroite il n'en
 /// reste que les marques.
 fn rail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, w: flash.view.Welcome, now: flash.view.Step, nav: f32, height: f32) {
     let t = l.t
@@ -517,12 +329,7 @@ fn rail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
             }
             if !slim { flash.view.shell.signature(mut v, l, nav) }
         }
-        if t.gutter == 0.0 {
-            let st = v.style(ui.Style { bg: .Some(t.line) })
-            v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: nav - t.edge, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                v.rect("line", ui.Box { w: .Fixed { pt: t.edge }, h: .Fill, style: st })
-            }
-        }
+        if t.gutter == 0.0 { flash.view.shell.divider(mut v, t, nav) }
     }
 }
 
@@ -696,7 +503,7 @@ fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> 
         } else if deaf(s, w) {
             "Je n'entends rien pour l'instant. Essaie un autre micro, ou vérifie que ZeDriver a le droit de l'utiliser."
         } else {
-            "Ta voix se dessine : plus tu parles fort, plus le trait monte."
+            "Ta voix se dessine : plus tu parles fort, plus elle monte."
         }
         .Key => if capturing(s) {
             "Choisis les touches qui te vont. Échap pour garder les anciennes."

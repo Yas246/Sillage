@@ -1,6 +1,6 @@
 namespace flash.view.stage
 
-/// `n` syllabes au volume `rms` : combien de fois le stylo a écrit.
+/// `n` syllabes au volume `rms` : combien de fois le dessin a changé.
 priv fn say(mut w: Wave, rms: f32, n: u64) -> u64 {
     let wrote = 0u64
     for _i in 0..(n * STEPS) {
@@ -26,9 +26,9 @@ test "preview_replaces_and_only_its_tail_shows" {
     assert tail(std.text.repeat("x", 300u64), 50u64).len() == 50u64
 }
 
-test "syllables_write_and_silence_lifts_the_pen" {
+test "syllables_draw_and_a_silence_leaves_one_gap" {
     let w = Wave.new()
-    // le silence n'écrit rien
+    // le silence ne dessine rien
     assert say(mut w, 0.0, 4u64) == 0u64
     assert say(mut w, 0.08, 3u64) == 3u64
     // un seul espace par silence
@@ -45,7 +45,6 @@ test "syllables_write_and_silence_lifts_the_pen" {
     assert drawn(w.words(100u64)) == LATE
     w.rest()
     assert w.is_flat()
-    assert w.margin().len() == 0u64
     for i in 0..6 { assert w.recent[i] == FLOOR }
     assert Wave.height(1.0) == 1.0
 }
@@ -60,20 +59,4 @@ test "the_wave_is_what_the_mic_measured" {
     // En direct : maintenant d'abord, puis de plus en plus ancien.
     let live = w.recent
     assert live[0] == FLOOR && live[1] > live[0] && live[2] > live[1] && live[3] == FLOOR
-}
-
-test "in_the_margin_the_pen_goes_back_to_the_left" {
-    let w = Wave.new()
-    let _ = say(mut w, 0.08, 0u64)
-    assert drawn(w.margin()) == 0u64
-    let _ = say(mut w, 0.08, 1u64)
-    assert drawn(w.margin()) == 1u64
-    let _ = say(mut w, 0.08, 3u64)
-    assert drawn(w.margin()) == IN_MARGIN
-    let _ = say(mut w, 0.08, 1u64)
-    assert drawn(w.margin()) == 1u64
-    // Un aperçu efface les boucles lues, pas ce que la marge montre.
-    let _ = say(mut w, 0.08, 1u64)
-    w.read()
-    assert drawn(w.margin()) == 2u64
 }

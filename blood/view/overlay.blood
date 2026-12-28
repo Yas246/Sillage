@@ -35,7 +35,7 @@ pub struct Hud {
     /// Réglage « Thème ».
     pub theme: str = "system"
     pub system_dark: bool = true
-    pub look: flash.view.theme.Style = flash.view.theme.Style.Cahier
+    pub look: flash.view.theme.Style = flash.view.theme.Style.Net
     pub meter_bar: bool = false
     pub wave: flash.view.stage.Wave
     /// Côté de l'écran où elle est posée : c'est de l'autre qu'elle s'allonge.
@@ -50,9 +50,9 @@ pub fn Hud.new(move wave: flash.view.stage.Wave) -> Hud {
 @derive(Copy)
 struct Cut {
     h: f32
-    /// Un interligne.
+    /// La hauteur d'une minuscule (`stage.Line.unit`).
     unit: f32
-    /// La case de gauche : la voix, ou la marge du cahier.
+    /// La case de gauche : la voix.
     cell: f32
     /// Largeur sans mots à lire.
     short: f32
@@ -61,7 +61,6 @@ struct Cut {
 fn cut(look: flash.view.theme.Style) -> Cut {
     match look {
         .Net => Cut { h: 48.0, unit: 9.4, cell: 74.0, short: 316.0 }
-        .Cahier => Cut { h: 56.0, unit: 10.0, cell: 64.0, short: 336.0 }
         .Contraste => Cut { h: 56.0, unit: 9.8, cell: 88.0, short: 372.0 }
     }
 }
@@ -71,13 +70,11 @@ pub fn palette(look: flash.view.theme.Style, dark: bool, accent: str) -> flash.v
     flash.view.theme.Theme.new(look, dark || look == flash.view.theme.Style.Net, accent)
 }
 
-/// Une bande découpée dans la page ; l'ardoise, elle, a son cadre en bois. Le
-/// fond est plein et le bord tranche avec lui : elle se lit sur tout.
+/// Le fond est plein et le bord tranche avec lui : la bande se lit sur tout.
 fn strip(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, h: f32) -> ui.StyleId {
     let (radius, edge, line): (f32, f32, ui.Color) = match t.style {
         .Net => (std.f32.round(h / 3.0), t.edge, flash.view.theme.over(t.surface, t.ink, 0.18))
         .Contraste => (t.radius, t.edge, t.ink)
-        .Cahier => if t.dark { (7.0, 3.0, ui.Color.from_rgb(0xA9825Au32, 1.0)) } else { (3.0, 1.0, t.line) }
     }
     v.style(ui.Style {
         bg: .Some(t.surface), radius, border_w: edge, border: .Some(line), clip_children: true,
@@ -136,7 +133,7 @@ fn mark(mut v: ui.View<flash.view.Msg>, s: Hud, t: flash.view.theme.Theme, c: Cu
         } else if s.bad && s.calm {
             dots(mut v, "doing", t)
         } else if s.bad {
-            flash.view.kit.glyph(mut v, "bad", flash.view.icons.ALERT, 22.0, t.margin)
+            flash.view.kit.glyph(mut v, "bad", flash.view.icons.ALERT, 22.0, t.alert)
         } else if s.state == .Paused {
             flash.view.kit.glyph(mut v, "paused", flash.view.icons.PAUSE, 22.0, t.ink)
         } else {
@@ -148,12 +145,11 @@ fn mark(mut v: ui.View<flash.view.Msg>, s: Hud, t: flash.view.theme.Theme, c: Cu
         .Recording => {
             if s.meter_bar {
                 flash.view.stage.meter(mut v, "meter", s.wave, c.cell - 34.0, t)
-            } else if t.ruled() {
-                flash.view.stage.scribble(mut v, "voice", t, s.wave, c.unit, t.accent)
-            } else if t.style == flash.view.theme.Style.Net {
-                flash.view.stage.scope(mut v, "voice", s.wave, t.accent)
             } else {
-                flash.view.stage.pulse(mut v, "voice", s.wave, c.h * 0.5, t.accent)
+                match t.style {
+                    .Net => flash.view.stage.scope(mut v, "voice", s.wave, t.accent)
+                    .Contraste => flash.view.stage.pulse(mut v, "voice", s.wave, c.h * 0.5, t.accent)
+                }
             }
         }
         .Transcribing => dots(mut v, "dots", t)
@@ -167,16 +163,15 @@ pub fn band(mut v: ui.View<flash.view.Msg>, key: str, s: Hud, dark: bool) {
     let t = palette(s.look, dark, s.accent)
     let c = cut(t.style)
     let l = flash.view.kit.Look { t, width: SIZE.0 }
-    let font = t.hand(c.unit / flash.view.theme.X_HEIGHT, c.unit * 4.0)
+    let font = t.dictated(c.unit, c.unit * 4.0)
     let top = (c.h - font.line_height) / 2.0
-    let base = top + t.baseline(font)
     let listening = s.state == .Recording && s.notice.is_none()
     let notice = s.notice.is_some()
     let wide = !notice && !s.preview.is_empty()
     let problem = notice && s.bad
-    // Un signe est plus étroit que la voix ; la marge, elle, ne bouge pas.
-    let cell_w: f32 = if notice && !t.ruled() { 56.0 } else { c.cell }
-    let pl: f32 = if t.ruled() { 14.0 } else { 2.0 }
+    // Un signe est plus étroit que la voix.
+    let cell_w: f32 = if notice { 56.0 } else { c.cell }
+    let pl: f32 = 2.0
     let pr: f32 = 22.0
 
     // Comment jeter, au début seulement.
@@ -185,7 +180,7 @@ pub fn band(mut v: ui.View<flash.view.Msg>, key: str, s: Hud, dark: bool) {
     let cap_w = std.num.max<f32>(v.measure_text(flash.view.kit.key_name("escape"), t.small()) + 14.0, 24.0)
     let cancel_w: f32 = if cancel { std.f32.ceil(cap_w + 7.0 + v.measure_text(cancel_words, t.small()) + 18.0) } else { 0.0 }
 
-    // Le message bref : « quoi » à la plume, « comment » à côté.
+    // Le message bref : « quoi » en grand, « comment » à côté.
     let what = ""
     let how = ""
     if s.notice is .Some(n) {
@@ -208,21 +203,8 @@ pub fn band(mut v: ui.View<flash.view.Msg>, key: str, s: Hud, dark: bool) {
     let words_w = width - cell_w - cancel_w
     let st = strip(mut v, t, c.h)
     v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: c.h }, style: st }) { mut v =>
-        flash.view.stage.ruling(mut v, "ruling", t, width, c.h, c.unit, base, false)
-        if t.ruled() {
-            v.col("margin", ui.Box { pad: ui.Insets { left: c.cell, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                let red = v.style(ui.Style { bg: .Some(t.margin) })
-                v.rect("line", ui.Box { w: .Fixed { pt: 1.5 }, h: .Fixed { pt: c.h }, style: red })
-            }
-        }
         v.row("content", ui.Box { h: .Fixed { pt: c.h } }) { mut v =>
-            if t.ruled() && listening && !s.meter_bar {
-                // La plume écrit sur la ligne, dans la marge.
-                let under = c.h - base - c.unit * 0.7 * 0.3
-                v.col("cell", ui.Box { w: .Fixed { pt: cell_w }, h: .Fixed { pt: c.h }, justify: .End, pad: ui.Insets { left: 9.0, top: 0.0, right: 0.0, bottom: under } }) { mut v => mark(mut v, s, t, c) }
-            } else {
-                v.col("cell", ui.Box { w: .Fixed { pt: cell_w }, h: .Fixed { pt: c.h }, align: .Center, justify: .Center }) { mut v => mark(mut v, s, t, c) }
-            }
+            v.col("cell", ui.Box { w: .Fixed { pt: cell_w }, h: .Fixed { pt: c.h }, align: .Center, justify: .Center }) { mut v => mark(mut v, s, t, c) }
             if problem {
                 // Un problème se lit en entier : deux petites lignes, pas une coupée.
                 v.col("words", ui.Box { w: .Fixed { pt: words_w }, h: .Fixed { pt: c.h }, justify: .Center, pad: ui.Insets { left: pl, top: 0.0, right: pr, bottom: 0.0 } }) { mut v =>
@@ -236,22 +218,22 @@ pub fn band(mut v: ui.View<flash.view.Msg>, key: str, s: Hud, dark: bool) {
                                 let big = v.style(ui.Style { font, color: .Some(t.ink) })
                                 flash.view.kit.leaf(mut v, "what", what, font, big, .Fixed { pt: what_w })
                             }
-                            // Sur la même ligne d'écriture que « quoi ».
-                            let under = std.num.max<f32>(t.baseline(font) - t.baseline(t.label()), 0.0)
+                            // Sur la même ligne de base que « quoi ».
+                            let under = std.num.max<f32>(flash.view.theme.baseline(font) - flash.view.theme.baseline(t.label()), 0.0)
                             v.col("aside", ui.Box { w: .Fixed { pt: how_w }, pad: ui.Insets { left: 0.0, top: under, right: 0.0, bottom: 0.0 } }) { mut v =>
                                 let small = v.style(ui.Style { font: t.label(), color: .Some(t.muted) })
                                 flash.view.kit.leaf(mut v, "how", how, t.label(), small, .Fixed { pt: how_w })
                             }
                         }
                     } else if !wide {
-                        // Un état, pas des mots dictés : au crayon, sans curseur.
+                        // Un état, pas des mots dictés : plus discret, sans curseur.
                         // Déjà tapé ou jeté, rien : la bande s'efface sans
                         // annoncer autre chose.
                         if s.state == .Recording || s.state == .Transcribing {
                             let (state, _) = flash.view.stage.words(s.state, "", false)
-                            let pencil = v.style(ui.Style { font, color: .Some(t.muted) })
+                            let faint = v.style(ui.Style { font, color: .Some(t.muted) })
                             let w = std.f32.ceil(v.measure_text(state, font)) + 1.0
-                            flash.view.kit.leaf(mut v, "state", state, font, pencil, .Fixed { pt: w })
+                            flash.view.kit.leaf(mut v, "state", state, font, faint, .Fixed { pt: w })
                         }
                     } else {
                         let line = flash.view.stage.Line {
@@ -287,7 +269,7 @@ pub struct Pill {
     pub accent: str = "blue"
     pub theme: str = "system"
     pub system_dark: bool = true
-    pub look: flash.view.theme.Style = flash.view.theme.Style.Cahier
+    pub look: flash.view.theme.Style = flash.view.theme.Style.Net
 }
 
 pub fn clock(seconds: u64) -> str {
@@ -318,7 +300,7 @@ pub fn tag(mut v: ui.View<flash.view.Msg>, key: str, s: Pill, dark: bool) {
     let w = std.f32.ceil(v.measure_text(time, font)) + 1.0
     let st = strip(mut v, t, 34.0)
     v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 34.0 }, style: st, gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, top: 0.0, right: 15.0, bottom: 0.0 } }) { mut v =>
-        let red = v.style(ui.Style { bg: .Some(t.margin), radius: 4.5 })
+        let red = v.style(ui.Style { bg: .Some(t.alert), radius: 4.5 })
         v.rect("dot", ui.Box { w: .Fixed { pt: 9.0 }, h: .Fixed { pt: 9.0 }, style: red })
         let ink = v.style(ui.Style { font, color: .Some(t.ink) })
         v.text_box("clock", time, .Fixed { pt: w }, .Fixed { pt: font.line_height }, ink)

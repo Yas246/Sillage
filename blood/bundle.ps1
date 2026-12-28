@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Force "$app/Resources/fonts", "$app/Resources/icon
 blood build app --release -o "$app/zedriver.exe"
 Remove-Item "$app/*.pdb" -ErrorAction SilentlyContinue
 
-Copy-Item app/assets/fonts/*, view/fonts/* "$app/Resources/fonts/"
+Copy-Item app/assets/fonts/* "$app/Resources/fonts/"
 Copy-Item app/assets/icons/tray-*.png "$app/Resources/icons/"
 
 # Le programme qui fait réfléchir le modèle : la même version que `llama.sh`,

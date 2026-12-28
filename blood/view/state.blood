@@ -333,7 +333,7 @@ pub enum Msg {
     Autostart(bool)
     /// Une fois par seconde. `today` : date et heure locales.
     Tick { today: flash.core.Local, can_type: bool }
-    /// Toutes les 50 ms : le stylo avance.
+    /// Toutes les 50 ms : la voix avance.
     Beat
 }
 
@@ -976,7 +976,7 @@ fn Ui.receive(mut ui: Ui, move msg: Msg) {
         }
         .Acted => ui.preview = "",
         .Preview(text) => {
-            // Les mots remplacent les boucles.
+            // Les mots remplacent la voix dessinée.
             ui.wave.read()
             ui.preview = move text
         }

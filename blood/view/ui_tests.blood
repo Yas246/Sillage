@@ -112,10 +112,6 @@ test "every_scene_fits_net" {
     provide { std.sys.Host } { every_scene_fits("net") }
 }
 
-test "every_scene_fits_cahier" {
-    provide { std.sys.Host } { every_scene_fits("cahier") }
-}
-
 test "every_scene_fits_contraste" {
     provide { std.sys.Host } { every_scene_fits("contraste") }
 }
@@ -136,6 +132,28 @@ test "preview_line_has_the_words_and_no_scrollbar" {
         if t.trim().ends_with("on passe") { found = true }
     }
     assert found
+}
+
+/// Le thème « cahier » a été retiré le 2026-12-28 : qui l'avait choisi garde ses
+/// réglages et retrouve l'app en Net, partout.
+test "a_saved_cahier_opens_in_net" {
+    let saved = flash.core.Settings.from_json(r#"{"look":"cahier","theme":"dark","accent":"green","welcomed":true}"#)
+    let .Some(settings) = saved else { assert false; return }
+    assert settings.accent == "green" && settings.welcomed
+    let s = flash.view.Ui.new(settings)
+    let t = flash.view.shell.theme(s)
+    let net = flash.view.theme.Theme.new(.Net, true, "green")
+    assert t.style == .Net && t.dark
+    assert t.accent.r == net.accent.r && t.accent.g == net.accent.g && t.accent.b == net.accent.b
+    for id in ["net", "contraste"] { assert flash.view.theme.Style.from_id(id).id() == id }
+    // Aux réglages comme dans l'introduction, la carte prise est celle de Net.
+    for scene in ["look", "welcome-look"] {
+        let sc = open(scene, "cahier", "light", 1040.0, 720.0)
+        assert flash.view.kit.node_of(sc, "on") is .Some(_)
+        assert flash.view.kit.node_of(sc, "contraste") is .Some(_)
+        assert flash.view.kit.node_of(sc, "net") is .None
+    }
+    provide { std.sys.Host } { assert check("home", "cahier", "dark", 1040.0, 720.0) == 0u64 }
 }
 
 test "five_accents_each_tint_the_voice" {
@@ -171,7 +189,7 @@ test "introduction_moves_on_only_when_each_thing_is_done" {
     assert at(s, .Some(.Model))
     s.downloads.push(flash.view.Download { id: s.s.model_name.clone() })
     assert at(s, .Some(.Look))
-    s.save(flash.view.Change.Look("cahier"))
+    s.save(flash.view.Change.Look("contraste"))
     // on peut en essayer plusieurs
     assert at(s, .Some(.Look))
     learn(mut s) { mut w => w.looked = true }

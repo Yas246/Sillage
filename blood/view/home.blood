@@ -1,5 +1,5 @@
 /// Dictée : est-ce prêt, comment commencer, qu'est-ce que je viens de dicter.
-/// La feuille répond aux trois ; les dictées d'avant et les fichiers suivent.
+/// La carte répond aux trois ; les dictées d'avant et les fichiers suivent.
 namespace flash.view.home
 
 /// Les fichiers qu'on sait transcrire (l'app les accepte au lâcher et au choix).
@@ -37,12 +37,11 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
 fn body(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let pad = l.pad()
     let has_last = last(s).is_some()
-    // Ce qui est déjà sur la feuille n'est pas répété dessous.
+    // Ce qui est déjà sur la carte n'est pas répété dessous.
     let from: u64 = if has_last { 1u64 } else { 0u64 }
     let take: u64 = if l.width > 1100.0 { 8u64 } else { 5u64 }
     let to = std.num.min<u64>(s.history.len(), from + take)
-    let top: f32 = if l.t.ruled() { 8.0 } else { 24.0 }
-    v.col("page", ui.Box { gap: 28.0, pad: ui.Insets { left: 0.0, top, right: 0.0, bottom: 32.0 } }) { mut v =>
+    v.col("page", ui.Box { gap: 28.0, pad: ui.Insets { left: 0.0, top: 24.0, right: 0.0, bottom: 32.0 } }) { mut v =>
         if s.lacks_head() { unfinished(mut v, s, l) }
         if !s.can_type && !(s.s.insertion_mode is .ClipboardOnly) { access(mut v, l) }
         stage(mut v, s, l)
@@ -73,17 +72,20 @@ fn picker(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Lo
         flash.view.kit.is_open(s.select, "model"), { id => flash.view.Msg.PickModel(id.clone()) })
 }
 
-// ---- La feuille ----
+// ---- La carte ----
 
-/// La dernière dictée reste sur la feuille jusqu'à la prochaine.
+/// La dernière dictée reste sur la carte jusqu'à la prochaine.
 fn last(s: flash.view.Ui) -> Option<u64> {
     if s.state is .Recording || s.state is .Transcribing || s.history.len() == 0u64 { Option.None } else { Option.Some(0u64) }
 }
 
-/// Un interligne de la feuille.
+/// La hauteur d'une minuscule des mots dictés (`stage.Line.unit`).
 fn unit(l: flash.view.kit.Look) -> f32 {
     if l.width < 700.0 { 11.0 } else { 13.0 }
 }
+
+/// La hauteur d'une ligne de mots dictés.
+fn row_height(u: f32) -> f32 { std.f32.round(u * 2.75) }
 
 /// L'état et le geste en haut, ce qui est dicté dessous. Sa hauteur ne change
 /// jamais : le bouton reste sous le pointeur d'un clic à l'autre.
@@ -91,15 +93,6 @@ fn stage(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
     let t = l.t
     let pad = l.pad()
     let inner = l.inner()
-    if t.ruled() {
-        v.col("stage", ui.Box {}) { mut v =>
-            v.col("top", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 14.0 } }) { mut v =>
-                bar(mut v, s, l, inner)
-            }
-            sheet(mut v, s, l, l.width)
-        }
-        return
-    }
     let live = s.state is .Recording || s.state is .Transcribing
     v.col("stage", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
         flash.view.kit.boxed(mut v, "card", l, if live { t.accent } else { t.line }) { mut v =>
@@ -124,14 +117,7 @@ fn caps(combo: str) -> Hint { Hint { keys: true, text: combo.clone() } }
 
 fn hint_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, h: Hint) -> f32 {
     if !h.keys { return v.measure_text(h.text, l.t.body()) + 1.0 }
-    let font = l.t.small()
-    let width: f32 = 0.0
-    let n = 0u64
-    for p in h.text.split("+") {
-        width += std.num.max<f32>(v.measure_text(flash.view.kit.key_name(p), font) + 14.0, 24.0)
-        n += 1u64
-    }
-    width + 4.0 * (std.num.max<u64>(n, 1u64) - 1u64).to_f32()
+    flash.view.kit.keycaps_width(mut v, l.t, h.text)
 }
 
 /// Où on en est, comment commencer ou finir, et le bouton qui le fait.
@@ -199,7 +185,7 @@ fn bar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look,
     }
     let discardable = s.state is .Recording && !s.talking
     let go_w: f32 = if go.len() > 0u64 { v.measure_text(go, t.strong()) + 28.0 } else { 0.0 }
-    let jeter_w: f32 = if discardable { v.measure_text("Jeter", t.ui_font(13.0, 18.0, 400u32)) + 36.0 } else { 0.0 }
+    let jeter_w: f32 = if discardable { v.measure_text("Jeter", flash.view.theme.ui_font(13.0, 18.0, 400u32)) + 36.0 } else { 0.0 }
     let how = width - (if go_w > 0.0 { go_w + 12.0 } else { 0.0 }) - (if jeter_w > 0.0 { jeter_w + 12.0 } else { 0.0 })
     v.row("bar", ui.Box { gap: 12.0, align: .Center, min_h: 54.0 }) { mut v =>
         v.col("how", ui.Box { w: .Fixed { pt: how }, gap: 3.0 }) { mut v =>
@@ -257,23 +243,20 @@ fn hint_lines(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, hints: Vec
     }
 }
 
-/// Là où la voix s'écrit, sur `width` points. Dans le cahier, la réglure va
-/// d'un bord à l'autre et tout est posé dessus.
+/// Là où la voix s'écrit, sur `width` points.
 fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32) {
     let t = l.t
     let u = unit(l)
-    let line: f32 = if t.ruled() { u * 4.0 } else { std.f32.round(u * 2.75) }
-    let x: f32 = if t.ruled() { l.pad() } else { t.inset }
-    let y: f32 = if t.ruled() { 0.0 } else { 14.0 }
-    // Hors du cahier, le filet de la carte compte à droite comme à gauche.
-    let content = l.inner() - if t.ruled() { 0.0 } else { (t.inset + t.edge) * 2.0 }
-    let font = t.hand(u / flash.view.theme.X_HEIGHT, line)
-    let base = t.baseline(font)
-    let foot: f32 = if t.ruled() { base - u * 4.0 + 1.0 } else { 8.0 }
+    let line = row_height(u)
+    let x = t.inset
+    let y: f32 = 14.0
+    // Le filet de la carte compte à droite comme à gauche.
+    let content = l.inner() - (t.inset + t.edge) * 2.0
+    let font = t.dictated(u, line)
+    let foot: f32 = 8.0
     let height = line * LINES.to_f32() + y * 2.0 + foot
     let st = v.style(ui.Style { clip_children: true })
     v.stack("sheet", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: st }) { mut v =>
-        flash.view.stage.ruling(mut v, "ruling", t, width, height, u, base, true)
         v.col("on", ui.Box { w: .Fixed { pt: x + content }, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
             said(mut v, s, l, content, u, line, font)
         }
@@ -330,7 +313,7 @@ fn lower_first(s: str) -> str {
     out.to_str() ?? s.clone()
 }
 
-// ---- Sous la feuille ----
+// ---- Sous la carte ----
 
 /// macOS demande un accord avant de laisser une app écrire dans les autres.
 /// L'installation n'est pas finie : où elle en est, ou le clic qui la finit.
@@ -363,7 +346,7 @@ fn access(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) {
     let pad = l.pad()
     let words = l.inner() - 32.0 - 20.0 - flash.view.kit.button_width(mut v, l, "Autoriser")
     v.col("access", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
-        let st = v.style(ui.Style { bg: .Some(t.blotter), radius: t.radius, border_w: t.edge, border: .Some(t.margin) })
+        let st = v.style(ui.Style { bg: .Some(t.notice), radius: t.radius, border_w: t.edge, border: .Some(t.alert) })
         v.row("notice", ui.Box { style: st, gap: 20.0, align: .Center, pad: ui.Insets.xy(16.0, 12.0) }) { mut v =>
             v.col("about", ui.Box { w: .Fixed { pt: words }, gap: 2.0 }) { mut v =>
                 flash.view.kit.para(mut v, "a", "Le texte est copié, pas encore écrit à ta place", t.strong(), t.ink, words)
@@ -377,7 +360,7 @@ fn access(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) {
 fn recent(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, from: u64, to: u64) {
     let t = l.t
     let side = flash.view.kit.aside(l)
-    let text_w = l.inner() - (if t.ruled() { 0.0 } else { t.inset * 2.0 }) - 48.0 - 16.0 - 16.0 - 16.0
+    let text_w = l.inner() - t.inset * 2.0 - 48.0 - 16.0 - 16.0 - 16.0
     v.col("recent", ui.Box { gap: 10.0 }) { mut v =>
         v.row("head", ui.Box { gap: 16.0, align: .Center, min_h: 28.0 }) { mut v =>
             v.col("name", ui.Box { pad: ui.Insets { left: side, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
@@ -428,7 +411,7 @@ fn one_line(s: str) -> str {
 /// Le fichier demandé : il n'apparaît que s'il y en a un.
 fn file(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
-    let inside = l.inner() - if t.ruled() { 0.0 } else { t.inset * 2.0 }
+    let inside = l.inner() - t.inset * 2.0
     let (name, done): (str, bool) = match s.file {
         .Idle => ("", false)
         .Running(name) => (name.clone(), false)
@@ -521,27 +504,15 @@ fn first_model(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.k
     } else {
         ("Choisis le modèle à utiliser.", "Celui des réglages (${s.model_name(s.s.model_name)}) n'est pas sur ${flash.view.MACHINE}.")
     }
-    let line: f32 = if t.ruled() { u * 4.0 } else { std.f32.round(u * 2.75) }
-    let font = t.hand(u / flash.view.theme.X_HEIGHT, line)
+    let font = t.dictated(u, row_height(u))
     let inner = l.inner()
     // La largeur d'une ligne de modèle, dans son panneau.
     let row_w = inner
     v.col("page", ui.Box {}) { mut v =>
-        if t.ruled() {
-            let base = t.baseline(font)
-            v.stack("sheet", ui.Box { h: .Fixed { pt: line + base + 1.0 } }) { mut v =>
-                flash.view.stage.ruling(mut v, "ruling", t, l.width, line + base + 1.0, u, base, true)
-                v.col("words", ui.Box { pad: ui.Insets { left: pad, top: line, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    flash.view.kit.line(mut v, "said", name, font, t.ink)
-                }
-            }
-        } else {
-            v.col("words", ui.Box { pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: 0.0 } }) { mut v =>
-                flash.view.kit.para(mut v, "said", name, font, t.ink, l.width - pad * 2.0)
-            }
+        v.col("words", ui.Box { pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: 0.0 } }) { mut v =>
+            flash.view.kit.para(mut v, "said", name, font, t.ink, l.width - pad * 2.0)
         }
-        let top: f32 = if t.ruled() { 18.0 } else { 6.0 }
-        v.col("first", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, gap: 24.0, pad: ui.Insets { left: pad, top, right: pad, bottom: 32.0 } }) { mut v =>
+        v.col("first", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, gap: 24.0, pad: ui.Insets { left: pad, top: 6.0, right: pad, bottom: 32.0 } }) { mut v =>
             flash.view.kit.para(mut v, "sub", sub, t.body(), t.muted, std.num.min<f32>(620.0, l.width - pad * 2.0))
             if coming.len() > 0u64 { models(mut v, "coming", s, l, "", coming, 0u64, row_w) }
             if here.len() > 0u64 { models(mut v, "here", s, l, "Déjà sur ${flash.view.MACHINE}", here, 0u64, row_w) }

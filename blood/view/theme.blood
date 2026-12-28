@@ -1,36 +1,26 @@
-/// Trois apparences, chacune en clair et en sombre. `Theme` porte les couleurs
+/// Deux apparences, chacune en clair et en sombre. `Theme` porte les couleurs
 /// et les formes, les écritures passent par ses méthodes (`title`, `label`, …) :
 /// les vues ne nomment jamais une police ni une couleur.
 namespace flash.view.theme
 
 // Les faces que l'app (et `snap`) doit enregistrer avant le premier dessin :
 // voir `fonts()`. 16 = `ui.FACE_USER`.
-pub const FACE_ANDIKA: u8 = 16u8
-pub const FACE_ANDIKA_BOLD: u8 = 17u8
-pub const FACE_CURSIVE: u8 = 18u8
-pub const FACE_INTER: u8 = 19u8
-pub const FACE_INTER_MEDIUM: u8 = 20u8
-pub const FACE_INTER_SEMIBOLD: u8 = 21u8
-/// Inter avec des chiffres alignés (`tnum`). Andika les a déjà.
-pub const FACE_INTER_TNUM: u8 = 22u8
+pub const FACE_INTER: u8 = 16u8
+pub const FACE_INTER_MEDIUM: u8 = 17u8
+pub const FACE_INTER_SEMIBOLD: u8 = 18u8
+/// Inter avec des chiffres alignés (`tnum`).
+pub const FACE_INTER_TNUM: u8 = 19u8
 
-/// Une face à enregistrer : `file` est à prendre dans `app/assets/fonts` (dans
-/// `view/fonts` si `local`), `features` (OpenType) à poser avec
-/// `Window.font_features` s'il n'est pas vide.
+/// Une face à enregistrer : `file` est à prendre dans `app/assets/fonts`,
+/// `features` (OpenType) à poser avec `Window.font_features` s'il n'est pas vide.
 pub struct FontFace {
     pub face: u8
     pub file: str
     pub features: str = ""
-    pub local: bool = false
 }
 
-pub fn fonts() -> [FontFace; 7] {
+pub fn fonts() -> [FontFace; 4] {
     [
-        FontFace { face: FACE_ANDIKA, file: "Andika-Regular.ttf" },
-        FontFace { face: FACE_ANDIKA_BOLD, file: "Andika-Bold.ttf" },
-        // La police variable s'ouvre en graisse 100 sous CoreText : on embarque
-        // son instance 400, dans `view/fonts`.
-        FontFace { face: FACE_CURSIVE, file: "PlaywriteFR-Regular.ttf", local: true },
         FontFace { face: FACE_INTER, file: "Inter-Regular.ttf" },
         FontFace { face: FACE_INTER_MEDIUM, file: "Inter-Medium.ttf" },
         FontFace { face: FACE_INTER_SEMIBOLD, file: "Inter-SemiBold.ttf" },
@@ -38,26 +28,24 @@ pub fn fonts() -> [FontFace; 7] {
     ]
 }
 
-/// Les trois apparences (réglage `look`).
+/// Les deux apparences (réglage `look`).
 @derive(Copy, Eq, Show)
 pub enum Style {
-    /// La page Seyès et l'écriture de l'école.
-    Cahier
     /// Panneaux calmes, gris neutres, écriture droite.
     Net
     /// Pour lire sans effort : grand, franc, bien cerné.
     Contraste
 }
 
-pub const ALL: [Style; 3] = [Style.Cahier, Style.Net, Style.Contraste]
+pub const ALL: [Style; 2] = [Style.Net, Style.Contraste]
 
+/// Une apparence inconnue, ou retirée depuis (« cahier »), donne Net.
 pub fn Style.from_id(id: str) -> Style {
-    if id == "net" { Style.Net } else if id == "contraste" { Style.Contraste } else { Style.Cahier }
+    if id == "contraste" { Style.Contraste } else { Style.Net }
 }
 
 pub fn Style.id(s: Style) -> str {
     match s {
-        .Cahier => "cahier"
         .Net => "net"
         .Contraste => "contraste"
     }
@@ -65,13 +53,12 @@ pub fn Style.id(s: Style) -> str {
 
 pub fn Style.name(s: Style) -> str {
     match s {
-        .Cahier => "Cahier"
         .Net => "Net"
         .Contraste => "Contraste"
     }
 }
 
-/// L'encre au choix : Bic bleu par défaut.
+/// La couleur au choix : bleu par défaut.
 pub struct Accent {
     pub id: str
     pub name: str
@@ -111,10 +98,6 @@ pub fn is_dark(theme: str, system_dark: bool) -> bool {
     if theme == "light" { false } else if theme == "dark" { true } else { system_dark }
 }
 
-/// Hauteur d'une minuscule de l'écriture cursive, en part de la taille de
-/// police : dans un cahier Seyès, elle remplit un interligne.
-pub const X_HEIGHT: f32 = 0.515
-
 @derive(Copy)
 pub struct Theme {
     pub dark: bool
@@ -123,24 +106,24 @@ pub struct Theme {
     pub rail: ui.Color
     /// Fond des panneaux et des groupes de réglages.
     pub surface: ui.Color
-    /// Marge des panneaux (0 : la page va jusqu'aux bords).
+    /// Marge des panneaux.
     pub inset: f32
     pub radius: f32
     /// Rayon des boutons et des cases.
     pub round: f32
-    /// Marge autour de la feuille (0 : pas de feuille posée sur le fond).
+    /// Marge autour de la page (0 : elle va jusqu'aux bords, sans panneau).
     pub gutter: f32
     /// Épaisseur des filets.
     pub edge: f32
     pub page: ui.Color
     /// Fond des boutons et des champs sur la page claire.
     pub raised: ui.Color
-    /// Ligne forte de la réglure, et filets des panneaux.
+    /// Filets des panneaux.
     pub line: ui.Color
-    /// Interlignes et séparateurs légers.
+    /// Séparateurs légers.
     pub fine: ui.Color
-    /// Trait de marge.
-    pub margin: ui.Color
+    /// Le rouge qui signale : un enregistrement, un problème.
+    pub alert: ui.Color
     pub ink: ui.Color
     pub muted: ui.Color
     pub accent: ui.Color
@@ -152,7 +135,7 @@ pub struct Theme {
     /// Voile posé au survol (couleur et opacité).
     pub hover: ui.Color
     /// Fond du bandeau qui demande une autorisation.
-    pub blotter: ui.Color
+    pub notice: ui.Color
 
     // Les couleurs des commandes, reprises des pièces du kit d'origine.
     /// Fond d'un bouton neutre.
@@ -180,7 +163,7 @@ pub fn over(bg: ui.Color, fg: ui.Color, a: f32) -> ui.Color { ui.Color.over_srgb
 
 /// Les couleurs propres à une apparence.
 @derive(Copy)
-struct Paper {
+struct Palette {
     rail: u32
     surface: u32
     inset: f32
@@ -192,71 +175,56 @@ struct Paper {
     raised: u32
     line: u32
     fine: u32
-    margin: u32
+    alert: u32
     ink: u32
     muted: u32
     on_accent: u32
     danger: u32
-    blotter: u32
+    notice: u32
     faint: u32
     groove: u32
     track: u32
     track_off: u32
 }
 
-fn paper(style: Style, dark: bool) -> Paper {
+fn palette(style: Style, dark: bool) -> Palette {
     match style {
-        .Cahier => if dark {
-            Paper {
-                rail: 0x272C30u32, surface: 0x272C30u32, inset: 0.0, radius: 3.0, round: 3.0, gutter: 0.0, edge: 1.0,
-                page: 0x272C30u32, raised: 0x33393Eu32, line: 0x545D64u32, fine: 0x363D42u32, margin: 0xC4606Cu32,
-                ink: 0xF4F2ECu32, muted: 0xAEB6BAu32, on_accent: 0x1C2023u32, danger: 0xFF9C98u32, blotter: 0x4A3A40u32,
-                faint: 0xB0B6BBu32, groove: 0x31363Au32, track: 0x40464Au32, track_off: 0x484E52u32,
-            }
-        } else {
-            Paper {
-                rail: 0xFDFDFEu32, surface: 0xFDFDFEu32, inset: 0.0, radius: 3.0, round: 3.0, gutter: 0.0, edge: 1.0,
-                page: 0xFDFDFEu32, raised: 0xF2F3FAu32, line: 0xB4AEDCu32, fine: 0xDDE6F4u32, margin: 0xE4576Eu32,
-                ink: 0x1A2140u32, muted: 0x5B617Bu32, on_accent: 0xFFFFFFu32, danger: 0xC2142Fu32, blotter: 0xF8D5DAu32,
-                faint: 0x646E93u32, groove: 0xF2F3FAu32, track: 0xDAE6FFu32, track_off: 0xCEDBFFu32,
-            }
-        }
         .Net => if dark {
-            Paper {
+            Palette {
                 rail: 0x080808u32, surface: 0x1C1C1Cu32, inset: 16.0, radius: 8.0, round: 6.0, gutter: 8.0, edge: 1.0,
-                page: 0x161616u32, raised: 0x282828u32, line: 0x2A2A2Au32, fine: 0x232323u32, margin: 0xF2706Fu32,
-                ink: 0xF3F3F3u32, muted: 0xA3A3A3u32, on_accent: 0x101010u32, danger: 0xFF8F8Bu32, blotter: 0x1C1C1Cu32,
+                page: 0x161616u32, raised: 0x282828u32, line: 0x2A2A2Au32, fine: 0x232323u32, alert: 0xF2706Fu32,
+                ink: 0xF3F3F3u32, muted: 0xA3A3A3u32, on_accent: 0x101010u32, danger: 0xFF8F8Bu32, notice: 0x1C1C1Cu32,
                 faint: 0xAEAEAEu32, groove: 0x1F1F1Fu32, track: 0x2E2E2Eu32, track_off: 0x353535u32,
             }
         } else {
-            Paper {
+            Palette {
                 rail: 0xFAFAFAu32, surface: 0xF8F8F8u32, inset: 16.0, radius: 8.0, round: 6.0, gutter: 8.0, edge: 1.0,
-                page: 0xFFFFFFu32, raised: 0xFFFFFFu32, line: 0xE6E6E6u32, fine: 0xEEEEEEu32, margin: 0xCF2F38u32,
-                ink: 0x161616u32, muted: 0x5C5C5Cu32, on_accent: 0xFFFFFFu32, danger: 0xC2142Fu32, blotter: 0xF8F8F8u32,
+                page: 0xFFFFFFu32, raised: 0xFFFFFFu32, line: 0xE6E6E6u32, fine: 0xEEEEEEu32, alert: 0xCF2F38u32,
+                ink: 0x161616u32, muted: 0x5C5C5Cu32, on_accent: 0xFFFFFFu32, danger: 0xC2142Fu32, notice: 0xF8F8F8u32,
                 faint: 0x707070u32, groove: 0xEEEEEEu32, track: 0xE9E9E9u32, track_off: 0xDEDEDEu32,
             }
         }
         .Contraste => if dark {
-            Paper {
+            Palette {
                 rail: 0x000000u32, surface: 0x000000u32, inset: 18.0, radius: 6.0, round: 4.0, gutter: 0.0, edge: 2.0,
-                page: 0x000000u32, raised: 0x26282Cu32, line: 0x9A9FA9u32, fine: 0x3B3E45u32, margin: 0xFF8080u32,
-                ink: 0xFFFFFFu32, muted: 0xDADCE1u32, on_accent: 0x000000u32, danger: 0xFF9B9Bu32, blotter: 0x1C1E21u32,
+                page: 0x000000u32, raised: 0x26282Cu32, line: 0x9A9FA9u32, fine: 0x3B3E45u32, alert: 0xFF8080u32,
+                ink: 0xFFFFFFu32, muted: 0xDADCE1u32, on_accent: 0x000000u32, danger: 0xFF9B9Bu32, notice: 0x1C1E21u32,
                 faint: 0xA4A4A4u32, groove: 0x131313u32, track: 0x202020u32, track_off: 0x282828u32,
             }
         } else {
-            Paper {
+            Palette {
                 rail: 0xFFFFFFu32, surface: 0xFFFFFFu32, inset: 18.0, radius: 6.0, round: 4.0, gutter: 0.0, edge: 2.0,
-                page: 0xFFFFFFu32, raised: 0xECEDEFu32, line: 0x4A4D55u32, fine: 0xC9CBD1u32, margin: 0xB3001Bu32,
-                ink: 0x000000u32, muted: 0x33363Du32, on_accent: 0xFFFFFFu32, danger: 0xA80019u32, blotter: 0xECEDEFu32,
+                page: 0xFFFFFFu32, raised: 0xECEDEFu32, line: 0x4A4D55u32, fine: 0xC9CBD1u32, alert: 0xB3001Bu32,
+                ink: 0x000000u32, muted: 0x33363Du32, on_accent: 0xFFFFFFu32, danger: 0xA80019u32, notice: 0xECEDEFu32,
                 faint: 0x505050u32, groove: 0xECEDEFu32, track: 0xE9E9E9u32, track_off: 0xDEDEDEu32,
             }
         }
     }
 }
 
-/// Le thème des réglages : apparence, clair ou sombre, encre choisie.
+/// Le thème des réglages : apparence, clair ou sombre, couleur choisie.
 pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
-    let p = paper(style, dark)
+    let p = palette(style, dark)
     let ix = accent_index(accent)
     let all = accents()
     let on_dark = all[ix].on_dark
@@ -266,7 +234,7 @@ pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
             let (on_dark, on_light) = signal(ix)
             if dark { on_dark } else { on_light }
         }
-        _ => if dark { on_dark } else { on_light }
+        .Contraste => if dark { on_dark } else { on_light }
     }
     let ink = rgb(p.ink)
     let accent = rgb(tint)
@@ -280,31 +248,24 @@ pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
     let white = rgb(0xFFFFFFu32)
     let black = rgb(0x000000u32)
     let hover = match style {
-        .Cahier => if dark { white.with_alpha(0.06) } else { rgb(0xFFF0A3u32).with_alpha(0.65) }
         .Net => if dark { white.with_alpha(0.05) } else { black.with_alpha(0.04) }
         .Contraste => if dark { white.with_alpha(0.16) } else { black.with_alpha(0.09) }
     }
     let page = rgb(p.page)
     // Sur fond blanc les boutons prennent le fond relevé ; sur un panneau
-    // sombre hors du cahier, un voile d'encre les garde visibles.
-    let neutral = if !dark {
-        rgb(p.raised)
-    } else if style == Style.Cahier {
-        rgb(0x31363Au32)
-    } else {
-        over(rgb(p.surface), ink, 0.13)
-    }
+    // sombre, un voile clair les garde visibles.
+    let neutral = if dark { over(rgb(p.surface), ink, 0.13) } else { rgb(p.raised) }
     Theme {
         dark, style,
         rail: rgb(p.rail), surface: rgb(p.surface), inset: p.inset, radius: p.radius, round: p.round,
         gutter: p.gutter, edge: p.edge, page, raised: rgb(p.raised), line: rgb(p.line), fine: rgb(p.fine),
-        margin: rgb(p.margin), ink, muted: rgb(p.muted), accent, on_accent: rgb(p.on_accent), primary,
-        on_primary, danger: rgb(p.danger), hover, blotter: rgb(p.blotter),
+        alert: rgb(p.alert), ink, muted: rgb(p.muted), accent, on_accent: rgb(p.on_accent), primary,
+        on_primary, danger: rgb(p.danger), hover, notice: rgb(p.notice),
         neutral,
         // Composés d'avance : `ui` mélange les voiles en lumière linéaire, ce
         // qui les éclaircit beaucoup sur fond sombre.
         ring: over(page, ink, if dark { 0.11 } else { 0.10 }),
-        ring_muted: over(page, ink, if dark && style != Style.Cahier { 0.24 } else { 0.08 }),
+        ring_muted: over(page, ink, if dark { 0.24 } else { 0.08 }),
         groove: rgb(p.groove), track: rgb(p.track), track_off: rgb(p.track_off),
         knob: if dark { ink } else { white },
         knob_on: white,
@@ -324,9 +285,6 @@ pub fn Theme.hovered(t: Theme, bg: ui.Color) -> ui.Color { over(bg, t.hover, t.h
 /// Contraste cerne de barres.
 pub fn Theme.barred(t: Theme) -> bool { t.style == Style.Contraste }
 
-/// Le cahier est ligné : marge rouge, réglure Seyès, titres en cursive.
-pub fn Theme.ruled(t: Theme) -> bool { t.style == Style.Cahier }
-
 /// La transparence à demander à `ui`, qui mélange en lumière linéaire, pour
 /// obtenir l'effet d'un voile `a` mélangé en sRGB (comme l'app d'origine).
 pub fn linear_alpha(a: f32, dark: bool) -> f32 {
@@ -335,21 +293,13 @@ pub fn linear_alpha(a: f32, dark: bool) -> f32 {
 
 // ---------------------------------------------------------------- écritures
 
-/// Une face et sa hauteur de ligne. Contraste agrandit tout ; Andika n'a que
-/// deux graisses et Inter paraît plus grand à taille égale.
+/// Une face et sa hauteur de ligne. Contraste agrandit tout ; Inter paraît
+/// grand à taille égale, Net le réduit d'un demi-point.
 fn face(t: Theme, size: f32, line: f32, weight: u32) -> ui.Font {
-    let k: f32 = if t.style == Style.Contraste { 1.12 } else { 1.0 }
-    let size = if t.style == Style.Net { size - 0.5 } else { size }
-    let slot = if t.style == Style.Cahier {
-        if weight > 400u32 { FACE_ANDIKA_BOLD } else { FACE_ANDIKA }
-    } else if weight >= 600u32 {
-        FACE_INTER_SEMIBOLD
-    } else if weight >= 500u32 {
-        FACE_INTER_MEDIUM
-    } else {
-        FACE_INTER
+    match t.style {
+        .Net => ui_font(size - 0.5, line, weight)
+        .Contraste => ui_font(size * 1.12, std.f32.round(line * 1.12), weight)
     }
-    set(size * k, std.f32.round(line * k), slot)
 }
 
 fn set(size: f32, line: f32, slot: u8) -> ui.Font {
@@ -361,10 +311,8 @@ fn set(size: f32, line: f32, slot: u8) -> ui.Font {
 
 /// La police des textes et des commandes, à une taille et une graisse données
 /// (400, 500 ou 600). `size` n'est ni agrandi ni réduit.
-pub fn Theme.ui_font(t: Theme, size: f32, line: f32, weight: u32) -> ui.Font {
-    let slot = if t.style == Style.Cahier {
-        if weight > 500u32 { FACE_ANDIKA_BOLD } else { FACE_ANDIKA }
-    } else if weight >= 600u32 {
+pub fn ui_font(size: f32, line: f32, weight: u32) -> ui.Font {
+    let slot = if weight >= 600u32 {
         FACE_INTER_SEMIBOLD
     } else if weight >= 500u32 {
         FACE_INTER_MEDIUM
@@ -374,22 +322,21 @@ pub fn Theme.ui_font(t: Theme, size: f32, line: f32, weight: u32) -> ui.Font {
     set(size, line, slot)
 }
 
-/// L'écriture des mots dictés et des titres : l'écolière dans le cahier,
-/// droite ailleurs.
-pub fn Theme.hand(t: Theme, size: f32, line: f32) -> ui.Font {
+/// Les phrases en grand : les consignes de l'introduction, le nom d'une session.
+/// `size` : le corps dans Net, agrandi dans Contraste.
+pub fn Theme.display(t: Theme, size: f32, line: f32) -> ui.Font {
     match t.style {
-        .Cahier => set(size, line, FACE_CURSIVE)
-        // L'hôte Mac de `ui` ignore l'interlettrage : le corps un peu réduit
-        // rend la même chasse (et les mêmes retours à la ligne).
-        .Net => set(size * 0.835, line, FACE_INTER_MEDIUM)
-        .Contraste => set(size * 0.94, line, FACE_INTER_SEMIBOLD)
+        .Net => set(size, line, FACE_INTER_MEDIUM)
+        .Contraste => set(size * 1.125, line, FACE_INTER_SEMIBOLD)
     }
 }
+
+/// Les mots dictés, à la taille de la voix tracée à côté (`unit`, voir `stage`).
+pub fn Theme.dictated(t: Theme, unit: f32, line: f32) -> ui.Font { t.display(unit * 1.62, line) }
 
 /// Titre d'une page.
 pub fn Theme.title(t: Theme) -> ui.Font {
     match t.style {
-        .Cahier => t.hand(25.0, 48.0)
         .Net => set(21.4, 30.0, FACE_INTER_SEMIBOLD)
         .Contraste => set(27.4, 36.0, FACE_INTER_SEMIBOLD)
     }
@@ -397,9 +344,7 @@ pub fn Theme.title(t: Theme) -> ui.Font {
 
 pub fn Theme.heading(t: Theme) -> ui.Font { face(t, 15.0, 22.0, 600u32) }
 
-pub fn Theme.label(t: Theme) -> ui.Font {
-    face(t, 14.5, 21.0, if t.style == Style.Cahier { 400u32 } else { 500u32 })
-}
+pub fn Theme.label(t: Theme) -> ui.Font { face(t, 14.5, 21.0, 500u32) }
 
 pub fn Theme.strong(t: Theme) -> ui.Font { face(t, 14.5, 21.0, 600u32) }
 
@@ -408,15 +353,10 @@ pub fn Theme.body(t: Theme) -> ui.Font { face(t, 14.5, 23.0, 400u32) }
 pub fn Theme.small(t: Theme) -> ui.Font { face(t, 13.0, 19.0, 400u32) }
 
 /// Chiffres alignés : durées, tailles, pourcentages.
-pub fn Theme.number(t: Theme) -> ui.Font {
-    let f = t.small()
-    if t.style == Style.Cahier { f } else { ui.Font { face: FACE_INTER_TNUM, ..f } }
-}
+pub fn Theme.number(t: Theme) -> ui.Font { ui.Font { face: FACE_INTER_TNUM, ..t.small() } }
 
-/// Où tombe la ligne de base dans une ligne de `hand` (métriques des polices :
-/// montante et descendante), pour poser la réglure juste dessous.
-pub fn Theme.baseline(t: Theme, font: ui.Font) -> f32 {
-    let above: f32 = if t.style == Style.Cahier { 1.55 } else { 0.969 }
-    let below: f32 = if t.style == Style.Cahier { 0.607 } else { 0.241 }
-    font.line_height / 2.0 + font.size_pt * (above - below) / 2.0
+/// Où tombe la ligne de base dans une ligne de `font` (métriques d'Inter :
+/// montante et descendante), pour poser la voix et les petits mots dessus.
+pub fn baseline(font: ui.Font) -> f32 {
+    font.line_height / 2.0 + font.size_pt * (0.969 - 0.241) / 2.0
 }

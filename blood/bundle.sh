@@ -39,7 +39,7 @@ strip -x "$contents/MacOS/zedriver"
 cp build/llama-server "$contents/Helpers/llama-server"
 cp build/llama.cpp-LICENSE "$contents/Resources/llama.cpp-LICENSE"
 
-cp app/assets/fonts/* view/fonts/* "$contents/Resources/fonts/"
+cp app/assets/fonts/* "$contents/Resources/fonts/"
 cp app/assets/icons/tray-*.png "$contents/Resources/icons/"
 cp app/assets/icons/icon.icns "$contents/Resources/icon.icns"
 

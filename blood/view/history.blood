@@ -132,13 +132,6 @@ fn search(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Lo
 
 fn row_key(id: i64) -> str { "row-$id" }
 
-/// Le fond de la rangée ouverte : surlignée dans le cahier (un trait se
-/// confondrait avec la marge), en pastille ailleurs.
-fn picked(t: flash.view.theme.Theme) -> ui.Color {
-    if !t.ruled() { return t.picked(t.page) }
-    if t.dark { flash.view.theme.over(t.page, t.ink, 0.13) } else { t.hovered(t.page) }
-}
-
 fn mark_color(t: flash.view.theme.Theme, on: ui.Color) -> ui.Color {
     flash.view.theme.over(on, t.accent, if t.dark { 0.32 } else { 0.18 })
 }
@@ -166,7 +159,7 @@ fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let spans = clamped(mut v, words, body, text_w, 2u64)
     let text_h = body.line_height * spans.len().to_f32() + 8.0
     let height = std.num.max<f32>(text_h, 32.0) + 10.0
-    let fill = if on { picked(t) } else { ui.Color.clear() }
+    let fill = if on { t.picked(t.page) } else { ui.Color.clear() }
     let under = if on { fill } else { t.page }
     let hover = if on { fill } else { t.hovered(t.page) }
     let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: if net { t.radius } else { 0.0 } })
@@ -281,7 +274,7 @@ fn actions(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
     let roomy = flash.view.kit.is_wide(l)
     if s.deleting is .Some(d) && d == id {
         // « Annuler » prend la place de « Supprimer » : un double clic n'efface rien.
-        let font = t.ui_font(13.0, 18.0, 500u32)
+        let font = flash.view.theme.ui_font(13.0, 18.0, 500u32)
         let taken = v.measure_text("Supprimer", font) + v.measure_text("Annuler", font) + 56.0 + 16.0
         v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             v.col("sure", ui.Box { w: .Fixed { pt: width - taken } }) { mut v =>
@@ -302,7 +295,7 @@ fn actions(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
     }
 }
 
-/// Copier, le geste de la page : à l'encre choisie, comme `kit.ink_button`.
+/// Copier, le geste de la page, plein comme `kit.ink_button`.
 fn copy_button(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, move words: str) {
     let t = l.t
     let hover = if t.gutter > 0.0 {
@@ -311,7 +304,7 @@ fn copy_button(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, move word
         flash.view.theme.over(t.primary, t.ink, 0.18)
     }
     let st = v.style(ui.Style {
-        font: ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, 500u32) }, color: .Some(t.on_primary), bg: .Some(t.primary),
+        font: ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }, color: .Some(t.on_primary), bg: .Some(t.primary),
         hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: 6.0, pad: ui.Insets.xy(14.0, 5.0),
     })
     v.button_box("copy", "Copier", .Hug, .Fixed { pt: 28.0 }, st, .Copy(move words))

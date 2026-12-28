@@ -19,7 +19,7 @@ pub struct Mark {
     pub accent: str = "blue"
     pub theme: str = "system"
     pub system_dark: bool = true
-    pub look: flash.view.theme.Style = flash.view.theme.Style.Cahier
+    pub look: flash.view.theme.Style = flash.view.theme.Style.Net
     pub said: str = ""
 }
 

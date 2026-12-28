@@ -40,7 +40,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui) {
     v.stack("app", ui.Box { h: .Fill, style: back }) { mut v =>
         if s.welcome.is_some() {
             flash.view.welcome.view(mut v, s, l, height)
-            if t.ruled() { margin(mut v, t, nav) }
             if s.toast is .Some(m) { toast(mut v, l, m, window) }
             return
         }
@@ -61,11 +60,11 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui) {
     }
 }
 
-/// Le trait rouge du cahier, à la limite de la navigation.
-pub fn margin(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, nav: f32) {
-    v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: nav - 1.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-        let st = v.style(ui.Style { bg: .Some(t.margin) })
-        v.rect("line", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fill, style: st })
+/// Le filet au bord droit de la navigation, quand la page n'est pas un panneau.
+pub fn divider(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, nav: f32) {
+    let st = v.style(ui.Style { bg: .Some(t.line) })
+    v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: nav - t.edge, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.rect("line", ui.Box { w: .Fixed { pt: t.edge }, h: .Fill, style: st })
     }
 }
 
@@ -92,8 +91,7 @@ fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
     }
 }
 
-/// La navigation : le nom, les pages, puis le modèle et l'état. Dans le
-/// cahier c'est la marge, séparée par le trait rouge.
+/// La navigation : le nom, les pages, puis le modèle et l'état.
 fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, w: f32, slim: bool) {
     let t = l.t
     let rail = v.style(ui.Style { bg: .Some(t.rail) })
@@ -102,11 +100,7 @@ fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
             if !slim {
                 v.col("brand", ui.Box { pad: ui.Insets { left: 23.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
                     v.row("name", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                        if t.ruled() {
-                            flash.view.kit.txt(mut v, "t", "ZeDriver", t.hand(18.0, 44.0), t.accent)
-                        } else {
-                            flash.view.kit.txt(mut v, "t", "ZeDriver", t.strong(), t.ink)
-                        }
+                        flash.view.kit.txt(mut v, "t", "ZeDriver", t.strong(), t.ink)
                     }
                 }
             }
@@ -121,12 +115,7 @@ fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
             if !slim { signature(mut v, l, w) }
         }
         if t.gutter == 0.0 {
-            let wide: f32 = if t.ruled() { 2.0 } else { t.edge }
-            let at = w - if t.ruled() { 1.0 } else { t.edge }
-            let st = v.style(ui.Style { bg: .Some(if t.ruled() { t.margin } else { t.line }) })
-            v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: at, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                v.rect("line", ui.Box { w: .Fixed { pt: wide }, h: .Fill, style: st })
-            }
+            divider(mut v, t, w)
         }
     }
 }
@@ -135,9 +124,8 @@ fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let t = l.t
     let on = s.page == page
     let ink = if on { t.ink } else { t.muted }
-    let hover = t.hovered(t.rail)
-    let fill = if on && !t.ruled() { t.picked(t.rail) } else { ui.Color.clear() }
-    let hover = if on && !t.ruled() { fill } else { hover }
+    let fill = if on { t.picked(t.rail) } else { ui.Color.clear() }
+    let hover = if on { fill } else { t.hovered(t.rail) }
     let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round })
     v.stack(name, ui.Box { h: .Fixed { pt: 36.0 } }) { mut v =>
         v.row("row", ui.Box { h: .Fixed { pt: 36.0 }, style: st, gap: 11.0, align: .Center, justify: if slim { .Center } else { .Start }, pad: ui.Insets.xy(if slim { 0.0 } else { 11.0 }, 0.0) }) { mut v =>
@@ -148,13 +136,6 @@ fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
         }
         v.on_click(.Go(page))
         v.describe_click_label(name)
-        if on && t.ruled() {
-            // Le tiret de la marge, à cheval sur le trait rouge.
-            v.canvas("mark", ui.Size { w: width + 24.0, h: 36.0 }) { mut c, _ =>
-                c.line(ui.canvas.Pt.new(width + 4.5, 18.0), ui.canvas.Pt.new(width + 19.5, 18.0),
-                    ui.canvas.StrokeStyle { width: 3.0, ink: t.accent, caps: ui.CAP_ROUND })
-            }
-        }
     }
 }
 
@@ -179,9 +160,7 @@ pub fn signature(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, w: f32)
             }
             v.row("made", ui.Box { gap: 4.0, pad: ui.Insets { left: 0.0, top: 3.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                 flash.view.kit.txt(mut v, "with", "Fait avec", t.small(), t.muted)
-                let font = t.small()
-                let face = if t.ruled() { flash.view.theme.FACE_ANDIKA_BOLD } else { flash.view.theme.FACE_INTER_SEMIBOLD }
-                flash.view.kit.txt(mut v, "blood", "Blood", ui.Font { face, ..font }, t.muted)
+                flash.view.kit.txt(mut v, "blood", "Blood", ui.Font { face: flash.view.theme.FACE_INTER_SEMIBOLD, ..t.small() }, t.muted)
             }
         }
     }
@@ -250,7 +229,7 @@ pub fn toast(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.vi
             shadow_blur: 16.0, shadow_dy: 4.0, shadow_alpha: 0.25,
         })
         v.row("toast", ui.Box { w: .Hug, style: st, gap: 10.0, align: .Center, pad: ui.Insets.xy(18.0, 12.0) }) { mut v =>
-            let mark = v.style(ui.Style { bg: .Some(if m.bad { t.margin } else { t.page }), radius: 1.5, overlay: true, blocks_input: false })
+            let mark = v.style(ui.Style { bg: .Some(if m.bad { t.alert } else { t.page }), radius: 1.5, overlay: true, blocks_input: false })
             v.rect("mark", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fixed { pt: 18.0 }, style: mark })
             let text = v.style(ui.Style { font: t.body(), color: .Some(t.page), overlay: true, blocks_input: false })
             v.col("message", ui.Box { w: .Fixed { pt: words } }) { mut v => flash.view.kit.wrapped(mut v, "t", m.text, t.body(), text, words) }
@@ -286,13 +265,12 @@ fn confirm(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, c: flash.view
             shadow_blur: 48.0, shadow_dy: 16.0, shadow_alpha: 0.3,
         })
         v.col("dialog", ui.Box { w: .Fixed { pt: 400.0 }, style: st, gap: 8.0, pad: ui.Insets.all(25.0) }) { mut v =>
-            let title = if t.ruled() { t.hand(19.0, 40.0) } else { t.heading() }
-            let title_st = v.style(ui.Style { font: title, color: .Some(t.ink), overlay: true, blocks_input: false })
-            flash.view.kit.wrapped(mut v, "title", name, title, title_st, 350.0)
+            let title_st = v.style(ui.Style { font: t.heading(), color: .Some(t.ink), overlay: true, blocks_input: false })
+            flash.view.kit.wrapped(mut v, "title", name, t.heading(), title_st, 350.0)
             let body_st = v.style(ui.Style { font: t.body(), color: .Some(t.muted), overlay: true, blocks_input: false })
             flash.view.kit.wrapped(mut v, "body", body, t.body(), body_st, 350.0)
             v.row("buttons", ui.Box { gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                let font = ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, 500u32) }
+                let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }
                 let ghost = v.style(ui.Style {
                     font, color: .Some(t.ink), bg: .Some(t.page), hover_bg: .Some(t.hovered(t.page)), pressed_bg: .Some(t.hovered(t.page)),
                     radius: 6.0, pad: ui.Insets.xy(12.0, 0.0), overlay: true,

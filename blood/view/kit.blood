@@ -7,7 +7,7 @@ namespace flash.view.kit
 pub const MEASURE: f32 = 880.0
 
 /// Ce qu'il faut pour dessiner : le thème et la largeur offerte à la page
-/// (fenêtre moins navigation moins marge de la feuille).
+/// (fenêtre moins navigation moins marge du panneau).
 @derive(Copy)
 pub struct Look {
     pub t: flash.view.theme.Theme
@@ -72,15 +72,12 @@ pub fn focus_inputs(sc: ui.Scene<flash.view.Msg>, key: str) -> Vec<ui.Input> {
 
 // ---------------------------------------------------------------- textes
 
-/// Une ligne de texte, haute de `font.line_height` points. La cursive monte
-/// haut et descend bas (2,157 fois son corps), et `ui` coupe un texte aux bords
-/// de sa boîte : la sienne est plus haute que sa ligne (2,18 fois le corps, sous
-/// les 2,2 où `ui` passe à la ligne) et centrée sur elle. La ligne de base ne
-/// bouge pas (`Theme.baseline`) et les jambages du j, du p, du g restent entiers.
+/// Une ligne de texte, haute de `font.line_height` points. À 2,2 fois le corps,
+/// `ui` prend la boîte pour un paragraphe et pose le texte en haut : on lui en
+/// donne une de 2,18 fois le corps, centrée sur la ligne. La ligne de base reste
+/// celle de `theme.baseline`.
 pub fn leaf(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, st: ui.StyleId, w: ui.Sizing) {
-    // À 2,2 fois le corps, `ui` prend la boîte pour un paragraphe et pose le
-    // texte en haut : une ligne aussi haute se centre comme la cursive.
-    if font.face != flash.view.theme.FACE_CURSIVE && font.line_height < font.size_pt * 2.2 {
+    if font.line_height < font.size_pt * 2.2 {
         v.text_box(key, s, w, .Fixed { pt: font.line_height }, st)
         return
     }
@@ -92,11 +89,7 @@ pub fn leaf(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, st:
 /// Un texte à sa taille naturelle.
 pub fn txt(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color) {
     let st = v.style(ui.Style { font, color: .Some(color) })
-    if font.face == flash.view.theme.FACE_CURSIVE {
-        leaf(mut v, key, s, font, st, .Hug)
-    } else {
-        v.text(key, s, st)
-    }
+    v.text(key, s, st)
 }
 
 /// Une seule ligne sur toute la largeur, coupée par « … » si elle dépasse.
@@ -211,24 +204,6 @@ pub fn page(mut v: ui.View<flash.view.Msg>, key: str, l: Look, body: |mut ui.Vie
     }
 }
 
-/// Le titre d'une page : dans le cahier, en cursive et souligné au stylo rouge.
-pub fn title(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str) {
-    let t = l.t
-    let font = t.title()
-    if !t.ruled() {
-        txt(mut v, key, s, font, t.ink)
-        return
-    }
-    let width = v.measure_text(s, font)
-    let height = font.line_height - 1.0
-    v.stack(key, ui.Box { w: .Fixed { pt: width + 2.0 }, h: .Fixed { pt: height } }) { mut v =>
-        txt(mut v, "name", s, font, t.ink)
-        v.col("under", ui.Box { pad: ui.Insets { left: 0.0, top: height - 2.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-            hline(mut v, "line", 2.0, t.margin)
-        }
-    }
-}
-
 /// L'en-tête d'une page : titre, sous-titre, commandes à droite, filet dessous.
 /// `actions` dessine dans une rangée (écart 8) ; laisser vide s'il n'y en a pas.
 /// `actions_w` : leur largeur (0 sans commandes), pour que le titre leur laisse
@@ -239,10 +214,10 @@ pub fn header(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub:
     let width = std.num.min<f32>(l.width - 2.0 * pad, measure)
     let name_w = width - if actions_w > 0.0 { actions_w + 20.0 } else { 0.0 }
     v.col(key, ui.Box {}) { mut v =>
-        v.col("pad", ui.Box { pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: if t.ruled() { 16.0 } else { 16.0 - t.edge } } }) { mut v =>
+        v.col("pad", ui.Box { pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: 16.0 - t.edge } }) { mut v =>
             v.row("head", ui.Box { gap: 20.0, align: .Center, w: .Fixed { pt: width } }) { mut v =>
-                v.col("name", ui.Box { w: .Fixed { pt: name_w }, gap: if t.ruled() { 8.0 } else { 2.0 } }) { mut v =>
-                    title(mut v, "title", l, name)
+                v.col("name", ui.Box { w: .Fixed { pt: name_w }, gap: 2.0 }) { mut v =>
+                    txt(mut v, "title", name, t.title(), t.ink)
                     if sub.len() > 0u64 { para(mut v, "sub", sub, t.small(), t.muted, std.num.min<f32>(620.0, name_w)) }
                 }
                 if actions_w > 0.0 {
@@ -250,7 +225,7 @@ pub fn header(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub:
                 }
             }
         }
-        if !t.ruled() { hline(mut v, "rule", t.edge, t.line) }
+        hline(mut v, "rule", t.edge, t.line)
     }
 }
 
@@ -269,7 +244,7 @@ pub fn frame(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub: 
 
 /// La largeur d'un bouton de taille courante portant `label`.
 pub fn button_width(mut v: ui.View<flash.view.Msg>, l: Look, label: str) -> f32 {
-    v.measure_text(label, l.t.ui_font(13.0, 18.0, 500u32)) + 24.0
+    v.measure_text(label, flash.view.theme.ui_font(13.0, 18.0, 500u32)) + 24.0
 }
 
 /// Assez large pour la liste et le détail côte à côte ?
@@ -300,21 +275,12 @@ pub fn split(mut v: ui.View<flash.view.Msg>, key: str, l: Look, has_detail: bool
 
 // ---------------------------------------------------------------- panneaux
 
-/// Un panneau cerné ; dans le cahier, seulement deux lignes dessus et dessous.
+/// Un panneau cerné.
 pub fn panel(mut v: ui.View<flash.view.Msg>, key: str, l: Look, body: |mut ui.View<flash.view.Msg>| -> ()) {
-    let t = l.t
-    if t.ruled() {
-        v.col(key, ui.Box {}) { mut v =>
-            hline(mut v, "top", 1.0, t.line)
-            v.col("in", ui.Box {}) { mut v => body(mut v) }
-            hline(mut v, "bottom", 1.0, t.line)
-        }
-    } else {
-        boxed(mut v, key, l, t.line, body)
-    }
+    boxed(mut v, key, l, l.t.line, body)
 }
 
-/// La boîte d'un panneau hors du cahier (aussi la carte de la page Dictée).
+/// Un panneau dont on choisit le filet (la carte de la page Dictée).
 pub fn boxed(mut v: ui.View<flash.view.Msg>, key: str, l: Look, border: ui.Color, body: |mut ui.View<flash.view.Msg>| -> ()) {
     let t = l.t
     let st = v.style(ui.Style {
@@ -396,13 +362,11 @@ pub fn blank(mut v: ui.View<flash.view.Msg>, key: str, l: Look, icon: str, name:
     }
 }
 
-/// Une étiquette : forte (à l'encre de l'accent) ou discrète.
+/// Une étiquette : forte (à la couleur choisie) ou discrète.
 pub fn badge(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str, strong: bool) {
     let t = l.t
     let (fill, ink) = if strong {
         (flash.view.theme.over(t.surface, t.accent, 0.14), t.accent)
-    } else if t.ruled() {
-        (t.hover, t.ink)
     } else {
         (flash.view.theme.over(t.surface, t.ink, 0.08), t.ink)
     }
@@ -445,7 +409,7 @@ pub fn button_sized(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: st
         .Flush => (24.0, 0.0, 6.0)
     }
     let weight = if kind == Kind.GhostMuted { 400u32 } else { 500u32 }
-    let font = ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, weight) }
+    let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, weight) }
     let filled = kind == Kind.Neutral || kind == Kind.Danger || kind == Kind.Raised
     let ink = match kind {
         .Danger => t.danger
@@ -478,7 +442,7 @@ pub fn button_sized(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: st
     v.button_box(key, label, .Hug, .Fixed { pt: height }, st, move msg)
 }
 
-/// Le geste principal d'une page : un bouton plein, à l'encre. Il se remarque
+/// Le geste principal d'une page : un bouton plein. Il se remarque
 /// par sa couleur, pas par sa taille.
 pub fn ink_button(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, move msg: flash.view.Msg) {
     let t = l.t
@@ -599,7 +563,7 @@ pub fn is_open(select: Option<str>, key: str) -> bool {
 /// `Msg.Change`, `Msg.SetModel` et `Msg.PickModel` referment le menu.
 pub fn select(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, options: Vec<Opt>, current: str, width: f32, open: bool, pick: |str| -> flash.view.Msg) {
     let t = l.t
-    let font = t.ui_font(13.0, 16.0, 400u32)
+    let font = flash.view.theme.ui_font(13.0, 16.0, 400u32)
     let shown = loop (i = 0u64) {
         if i >= options.len() { break current.clone() }
         if options[i].id == current { break options[i].label.clone() }
@@ -628,7 +592,7 @@ pub fn select(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, opt
 
 fn menu(mut v: ui.View<flash.view.Msg>, key: str, l: Look, options: Vec<Opt>, current: str, width: f32, pick: |str| -> flash.view.Msg) {
     let t = l.t
-    let font = t.ui_font(13.0, 16.0, 400u32)
+    let font = flash.view.theme.ui_font(13.0, 16.0, 400u32)
     let fill = if t.dark { t.groove } else { t.page }
     v.col(key, ui.Box { w: .Fixed { pt: width }, pad: ui.Insets { left: 0.0, top: 32.0, right: 0.0, bottom: 0.0 } }) { mut v =>
         let st = v.style(ui.Style {
@@ -677,7 +641,7 @@ pub fn choice(mut v: ui.View<flash.view.Msg>, key: str, l: Look, on: bool, name:
 /// La largeur d'une case de `segmented` : toutes pareilles, à la mesure du mot
 /// le plus long, comme dans l'app d'origine.
 pub fn segment_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, labels: [str]) -> f32 {
-    let font = t.ui_font(13.0, 18.0, 500u32)
+    let font = flash.view.theme.ui_font(13.0, 18.0, 500u32)
     let w: f32 = 0.0
     for i in 0..labels.len() { w = std.num.max<f32>(w, std.f32.ceil(v.measure_text(labels[i], font)) + 24.0) }
     w
@@ -686,7 +650,7 @@ pub fn segment_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, 
 /// Le choix d'un parmi quelques mots, côte à côte.
 pub fn segmented(mut v: ui.View<flash.view.Msg>, key: str, l: Look, labels: [str], current: u64, pick: |u64| -> flash.view.Msg) {
     let t = l.t
-    let font = ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, 500u32) }
+    let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }
     let st = v.style(ui.Style { bg: .Some(t.groove), radius: 6.0, border_w: 0.5, border: .Some(t.ring) })
     let width = segment_width(mut v, t, labels)
     let chosen = flash.view.theme.over(t.page, t.ink, 0.28)
@@ -781,6 +745,17 @@ fn upper(s: str) -> str {
         out.push(if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b })
     }
     out.to_str() ?? s.clone()
+}
+
+/// La largeur prise par `keycaps`.
+pub fn keycaps_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, combo: str) -> f32 {
+    let font = t.small()
+    let width: f32 = 0.0
+    for p in combo.split("+") {
+        if width > 0.0 { width += 4.0 }
+        width += std.num.max<f32>(v.measure_text(key_name(p), font) + 14.0, 24.0)
+    }
+    width
 }
 
 /// Une touche par capuchon, avec les noms imprimés sur le clavier.

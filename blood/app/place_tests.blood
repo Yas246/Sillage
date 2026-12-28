@@ -73,7 +73,6 @@ test "resources_are_found_in_a_bundle" {
     assert bundle_contents("/x/build/app") is .None
     let res = Resources.bundle("/x/ZeDriver.app/Contents")
     assert res.fonts == "/x/ZeDriver.app/Contents/Resources/fonts"
-    assert res.local_fonts == res.fonts
 }
 
 test "the_file_dialog_takes_the_page_extensions" {

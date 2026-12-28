@@ -123,7 +123,8 @@ test "serde_rules_are_kept" {
     assert Settings.from_json("{} x").is_none()
 }
 
-/// La sortie exacte de serde_json pour `Settings::default()` de l'app Rust.
+/// La sortie exacte de serde_json pour `Settings::default()` de l'app Rust, sauf
+/// l'apparence : son thème « cahier » a été retiré.
 priv const RUST_DEFAULT: str = r#"{
   "hotkey": "shift+super+space",
   "hotkey_pause": "ctrl+shift+p",
@@ -145,7 +146,7 @@ priv const RUST_DEFAULT: str = r#"{
   "start_minimized": true,
   "data_collection": false,
   "collect_contributor": "",
-  "look": "cahier",
+  "look": "net",
   "welcomed": false,
   "voice_commands": true,
   "partial_preview": true,

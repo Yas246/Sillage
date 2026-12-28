@@ -49,7 +49,7 @@ pub struct Settings {
     pub start_minimized: bool = true
     pub data_collection: bool = false
     pub collect_contributor: str = ""
-    pub look: str = "cahier"
+    pub look: str = "net"
     pub welcomed: bool = false
     pub voice_commands: bool = true
     pub partial_preview: bool = true

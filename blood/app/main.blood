@@ -146,7 +146,7 @@ priv fn say_resources(res: Resources) needs { flash.mac.Mac, std.sys.Fs, std.sys
     for state in [flash.core.SystemState.Idle, .Recording, .Paused] {
         if exists(res.icon(state)) { icons += 1 } else { missing += 1 }
     }
-    std.Log.info("ressources : $fonts polices (${res.fonts} et ${res.local_fonts}), $icons icônes (${res.icons}), $missing absentes")
+    std.Log.info("ressources : $fonts polices (${res.fonts}), $icons icônes (${res.icons}), $missing absentes")
 }
 
 priv fn exists(path: str) -> bool needs { std.sys.Fs } {
