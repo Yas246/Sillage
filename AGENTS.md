@@ -37,7 +37,7 @@ certaines notes ci-dessous citent.
     « The third onne look good in some way », puis « We can use it as a mascot to make it
     look fun » (2026-12-28). La route est donc l'identité, et le rétroviseur la mascotte.
     Puis « the mascot should be the logo and the favicon » : il remplace le Z partout,
-    icône de l'app comprise.
+    icône de l'app comprise. Il s'appelle Rétro (« call him Rétro »).
     Son regard dit vrai : yeux fermés quand le micro est fermé, sur toi quand tu parles
     ou qu'il attend ton feu vert, sur son travail le reste du temps.
 - **La vidéo du site part de celle de Benson** (Alade, 2026-12-28) : « Download the video

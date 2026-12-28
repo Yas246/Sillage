@@ -63,10 +63,12 @@ Le Z du nom reste une route, vue par celui qui conduit : la barre du haut fait 1
 celle du bas fait 2,3. Quand la signature touche un bord, la route va jusqu'au bord. Tout
 se refait par `node icons.mjs`, dans `website/`.
 
-## La mascotte
+## La mascotte : Rétro
 
 Le rétroviseur : il pend à un bord, il conduit, et vos regards se croisent. Vif, chaleureux,
-un peu taquin, bon dans son métier. Alade n'a pas encore choisi son nom.
+un peu taquin, bon dans son métier. Il s'appelle **Rétro** (Alade, 2026-12-28 : « call him
+Rétro »), avec l'accent. L'app, elle, s'appelle toujours ZeDriver : c'est à ZeDriver qu'on
+parle, et Rétro est son visage.
 
 **Un corps** nuit, plus large en haut, aux coins ronds. **Une tige** et une rotule. **Deux
 grands yeux** blancs, une pupille nuit, un reflet. Pas de bouche, pas de sourcils : les
