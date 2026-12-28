@@ -784,6 +784,30 @@ fn lost(who: Option<str>, screen: str, else_why: str) -> str {
     }
 }
 
+/// Dans un message à quelqu'un, les mots de la personne : le modèle écrivait
+/// « Je t'arrive » pour « que j'arrive ».
+priv fn as_dictated(request: str, act: flash.pilot.Act) -> flash.pilot.Act {
+    let .Write(text, at) = act else { return act.clone() }
+    let own: Option<str> = if flash.pilot.message.is_the_request(request, text) { flash.pilot.message.as_said(request) } else { flash.pilot.message.own_words(request, text) }
+    match own {
+        .Some(said) => .Write(said.clone(), at),
+        .None => act.clone(),
+    }
+}
+
+/// Le message ne va pas là : la demande entière à la place du message, ou le
+/// message dans la recherche. Rien n'est écrit, il choisit autre chose.
+priv fn misplaced(request: str, screen: str, act: flash.pilot.Act) -> Option<str> {
+    let .Write(text, .Some(id)) = act else { return .None }
+    if flash.pilot.message.is_the_request(request, text) { return .Some("c'est la demande, pas le message. Écris seulement ce qui est à dire") }
+    if !flash.pilot.message.is_it(request, text) { return .None }
+    let search = screen.split("\n").any { line =>
+        let low = flash.core.command.plain(line.split(" contient « ")[0])
+        line.starts_with("[$id] champ ") && (low.contains("recherche") || low.contains("search"))
+    }
+    if search { .Some("c'est le champ de recherche. Ouvre d'abord la bonne discussion") } else { .None }
+}
+
 /// Regarder, choisir, agir, jusqu'à ce que ce soit fait.
 pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let did: Vec<str> = []
@@ -822,7 +846,7 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
         let act: flash.pilot.Act = match move choice {
             .Done(said) => return move said,
             .Cannot(why) => fail failed(why),
-            .Do(act) => move act,
+            .Do(act) => as_dictated(request, act),
         }
         // Perdu, il passe d'une app à l'autre : on s'arrête avant qu'il n'y touche.
         let there = in_front(screen, act)
@@ -857,7 +881,10 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
             strangers += 1
             if strangers > 1 { fail failed(lost(who, screen, "")) }
         }
-        let result = if stranger is .Some(name) {
+        let astray = misplaced(request, screen, act)
+        let result = if astray is .Some(why) {
+            "Raté : $why"
+        } else if stranger is .Some(name) {
             "Raté : « $name » n'est pas à l'écran, ce serait pour quelqu'un d'autre. Cherche « $name », ou dis « impossible »"
         } else if there {
             // Il la rouvrait sinon, encore et encore, au lieu de s'en servir.

@@ -1316,3 +1316,73 @@ test "a_local_model_runs_through_the_guarded_pilot" {
         let _ = try std.sys.Fs.remove_tree(root)
     }
 }
+
+// ── Les mots de la personne ──
+
+/// La demande, à qui, et les messages justes (`|` entre deux façons de le dire).
+priv const TOLD: [(str, str, str); 15] = [
+    ("Réponds à Paul que j'arrive dans dix minutes", "Paul", "J'arrive dans dix minutes"),
+    ("Réponds à Paul que je suis en retard", "Paul", "Je suis en retard"),
+    ("Dis à Paul que je l'appelle ce soir", "Paul", "Je t'appelle ce soir"),
+    ("Dis à Paul qu'on mange à midi", "Paul", "On mange à midi"),
+    ("Écris à Maman que j'ai fini", "Maman", "J'ai fini"),
+    ("Écris à Maman que je pense à elle", "Maman", "Je pense à toi"),
+    ("Envoie à Paul que le train est en retard", "Paul", "Le train est en retard"),
+    ("Dis à Paul qu'il peut venir à huit heures", "Paul", "Tu peux venir à huit heures"),
+    ("Dis à Maman qu'elle me manque", "Maman", "Tu me manques|Maman, tu me manques"),
+    ("Réponds à Paul que j'attends dehors depuis vingt-cinq minutes", "Paul", "J'attends dehors depuis vingt-cinq minutes"),
+    ("Dis à Paul que je lui apporte les clés", "Paul", "Je t'apporte les clés"),
+    ("Réponds à Paul que ça marche, je regarde demain", "Paul", "Ça marche, je regarde demain"),
+    ("Écris à Maman que j'ai trouvé son sac", "Maman", "J'ai trouvé ton sac"),
+    ("Envoie un message à Paul pour lui dire que je pars maintenant", "Paul", "Je pars maintenant"),
+    ("Réponds à Maman que je peux pas venir dimanche", "Maman", "Je peux pas venir dimanche|Je ne peux pas venir dimanche"),
+]
+
+/// « dix minutes » ou « 10 minutes » : le même message.
+priv fn in_figures(text: str) -> str {
+    let out: str = ""
+    for w in low(text).replace("vingt cinq", "25").split(" ") {
+        out.push(" ")
+        out.push(match w { "dix" => "10", "huit" => "8", "8h" => "8 heures", _ => w })
+    }
+    out
+}
+
+priv fn say_told(server: flash.pilot.local.Server, all: [(str, str, str)]) -> u64 needs { std.sys.Env, std.sys.Net, std.sys.Clock, std.sys.Stdio, std.Log } {
+    let good: u64 = 0
+    let only = var("FLASHSTT_ONLY")
+    for n in 0..all.len() {
+        let one = all[n]
+        if only is .Some(o) {
+            if !(o.split(",").any { x => number_in(x) == n }) { continue }
+        }
+        let mac = std.sync.Shared.new_mutex<Mac>(Mac.new("Telegram"))
+        let log = std.sync.Shared.new_mutex<Vec<str>>([])
+        let t = std.sys.Clock.now()
+        let r = attempt(server, mac, log, one.0)
+        let sent = std.sync.Shared.with_mutex(mac) { mut m => if m.sent.is_empty() { "(rien : ${outcome(r)})" } else { "${m.sent[0].0} | ${m.sent[0].1}" } }
+        let ok = one.2.split("|").any { w => in_figures(sent) == in_figures("${one.1} | $w") }
+        if ok { good += 1 }
+        say("DIT ${if ok { "oui" } else { "NON" }} ${seconds(t)} s | ${one.0} | $sent")
+        if !ok {
+            for line in journal(log) { say("    $line") }
+        }
+        std.sync.Shared.release_mutex(move mac)
+        std.sync.Shared.release_mutex(move log)
+    }
+    good
+}
+
+/// `FLASHSTT_PILOT_MODEL=….gguf blood test pilot -k the_words_of_the_person --show-output`.
+test "the_words_of_the_person_are_what_is_sent" {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.Log.Null } {
+        let .Some(model) = var("FLASHSTT_PILOT_MODEL") else { return }
+        match try try_server(model) {
+            .Ok(server) => {
+                say("DIT ${say_told(server, TOLD)} sur ${TOLD.len()}")
+                (move server).stop()
+            }
+            .Err(e) => std.test.fail_msg(e.why),
+        }
+    }
+}

@@ -1,0 +1,57 @@
+namespace flash.pilot.message
+
+priv fn kept(request: str, written: str) -> str { own_words(request, written) ?? "(le sien)" }
+
+test "what_has_nothing_to_turn_is_said_as_it_was" {
+    // Vécu, sur la phrase du site.
+    assert kept("Réponds à Paul que j'arrive dans dix minutes", "Je t'arrive dans dix minutes.") == "J'arrive dans dix minutes."
+    assert kept("Réponds à Paul que j'arrive dans 10 minutes.", "Je t'arrive dans 10 minutes.") == "J'arrive dans 10 minutes."
+    assert kept("Réponds à Paul que j’arrive dans dix minutes", "je t’arrive dans 10 minutes") == "J’arrive dans dix minutes"
+    assert kept("Dis à Paul que j'attends dehors depuis vingt-cinq minutes", "Je t'attends dehors depuis 25 minutes !") == "J'attends dehors depuis vingt-cinq minutes !"
+    assert kept("Écris à ma sœur que je prends le train", "Je te prends le train.") == "Je prends le train."
+    assert kept("Réponds-lui que ça marche", "Ça te marche.") == "Ça marche."
+    assert kept("Dis à Paul qu'on arrive", "On t'arrive") == "On arrive"
+    // Ce qui suit le message n'en est pas.
+    assert kept("Réponds à Paul que j'arrive dans dix minutes sur Telegram", "Je t'arrive dans dix minutes.") == "J'arrive dans dix minutes."
+    // L'un se tourne, l'autre non.
+    assert kept("Dis à Paul que je l'appelle quand j'arrive", "Je t'appelle quand je t'arrive.") == "Je t'appelle quand j'arrive."
+}
+
+test "what_the_model_got_right_stays" {
+    for one in [
+        ("Dis à Paul que je l'appelle ce soir", "Je t'appelle ce soir."),
+        ("Dis à Paul que je lui apporte les clés", "Je t'apporte les clés."),
+        ("Écris à Maman que j'ai trouvé son sac", "J'ai trouvé ton sac"),
+        ("Écris à Maman que je pense à elle", "Je pense à toi."),
+        ("Dis à Paul qu'il peut venir à huit heures", "Tu peux venir à 8h."),
+        ("Réponds à Paul que j'arrive dans dix minutes", "J'arrive dans 10 minutes."),
+        ("Réponds à Maman que je peux pas venir dimanche", "Je ne peux pas venir dimanche."),
+        ("Dis à Paul que le train est en retard", "Le train est en retard."),
+        ("Écris à Paul que j'ai fini", "j'ai fini"),
+        // D'autres mots que ceux de la personne : une traduction, une recherche.
+        ("Écris à Paul en anglais que j'arrive", "I'm coming"),
+        ("Réponds à Paul que j'arrive", "Paul"),
+        ("Réponds à Paul que j'arrive", ""),
+        ("Dis à Paul que je suis en retard", "Désolé, je te rejoins plus tard"),
+    ] { assert own_words(one.0, one.1).is_none() }
+}
+
+test "only_a_message_to_someone_is_looked_at" {
+    for ask in ["Cherche le train que je prends", "Écris une note qui dit que j'arrive", "Est-ce que tu peux ouvrir Notes", "Dis à Paul bonne nuit", "Écris à Paul ce que je t'ai dit", "Ouvre la calculatrice", "", "Réponds à Paul que"] { assert told(ask).is_none() }
+    assert told("Est-ce que tu peux dire à Paul que j'arrive ?") == Option<str>.Some("j'arrive ?")
+    assert told("Préviens Marie qu'on part") == Option<str>.Some("on part")
+}
+
+test "the_order_itself_is_never_the_message" {
+    assert is_the_request("Dis à Maman qu'elle me manque.", "Dis à Maman qu'elle me manque")
+    assert is_the_request("Bon, dis à Paul qu'on mange à midi", "Dis à Paul qu'on mange à midi.")
+    assert !is_the_request("Dis à Paul qu'on mange à midi", "On mange à midi") && !is_the_request("Cherche Paul", "Cherche Paul")
+    assert as_said("Dis à Paul qu'on mange à midi") == Option<str>.Some("On mange à midi")
+    assert as_said("Dis à Maman qu'elle me manque").is_none()
+}
+
+test "the_message_is_told_from_a_search" {
+    let ask = "Réponds à Paul que j'arrive dans dix minutes"
+    assert is_it(ask, "Je t'arrive dans 10 minutes.") && is_it(ask, "J'arrive dans dix minutes")
+    assert !is_it(ask, "Paul") && !is_it(ask, "") && !is_it("Dis à Marc que Paul est là", "Paul") && !is_it("Cherche Paul", "Cherche Paul")
+}
