@@ -45,15 +45,7 @@ fn SessionCapture.start(mic: MicSource, device: str) -> SessionCapture needs { f
             let error: Vec<i32> = Vec.filled(2, 0i32)
             let handle = flash.mac.Mac.audio_start(std.bytes.of_str(device), mut rate, mut error)
             if handle != 0 { return SessionCapture { handle, to16k: flash.mac.audio.Downsampler.new(rate[0], 16000) } }
-            let code = error[1]
-            let why = match error[0] {
-                1i32 => "Aucun micro détecté",
-                2i32 => "Micro introuvable : $device",
-                3i32 => "Config micro indisponible : erreur $code",
-                4i32 => "Ouverture du flux impossible : erreur $code",
-                _ => "Démarrage du flux impossible : erreur $code",
-            }
-            fail Refused { why: why.clone() }
+            fail Refused { why: flash.mac.audio.refusal(error[0], error[1], device) }
         }
         .Fake => SessionCapture { handle: flash.mac.Mac.audio_loopback(16000u32), to16k: flash.mac.audio.Downsampler.new(16000, 16000) },
         .Broken(why) => fail Refused { why: why.clone() },
@@ -142,7 +134,7 @@ pub fn SessionManager.start(mut m: SessionManager, mut e: DictationEngine, links
     if m.is_running() { return }
     if !e.transition(links, .Session) {
         Desk.play(.Reject)
-        fail Refused { why: "Occupé (${e.state().as_str()})" }
+        fail Refused { why: busy(e.state()) }
     }
     let opened: Result<SessionCapture, str> = try {
         .Ok(SessionCapture.start(e.mic, device)?)
@@ -271,7 +263,7 @@ pub fn SessionManager.on_voice(mut m: SessionManager, mut e: DictationEngine, li
                     .Ok(rows) => rows.clone(),
                     .Err(why) => {
                         std.Log.warn("session : tranche non transcrite : $why")
-                        SessionManager.tell(links, .Error("Session : $why"))
+                        SessionManager.tell(links, .Error("Un passage de la session n'a pas pu être lu."))
                         []
                     }
                 }
@@ -323,7 +315,7 @@ fn diarize_text(links: Links, segments: [flash.core.TimedText], move result: Res
         }
         .Err(why) => {
             std.Log.warn("diarisation impossible : $why")
-            SessionManager.tell(links, .Error("Intervenants non identifiés : $why"))
+            SessionManager.tell(links, .Error("Je n'ai pas pu reconnaître qui parle. Le texte, lui, est gardé."))
             .None
         }
     }

@@ -536,7 +536,8 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
         // est souvent fermée.
         .Error(why) => {
             if app.safe { std.Log.info("erreur : $why") }
-            app.perform(c, pilot, [flash_line("", why, true)])
+            let (what, how) = what_then_how(why)
+            app.perform(c, pilot, [says(.Bloque, what, how, if what.is_empty() { 5000 } else { 8000 })])
             app.tell(.Error(move why))
         }
         .ModelMissing => {

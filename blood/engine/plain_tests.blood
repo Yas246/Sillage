@@ -1,0 +1,16 @@
+/// Aucune panne ne se dit en anglais.
+namespace flash.engine
+
+test "a_failure_is_said_in_french_with_what_to_do" {
+    assert plain("inference failed: operation aborted: run: status 13") == UNREAD
+    assert plain("model load failed: model file not found: load /x.gguf: status 3") == MODEL_BROKEN
+    assert plain("model load failed: out of memory: load /x.gguf") == NO_MEMORY
+    // Ce qui est déjà une phrase passe tel quel.
+    assert plain(NEMOTRON_UNSUPPORTED) == NEMOTRON_UNSUPPORTED
+    assert plain_file("inference failed: input too long") == "Je n'ai pas pu lire ce fichier."
+    assert plain_file("model load failed: x") == MODEL_BROKEN
+    assert plain_web("Requête HF: https://x/y: status code 404") == "Ce modèle n'est plus sur le site. Choisis-en un autre."
+    assert plain_web("API HF: https://x/y: status code 503").starts_with("Le site des modèles a un souci.")
+    assert plain_web("API HF: le serveur ne répond plus") == "Je n'ai pas pu joindre le site des modèles : le serveur ne répond plus"
+    for s in [flash.core.SystemState.Idle, .Recording, .Transcribing, .Paused, .Session] { assert !busy(s).contains(s.as_str()) || s == .Session }
+}

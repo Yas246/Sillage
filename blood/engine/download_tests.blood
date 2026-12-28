@@ -108,7 +108,7 @@ test "download: pause, resume, cancel, and the first model takes over" {
                 assert get(c, "r/missing", "gone.bin")
                 seen = []
                 assert until(c, mut seen, { e => e is .DownloadStopped { .. } })
-                assert seen.any({ e => if e is .DownloadStopped { why: .Failed(why), .. } { why.contains("404") } else { false } })
+                assert seen.any({ e => if e is .DownloadStopped { why: .Failed(why), .. } { why == "Ce modèle n'est plus sur le site. Choisis-en un autre." } else { false } })
 
                 // Quitter pendant un téléchargement le met en pause.
                 let last = std.path.join(c.paths.models(), "last.bin")

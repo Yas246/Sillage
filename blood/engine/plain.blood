@@ -1,0 +1,44 @@
+/// Les pannes, dites à la personne : ce qui n'a pas marché, puis quoi faire. Le
+/// détail technique, souvent en anglais, reste dans le journal.
+namespace flash.engine
+
+pub const UNREAD: str = "Je n'ai pas pu lire ta voix. Redis-le."
+pub const MODEL_BROKEN: str = "Le modèle de voix ne s'ouvre pas. Télécharge-le à nouveau, ou choisis-en un autre, dans la page Modèles."
+pub const NO_MEMORY: str = "Ton ordi manque de mémoire pour lire ta voix. Ferme quelques apps, ou choisis un modèle plus petit dans la page Modèles."
+pub const NO_SOUND: str = "Je n'ai rien reçu du micro. Regarde s'il est bien branché, puis réessaie."
+
+/// Une panne du modèle de voix. Ce qui est déjà une phrase passe tel quel.
+pub fn plain(why: str) -> str {
+    if why.contains("out of memory") { return NO_MEMORY }
+    if why.starts_with("model load failed") { return MODEL_BROKEN }
+    if why.starts_with("inference failed") { return UNREAD }
+    why.clone()
+}
+
+/// La même, pour un fichier qu'on lui a donné.
+pub fn plain_file(why: str) -> str {
+    let said = plain(why)
+    if said == UNREAD { "Je n'ai pas pu lire ce fichier." } else { move said }
+}
+
+/// Un modèle qui n'arrive pas du site.
+pub fn plain_web(why: str) -> str {
+    if why.contains("status code 404") { return "Ce modèle n'est plus sur le site. Choisis-en un autre." }
+    if why.contains("status code 401") || why.contains("status code 403") { return "Le site demande un compte pour ce modèle. Choisis-en un autre." }
+    if why.contains("status code") { return "Le site des modèles a un souci. Réessaie dans quelques minutes." }
+    for prefix in ["API HF: ", "Requête HF: ", "HF: "] {
+        if why.starts_with(prefix) { return "Je n'ai pas pu joindre le site des modèles : ${why[prefix.len()..why.len()]}" }
+    }
+    why.clone()
+}
+
+/// Pourquoi une dictée ne commence pas maintenant.
+pub fn busy(state: flash.core.SystemState) -> str {
+    match state {
+        .Recording => "Je t'écoute déjà.",
+        .Transcribing => "Je finis d'écrire ta phrase. Réessaie dans un instant.",
+        .Paused => "ZeDriver est en pause.",
+        .Session => "Une session est en cours. Termine-la d'abord.",
+        .Idle => "Réessaie dans un instant.",
+    }
+}

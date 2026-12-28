@@ -599,3 +599,12 @@ test "a_correction_stops_then_starts_again" {
         assert says_one(whole, "route Réponds à Paul que j'arrive dans quinze minutes") && says_one(whole, "Moment.Compris Réponds à Paul")
     }
 }
+
+test "a_failure_says_what_then_how" {
+    assert what_then_how(flash.engine.UNREAD) == ("Je n'ai pas pu lire ta voix.", "Redis-le.")
+    let (what, how) = what_then_how(flash.mac.platform.TYPING_BLOCKED)
+    assert what == "Texte copié." && !how.contains("Texte copié") && how.len() > 20
+    let (what, how) = what_then_how(flash.mac.audio.refusal(1i32, 0i32, ""))
+    assert what == "Aucun micro détecté." && how == "Branche un micro ou un casque, puis réessaie."
+    assert what_then_how("ZeDriver est en pause.") == ("", "ZeDriver est en pause.")
+}

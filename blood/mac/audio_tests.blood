@@ -159,7 +159,7 @@ test "les micros se listent sans rien demander" {
                 c.cancel()
                 assert false
             }
-            .Err(e) => assert e.why == "Micro introuvable: aucun micro de ce nom",
+            .Err(e) => assert e.why == refusal(2i32, 0i32, "aucun micro de ce nom") && e.why.starts_with("Je ne trouve plus"),
         }
     }
 }

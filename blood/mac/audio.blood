@@ -153,15 +153,17 @@ pub fn AudioCapture.start(device_name: str) -> AudioCapture needs { flash.mac.Ma
     let name = std.bytes.of_str(device_name)
     let handle = flash.mac.Mac.audio_start(name, mut rate, mut error)
     if handle != 0 { return opened(handle, rate[0]) }
-    let code = error[1]
-    let why = match error[0] {
-        1i32 => "Aucun micro détecté",
-        2i32 => "Micro introuvable: $device_name",
-        3i32 => "Config micro indisponible: erreur $code",
-        4i32 => "Ouverture du flux impossible: erreur $code",
-        _ => "Démarrage du flux impossible: erreur $code",
+    fail flash.mac.Failed { why: refusal(error[0], error[1], device_name) }
+}
+
+/// Pourquoi le micro ne s'ouvre pas, et quoi faire. `what` : l'étape qui a échoué
+/// (`flash_audio_start`), `code` : l'erreur du système.
+pub fn refusal(what: i32, code: i32, device: str) -> str {
+    match what {
+        1i32 => "Aucun micro détecté. Branche un micro ou un casque, puis réessaie.",
+        2i32 => "Je ne trouve plus « $device ». Rebranche-le, ou choisis un autre micro dans les Réglages de ZeDriver.",
+        _ => "Le micro ne s'ouvre pas. Une autre app s'en sert peut-être : ferme-la, puis réessaie (erreur $what, $code).",
     }
-    fail flash.mac.Failed { why: why.clone() }
 }
 
 /// Une capture sans micro, nourrie par `feed` : pour les essais.

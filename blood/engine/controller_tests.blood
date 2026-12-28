@@ -160,7 +160,7 @@ test "escape cancels even during transcription" {
                 assert until(c, mut seen, { e => is_state(e, .Transcribing) })
                 // Pendant la lecture, un nouvel appui est refusé à voix haute.
                 c.start()
-                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Occupé (Transcribing)")) })
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(busy(.Transcribing))) })
                 let before = std.perf.now_ns()
                 c.escape()
                 assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
@@ -229,7 +229,7 @@ test "push to talk: released while the mic was opening" {
                 // Appui puis relâché aussitôt : les deux sont traités dans l'ordre.
                 c.start()
                 c.stop()
-                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Aucun audio capturé")) })
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(NO_SOUND)) })
                 assert c.state() == .Idle
                 // Échap est rendu aux autres apps, même quand rien n'a été capté.
                 assert seen.contains(AppEvent.Escape(true))
@@ -320,7 +320,7 @@ test "pause refuses dictations, a missing model and a dead mic speak up" {
                 c.toggle_pause()
                 assert until(c, mut seen, { e => is_state(e, .Paused) })
                 c.start()
-                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Occupé (Paused)")) })
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(busy(.Paused))) })
                 c.session_toggle()
                 assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Error("ZeDriver est en pause.")) })
                 c.toggle_pause()
@@ -403,7 +403,7 @@ test "a session is transcribed, saved and labelled by speaker" {
                 assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Running(true)) })
                 assert c.session_running() && c.state() == .Session
                 c.start()
-                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Occupé (Session)")) })
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(busy(.Session))) })
                 // Plus de 30 s d'un coup : la première tranche part sans attendre l'arrêt.
                 pour(c, 62)
                 assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Text("bonjour à tous")) })
@@ -498,7 +498,7 @@ test "a Nemotron ONNX folder is refused in French, never a crash" {
                 let seen: Vec<AppEvent> = []
                 let set = try c.set_model("nemotron-onnx")
                 assert set is .Ok(_)
-                let why = "Modèle illisible : $NEMOTRON_UNSUPPORTED"
+                let why = NEMOTRON_UNSUPPORTED
                 assert until(c, mut seen, { e => e is .Engine(.Error(_)) })
                 assert seen.contains(AppEvent.Engine(EngineEvent.Error(why)))
                 assert seen.any({ e => e is .Settings(_) })

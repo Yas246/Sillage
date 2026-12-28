@@ -393,7 +393,7 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
         fail Refused { why: "Modèle non téléchargé : ${settings.model_name}" }
     }
     if !e.transition(links, .Recording) {
-        let msg = "Occupé (${e.fsm.state().as_str()})"
+        let msg = busy(e.fsm.state())
         links.engine(.Error(msg.clone()))
         Desk.play(.Reject)
         fail Refused { why: move msg }
@@ -521,7 +521,7 @@ pub fn DictationEngine.transcribe_and_insert(mut e: DictationEngine, links: Link
     if samples.is_empty() {
         e.force(links, .Idle, "empty audio")
         e.capture_escape(links, false)
-        links.engine(.Error("Aucun audio capturé"))
+        links.engine(.Error(NO_SOUND))
         return
     }
     let id = e.next_job()
@@ -541,7 +541,7 @@ pub fn DictationEngine.transcribe_samples(mut e: DictationEngine, links: Links, 
         return
     }
     if !e.transition(links, .Transcribing) {
-        links.emit(AppEvent.File { name: move name, result: .Err("Occupé (${e.fsm.state().as_str()})") })
+        links.emit(AppEvent.File { name: move name, result: .Err(busy(e.fsm.state())) })
         return
     }
     // Pas de limite sur l'inférence : une longue dictée demande un long calcul.
@@ -876,7 +876,7 @@ pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply
             e.answered()
             if error is .Some(why) {
                 std.Log.warn("chargement du modèle : $why")
-                if id == e.reload_job && e.reload_loud { links.engine(.Error("Modèle illisible : $why")) }
+                if id == e.reload_job && e.reload_loud { links.engine(.Error(plain(why))) }
             }
         }
         .Aside { id, upto, pause, text } => {
@@ -943,8 +943,8 @@ priv fn DictationEngine.final_read(mut e: DictationEngine, links: Links, id: u64
             let rest = match result {
                 .Ok(text) => text.clone(),
                 .Err(why) => {
-                    std.Log.warn("Transcription failed: $why")
-                    links.engine(.Error(why.clone()))
+                    std.Log.warn("lecture de la voix : $why")
+                    links.engine(.Error(plain(why)))
                     ""
                 }
             }
@@ -967,9 +967,10 @@ priv fn DictationEngine.final_read(mut e: DictationEngine, links: Links, id: u64
                     links.emit(AppEvent.File { name: name.clone(), result: .Ok(text.clone()) })
                 }
                 .Err(why) => {
+                    std.Log.warn("lecture du fichier : $why")
                     e.force(links, .Idle, "file transcribe error")
-                    links.engine(.Error(why.clone()))
-                    links.emit(AppEvent.File { name: name.clone(), result: .Err(why.clone()) })
+                    links.engine(.Error(plain_file(why)))
+                    links.emit(AppEvent.File { name: name.clone(), result: .Err(plain_file(why)) })
                 }
             }
         }
@@ -977,10 +978,10 @@ priv fn DictationEngine.final_read(mut e: DictationEngine, links: Links, id: u64
             match result {
                 .Ok(text) => e.finish_dictation(links, text.clone(), move audio),
                 .Err(why) => {
-                    std.Log.warn("Transcription failed: $why")
+                    std.Log.warn("lecture de la voix : $why")
                     e.force(links, .Idle, "transcribe error")
                     e.capture_escape(links, false)
-                    links.engine(.Error(why.clone()))
+                    links.engine(.Error(plain(why)))
                 }
             }
         }

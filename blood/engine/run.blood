@@ -101,7 +101,7 @@ priv fn chores_loop(links: Links, home: str, dump: Option<str>)
 
 // ---- Le web ----
 
-priv fn web_loop(links: Links) needs { flash.mac.Mac, Pipe } {
+priv fn web_loop(links: Links) needs { flash.mac.Mac, std.Log, Pipe } {
     while true {
         let job: WebJob = try { links.web.recv()? } catch { std.sync.ChannelClosed => WebJob.Quit }
         match job {
@@ -109,7 +109,10 @@ priv fn web_loop(links: Links) needs { flash.mac.Mac, Pipe } {
                 let found: Result<Vec<flash.core.HfRepo>, str> = try {
                     .Ok(flash.mac.models.search_repos(query)?)
                 } catch {
-                    flash.mac.Failed { why } => .Err(why.clone())
+                    flash.mac.Failed { why } => {
+                        std.Log.warn("site des modèles : $why")
+                        .Err(plain_web(why))
+                    }
                 }
                 links.emit(AppEvent.Repos(move found))
             }
@@ -117,7 +120,10 @@ priv fn web_loop(links: Links) needs { flash.mac.Mac, Pipe } {
                 let result: Result<Vec<flash.core.HfFile>, str> = try {
                     .Ok(flash.mac.models.repo_files(repo)?)
                 } catch {
-                    flash.mac.Failed { why } => .Err(why.clone())
+                    flash.mac.Failed { why } => {
+                        std.Log.warn("site des modèles : $why")
+                        .Err(plain_web(why))
+                    }
                 }
                 links.emit(AppEvent.Files { repo: repo.clone(), result: move result })
             }
@@ -188,7 +194,10 @@ priv fn download_loop(c: Controller, base: str)
                     "paused" => Stopped.Paused,
                     "annulé" => Stopped.Cancelled,
                     "annule" => Stopped.Cancelled,
-                    other => Stopped.Failed(other.clone()),
+                    other => {
+                        std.Log.warn("téléchargement de ${model.id} : $other")
+                        Stopped.Failed(plain_web(other))
+                    }
                 }
                 c.links.post(.Stopped { id: model.id.clone(), why: move stopped })
             }

@@ -484,6 +484,15 @@ pub fn flash_line(what: str, how: str, bad: bool) -> Act {
     says(if bad { .Bloque } else { .Arrive }, what, how, if bad { 5000 } else { 3500 })
 }
 
+/// Une panne en deux temps : « Texte copié. », puis quoi faire. La première phrase
+/// va dans la petite ligne si elle y tient.
+pub fn what_then_how(why: str) -> (str, str) {
+    let parts = why.split(". ")
+    if parts.len() < 2 || length(parts[0]) > 40 { return ("", why.clone()) }
+    let what = "${parts[0]}."
+    (what.clone(), why[what.len() + 1..why.len()].clone())
+}
+
 /// Un raccourci qui parle ou dicte, au moment où il change.
 pub struct Press {
     /// Enfoncé, ou relâché.
