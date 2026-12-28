@@ -177,3 +177,31 @@ test "names_on_screen_are_matched_from_near_to_far" {
     assert risky("Supprimer la note") && !risky("Nouvelle note")
     assert risky("Éteindre…") && risky("Redémarrer…") && risky("Log Out Paul…") && risky("Shut Down…") && !risky("Fermer la fenêtre")
 }
+
+// « Baisse la luminosité et réponds à Paul » : le réglage d'abord, le reste au
+// modèle. Jamais ce qui vient à la fin, qui peut être le texte d'un message.
+test "settings_said_first_are_split_from_the_rest" {
+    let cases: [(str, str); 8] = [
+        ("Baisse la luminosité et réponds à Paul que j'arrive", "Light By(-20) / réponds à Paul que j'arrive"),
+        ("Coupe le son, mets le mode sombre et crée une note courses", "Silence On, Dark On / crée une note courses"),
+        ("Mets pause puis cherche la météo à Cotonou", "Pause / cherche la météo à Cotonou"),
+        ("Écris à Paul : viens et coupe le son", ""),
+        ("Réponds à Paul que j'arrive et baisse le son", ""),
+        ("Baisse la luminosité", ""),
+        ("Coupe le pain et réponds à Paul", ""),
+        ("Ouvre Telegram et réponds à Paul", ""),
+    ]
+    let wrong: str = ""
+    for c in cases {
+        let got = match lead(c.0) {
+            .None => "",
+            .Some(both) => {
+                let named: Vec<str> = []
+                for d in both.0 { named.push(d.short()) }
+                "${std.text.join(named, ", ")} / ${both.1}"
+            }
+        }
+        if got != c.1 { wrong.push("\n${c.0} : $got") }
+    }
+    std.test.assert_eq("mal coupé :$wrong", wrong, "")
+}

@@ -30,6 +30,9 @@ certaines notes ci-dessous citent.
   fenêtres, désinstaller), puis l'app relit l'état avant de dire « fait ». Cliquer dans
   les menus comme une personne ne vient qu'après, quand le système n'offre rien de direct.
   Pareil sur Mac et sur Windows.
+  - Les réglages dits en premier se font sans modèle, et lui ne reçoit que la suite
+    (`command.lead`). Lui donner un geste « régler » l'embrouillait : 26 demandes
+    réussies sur 29, contre 28 sans. Ne le remets pas.
 - **On travaille dans ce dépôt, et l'app s'appelle ZeDriver** (Alade, 2026-12-28) :
   « On devrait pas travaille sur ce repos. Le repos normal est ceci
   https://github.com/Yas246/Sillage. Nous allons l'appeler zedriver. » Le nom dit que
@@ -51,12 +54,12 @@ certaines notes ci-dessous citent.
   trop) : on n'écrit nulle part « mieux que Skydive » sans un chiffre à nous.
 - **La page du site doit être simple et comprise par tous ceux qui y arrivent**
   (2026-12-27) : on y parle à quelqu'un qui ne sait pas ce qu'est un modèle.
-  Une seule idée : la voix est un trait qui sort d'une bouche, écrit la demande,
-  entre dans l'écran et entoure ce que l'app touche. Six parties, un seul bouton,
-  un aplat de couleur par partie. La cursive n'y sert qu'à ce qu'on dit à voix
-  haute ; le reste est en Gabarito et Figtree (2026-12-27).
-- **La démonstration du site ne ment pas** : elle se dit accélérée, et « Refuser »
-  montre un message qui ne part pas. Aucun script.
+  Une seule idée : on parle, l'ordinateur obéit. Six parties, un seul bouton, un aplat
+  de couleur par partie, Gabarito et Figtree. Depuis le 2026-12-28, plus de cursive ni de
+  trait de stylo : la voix y est en points, comme dans la bande de l'app (`Onde.astro`),
+  et ce qu'on dit s'écrit dans une bande bleue (`Barre.astro`).
+- **Le film du site ne ment pas** (2026-12-28) : il ouvre la page (`Film.astro`) et ne
+  montre que des ordres que l'app sait faire. Il tourne sans le son, un bouton le remet.
 - **Le site vend, il ne liste pas les limites** (Alade, 2026-12-27) : « You oversell and
   you will meet the expectation of the market. » Pas de score d'essai, de prérequis ni de
   section sur ce qui manque. On dit fort ce que l'app fait ; on n'écrit pas qu'elle fait
@@ -327,8 +330,8 @@ retouche visuelle, regarde vraiment l'écran (`snap`, voir `blood/view/README.md
 en sombre et en 680 x 520.
 
 `website/src/site.ts` porte les liens des fichiers réellement servis : à changer au
-moment où l'installeur change, pas avant. Le site n'a plus de
-captures : tout y est dessiné. Les icônes se refont avec `node icons.mjs`. Avant de
+moment où l'installeur change, pas avant. Le site n'a pas de
+captures : tout y est dessiné, le film aussi (Motion Studio, `zedriver-demo`). Les icônes se refont avec `node icons.mjs`. Avant de
 pousser le site : `npm run lint`, `npm run typecheck`, `npm run build` dans `website/`.
 
 ## Déployer le site

@@ -1226,6 +1226,31 @@ priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str,
     provide { Real(p.hands) } { flash.pilot.local.run(server, request)? }
 }
 
+/// Le début déjà fait, puis ce que la suite a donné.
+priv fn after_that(first: str, move done: std.Result<str, str>) -> std.Result<str, str> {
+    if first.is_empty() { return move done }
+    match move done {
+        .Ok(said) => .Ok("$first. $said"),
+        // « Baisse le son, je t'entends mal » : il n'y avait rien d'autre à faire.
+        .Err(why) => if why == NOT_ASKED { .Ok(first.clone()) } else { .Err("$first. Ensuite : $why") },
+    }
+}
+
+/// Fait les réglages demandés au début, et dit ce qui est fait et ce qui reste.
+pub fn begun(request: str) -> (str, str) needs { World } fails { flash.mac.Failed } {
+    let .Some(found) = flash.core.command.lead(request) else { return ("", request.clone()) }
+    let said: Vec<str> = []
+    for deed in found.0 { said.push(World.act(.Order(.Do(deed)))?) }
+    (std.text.join(said, ". "), found.1.clone())
+}
+
+priv fn led(request: str) -> std.Result<(str, str), str> needs { World } {
+    match try begun(request) {
+        .Ok(both) => .Ok(both),
+        .Err(e) => .Err(e.why.clone()),
+    }
+}
+
 /// Une demande, de bout en bout. Rend le serveur à garder.
 priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked: str, brain: Brain) -> Option<flash.pilot.local.Server> needs { Desk, std.sys.Fs, std.sys.Net, std.sys.Unix, std.sys.Process, std.sys.Random, std.sys.Clock, std.Log } {
     Desk.forget()
@@ -1259,6 +1284,14 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
         finish(p, brain, request, done, started)
         return move slot
     }
+    let (first, rest): (str, str) = match provide { Real(p.hands) } { led(request) } {
+        .Ok(both) => both,
+        .Err(why) => {
+            finish(p, brain, request, .Err(why.clone()), started)
+            return move slot
+        }
+    }
+    request = move rest
     match brain {
         .Local => match loaded(p, move slot) {
             .Ok(server) => {
@@ -1267,11 +1300,11 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
                     .Ok(said) => .Ok(said.clone()),
                     .Err(e) => .Err(e.why.clone()),
                 }
-                finish(p, brain, request, done, started)
+                finish(p, brain, request, after_that(first, move done), started)
                 .Some(move held)
             }
             .Err(why) => {
-                finish(p, brain, request, .Err(why.clone()), started)
+                finish(p, brain, request, after_that(first, .Err(why.clone())), started)
                 .None
             }
         },
@@ -1280,7 +1313,7 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
                 .Ok(said) => .Ok(said.clone()),
                 .Err(e) => .Err(e.why.clone()),
             }
-            finish(p, brain, request, done, started)
+            finish(p, brain, request, after_that(first, move done), started)
             move slot
         }
     }

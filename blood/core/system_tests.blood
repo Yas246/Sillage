@@ -172,10 +172,3 @@ test "a_change_stays_within_what_can_be_seen_and_heard" {
     assert aim(.Wifi, .On, 0) == 1 && aim(.Wifi, .Off, 1) == 0
     assert aim(.Dark, .Flip, 0) == 1 && aim(.Dark, .Flip, 1) == 0
 }
-
-test "every_name_given_to_a_model_does_something" {
-    for n in NAMES {
-        std.test.assert_eq(n, if named(n).is_some() { "oui" } else { "non" }, "oui")
-    }
-    assert named("autre chose") == .None
-}

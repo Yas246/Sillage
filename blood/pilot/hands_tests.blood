@@ -540,11 +540,16 @@ test "clear_orders_are_carried_out_at_once" {
         assert asked_for(b.mac, b.hands, "Ouvre les réglages du son").starts_with("Les réglages du son")
         assert asked_for(b.mac, b.hands, "Ferme Photos") == "Photos se ferme"
         assert std.text.join(b.effects(), "|").starts_with("fait:Light By(-20)|sombre|fait:Wifi Off|page:")
-        // Un seul morceau à réfléchir, et tout est laissé au modèle : rien n'est
-        // fait à moitié.
+        // Un seul morceau à réfléchir : ces ordres-là ne le font pas eux-mêmes.
         let before = b.effects().len()
         assert asked_for(b.mac, b.hands, "Mets le mode clair et réponds à Paul que j'arrive") == "au modèle"
         assert asked_for(b.mac, b.hands, "Clique sur Envoyer") == "au modèle" && b.effects().len() == before
+        // Le réglage dit en premier se fait, et le modèle ne reçoit que la suite.
+        let (said, left) = match provide { Real(b.hands) } { led("Mets le mode clair et réponds à Paul que j'arrive") } {
+            .Ok(both) => both,
+            .Err(why) => (why.clone(), ""),
+        }
+        assert said == "Mode clair activé" && left == "réponds à Paul que j'arrive" && b.effects().len() == before + 1
     }
     b.close()
 }

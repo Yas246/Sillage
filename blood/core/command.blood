@@ -484,6 +484,25 @@ priv fn sized(text: str, apps: [App]) -> Option<Vec<Order>> {
     .Some(all)
 }
 
+/// « Baisse la luminosité et réponds à Paul… » : les réglages dits d'abord, et ce
+/// qui reste à réfléchir. Du début seulement : à la fin, « et coupe le son » peut
+/// faire partie d'un message.
+pub fn lead(text: str) -> Option<(Vec<flash.core.system.Deed>, str)> {
+    let done: Vec<flash.core.system.Deed> = []
+    let left = text.clone()
+    loop {
+        let cut = for c in cuts_of(left) {
+            if flash.core.system.asked(left[0..c.at]) is .Some(deed) {
+                done.push(deed)
+                break c.end
+            }
+        } else { 0u64 }
+        if cut == 0 { break }
+        left = left[cut..left.len()].clone()
+    }
+    if done.is_empty() || plain(left).is_empty() { .None } else { .Some((move done, move left)) }
+}
+
 /// « Désinstalle VLC » : l'app à enlever. À part de `orders`, car une dictée ne
 /// demande pas d'accord et ne doit rien pouvoir enlever.
 pub fn removal(text: str, apps: [App]) -> Option<App> {
