@@ -1,10 +1,8 @@
 ---
 import "@fontsource-variable/figtree/index.css";
 import "@fontsource-variable/gabarito/index.css";
-import "@fontsource/playwrite-fr-moderne/400.css";
 import texte from "@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?url";
 import titre from "@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2?url";
-import dit from "@fontsource/playwrite-fr-moderne/files/playwrite-fr-moderne-latin-400-normal.woff2?url";
 import "../styles/global.css";
 
 interface Props {
@@ -27,7 +25,7 @@ const here = new URL(Astro.url.pathname, Astro.site).href;
     <meta name="description" content={description} />
     <meta name="theme-color" content="#ffc91f" />
     <meta name="color-scheme" content="light" />
-    {[titre, texte, dit].map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
+    {[titre, texte].map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     <link rel="canonical" href={here} />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
@@ -43,7 +41,7 @@ const here = new URL(Astro.url.pathname, Astro.site).href;
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Quelqu'un dit « Réponds à Paul que j'arrive ». Sa voix devient un trait de stylo qui entre dans un écran et entoure le bouton « Envoyer »."
+      content="ZeDriver : dis-le, ton ordi le fait."
     />
     <meta name="twitter:card" content="summary_large_image" />
   </head>

@@ -21,6 +21,11 @@ certaines notes ci-dessous citent.
   on Benson page and make it the basement of our. » On en garde la construction (un bureau
   filmé en entier, une petite barre qui écrit ce qu'elle entend, des ordres courts à la
   suite), jamais les images, le nom ni la marque : tout est redessiné pour ZeDriver.
+  - La musique est un vrai morceau libre de droits (Alade, 2026-12-28 : « I don't like the
+    backround sound. You can find a non license music online »), pas un son fabriqué :
+    « Breath » de HoliznaCC0, domaine public (opengameart.org/content/funk-collection).
+  - Aucune voix (Alade, 2026-12-28 : « We don't need a voice plz ») : les ordres se lisent
+    à l'écran, mot après mot.
 - **Plus de thème papier** (Alade, 2026-12-28) : « We might need to remove the paper them
   that we have on zedriver. We don't need that theme anymore plz. »
 - **La mission : tu parles, ZeDriver exécute** (Alade, 2026-12-28) : « That's the main
@@ -59,7 +64,7 @@ certaines notes ci-dessous citent.
   trait de stylo : la voix y est en points, comme dans la bande de l'app (`Onde.astro`),
   et ce qu'on dit s'écrit dans une bande bleue (`Barre.astro`).
 - **Le film du site ne ment pas** (2026-12-28) : il ouvre la page (`Film.astro`) et ne
-  montre que des ordres que l'app sait faire. Il tourne sans le son, un bouton le remet.
+  montre que des ordres que l'app sait faire. Il tourne sans le son, un bouton met la musique.
 - **Le site vend, il ne liste pas les limites** (Alade, 2026-12-27) : « You oversell and
   you will meet the expectation of the market. » Pas de score d'essai, de prérequis ni de
   section sur ce qui manque. On dit fort ce que l'app fait ; on n'écrit pas qu'elle fait

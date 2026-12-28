@@ -1,0 +1,30 @@
+---
+// Ce qu'on dit à voix haute, dans la bande de l'app : la voix, puis les mots.
+import Onde from "./Onde.astro";
+
+interface Props {
+  text: string;
+}
+---
+
+<p class="barre"><Onde columns={13} /><span>{Astro.props.text}</span></p>
+
+<style>
+  .barre {
+    display: inline-flex;
+    gap: 0.85em;
+    align-items: center;
+    padding: 0.7em 1.15em 0.75em 0.95em;
+    border-radius: 0.85em;
+    background: var(--encre);
+    color: var(--blanc);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .barre :global(.onde) {
+    flex: none;
+    width: 2.6em;
+    color: var(--ciel);
+  }
+</style>

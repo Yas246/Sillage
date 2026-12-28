@@ -1,17 +1,13 @@
 ---
-// La voix fait ses boucles et ne sort pas de la page : elle reste chez toi.
-import { LOOP_BOX, loopPath, loopWidth } from "../loops";
-
-const VOICE = [0.75, 0.6, 0.8, 0.45, 0.7, 0.85, 0.6, 0.75, 0.5, 0.7];
+// La voix ne sort pas de la page : elle reste chez toi.
+import Onde from "./Onde.astro";
 ---
 
 <section class="chez">
   <div class="pan">
     <h2>Tout reste chez toi.</h2>
   </div>
-  <svg viewBox={`0 0 ${loopWidth(VOICE)} ${LOOP_BOX}`} preserveAspectRatio="none" aria-hidden="true">
-    <path class="trait" d={loopPath(VOICE, LOOP_BOX, 40)}></path>
-  </svg>
+  <div class="voix"><Onde columns={96} /></div>
   <div class="pan deux">
     <div>
       <h3>Elle réfléchit sur ton ordinateur</h3>
@@ -35,15 +31,20 @@ const VOICE = [0.75, 0.6, 0.8, 0.45, 0.7, 0.85, 0.6, 0.75, 0.5, 0.7];
     padding-bottom: clamp(2.5rem, 5vw, 5rem);
   }
 
-  svg {
-    width: 100%;
-    height: clamp(7.5rem, 17vw, 20rem);
+  .voix {
+    padding-inline: var(--bord);
     color: var(--jaune);
   }
 
-  path {
-    stroke-width: clamp(4px, 0.62vw, 11px);
-    vector-effect: non-scaling-stroke;
+  /* Sur un téléphone, moins de mots, plus gros. */
+  .voix :global(.onde) {
+    width: 230%;
+  }
+
+  @media (min-width: 760px) {
+    .voix :global(.onde) {
+      width: 100%;
+    }
   }
 
   .deux {

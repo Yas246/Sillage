@@ -13,7 +13,7 @@
     "directory": "./out",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/telecharger/*"]
+    "run_worker_first": ["/telecharger/*", "/film.mp4"]
   },
   "vars": { "DOWNLOADS_FROM": "https://flash-stt.bigwabi01.workers.dev" },
   "observability": { "enabled": true }

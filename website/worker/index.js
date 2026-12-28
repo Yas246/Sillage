@@ -2,16 +2,46 @@
 // - /telecharger/<fichier>.exe : l'installeur, servi depuis R2 (liaison
 //   DOWNLOADS), avec reprise des téléchargements interrompus (Range), ou
 //   renvoyé vers le site qui l'a (variable DOWNLOADS_FROM).
+// - /film.mp4 : le film, par morceaux. Les fichiers statiques sont toujours envoyés
+//   en entier, et Safari ne lit une vidéo que par morceaux.
 // - Tout le reste : les fichiers statiques du site (dossier out/).
 export default {
   async fetch(request, env) {
-    const match = new URL(request.url).pathname.match(/^\/telecharger\/([A-Za-z0-9._-]+)$/);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/film.mp4") {
+      return film(request, env);
+    }
+    const match = pathname.match(/^\/telecharger\/([A-Za-z0-9._-]+)$/);
     if (match) {
       return download(request, env, match[1]);
     }
     return env.ASSETS.fetch(request);
   },
 };
+
+async function film(request, env) {
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
+  const whole = await env.ASSETS.fetch(new Request(request.url, { method: request.method }));
+  const headers = new Headers(whole.headers);
+  headers.set("accept-ranges", "bytes");
+  headers.set("cache-control", "public, max-age=3600");
+  if (request.method !== "GET" || !whole.ok || asked === null || (asked[1] === "" && asked[2] === "")) {
+    return new Response(whole.body, { status: whole.status, headers });
+  }
+  const bytes = await whole.arrayBuffer();
+  const size = bytes.byteLength;
+  // « bytes=-500 » : les 500 derniers.
+  const start = asked[1] === "" ? Math.max(0, size - Number(asked[2])) : Number(asked[1]);
+  const end = asked[1] === "" || asked[2] === "" ? size - 1 : Math.min(Number(asked[2]), size - 1);
+  if (start > end) {
+    headers.set("content-range", `bytes */${size}`);
+    headers.delete("content-length");
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set("content-range", `bytes ${start}-${end}/${size}`);
+  headers.set("content-length", String(end - start + 1));
+  return new Response(bytes.slice(start, end + 1), { status: 206, headers });
+}
 
 async function download(request, env, name) {
   if (request.method !== "GET" && request.method !== "HEAD") {

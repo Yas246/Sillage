@@ -14,7 +14,6 @@
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.0",
     "@fontsource-variable/gabarito": "^6.0.0",
-    "@fontsource/playwrite-fr-moderne": "^6.0.0",
     "astro": "^7.5.3"
   },
   "devDependencies": {

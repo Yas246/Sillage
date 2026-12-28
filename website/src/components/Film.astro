@@ -1,0 +1,96 @@
+---
+// Le film : ZeDriver au travail, d'un seul tenant. Les ordres s'y lisent. Il tourne
+// sans le son ; un bouton le remet au début avec la musique.
+import { SITE } from "../site";
+---
+
+<figure class="film">
+  <video autoplay muted loop playsinline preload="metadata" width="1600" height="1000" poster={SITE.film.poster} aria-label="ZeDriver obéit à la voix, sur un ordinateur">
+    <source src={SITE.film.url} type="video/mp4" />
+  </video>
+  <button type="button" hidden>Mettre le son</button>
+</figure>
+
+<script>
+  const film = document.querySelector<HTMLElement>(".film");
+  const video = film?.querySelector("video");
+  const button = film?.querySelector("button");
+  if (video && button) {
+    const start = (): void => {
+      video.play().catch(() => {
+        // Le navigateur refuse la lecture : l'image et ses commandes restent.
+        video.controls = true;
+      });
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      video.pause();
+      video.controls = true;
+    } else {
+      button.hidden = false;
+    }
+    button.addEventListener("click", () => {
+      if (video.muted) {
+        video.currentTime = 0;
+      }
+      video.muted = !video.muted;
+      button.textContent = video.muted ? "Mettre le son" : "Couper le son";
+      start();
+    });
+  }
+</script>
+
+<style>
+  .film {
+    position: relative;
+    margin: 0;
+  }
+
+  video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    border-radius: clamp(0.9rem, 1.7vw, 2rem);
+    background: var(--encre);
+    object-fit: cover;
+  }
+
+  button {
+    position: absolute;
+    right: clamp(0.6rem, 1.2vw, 1.25rem);
+    bottom: clamp(0.6rem, 1.2vw, 1.25rem);
+    min-height: 2.75rem;
+    padding: 0.4rem 1.15rem 0.5rem;
+    border: 0;
+    border-radius: 99em;
+    background: var(--blanc);
+    color: var(--encre);
+    font: 800 1.05rem/1 var(--titre);
+    cursor: pointer;
+    transition: transform 160ms var(--sortie);
+  }
+
+  button:focus-visible {
+    border-radius: 99em;
+    outline-color: var(--jaune);
+  }
+
+  button:active {
+    transform: scale(0.97);
+  }
+
+  /* Sur un téléphone, il cacherait le film. */
+  @media (max-width: 999px) {
+    button:not([hidden]) {
+      position: static;
+      display: block;
+      margin: 0.75rem 0.5rem 0 auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button {
+      transition: none;
+    }
+  }
+</style>

@@ -1,15 +1,6 @@
 ---
-// Quatre boutons que l'app ne touche jamais seule. Le même trait que la voix :
-// ses boucles, cette fois, entourent les boutons.
-import { ringAround } from "../loops";
-
-const PAIRS = [
-  ["Envoyer", "Payer"],
-  ["Publier", "Supprimer"],
-] as const;
-const FLOOR = 214;
-const AT = [180, 540] as const;
-const line = `M-4 ${FLOOR}${AT.map((x) => ringAround([x, FLOOR - 78], [142, 78], { drift: 30, lean: 0.2 })).join("")}L724 ${FLOOR}`;
+// Quatre boutons que l'app ne touche jamais seule.
+const NAMES = ["Envoyer", "Payer", "Publier", "Supprimer"];
 ---
 
 <section class="accord">
@@ -20,21 +11,9 @@ const line = `M-4 ${FLOOR}${AT.map((x) => ringAround([x, FLOOR - 78], [142, 78],
       c'est non. Et le même raccourci l'arrête quand tu veux, même en plein milieu.
     </p>
   </div>
-  <div class="rang" aria-hidden="true">
-    {
-      PAIRS.map((pair) => (
-        <svg viewBox="0 0 720 250">
-          {pair.map((name, i) => (
-            <g transform={`translate(${AT[i]} ${FLOOR - 78})`}>
-              <rect x="-110" y="-42" width="220" height="84" rx="42" />
-              <text y="12">{name}</text>
-            </g>
-          ))}
-          <path class="trait trait--suit" pathLength="1" stroke-width="9" d={line} />
-        </svg>
-      ))
-    }
-  </div>
+  <ul class="rang" aria-hidden="true">
+    {NAMES.map((name) => <li>{name}</li>)}
+  </ul>
 </section>
 
 <style>
@@ -48,20 +27,28 @@ const line = `M-4 ${FLOOR}${AT.map((x) => ringAround([x, FLOOR - 78], [142, 78],
     padding-bottom: clamp(2.5rem, 5vw, 5.5rem);
   }
 
-  rect {
-    fill: var(--blanc);
+  .rang {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(1.75rem, 3.4vw, 4rem);
+    padding-inline: calc(var(--bord) + 0.75rem);
   }
 
-  text {
-    fill: var(--encre);
-    font: 800 35px var(--titre);
-    text-anchor: middle;
+  /* L'anneau est l'arrêt : le bouton attend. */
+  li {
+    display: grid;
+    place-items: center;
+    min-height: clamp(3.4rem, 5.8vw, 7rem);
+    border-radius: 99em;
+    background: var(--blanc);
+    font: 800 clamp(1.15rem, 2.4vw, 2.9rem) / 1 var(--titre);
+    outline: clamp(4px, 0.55vw, 9px) solid var(--encre);
+    outline-offset: clamp(5px, 0.7vw, 12px);
   }
 
   @media (min-width: 760px) {
     .rang {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(4, 1fr);
     }
   }
 </style>
