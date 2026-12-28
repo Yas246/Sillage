@@ -143,13 +143,20 @@ fn steps(s: flash.view.Ui) -> Vec<Named> {
     all
 }
 
-/// Le blanc au-dessus du titre. À l'étape de l'apparence il est petit en fenêtre
-/// basse : les aperçus et « Continuer » tiennent sans défiler.
-priv fn clear(l: flash.view.kit.Look, now: flash.view.Step, height: f32) -> f32 {
-    let low = height < 640.0
-    if now == .Look { return if low { 60.0 } else { 160.0 } }
-    let least: f32 = if l.width < 640.0 { 124.0 } else { 160.0 }
-    std.num.min<f32>(std.num.max<f32>(height * 0.2, least), 180.0)
+/// La route, en haut de la page : un trait par étape. Il pend dessous.
+const ROUTE: f32 = 36.0
+/// Sa taille.
+const LUI: f32 = 190.0
+
+/// Fenêtre basse : sa tige est courte, pour que chaque étape tienne sans défiler.
+priv fn low(height: f32) -> bool { height < 640.0 }
+
+/// Le micro est ouvert pour de vrai : refusé, il reste fermé même si on réessaie.
+fn awake(s: flash.view.Ui, w: flash.view.Welcome) -> bool { s.eveil() && !w.refused }
+
+/// Il t'a entendu.
+priv fn heard(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> bool {
+    if now == .Mic { w.voiced } else { s.state == .Recording && s.wave.voiced() > 0u64 }
 }
 
 /// `height` : hauteur de la fenêtre. Les deux apparences partagent la même
@@ -165,40 +172,82 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
     let cw = l.width - pad * 2.0
     v.stack("welcome", ui.Box { h: .Fill }) { mut v =>
         if t.gutter > 0.0 {
-            v.col("panel", ui.Box { h: .Fill, pad: ui.Insets { left: nav, top: t.gutter, right: 0.0, bottom: t.gutter } }) { mut v =>
-                let st = v.style(ui.Style { bg: .Some(t.page), radius: t.radius + 2.0, border_w: t.edge, border: .Some(t.line) })
+            v.col("panel", ui.Box { h: .Fill, pad: ui.Insets { left: nav, top: ROUTE, right: 0.0, bottom: t.gutter } }) { mut v =>
+                let st = v.style(ui.Style { bg: .Some(t.page), radius: flash.view.shell.SHEET })
                 v.rect("page", ui.Box { w: .Fixed { pt: l.width }, h: .Fill, style: st })
             }
         }
         // Le défilement s'arrête avant le bord de la fenêtre, même sans panneau :
         // celui qui remplit toute la fenêtre passe pour non rogné.
         let below = std.num.max<f32>(t.gutter, 2.0)
-        v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: below } }) { mut v =>
+        v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: ROUTE, right: 0.0, bottom: below } }) { mut v =>
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
-                skip(mut v, now, l, clear(l, now, height))
-                v.col(step_key(now), ui.Box { gap: 20.0, pad: ui.Insets { left: nav + pad, top: 0.0, right: pad + t.gutter, bottom: 28.0 } }) { mut v =>
-                    v.col("intro", ui.Box { gap: 10.0 }) { mut v =>
-                        // La promesse, montrée : une voix, puis ses mots.
-                        if now == .Model { sample(mut v, "voice", l, 13.0) }
-                        flash.view.kit.para(mut v, "words", words(s, w, now), t.display(25.0, HEAD), t.ink, cw)
-                        v.describe_heading()
-                        about(mut v, s, w, now, l, cw)
-                    }
+                v.col(step_key(now), ui.Box { gap: 20.0, pad: ui.Insets { left: nav + pad, top: 0.0, right: pad + t.gutter, bottom: 20.0 } }) { mut v =>
+                    intro(mut v, s, w, now, l, cw, low(height))
                     field(mut v, s, w, now, l, cw)
                     acts(mut v, s, w, now, l, cw)
                 }
             }
         }
+        road(mut v, s, l, now, nav)
         rail(mut v, s, l, w, now, nav, height)
     }
 }
 
-/// Le blanc au-dessus du titre, et « Passer l'introduction » dans son coin.
-fn skip(mut v: ui.View<flash.view.Msg>, now: flash.view.Step, l: flash.view.kit.Look, height: f32) {
-    v.col("head", ui.Box { h: .Fixed { pt: height }, align: .End, pad: ui.Insets { left: 0.0, top: 12.0, right: l.pad() - 12.0 + l.t.gutter, bottom: 0.0 } }) { mut v =>
-        if now != .End {
-            flash.view.kit.button(mut v, "skip", l, "Passer l'introduction", .GhostMuted, .Welcome(.Close))
+/// Lui, puis ce qu'il dit. En fenêtre basse, à l'étape de l'apparence, il pend à droite de
+/// ses mots : les aperçus et « Continuer » tiennent sans défiler.
+fn intro(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32, low: bool) {
+    let beside = low && now == .Look
+    let tige: f32 = if beside { 0.15 } else if low { 0.35 } else { 0.85 }
+    let place = flash.view.retro.largeur(LUI)
+    let tw = if beside { cw - place - 16.0 } else { cw }
+    v.stack("intro", ui.Box {}) { mut v =>
+        if beside {
+            v.col("lui", ui.Box { pad: ui.Insets { left: cw - place, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                flash.view.retro.pend(mut v, "retro", l.t, LUI, tige, awake(s, w), heard(s, w, now))
+            }
         }
+        v.col("words-of-his", ui.Box { gap: 10.0 }) { mut v =>
+            if beside {
+                v.spacer("air", .Fixed { pt: 1.0 }, .Fixed { pt: 16.0 })
+            } else {
+                flash.view.retro.pend(mut v, "retro", l.t, LUI, tige, awake(s, w), heard(s, w, now))
+            }
+            // À côté de lui, la même taille dans les deux apparences : sur une ligne, et les
+            // cartes ne bougent pas quand on en essaie une.
+            let font = if beside { flash.view.theme.beside_him() } else { l.t.big() }
+            flash.view.kit.para(mut v, "words", words(s, w, now), font, l.t.ink, tw)
+            v.describe_heading()
+            about(mut v, s, w, now, l, tw)
+        }
+    }
+}
+
+/// La route : ce qui est fait derrière, l'étape où tu es, ce qui reste ; et « Passer
+/// l'introduction » dans son coin.
+fn road(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, now: flash.view.Step, nav: f32) {
+    let t = l.t
+    let k = flash.view.route.encres(t)
+    let r = flash.view.kit.Look { t: t.on_rail(), ..l }
+    let leave = "Passer l'introduction"
+    let leave_w = v.measure_text(leave, flash.view.theme.ui_font(13.0, 18.0, 400u32)) + 24.0
+    let all = steps(s)
+    let noms: Vec<f32> = []
+    let faites = 0u64
+    for one in all {
+        let n: f32 = 0.0
+        for _c in one.name.chars() { n += 1.0 }
+        noms.push(n)
+        if rank(one.step) < rank(now) { faites += 1u64 }
+    }
+    let wide = l.width - l.pad() * 2.0 - leave_w - 12.0
+    let st = v.style(ui.Style { bg: .Some(k.sol) })
+    v.col("road", ui.Box { h: .Fixed { pt: ROUTE }, pad: ui.Insets { left: nav, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.row("in", ui.Box { h: .Fixed { pt: ROUTE - if t.barred() { t.edge } else { 0.0 } }, style: st, align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: l.pad(), top: 0.0, right: l.pad() - 12.0 + t.gutter, bottom: 0.0 } }) { mut v =>
+            flash.view.route.etapes(mut v, "steps", k, noms, faites, wide, 20.0)
+            if now != .End { flash.view.kit.button(mut v, "skip", r, leave, .GhostMuted, .Welcome(.Close)) }
+        }
+        if t.barred() { flash.view.kit.hline(mut v, "edge", t.edge, t.line) }
     }
 }
 
@@ -230,8 +279,8 @@ fn words(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
         .Model => "Parle, ton ordi le fait."
         .Mic => if w.voiced { "Je t'entends." }
             else if w.refused { if std.os.windows() { "Ton PC me refuse le micro." } else { "Ton Mac me refuse le micro." } }
-            else if w.listening is .Some(_) { "Dis bonjour." }
-            else { "Il faut que je t'entende." }
+            else if w.listening is .Some(_) { "Dis quelque chose." }
+            else { "Il dort, micro fermé." }
         .Key => if w.presses > 0u8 {
             "Là, je t'écoute."
         } else {
@@ -248,15 +297,6 @@ fn words(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
     }
 }
 
-/// Une voix qui se dessine, comme l'apparence la dessine.
-fn sample(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, u: f32) {
-    let wave = flash.view.stage.Wave.sample(15u64)
-    let line = flash.view.stage.Line {
-        state: .Recording, preview: "", width: l.width - l.pad() * 2.0, unit: u, lines: 1u64, t: l.t, meter_bar: false,
-    }
-    flash.view.stage.write(mut v, key, line, wave)
-}
-
 /// Le champ où ta voix, puis tes mots, s'écrivent. Il est là
 /// avant que tu parles, comme celui de l'app où tu dicteras.
 fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
@@ -271,10 +311,9 @@ fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
     if !listening && !rehearsing { return }
     if now == .Say && w.said is .None && !s.model_ready() {
         let .Some(i) = s.arriving() else { return }
-        let color = if s.downloads[i].paused { t.muted } else { t.accent }
         let wide = std.num.min<f32>(cw, 560.0)
         v.col("wait", ui.Box { w: .Fixed { pt: wide } }) { mut v =>
-            flash.view.kit.progress(mut v, "bar", l, Option.Some(share(s, i)), wide, 6.0, color)
+            flash.view.route.avance(mut v, "bar", flash.view.route.encres(t), share(s, i), wide, s.downloads[i].paused, false)
         }
         return
     }
@@ -303,27 +342,23 @@ fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
 
 /// Les étapes, à la place et avec le dessin de la future navigation. Faites, elles disent leur résultat ; en fenêtre étroite il n'en
 /// reste que les marques.
-fn rail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, w: flash.view.Welcome, now: flash.view.Step, nav: f32, height: f32) {
-    let t = l.t
+fn rail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, page: flash.view.kit.Look, w: flash.view.Welcome, now: flash.view.Step, nav: f32, height: f32) {
+    let t = page.t.on_rail()
+    let l = flash.view.kit.Look { t, ..page }
     // Fenêtre basse : une ligne par étape, pour qu'elles se voient toutes.
     let most: u64 = if height < 640.0 { 1u64 } else { 3u64 }
     let slim = nav < 120.0
     let done = written(s, w, now)
     let all = steps(s)
+    let paused = s.setup() is .Some(p) && p.paused
     let fill = v.style(ui.Style { bg: .Some(t.rail) })
     v.stack("rail", ui.Box { w: .Fixed { pt: nav }, h: .Fill }) { mut v =>
         v.col("column", ui.Box { h: .Fill, style: fill, pad: ui.Insets { left: 0.0, top: 44.0, right: 0.0, bottom: 12.0 } }) { mut v =>
-            if !slim {
-                v.col("brand", ui.Box { pad: ui.Insets { left: 23.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
-                    v.row("name", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
-                        flash.view.kit.txt(mut v, "t", "ZeDriver", t.strong(), t.ink)
-                    }
-                }
-            }
+            flash.view.shell.brand(mut v, t, slim)
             v.scroll("steps", ui.Box { h: .Fill }) { mut v =>
                 v.col("list", ui.Box { gap: 2.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
                     for i in 0..all.len() {
-                        item(mut v, l, i, all[i], done, now, nav - 24.0, slim, most)
+                        item(mut v, l, i, all[i], done, now, nav - 24.0, slim, most, paused)
                     }
                 }
             }
@@ -338,7 +373,7 @@ priv fn dash(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme) {
     v.rect("dash", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: std.num.max<f32>(t.edge, 1.5) }, style: st })
 }
 
-fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Named, done: Vec<Written>, now: flash.view.Step, width: f32, slim: bool, most: u64) {
+fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Named, done: Vec<Written>, now: flash.view.Step, width: f32, slim: bool, most: u64, paused: bool) {
     let t = l.t
     let found = loop (j = 0u64) {
         if j >= done.len() { break Option<u64>.None }
@@ -347,7 +382,7 @@ fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Na
     }
     let past = rank(step.step) < rank(now)
     let on = step.step == now
-    let color = if on || past { t.ink } else { t.muted }
+    let color = if on { t.on_fill } else if past { t.ink } else { t.muted }
     let (told, mark): (str, Option<Mark>) = match found {
         .Some(j) => (done[j].words.clone(), Option.Some(done[j].mark))
         .None => (step.name.clone(), Option.None)
@@ -358,7 +393,7 @@ fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Na
         _ => if on { "étape en cours" } else if past { "passé" } else { "à venir" }
     }
     let side: f32 = if slim { 0.0 } else { 11.0 }
-    let st = v.style(ui.Style { bg: .Some(if on { t.picked(t.rail) } else { ui.Color.clear() }), radius: t.round })
+    let st = v.style(ui.Style { bg: .Some(if on { t.fill } else { ui.Color.clear() }), radius: t.round })
     v.row(step.key, ui.Box { min_h: 36.0, style: st, gap: 11.0, align: .Start, justify: if slim { .Center } else { .Start }, pad: ui.Insets.xy(side, 7.0) }) { mut v =>
         let line = t.label().line_height
         v.col("mark", ui.Box { w: if slim { .Hug } else { .Fixed { pt: 19.0 } }, h: .Fixed { pt: line }, align: .Center, justify: .Center }) { mut v =>
@@ -374,7 +409,7 @@ fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Na
                     dash(mut v, t)
                 } else {
                     let n = i + 1u64
-                    flash.view.kit.txt(mut v, "n", "$n", if on { t.strong() } else { t.label() }, if on { t.accent } else { t.muted })
+                    flash.view.kit.txt(mut v, "n", "$n", if on { t.strong() } else { t.label() }, color)
                 }
             }
         }
@@ -386,7 +421,7 @@ fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Na
                     v.row("share", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                         let text = percent_of(f)
                         let room = std.f32.ceil(v.measure_text(text, t.number())) + 1.0
-                        flash.view.kit.progress(mut v, "bar", l, Option.Some(f), wide - 8.0 - room, 4.0, t.accent)
+                        flash.view.route.avance(mut v, "bar", flash.view.route.encres(t), f, wide - 8.0 - room, paused, true)
                         flash.view.kit.txt(mut v, "percent", text, t.number(), t.muted)
                     }
                 }
@@ -414,23 +449,16 @@ priv fn row(mut v: ui.View<flash.view.Msg>, body: |mut ui.View<flash.view.Msg>| 
 /// pendant qu'on parle.
 fn caps(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, combo: str, lit: bool) {
     let t = l.t
-    let (fill, ink, edge) = if lit { (t.accent, t.on_accent, t.accent) } else { (t.surface, t.ink, t.line) }
+    let (fill, ink, edge) = if lit { (t.fill, t.on_fill, t.rim) } else { (t.surface, t.ink, t.line) }
     let font = t.strong()
     let parts: Vec<str> = []
     for p in combo.split("+") { parts.push(flash.view.kit.key_name(p)) }
     v.row("caps", ui.Box { w: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>
-        let cap = v.style(ui.Style { bg: .Some(fill), radius: t.round, border_w: t.edge, border: .Some(edge) })
-        let under = v.style(ui.Style { bg: .Some(edge), radius: t.round })
+        let cap = v.style(ui.Style { bg: .Some(fill), radius: t.round, border_w: 1.5, border: .Some(edge) })
         for i in 0..parts.len() {
             let wide = std.num.max<f32>(std.f32.ceil(v.measure_text(parts[i], font)) + 23.0, 34.0)
-            v.stack_ix(i, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 34.0 } }) { mut v =>
-                // L'ombre franche sous la touche.
-                v.col("drop", ui.Box { pad: ui.Insets { left: 0.0, top: 2.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.rect("shade", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 34.0 }, style: under })
-                }
-                v.col("cap", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 34.0 }, style: cap, align: .Center, justify: .Center }) { mut v =>
-                    flash.view.kit.txt(mut v, "t", parts[i], font, ink)
-                }
+            v.col_ix(i, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 34.0 }, style: cap, align: .Center, justify: .Center }) { mut v =>
+                flash.view.kit.txt(mut v, "t", parts[i], font, ink)
             }
         }
     }
@@ -490,9 +518,9 @@ fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> 
         }
         .Mic => if w.listening is .None {
             if std.os.windows() {
-                "ZeDriver n'écoute que quand tu le lui demandes."
+                "Ouvre le micro pour le réveiller. ZeDriver n'écoute que quand tu le lui demandes."
             } else {
-                "Ton Mac va te demander l'accès au micro. ZeDriver n'écoute que quand tu le lui demandes."
+                "Ouvre le micro pour le réveiller : ton Mac te demande l'accès. ZeDriver n'écoute que quand tu le lui demandes."
             }
         } else if w.refused {
             if std.os.windows() {
@@ -503,7 +531,7 @@ fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> 
         } else if deaf(s, w) {
             "Je n'entends rien pour l'instant. Essaie un autre micro, ou vérifie que ZeDriver a le droit de l'utiliser."
         } else {
-            "Ta voix se dessine : plus tu parles fort, plus elle monte."
+            "Yeux ouverts, il t'écoute. Plus tu parles fort, plus ta voix monte."
         }
         .Key => if capturing(s) {
             "Choisis les touches qui te vont. Échap pour garder les anciennes."
@@ -675,7 +703,7 @@ fn acts(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome,
                 }
             }
             if s.lacks_head() && going is .Some(p) {
-                flash.view.kit.progress(mut v, "bar", l, Option.Some(p.share()), std.num.min<f32>(cw, 560.0), 6.0, if p.paused { t.muted } else { t.accent })
+                flash.view.route.avance(mut v, "bar", flash.view.route.encres(t), p.share(), std.num.min<f32>(cw, 560.0), p.paused, false)
             }
         }
     }
