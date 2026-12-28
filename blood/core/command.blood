@@ -170,10 +170,21 @@ priv fn tight_of(s: str) -> str {
 }
 
 priv fn exact_name(a: App, name: str, tight: str) -> bool {
+    let bare = unlinked(name)
     for c in a.called {
         if c == name || tight_of(c) == tight { return true }
+        // « Gestionnaire de tâches » pour Gestionnaire des tâches.
+        if bare.contains(" ") && unlinked(c) == bare { return true }
     }
     false
+}
+
+priv fn unlinked(name: str) -> str {
+    let kept: Vec<str> = []
+    for w in words_of(name) {
+        if !is_article(w) && w != "de" && w != "des" && w != "du" && w != "d" { kept.push(w.clone()) }
+    }
+    std.text.join(kept, " ")
 }
 
 priv fn holds_words(called: str, wanted: Vec<str>) -> bool {
@@ -246,10 +257,14 @@ pub enum Order {
     Write(str),
     Press(Key),
     Shortcut(Shortcut),
-    /// Zéro coupe le son.
-    Volume(i32),
+    /// Ce que l'ordinateur fait lui-même : luminosité, Wi-Fi, son, fenêtres.
+    Do(flash.core.system.Deed),
     /// Adresse complète, et ce qu'on cherche.
     Search(str, str),
+    /// Une page des réglages du système.
+    Page(flash.core.pages.Page),
+    /// Désinstaller. Jamais tiré d'une dictée : voir `removal`.
+    Remove(App),
 }
 
 /// Ce que la bande affiche une fois l'ordre exécuté.
@@ -260,8 +275,10 @@ pub fn Order.told(o: Order) -> (str, str) {
         .Click(what) => (what.clone(), "cliqué"),
         .Write(what) => (what.clone(), "écrit"),
         .Press(_) | .Shortcut(_) => ("C'est fait", ""),
-        .Volume(n) => ("Son", if n == 0 { "coupé" } else if n > 0 { "plus fort" } else { "moins fort" }),
+        .Do(deed) => (deed.doing(), ""),
         .Search(_, what) => (what.clone(), "recherché"),
+        .Page(page) => (page.name.clone(), if page.url.starts_with("http") { "s'ouvre" } else { "sont à l'écran" }),
+        .Remove(a) => (a.name.clone(), "est désinstallée"),
     }
 }
 
@@ -269,6 +286,8 @@ pub fn Order.told(o: Order) -> (str, str) {
 pub fn Order.needs_access(o: Order) -> bool {
     match o {
         .Click(_) | .Write(_) | .Press(_) | .Shortcut(_) => true,
+        // Un réglage n'en a pas besoin ; une fenêtre et la touche lecture, si.
+        .Do(deed) => !(deed is .Set(_, _)),
         _ => false,
     }
 }
@@ -303,9 +322,6 @@ pub fn fixed(said: str) -> Option<Order> {
         "monte la page" | "remonte" | "remonte la page" | "fais defiler vers le haut" => .Press(.PageUp),
         "va tout en haut" | "remonte tout en haut" | "va en haut de la page" => .Press(.Top),
         "va tout en bas" | "descends tout en bas" | "va en bas de la page" => .Press(.Bottom),
-        "monte le son" | "monte le volume" | "augmente le son" | "augmente le volume" | "plus fort" => .Volume(12),
-        "baisse le son" | "baisse le volume" | "diminue le son" | "diminue le volume" | "moins fort" => .Volume(-12),
-        "coupe le son" | "coupe le volume" => .Volume(0),
         _ => return .None,
     }
     .Some(order)
@@ -400,6 +416,8 @@ priv fn is_search_verb(w: str) -> bool {
 priv fn one(text: str, apps: [App]) -> Option<Order> {
     let said = plain(text)
     if fixed(said) is .Some(o) { return .Some(o.clone()) }
+    if flash.core.system.told(text) is .Some(deed) { return .Some(.Do(deed)) }
+    if flash.core.pages.page(text) is .Some(page) { return .Some(.Page(page.clone())) }
     let w = words_of(said)
     let n = w.len()
     if n > 2 && n <= 10 && is_click_verb(w[0]) && (w[1] == "sur" || w[1] == "on") {
@@ -428,9 +446,101 @@ priv fn one(text: str, apps: [App]) -> Option<Order> {
         if end > what.len() || !what.is_char_boundary(end) { return .None }
         return search(w[n - 1], trimmed(what[0..end]))
     }
-    match find(text, apps) {
-        .Some(a) => .Some(.Open(a.clone())),
+    if find(text, apps) is .Some(a) { return .Some(.Open(a.clone())) }
+    // « Passe sur Zen » : le nom exact, « passe sur le pont » est une phrase.
+    if n >= 3 && w[1] == "sur" && (w[0] == "passe" || w[0] == "va" || w[0] == "reviens" || w[0] == "retourne" || w[0] == "bascule") {
+        if called(join_from(w, 2, n), apps) is .Some(a) { return .Some(.Open(a.clone())) }
+    }
+    match flash.core.pages.site(text) {
+        .Some(page) => .Some(.Page(page.clone())),
         .None => .None,
+    }
+}
+
+/// L'app qui porte exactement ce nom.
+priv fn called(name: str, apps: [App]) -> Option<App> {
+    let tight = tight_of(name)
+    for a in apps {
+        if exact_name(a, name, tight) { return .Some(a.clone()) }
+    }
+    .None
+}
+
+/// « Agrandis le terminal » : l'app passe devant, puis sa fenêtre change.
+priv fn sized(text: str, apps: [App]) -> Option<Vec<Order>> {
+    let w = words_of(plain(text))
+    if w.len() < 2 || w.len() > 6 { return .None }
+    let then: Order = match w[0] {
+        "agrandis" | "agrandir" | "maximise" => .Do(.Window(.Fill)),
+        "reduis" | "reduire" | "minimise" => .Shortcut(.Minimize),
+        _ => return .None,
+    }
+    let at: u64 = 1
+    while at + 1 < w.len() && (is_article(w[at]) || w[at] == "fenetre" || w[at] == "de" || w[at] == "du" || w[at] == "d") { at += 1 }
+    let .Some(app) = called(join_from(w, at, w.len()), apps) else { return .None }
+    let all: Vec<Order> = []
+    all.push(.Open(app))
+    all.push(then)
+    .Some(all)
+}
+
+/// « Désinstalle VLC » : l'app à enlever. À part de `orders`, car une dictée ne
+/// demande pas d'accord et ne doit rien pouvoir enlever.
+pub fn removal(text: str, apps: [App]) -> Option<App> {
+    let said = plain(text)
+    for p in ["s il te plait ", "tu peux ", "peux tu ", "tu pourrais ", "can you ", "je veux que tu ", "je veux "] {
+        if said.starts_with(p) { said = said[p.len()..said.len()].clone() }
+    }
+    for a in [" s il te plait", " stp", " please", " merci"] {
+        if said.ends_with(a) { said = said[0..said.len() - a.len()].clone() }
+    }
+    let clear = false
+    for from in [" de l ordinateur", " de mon ordinateur", " du mac", " de mon mac", " du pc", " de mon pc"] {
+        if said.ends_with(from) {
+            said = said[0..said.len() - from.len()].clone()
+            clear = true
+        }
+    }
+    let w = words_of(said)
+    if w.len() < 2 || w.len() > 8 { return .None }
+    let at: u64 = 1
+    match w[0] {
+        "desinstalle" | "desinstalles" | "desinstaller" | "desinstall" | "uninstall" => clear = true,
+        "supprime" | "supprimer" | "enleve" | "enlever" | "retire" | "retirer" | "remove" => {}
+        _ => return .None,
+    }
+    while at + 1 < w.len() && (is_article(w[at]) || w[at] == "application" || w[at] == "app") {
+        // « Supprime Notes » peut parler des notes ; « supprime l'application Notes », non.
+        if !is_article(w[at]) { clear = true }
+        at += 1
+    }
+    if !clear { return .None }
+    // Le nom exact : enlever l'app d'à côté serait pire que de ne rien faire.
+    let name = join_from(w, at, w.len())
+    let tight = tight_of(name)
+    for a in apps {
+        if exact_name(a, name, tight) { return .Some(a.clone()) }
+    }
+    let one: Option<App> = .None
+    let wanted = words_of(name)
+    for a in apps {
+        for c in a.called {
+            if !holds_words(c, wanted) { continue }
+            // Deux apps répondent à ce nom : on ne choisit pas.
+            if one is .Some(other) && other.target != a.target { return .None }
+            one = .Some(a.clone())
+        }
+    }
+    one
+}
+
+/// Ce que ZeDriver fait sans réfléchir : l'ordinateur sait le faire lui-même et
+/// rien n'y envoie, ne paie ni ne supprime.
+pub fn Order.direct(o: Order) -> bool {
+    match o {
+        .Click(_) | .Write(_) | .Remove(_) => false,
+        .Press(k) => k != .Enter,
+        _ => true,
     }
 }
 
@@ -526,6 +636,7 @@ priv fn chain(text: str, apps: [App], first: bool, mut seen: Map<u64, Option<Vec
             all.push(o.clone())
             return .Some(all)
         }
+        if sized(text, apps) is .Some(two) { return .Some(two) }
     }
     let cuts = cuts_of(text)
     for c in cuts {

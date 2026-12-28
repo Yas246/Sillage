@@ -38,11 +38,22 @@ pub shareable extern service Mac {
     // ---- Apps ----
     fn front_app(mut path: [u8], mut len: [u64]) -> i32 = "flash_front_app"
     fn quit_app(path: [u8]) -> u32 = "flash_quit_app"
-    // Sur Mac, ces quatre-là passent par `open` et `osascript` : rendent zéro.
+    /// Met une app à la corbeille (Mac ; zéro sur Windows, qui a `winget`).
+    fn trash(path: [u8]) -> u32 = "flash_trash"
+    // Sur Mac, ces trois-là passent par `open` et `osascript` : rendent zéro.
     fn apps_list(mut out: [u8]) -> u64 = "flash_apps_list"
     fn open_target(target: [u8]) -> u32 = "flash_open_target"
     fn open_path(path: [u8], reveal: u32) -> u32 = "flash_open_path"
-    fn change_volume(change: i32) -> u32 = "flash_change_volume"
+
+    // ---- Réglages, lecture, fenêtres (`system.blood`) ----
+    fn system_get(what: u32) -> i32 = "flash_system_get"
+    fn system_set(what: u32, value: i32) -> u32 = "flash_system_set"
+    fn media_state() -> i32 = "flash_media_state"
+    fn media_do(what: u32) -> u32 = "flash_media_do"
+    fn window_state(pid: i32) -> i32 = "flash_window_state"
+    fn window_do(pid: i32, to: u32) -> u32 = "flash_window_do"
+    fn desktop_shown() -> u32 = "flash_desktop_shown"
+    fn desktop(show: u32) -> u32 = "flash_desktop"
 
     // ---- Accessibilité ----
     fn ax_app(pid: i32) -> u64 = "flash_ax_app"

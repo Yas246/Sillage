@@ -1,0 +1,139 @@
+namespace flash.mac.system
+
+/// Un ordinateur de papier : ce qu'il montre, et comment il désobéit.
+priv struct Fake {
+    now: i32 = 50
+    silence: i32 = 0
+    /// Demandes de changement reçues, et combien il en ignore d'abord.
+    asked: u64 = 0
+    ignores: u64 = 0
+    /// Il n'arrive qu'à ça près.
+    off: i32 = 0
+    plays: i32 = 0
+    /// La touche de lecture ne fait rien.
+    dead: bool = false
+    media: u64 = 0
+    window: i32 = 0
+    fixed: bool = false
+    desktop: bool = false
+    clock: u64 = 0
+}
+
+priv layer FakePanel(f: std.sync.Shared<std.sync.Mutex<Fake>>): Panel {
+    fn get(what: flash.core.system.Setting) -> i32 { std.sync.Shared.with_mutex(f) { mut p => if what == .Silence { p.silence } else { p.now } } }
+    fn set(what: flash.core.system.Setting, value: i32) -> bool {
+        std.sync.Shared.with_mutex(f) { mut p =>
+            if what == .Silence {
+                p.silence = value
+            } else {
+                p.asked += 1
+                if p.asked > p.ignores { p.now = value + p.off }
+            }
+            true
+        }
+    }
+    fn playing() -> i32 { std.sync.Shared.with_mutex(f) { mut p => p.plays } }
+    fn media(what: flash.core.system.Media) -> bool {
+        std.sync.Shared.with_mutex(f) { mut p =>
+            p.media += 1
+            if !p.dead && what == .Play { p.plays = 1 }
+            if !p.dead && what == .Pause { p.plays = 0 }
+            true
+        }
+    }
+    fn window() -> i32 { std.sync.Shared.with_mutex(f) { mut p => p.window } }
+    fn frame(to: u32) -> bool {
+        std.sync.Shared.with_mutex(f) { mut p =>
+            if !p.fixed { p.window = to.to_i64().to_i32() }
+            true
+        }
+    }
+    fn desktop_shown() -> bool { std.sync.Shared.with_mutex(f) { mut p => p.desktop } }
+    fn desktop(show: bool) -> bool {
+        std.sync.Shared.with_mutex(f) { mut p =>
+            if !p.fixed { p.desktop = show }
+            true
+        }
+    }
+    fn now_ms() -> u64 { std.sync.Shared.with_mutex(f) { mut p => p.clock } }
+    fn wait_ms(ms: u64) { std.sync.Shared.with_mutex(f) { mut p => p.clock += ms } }
+}
+
+/// Ce qui est dit après « said », et l'ordinateur tel qu'il en sort.
+priv fn after(move start: Fake, said: str) -> (str, i32, u64) {
+    let f = std.sync.Shared.new_mutex<Fake>(move start)
+    let told = match flash.core.system.asked(said) {
+        .None => "pas compris",
+        .Some(deed) => provide { FakePanel(f) } {
+            match try carry(deed) {
+                .Ok(t) => t.clone(),
+                .Err(e) => "NON ${e.why}",
+            }
+        }
+    }
+    let (now, asked) = std.sync.Shared.with_mutex(f) { mut p => (p.now, p.asked) }
+    std.sync.Shared.release_mutex(move f)
+    (told, now, asked)
+}
+
+test "a_setting_is_done_only_once_read_back" {
+    let (said, now, _) = after(Fake {}, "Baisse la luminosité")
+    assert said == "Luminosité à 30 %" && now == 30
+    // Raté une fois, refait une fois.
+    let (said, now, asked) = after(Fake { ignores: 1 }, "Mets la luminosité à 80")
+    assert said == "Luminosité à 80 %" && now == 80 && asked == 2
+    // Rien n'a bougé : jamais « c'est fait ».
+    let (said, _, asked) = after(Fake { ignores: 9 }, "Mets la luminosité à 80")
+    assert said == "NON J'ai essayé, mais la luminosité reste à 50 %" && asked == 2
+    let (said, _, _) = after(Fake { now: 1, ignores: 9 }, "Coupe le Wi-Fi")
+    assert said == "NON J'ai essayé, mais le Wi-Fi n'a pas changé"
+    // L'appareil arrondit : on dit ce qu'il affiche.
+    let (said, _, _) = after(Fake { off: 2 }, "Mets le son à 30")
+    assert said == "Son à 32 %"
+}
+
+test "what_is_already_so_is_not_touched" {
+    let (said, _, asked) = after(Fake { now: 1 }, "Active le mode sombre")
+    assert said == "Le mode sombre est déjà activé" && asked == 0
+    let (said, _, asked) = after(Fake { now: 100 }, "Mets le son à fond")
+    assert said == "Le son est déjà au maximum" && asked == 0
+    // Un écran ne devient jamais tout noir.
+    let (_, now, _) = after(Fake { now: 10 }, "Baisse la luminosité au minimum")
+    assert now == flash.core.system.DIMMEST
+}
+
+test "a_missing_or_refused_setting_is_said" {
+    let (said, _, asked) = after(Fake { now: ABSENT }, "Baisse la luminosité")
+    assert said.starts_with("NON Cet écran se règle avec ses propres boutons") && asked == 0
+    let (said, _, asked) = after(Fake { now: REFUSED }, "Coupe le Bluetooth")
+    assert said.starts_with("NON ") && said.contains("Bluetooth") && asked == 0
+}
+
+test "raising_a_muted_sound_makes_it_heard" {
+    let f = std.sync.Shared.new_mutex<Fake>(Fake { silence: 1 })
+    provide { FakePanel(f) } {
+        assert (try carry(.Set(.Sound, .By(12)))) is .Ok(_)
+    }
+    assert std.sync.Shared.with_mutex(f) { mut p => p.silence == 0 && p.now == 62 }
+    std.sync.Shared.release_mutex(move f)
+}
+
+test "pausing_never_starts_the_music" {
+    let (said, _, _) = after(Fake { plays: 0 }, "Mets pause")
+    assert said == "Rien ne joue en ce moment"
+    let (said, _, _) = after(Fake { plays: 1 }, "Mets pause")
+    assert said == "En pause"
+    let (said, _, _) = after(Fake { plays: 0, dead: true }, "Remets la musique")
+    assert said.starts_with("NON J'ai essayé, mais rien ne se lance")
+}
+
+test "a_window_that_stays_small_is_not_said_big" {
+    let (said, _, _) = after(Fake {}, "Agrandis la fenêtre")
+    assert said == "La fenêtre est agrandie"
+    let (said, _, _) = after(Fake { fixed: true }, "Agrandis la fenêtre")
+    assert said == "NON Cette fenêtre ne s'agrandit pas"
+    let (said, _, _) = after(Fake { window: -1 }, "Agrandis la fenêtre")
+    assert said == "NON Aucune fenêtre devant"
+    let (said, _, _) = after(Fake { fixed: true }, "Montre le bureau")
+    assert said.starts_with("NON ")
+}

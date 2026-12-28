@@ -135,7 +135,7 @@ pub fn hear(text: str, asked: Option<bool>, busy: bool) -> Said {
     if corrects(said, n) { return .Rather(move kept) }
     // La calculatrice s'ouvre, on dit aussitôt l'opération : un ordre clair
     // attend son tour, il ne se perd pas.
-    if flash.core.sum.asked(kept).is_some() || flash.pilot.local.plainly(kept) { return .Then(move kept) }
+    if flash.core.sum.asked(kept).is_some() || flash.core.system.asked(kept).is_some() || flash.pilot.local.plainly(kept) { return .Then(move kept) }
     .Nothing
 }
 

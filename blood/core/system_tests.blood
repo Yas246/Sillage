@@ -1,0 +1,181 @@
+namespace flash.core.system
+
+priv fn short(d: Option<Deed>) -> str {
+    match d {
+        .Some(deed) => deed.short(),
+        .None => "texte",
+    }
+}
+
+test "what_the_computer_does_itself_is_understood" {
+    let cases: [(str, str); 74] = [
+        ("Baisse la luminosité.", "Light By(-20)"),
+        ("Augmente un peu la luminosité de l'écran", "Light By(10)"),
+        ("Mets la luminosité à 50 %.", "Light To(50)"),
+        ("Mets la luminosité à cinquante pour cent", "Light To(50)"),
+        ("Mets la luminosité au maximum", "Light To(100)"),
+        ("Baisse la luminosité au minimum", "Light To(0)"),
+        ("Baisse la luminosité de 30", "Light By(-30)"),
+        ("Mets l'écran plus sombre", "Light By(-20)"),
+        ("Mets l'écran un peu plus clair", "Light By(10)"),
+        ("Assombris l'écran", "Light By(-20)"),
+        ("Turn the brightness down", "Light By(-20)"),
+        ("Est-ce que tu peux baisser la luminosité, s'il te plaît ?", "Light By(-20)"),
+        ("Passe le Mac en mode sombre", "Dark On"),
+        ("Mets le mode sombre", "Dark On"),
+        ("Passe en mode clair.", "Dark Off"),
+        ("Enlève le mode sombre", "Dark Off"),
+        ("Désactive le mode clair", "Dark On"),
+        ("Active le thème sombre sur l'ordinateur", "Dark On"),
+        ("Turn on dark mode", "Dark On"),
+        ("Coupe le Wi-Fi", "Wifi Off"),
+        ("Active le wifi", "Wifi On"),
+        ("Ouvre le Wi-Fi", "Wifi On"),
+        ("Ferme le Wi-Fi", "Wifi Off"),
+        ("Turn the Wi-Fi off", "Wifi Off"),
+        ("Allume le Bluetooth", "Bluetooth On"),
+        ("Éteins le Bluetooth, merci", "Bluetooth Off"),
+        ("Mets le mode avion", "Airplane On"),
+        ("Passe en mode avion", "Airplane On"),
+        ("Quitte le mode avion", "Airplane Off"),
+        ("Monte le son", "Sound By(12)"),
+        ("Baisse un peu le volume", "Sound By(-6)"),
+        ("Baisse beaucoup le son", "Sound By(-30)"),
+        ("Plus fort", "Sound By(12)"),
+        ("Moins fort !", "Sound By(-12)"),
+        ("Un peu moins fort", "texte"),
+        ("Mets un peu moins fort", "Sound By(-6)"),
+        ("Mets le son plus fort", "Sound By(12)"),
+        ("Mets le volume plus bas", "Sound By(-12)"),
+        ("Mets le son à 30", "Sound To(30)"),
+        ("Mets le son à fond", "Sound To(100)"),
+        ("Monte le son de 20 %", "Sound By(20)"),
+        ("Baisse la musique", "Sound By(-12)"),
+        ("Mets la musique plus fort", "Sound By(12)"),
+        ("Monte le volume de la musique", "Sound By(12)"),
+        ("Coupe le son", "Silence On"),
+        ("Remets le son", "Silence Off"),
+        ("Mets la musique en pause", "Pause"),
+        ("Mets pause", "Pause"),
+        ("Mets sur pause", "Pause"),
+        ("Arrête la musique", "Pause"),
+        ("Reprends la lecture", "Play"),
+        ("Remets la musique", "Play"),
+        ("Mets de la musique", "Play"),
+        ("Chanson suivante", "Next"),
+        ("Passe à la chanson suivante", "Next"),
+        ("Mets le morceau suivant", "Next"),
+        ("Change de musique", "Next"),
+        ("Remets la chanson précédente", "Previous"),
+        ("Agrandis la fenêtre", "Fill"),
+        ("Maximise cette fenêtre", "Fill"),
+        ("Mets la fenêtre en plein écran", "Full"),
+        ("Plein écran", "Full"),
+        ("Passe en plein écran", "Full"),
+        ("Quitte le plein écran", "Back"),
+        ("Remets la fenêtre à sa taille normale", "Back"),
+        ("Montre-moi le bureau", "Desktop"),
+        ("Affiche le bureau", "Desktop"),
+        ("Réduis toutes les fenêtres", "Desktop"),
+        ("Remets les fenêtres", "Windows"),
+        ("Tu peux couper le Bluetooth ?", "Bluetooth Off"),
+        ("ZeDriver, coupe le son", "Silence On"),
+        ("Rallume le Wi-Fi maintenant", "Wifi On"),
+        ("Remonte la luminosité à 80", "Light To(80)"),
+        ("Bascule le mode sombre", "Dark Flip"),
+    ]
+    let wrong: str = ""
+    for c in cases {
+        let got = short(told(c.0))
+        if got != c.1 { wrong.push("\n${c.0} : $got au lieu de ${c.1}") }
+    }
+    std.test.assert_eq("mal compris :$wrong", wrong, "")
+}
+
+// Un seul mot de trop, et ce n'est plus un ordre.
+test "a_sentence_with_one_unknown_word_stays_text" {
+    let said: [str; 34] = [
+        "Coupe le son de Spotify",
+        "Le Wi-Fi coupe",
+        "Le Wi-Fi est activé",
+        "Est-ce que le Wi-Fi est activé ?",
+        "Ne coupe pas le Wi-Fi",
+        "Coupe pas le son",
+        "Passe-moi le Wi-Fi",
+        "Il faudrait baisser la luminosité",
+        "Je voudrais plus de luminosité",
+        "Baisse",
+        "Monte me voir",
+        "Mets la table",
+        "Mets la chanson que j'aime",
+        "Baisse le ton",
+        "Baisse le prix de 20 %",
+        "Coupe le pain",
+        "Coupe la vidéo en deux",
+        "Le mode sombre est joli",
+        "J'adore la chanson suivante",
+        "La chanson suivante parle d'amour",
+        "Titre suivant",
+        "Page suivante",
+        "Allume la lumière",
+        "Éteins l'écran",
+        "Ferme la fenêtre de la cuisine",
+        "Montre le bureau à Paul",
+        "Mets le son à 300",
+        "Monte le Wi-Fi",
+        "Règle le Bluetooth",
+        "Wi-Fi",
+        "Musique",
+        "Le son",
+        "Active la carte",
+        "Plus fort que toi",
+    ]
+    let wrong: str = ""
+    for s in said {
+        let got = short(told(s))
+        if got != "texte" { wrong.push("\n$s : $got") }
+    }
+    std.test.assert_eq("pris pour un ordre :$wrong", wrong, "")
+}
+
+// En conversation, on demande aussi de biais.
+test "in_a_conversation_a_wish_is_an_order" {
+    let cases: [(str, str); 11] = [
+        ("Il faudrait baisser la luminosité", "Light By(-20)"),
+        ("Je voudrais que tu coupes le son", "Silence On"),
+        ("Je veux plus de luminosité", "Light By(20)"),
+        ("J'aimerais un peu moins de luminosité", "Light By(-10)"),
+        ("Je voudrais le mode sombre", "Dark On"),
+        ("On peut couper le Wi-Fi ?", "Wifi Off"),
+        ("Il faut mettre la musique en pause", "Pause"),
+        ("Je veux un café", "texte"),
+        ("Je voudrais que tu écrives à Paul", "texte"),
+        ("Il faudrait que le Wi-Fi marche", "texte"),
+        ("Le Wi-Fi est coupé", "texte"),
+    ]
+    let wrong: str = ""
+    for c in cases {
+        let got = short(asked(c.0))
+        if got != c.1 { wrong.push("\n${c.0} : $got au lieu de ${c.1}") }
+    }
+    std.test.assert_eq("mal compris :$wrong", wrong, "")
+}
+
+test "a_change_stays_within_what_can_be_seen_and_heard" {
+    assert aim(.Light, .By(20), 90) == 100
+    assert aim(.Light, .By(-20), 50) == 30
+    // Jamais un écran noir : la personne ne verrait plus comment revenir.
+    assert aim(.Light, .To(0), 50) == DIMMEST
+    assert aim(.Light, .By(-20), 10) == DIMMEST
+    assert aim(.Sound, .To(0), 50) == 0
+    assert aim(.Sound, .By(12), 95) == 100
+    assert aim(.Wifi, .On, 0) == 1 && aim(.Wifi, .Off, 1) == 0
+    assert aim(.Dark, .Flip, 0) == 1 && aim(.Dark, .Flip, 1) == 0
+}
+
+test "every_name_given_to_a_model_does_something" {
+    for n in NAMES {
+        std.test.assert_eq(n, if named(n).is_some() { "oui" } else { "non" }, "oui")
+    }
+    assert named("autre chose") == .None
+}

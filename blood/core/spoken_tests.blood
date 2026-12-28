@@ -1,0 +1,178 @@
+/// Les phrases du banc de Sillage, l'agent Windows réuni à ZeDriver le
+/// 2026-12-28 : ce qui se fait sans modèle, et ce qui demande de réfléchir.
+namespace flash.core.spoken
+
+priv const APPS: [str; 12] = ["Spotify", "Calculatrice", "OBS", "Gestionnaire des tâches", "Bloc-notes", "Terminal", "Zen", "VLC", "7-Zip", "Discord", "Word", "Microsoft Edge"]
+
+/// Vide : il faut réfléchir, ou ce n'est pas un ordre.
+priv fn straight(said: str) -> str {
+    let none: Vec<str> = []
+    let apps: Vec<flash.core.command.App> = []
+    for n in APPS { apps.push(flash.core.command.App.new(n, none, n)) }
+    if flash.core.system.asked(said) is .Some(d) { return d.short() }
+    if flash.core.command.removal(said, apps) is .Some(a) { return "enlève ${a.name}" }
+    let .Some(all) = flash.core.command.orders(said, apps) else { return "" }
+    let done: Vec<str> = []
+    for o in all {
+        if !o.direct() { return "" }
+        let (what, how) = o.told()
+        done.push(flash.core.text.trim("$what $how"))
+    }
+    std.text.join(done, "; ")
+}
+
+test "spoken_orders_are_done_without_a_model" {
+    let cases: [(str, str); 77] = [
+        ("Baisse la luminosité", "Light By(-20)"),
+        ("Baisse la luminosité de l'écran", "Light By(-20)"),
+        ("diminue la luminosité", "Light By(-20)"),
+        ("Augmente la luminosité", "Light By(20)"),
+        ("Augmente un peu la luminosité", "Light By(10)"),
+        ("augmente la luminosité au maximum", "Light To(100)"),
+        ("diminue la luminosité au minimum", "Light To(0)"),
+        ("Mets la luminosité à 60", "Light To(60)"),
+        ("Va dans l'écran des paramètres et règle la luminosité à 60", "Les réglages de l'écran sont à l'écran; Je mets la luminosité à 60 %"),
+        ("Active le wi-fi", "Wifi On"),
+        ("Coupe le wi-fi", "Wifi Off"),
+        ("Active le bluetooth", "Bluetooth On"),
+        ("Désactive le bluetooth", "Bluetooth Off"),
+        ("Active le mode avion", "Airplane On"),
+        ("Active le mode d'avion", "Airplane On"),
+        ("Désactive le mode avion", "Airplane Off"),
+        ("Bascule le mode avion", "Airplane Flip"),
+        ("Coupe le son", "Silence On"),
+        ("Remets le son", "Silence Off"),
+        ("Baisse le volume de Windows", "Sound By(-12)"),
+        ("Monte le volume", "Sound By(12)"),
+        ("Active le mode sombre", "Dark On"),
+        ("Joue cette chanson", "Play"),
+        ("Change de musique", "Next"),
+        ("Reviens à la chanson précédente", "Previous"),
+        ("C'est trop fort", "Sound By(-12)"),
+        ("Mets pause", "Pause"),
+        ("Ouvre Spotify", "Spotify s'ouvre"),
+        ("Ouvre la calculatrice", "Calculatrice s'ouvre"),
+        ("Ouvre OBS", "OBS s'ouvre"),
+        ("Ouvre le gestionnaire des tâches", "Gestionnaire des tâches s'ouvre"),
+        ("Ouvre le bloc-notes", "Bloc-notes s'ouvre"),
+        ("Ouvre les paramètres", "Les réglages sont à l'écran"),
+        ("Ferme Spotify", "Spotify se ferme"),
+        ("Ferme la fenêtre", "C'est fait"),
+        ("Agrandis le terminal", "Terminal s'ouvre; J'agrandis la fenêtre"),
+        ("Agrandis-le", "Fill"),
+        ("Réduis le bloc-notes", "Bloc-notes s'ouvre; C'est fait"),
+        ("Mets-moi sur le bureau", "Desktop"),
+        ("Passe sur Zen", "Zen s'ouvre"),
+        ("Va sur YouTube", "YouTube s'ouvre"),
+        ("Ouvre les paramètres et va dans la section système", "Les réglages sont à l'écran"),
+        ("Va dans les paramètres et va dans la section écran", "Les réglages de l'écran sont à l'écran"),
+        ("Ouvre les paramètres et va dans les applications installées", "Les applications installées sont à l'écran"),
+        ("Ouvre les paramètres, va dans système, écran", "Les réglages de l'écran sont à l'écran"),
+        ("Désinstalle VLC", "enlève VLC"),
+        ("Desinstall Vlc", "enlève VLC"),
+        ("Désinstalle 7-Zip", "enlève 7-Zip"),
+        ("Supprime l'application Discord", "enlève Discord"),
+        ("Réduis la luminosité", "Light By(-20)"),
+        ("Atténue la luminosité", "Light By(-20)"),
+        ("Remets la luminosité à fond", "Light To(100)"),
+        ("Connecte le bluetooth", "Bluetooth On"),
+        ("Coupe le bluetooth s'il te plaît", "Bluetooth Off"),
+        ("Passe en mode avion", "Airplane On"),
+        ("Enlève le mode avion", "Airplane Off"),
+        ("Met en sourdine", "Silence On"),
+        ("Enlève la sourdine", "Silence Off"),
+        ("Remets le son comme avant", "Silence Off"),
+        ("Descends le son de Windows", "Sound By(-12)"),
+        ("Baisse l'écran", "Light By(-20)"),
+        ("Mets de la musique", "Play"),
+        ("Titre suivant", "Next"),
+        ("Chanson d'avant", "Previous"),
+        ("Met la chanson d'avant", "Previous"),
+        ("Lance OBS", "OBS s'ouvre"),
+        ("Ouvre Word", "Word s'ouvre"),
+        ("Ouvre le gestionnaire de tâches", "Gestionnaire des tâches s'ouvre"),
+        ("Affiche le bureau", "Desktop"),
+        ("Montre le bureau", "Desktop"),
+        ("Reviens sur Spotify", "Spotify s'ouvre"),
+        ("Ouvre youtube.com", "youtube.com s'ouvre"),
+        ("Agrandis la fenêtre", "Fill"),
+        ("Ouvre les paramètres Windows et va dans bluetooth", "Les réglages du Bluetooth sont à l'écran"),
+        ("Ouvre la personnalisation des paramètres", "Les réglages d'apparence sont à l'écran"),
+        ("Désinstalle Spotify", "enlève Spotify"),
+        ("Enlève VLC de l'ordinateur", "enlève VLC"),
+    ]
+    let wrong: str = ""
+    for c in cases {
+        let got = straight(c.0)
+        if got != c.1 { wrong.push("\n${c.0} : $got au lieu de ${c.1}") }
+    }
+    std.test.assert_eq("mal compris :$wrong", wrong, "")
+}
+
+// Se tromper d'ordre est pire que d'appeler le modèle.
+test "what_needs_thinking_is_left_to_the_model" {
+    let said: [str; 56] = [
+        "Joue Drake",
+        "Je veux écouter Non-Stop de Drake",
+        "Lance King Sunny Ade",
+        "Passe à la suivante",
+        "Cherche King Sunny Ade",
+        "Lance amour plastique",
+        "Ferme-le",
+        "Va dans les paramètres, côté applications, pour désinstaller",
+        "Va dans l'onglet Wikipédia",
+        "Va dans l'onglet Musique",
+        "Clique sur le bouton enregistrer",
+        "Cherche VLC",
+        "Tape bonjour le monde",
+        "Tape bonjour le monde.",
+        "Note-moi rendez-vous chez le dentiste jeudi à dix-huit heures",
+        "Tape : Rendez-vous chez le dentiste jeudi à 18 heures",
+        "Écris recettes de poulet dans la barre de recherche",
+        "Note-moi ce numéro",
+        "Ouvre le bloc-notes, tape bonjour, puis ferme-le",
+        "Zéro sept soixante-six douze quarante-huit zéro trois",
+        "Désinstalle",
+        "Va dans les paramètres, applications installées, cherche VLC et désinstalle-le",
+        "Réduis-le",
+        "Arrête-toi",
+        "Quitte",
+        "Je pense que ce film était vraiment bien, l'histoire est un peu longue mais ça passe quand même.",
+        "Oui je suis en route, j'arrive dans vingt minutes, il y a beaucoup de circulation sur le pont.",
+        "Okay merci, c'est bien",
+        "C'est tout, merci",
+        "Zero quiz plus petit que zero quizon",
+        "The Jasper",
+        "Gavon Du",
+        "It's like.",
+        "You are.",
+        "Je ne te donne pas l'autorisation de relancer le système",
+        "Si tu regardes les logs que je viens de t'envoyer",
+        "Où sont mes clés",
+        "Attends je te rappelle",
+        "Ouvra Spotify",
+        "Bess le volume",
+        "Éteins la luminosité",
+        "Mets le wi-fi hors service",
+        "Joue du jazz",
+        "Je veux entendre Something Got To Give",
+        "Suivant",
+        "Ferme les paramètres",
+        "Va dans réseau et internet",
+        "Note ceci : rendez-vous à midi",
+        "Écris pense-bête courses",
+        "Supprime Discord",
+        "Arrête",
+        "Je te dis à tout à l'heure",
+        "Anyway, it was a great day.",
+        "Le train de dix-huit heures est-il à l'heure ?",
+        "Merci beaucoup",
+        "C'était bien hier",
+    ]
+    let wrong: str = ""
+    for s in said {
+        let got = straight(s)
+        if !got.is_empty() { wrong.push("\n$s : $got") }
+    }
+    std.test.assert_eq("pris pour un ordre :$wrong", wrong, "")
+}

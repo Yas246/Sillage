@@ -52,6 +52,9 @@ pub shareable service Desk {
     fn shortcut(what: flash.core.command.Shortcut) fails { flash.mac.Failed };
     fn open_app(target: str) fails { flash.mac.Failed };
     fn wait_for(app: flash.core.command.App) fails { flash.mac.Failed };
+    /// Ce que l'ordinateur fait lui-même : un réglage, une page, fermer une app.
+    /// Rend ce qui est fait, relu.
+    fn carry(order: flash.core.command.Order) -> str fails { flash.mac.Failed };
 }
 
 /// La dernière lecture, partagée par tous ceux qui pilotent.
@@ -132,4 +135,8 @@ pub layer MacDesk(last: std.sync.Shared<std.sync.Mutex<LastSeen>>, home: str): D
     fn shortcut(what: flash.core.command.Shortcut) fails { flash.mac.Failed } { flash.mac.screen.shortcut(what)? }
     fn open_app(target: str) fails { flash.mac.Failed } { flash.mac.platform.open_app(target)? }
     fn wait_for(app: flash.core.command.App) fails { flash.mac.Failed } { flash.mac.screen.wait_for(app)? }
+    fn carry(order: flash.core.command.Order) -> str fails { flash.mac.Failed } {
+        let (what, how) = flash.mac.platform.carry_out([order.clone()])?
+        if how.is_empty() { what } else { "$what $how" }
+    }
 }

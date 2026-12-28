@@ -405,12 +405,13 @@ pub fn grammar(apps: [str], view: flash.pilot.View) -> str {
     }
     // Devant une calculatrice, il cherchait les touches une à une et s'y perdait.
     if !view.sums { acts.push(form("touche", "\\\"nom\\\": \" nom \"")) }
+    acts.push(form("regler", "\\\"quoi\\\": \" reglage \""))
     acts.push(form("fini", "\\\"reponse\\\": \" phrase \""))
     acts.push(form("impossible", "\\\"raison\\\": \" phrase \""))
     let act = std.text.join(acts, " | ")
     let rest = std.text.join(rules, "\n")
     let head = "root ::= \"{\\\"reflexion\\\": \" pense \", \\\"tout_est_fait\\\": \" (\"true\" | \"false\") \", \\\"action\\\": \" geste \"}\""
-    "$head\ngeste ::= $act\n$rest\nnom ::= ${either(flash.pilot.KEYS)}\npense ::= \"\\\"\" signe{1,$THOUGHT} \"\\\"\"\nphrase ::= \"\\\"\" signe{1,300} \"\\\"\"\nlong ::= \"\\\"\" signe{1,600} \"\\\"\"\n$SIGN\n"
+    "$head\ngeste ::= $act\n$rest\nreglage ::= ${either(flash.core.system.NAMES)}\nnom ::= ${either(flash.pilot.KEYS)}\npense ::= \"\\\"\" signe{1,$THOUGHT} \"\\\"\"\nphrase ::= \"\\\"\" signe{1,300} \"\\\"\"\nlong ::= \"\\\"\" signe{1,600} \"\\\"\"\n$SIGN\n"
 }
 
 /// Au plus, pour la réflexion, en caractères.
@@ -482,6 +483,10 @@ pub fn chosen(answer: str) -> Option<Choice> {
         "impossible" => .Some(.Cannot(said(action, "raison"))),
         "ouvrir" => .Some(.Do(.Open(said(action, "app")))),
         "touche" => .Some(.Do(.Press(said(action, "nom")))),
+        "regler" => match flash.core.system.named(said(action, "quoi")) {
+            .Some(deed) => .Some(.Do(.Order(.Do(deed)))),
+            .None => .None,
+        },
         "cliquer" => match at {
             .Some(n) => .Some(.Do(.Click(n))),
             .None => .None,
@@ -515,6 +520,7 @@ Gestes :
 - cliquer : clique sur l'élément [numéro].
 - ecrire : écrit un texte dans le champ [numéro]. N'appuie pas sur Entrée.
 - touche : appuie sur une touche. « entree » envoie un message ou lance une recherche.
+- regler : change un réglage du Mac (luminosité, mode sombre, Wi-Fi, Bluetooth, son, musique, fenêtre). C'est fait d'un coup, sans ouvrir d'app : ne le refais pas.
 - fini : la demande est faite et l'écran le montre. « reponse » dit à la personne ce qui est fait, ou répond à sa question.
 - impossible : aucune app installée ne permet de le faire, ou tu as essayé sans y arriver.
 

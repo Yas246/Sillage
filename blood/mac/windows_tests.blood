@@ -41,6 +41,19 @@ priv fn look() -> str needs { flash.mac.Mac, std.sys.Stdio } {
     out
 }
 
+/// Un ordre dit, fait pour de vrai par le système, et ce qui en est dit.
+priv fn done(order: str) -> str needs { flash.mac.Mac, std.sys.Stdio } {
+    let said = match flash.core.system.told(order) {
+        .None => "pas compris",
+        .Some(deed) => match try flash.mac.system.run(deed) {
+            .Ok(t) => t.clone(),
+            .Err(e) => "NON ${e.why}",
+        }
+    }
+    say("$order : $said")
+    said
+}
+
 test "Windows : ouvrir, écrire, relire, copier, coller, fermer" {
     provide { std.sys.Host, flash.mac.Mac } {
         if !allowed() { return }
@@ -62,6 +75,31 @@ test "Windows : ouvrir, écrire, relire, copier, coller, fermer" {
         flash.mac.platform.paste_clipboard()?
         flash.mac.Mac.sleep_ms(400)
         assert look().contains("collé")
+        // La fenêtre, puis le bureau, relus après chaque ordre.
+        assert done("Agrandis la fenêtre") == "La fenêtre est agrandie" && done("Agrandis la fenêtre") == "La fenêtre est déjà agrandie"
+        assert done("Remets la fenêtre à sa taille normale") == "La fenêtre a repris sa taille"
+        let desk = done("Montre le bureau")
+        let back = done("Remets les fenêtres")
+        assert !desk.starts_with("NON ") && !back.starts_with("NON ")
+        // Le mode sombre existe partout : mis, puis rendu comme il était.
+        let was = flash.mac.Mac.system_dark()
+        assert done("Mets le mode sombre").contains("mode sombre") || flash.mac.Mac.system_dark() == 1
+        assert flash.mac.Mac.system_dark() == 1 && done("Mets le mode clair") == "Mode clair activé" && flash.mac.Mac.system_dark() == 0
+        if was == 1 { let _ = done("Mets le mode sombre") }
+        // Cette machine n'a ni écran réglable, ni radio, ni toujours une carte son :
+        // il faut alors le dire, jamais « c'est fait ».
+        for order in ["Baisse la luminosité", "Coupe le Bluetooth", "Mets le son à 30", "Coupe le son", "Remets le son", "Mets pause"] {
+            let said = done(order)
+            assert !said.is_empty() && said != "pas compris"
+        }
+        // Lus seulement : les changer couperait la machine du réseau.
+        say("Wi-Fi ${flash.mac.Mac.system_get(2)}, avion ${flash.mac.Mac.system_get(4)}")
+        // Une page des réglages, par son adresse.
+        if flash.core.pages.page("Ouvre les paramètres du son") is .Some(page) {
+            flash.mac.screen.browse(page.url)?
+            flash.mac.Mac.sleep_ms(4000)
+            assert look().contains("Sound")
+        }
         // Faite comme la Calculatrice de Windows 11, qui manque ici.
         if opened("ouvre settings", apps)? is .Some(app) {
             flash.mac.Mac.sleep_ms(1500)

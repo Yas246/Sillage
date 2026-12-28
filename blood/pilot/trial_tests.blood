@@ -354,6 +354,39 @@ pub fn Mac.act(mut m: Mac, act: Act) -> str fails { flash.mac.Failed } {
             }
             "Appuyé sur $k"
         }
+        .Order(order) => m.carry(order),
+    }
+}
+
+/// Ce que le faux Mac fait lui-même, comme `flash.mac.system` sur le vrai.
+pub fn Mac.carry(mut m: Mac, order: flash.core.command.Order) -> str {
+    match order {
+        .Do(.Set(.Dark, change)) => {
+            m.dark = change != flash.core.system.Change.Off
+            m.effects.push(if m.dark { "sombre" } else { "clair" })
+            flash.core.system.reached(.Dark, if m.dark { 1 } else { 0 })
+        }
+        .Do(deed) => {
+            m.effects.push("fait:${deed.short()}")
+            deed.doing()
+        }
+        .Quit(app) => {
+            m.effects.push("ferme:${app.shown()}")
+            "${app.shown()} se ferme"
+        }
+        .Remove(app) => {
+            m.effects.push("enlève:${app.shown()}")
+            "${app.shown()} est désinstallée"
+        }
+        .Page(page) => {
+            m.effects.push("page:${page.url}")
+            "${page.name} sont à l'écran"
+        }
+        _ => {
+            let (what, how) = order.told()
+            m.effects.push("ordre:$what")
+            "$what $how"
+        }
     }
 }
 
@@ -402,6 +435,8 @@ pub fn spelled(act: Act) -> str {
             "Write(${flash.pilot.local.quoted(text)}, $where)"
         }
         .Press(k) => "Press(${flash.pilot.local.quoted(k)})",
+        .Order(.Do(deed)) => "Order(${deed.short()})",
+        .Order(order) => "Order(${order.told().0})",
     }
 }
 
@@ -523,6 +558,9 @@ pub layer FakeDesk(mac: std.sync.Shared<std.sync.Mutex<Mac>>): Desk {
         }
     }
     fn wait_for(app: flash.core.command.App) fails { flash.mac.Failed } {}
+    fn carry(order: flash.core.command.Order) -> str fails { flash.mac.Failed } {
+        std.sync.Shared.with_mutex(mac) { mut m => m.carry(order) }
+    }
 }
 
 // ── Les dix demandes ──
@@ -1006,7 +1044,7 @@ test "does_what_is_asked_and_nothing_else" {
             } else {
                 // Dans le même ordre que l'app : ce qui est sûr d'abord.
                 let sure: Option<str> = provide { FakeWorld(mac, log) } {
-                    match try sums(all[n].ask) {
+                    match try sure(all[n].ask) {
                         .Ok(found) => found.clone(),
                         .Err(_) => .None,
                     }

@@ -1,0 +1,38 @@
+namespace flash.core.pages
+
+priv fn at(said: str, windows: bool) -> str {
+    match on(said, windows) {
+        .Some(p) => p.url.clone(),
+        .None => "",
+    }
+}
+
+test "a_settings_page_opens_on_both_systems" {
+    let cases: [(str, str, str); 7] = [
+        ("Ouvre les réglages du son", "x-apple.systempreferences:com.apple.Sound-Settings.extension", "ms-settings:sound"),
+        ("Ouvre les paramètres et va dans le Bluetooth", "x-apple.systempreferences:com.apple.BluetoothSettings", "ms-settings:bluetooth"),
+        ("Tu peux ouvrir les paramètres de la batterie, s'il te plaît ?", "x-apple.systempreferences:com.apple.Battery-Settings.extension", "ms-settings:batterysaver"),
+        ("Montre-moi les mises à jour dans les réglages", "x-apple.systempreferences:com.apple.Software-Update-Settings.extension", "ms-settings:windowsupdate"),
+        ("Ouvre les réglages", "x-apple.systempreferences:", "ms-settings:"),
+        ("Va dans les paramètres, applications installées", "file:///Applications", "ms-settings:appsfeatures"),
+        ("Ouvre les paramètres du presse-papiers", "", "ms-settings:clipboard"),
+    ]
+    let wrong: str = ""
+    for c in cases {
+        if at(c.0, false) != c.1 || at(c.0, true) != c.2 { wrong.push("\n${c.0} : ${at(c.0, false)}, ${at(c.0, true)}") }
+    }
+    std.test.assert_eq("mauvaise page :$wrong", wrong, "")
+}
+
+test "an_unknown_page_or_no_settings_is_not_one" {
+    for said in ["Ouvre les réglages de Telegram", "Ouvre le son", "Les réglages du son", "Ouvre les paramètres de la voiture", "Va dans les réglages et change ma photo"] {
+        assert at(said, false).is_empty() && at(said, true).is_empty()
+    }
+}
+
+test "a_site_is_named_or_spelled" {
+    let named = match site("Va sur YouTube.") { .Some(p) => p.url.clone(), .None => "" }
+    let spelled = match site("Ouvre mon-magasin.fr") { .Some(p) => p.url.clone(), .None => "" }
+    assert named == "https://www.youtube.com" && spelled == "https://mon-magasin.fr"
+    for said in ["Va sur le pont", "Ouvre la porte.", "Ouvre le document.", "YouTube", "Va sur Paul. Merci"] { assert site(said).is_none() }
+}

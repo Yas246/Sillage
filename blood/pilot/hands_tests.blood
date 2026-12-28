@@ -515,3 +515,67 @@ test "the_app_in_front_has_the_name_the_person_knows" {
     }
     b.close()
 }
+
+// ---- Ce qui se fait sans modèle ----
+
+priv fn asked_for(mac: std.sync.Shared<std.sync.Mutex<Mac>>, hands: Hands, request: str) -> str needs { std.sys.Clock } {
+    provide { FakeDesk(mac) } {
+        hands.learn_apps()
+        hands.begin()
+        provide { Real(hands) } {
+            match try sure(request) {
+                .Ok(.Some(said)) => said.clone(),
+                .Ok(.None) => "au modèle",
+                .Err(e) => "NON ${e.why}",
+            }
+        }
+    }
+}
+
+test "clear_orders_are_carried_out_at_once" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Live } {
+        assert asked_for(b.mac, b.hands, "Baisse la luminosité et mets le mode sombre") == "Je baisse la luminosité. Mode sombre activé"
+        assert asked_for(b.mac, b.hands, "Il faudrait couper le Wi-Fi") == "Je coupe le Wi-Fi"
+        assert asked_for(b.mac, b.hands, "Ouvre les réglages du son").starts_with("Les réglages du son")
+        assert asked_for(b.mac, b.hands, "Ferme Photos") == "Photos se ferme"
+        assert std.text.join(b.effects(), "|").starts_with("fait:Light By(-20)|sombre|fait:Wifi Off|page:")
+        // Un seul morceau à réfléchir, et tout est laissé au modèle : rien n'est
+        // fait à moitié.
+        let before = b.effects().len()
+        assert asked_for(b.mac, b.hands, "Mets le mode clair et réponds à Paul que j'arrive") == "au modèle"
+        assert asked_for(b.mac, b.hands, "Clique sur Envoyer") == "au modèle" && b.effects().len() == before
+    }
+    b.close()
+}
+
+test "removing_an_app_waits_for_a_yes" {
+    for yes in [false, true] {
+        let b = bench(Mac.new("Finder"))
+        provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+            b.hands.learn_apps()
+            b.hands.begin()
+            scope {
+                let answer = fork {
+                    while !b.hands.waiting() { std.sys.Clock.sleep(std.time.millis(5)) }
+                    b.hands.answer(yes)
+                }
+                let said = asked_again(b)
+                answer.join_ok()
+                assert said == (if yes { "Photos est désinstallée" } else { "NON $REFUSED" })
+            }
+            assert b.effects().len() == (if yes { 1u64 } else { 0u64 })
+        }
+        b.close()
+    }
+}
+
+priv fn asked_again(b: Bench) -> str needs { Desk, std.sys.Clock } {
+    provide { Real(b.hands) } {
+        match try sure("Désinstalle Photos") {
+            .Ok(.Some(said)) => said.clone(),
+            .Ok(.None) => "au modèle",
+            .Err(e) => "NON ${e.why}",
+        }
+    }
+}

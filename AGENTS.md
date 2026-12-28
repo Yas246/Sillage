@@ -11,6 +11,18 @@ certaines notes ci-dessous citent.
 
 ## Décisions
 
+- **Une seule app, ZeDriver, sur tous les systèmes** (Alade, 2026-12-28) : « We are
+  unifying here. Sillage should not exist anymore because the one we are building should
+  be cross plateform. I mean, works accross all plateform. » Ce que Sillage savait faire
+  passe dans `blood/`, pour Mac et Windows ensemble, puis `sillage/`, `src/`, `scripts/`
+  et `tests/` sortent du dépôt. Leur dernier état reste sous une étiquette git. Une
+  fonction n'est finie que quand elle marche sur chaque système livré. Linux vient après.
+- **La vidéo du site part de celle de Benson** (Alade, 2026-12-28) : « Download the video
+  on Benson page and make it the basement of our. » On en garde la construction (un bureau
+  filmé en entier, une petite barre qui écrit ce qu'elle entend, des ordres courts à la
+  suite), jamais les images, le nom ni la marque : tout est redessiné pour ZeDriver.
+- **Plus de thème papier** (Alade, 2026-12-28) : « We might need to remove the paper them
+  that we have on zedriver. We don't need that theme anymore plz. »
 - **La mission : tu parles, ZeDriver exécute** (Alade, 2026-12-28) : « That's the main
   mission of our app. You talk to zedrive and it execute. ZeDriver should execute
   instruction from first principles. » Un ordre passe d'abord par la fonction du système
@@ -24,7 +36,7 @@ certaines notes ci-dessous citent.
   l'app conduit l'ordinateur de la personne. On n'ajoute plus rien à Flash-STT.
 - **On garde le site actuel et Blood** (Alade, 2026-12-28) : « Keep the current website
   and blooad usage plz. » La page est la même, au nom et à l'adresse près. L'app reste
-  la version Blood ; Sillage (Rust) est gardé tel quel, sous son nom.
+  la version Blood.
 - **ZeDriver reprend ce que Flash STT avait** (2026-12-28) : au premier lancement, le
   dossier « Flash STT » (modèles, réglages, historique) devient « ZeDriver »
   (`Paths.under`). L'identifiant est `com.zecreator.zedriver` : Mac redemande donc le

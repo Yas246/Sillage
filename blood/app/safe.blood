@@ -306,4 +306,9 @@ pub layer SafeHands(mac: std.sync.Shared<std.sync.Mutex<SafeMac>>): flash.pilot.
     fn wait_for(app: flash.core.command.App) fails { flash.mac.Failed } {
         std.Log.info("safe: attend ${app.name}")
     }
+    fn carry(order: flash.core.command.Order) -> str fails { flash.mac.Failed } {
+        let (what, how) = order.told()
+        std.Log.info("safe: ordre « $what » $how")
+        if how.is_empty() { what } else { "$what $how" }
+    }
 }

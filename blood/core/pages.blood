@@ -1,0 +1,169 @@
+/// « Ouvre les paramètres du Bluetooth » : chaque page des réglages a son
+/// adresse. L'ouvrir droit évite de la chercher dans les menus.
+namespace flash.core.pages
+
+@derive(Eq, Show)
+pub struct Page {
+    /// Ce qu'on en dit : « Les réglages du son ».
+    pub name: str
+    pub url: str
+}
+
+priv const VERBS: [str; 22] = [
+    "ouvre moi ", "ouvre ", "ouvrir ", "ouvres ", "affiche moi ", "affiche ", "montre moi ", "montre ", "va dans ", "va sur ", "va voir ", "aller dans ", "vas dans ", "emmene moi dans ", "amene moi dans ", "mets moi dans ", "lance ",
+    "open ", "go to ", "show me ", "show ", "je veux voir ",
+]
+priv const BEFORE: [str; 10] = ["s il te plait ", "stp ", "please ", "tu peux ", "peux tu ", "tu pourrais ", "can you ", "could you ", "ok ", "zedriver "]
+priv const AFTER: [str; 7] = [" s il te plait", " s il vous plait", " stp", " please", " merci", " maintenant", " thanks"]
+/// Ce qui nomme les réglages du système. Sans l'un d'eux, « ouvre le son » est
+/// autre chose.
+priv const SETTINGS: [str; 6] = ["parametres", "parametre", "reglages", "reglage", "settings", "preferences"]
+/// Ce qui ne dit pas quelle page.
+priv const SMALL: [str; 36] = [
+    "le", "la", "les", "l", "des", "de", "d", "du", "dans", "va", "vas", "et", "puis", "ouvre", "moi", "mes", "mon", "ma", "section", "rubrique", "partie", "page", "onglet", "cote", "menu", "au", "a", "the", "of", "in", "to", "my",
+    "windows", "mac", "ordinateur", "pc",
+]
+
+priv fn among(list: [str], said: str) -> bool {
+    for one in list {
+        if one == said { return true }
+    }
+    false
+}
+
+/// La page demandée, si toute la phrase n'est que cela.
+pub fn page(text: str) -> Option<Page> { on(text, std.os.windows()) }
+
+/// La même, sur l'un ou l'autre système.
+pub fn on(text: str, windows: bool) -> Option<Page> {
+    let said = flash.core.command.plain(text)
+    if said.split(" ").len() > 16 { return .None }
+    loop {
+        let cut = false
+        for p in BEFORE {
+            if said.starts_with(p) {
+                said = said[p.len()..said.len()].clone()
+                cut = true
+            }
+        }
+        for a in AFTER {
+            if said.ends_with(a) {
+                said = said[0..said.len() - a.len()].clone()
+                cut = true
+            }
+        }
+        if !cut { break }
+    }
+    let verb = false
+    for v in VERBS {
+        if !verb && said.starts_with(v) {
+            said = said[v.len()..said.len()].clone()
+            verb = true
+        }
+    }
+    if !verb { return .None }
+    let named = false
+    let kept: Vec<str> = []
+    for w in said.split(" ") {
+        if among(SETTINGS, w) {
+            named = true
+        } else if !among(SMALL, w) {
+            kept.push(w.clone())
+        }
+    }
+    if !named { return .None }
+    let what = std.text.join(kept, " ")
+    // « Système, écran » : la page est la dernière nommée.
+    if kept.len() > 1 && what.starts_with("systeme ") { what = what["systeme ".len()..what.len()].clone() }
+    let .Some(found) = known(what) else { return .None }
+    let (name, mac, win) = found
+    let at = if windows { win } else { mac }
+    if at == "-" { return .None }
+    .Some(Page { name: name.clone(), url: if windows { "ms-settings:$at" } else if at.starts_with("/") { "file://$at" } else if at.is_empty() { "x-apple.systempreferences:" } else { "x-apple.systempreferences:com.apple.$at" } })
+}
+
+/// Les sites qu'on nomme sans dire leur adresse.
+priv const SITES: [(str, str, str); 16] = [
+    ("youtube", "YouTube", "www.youtube.com"), ("google", "Google", "www.google.com"), ("gmail", "Gmail", "mail.google.com"), ("facebook", "Facebook", "www.facebook.com"), ("instagram", "Instagram", "www.instagram.com"),
+    ("tiktok", "TikTok", "www.tiktok.com"), ("linkedin", "LinkedIn", "www.linkedin.com"), ("twitter", "X", "x.com"), ("netflix", "Netflix", "www.netflix.com"), ("wikipedia", "Wikipédia", "fr.wikipedia.org"),
+    ("whatsapp web", "WhatsApp", "web.whatsapp.com"), ("amazon", "Amazon", "www.amazon.fr"), ("github", "GitHub", "github.com"), ("google maps", "Google Maps", "maps.google.com"), ("google drive", "Google Drive", "drive.google.com"),
+    ("google agenda", "Google Agenda", "calendar.google.com"),
+]
+
+/// « Va sur YouTube », « ouvre exemple.fr ». À n'essayer qu'après les apps.
+pub fn site(text: str) -> Option<Page> {
+    let said = flash.core.command.plain(text)
+    let rest: str = ""
+    for v in ["va sur ", "vas sur ", "aller sur ", "ouvre ", "ouvre le site ", "va sur le site ", "ouvre moi ", "go to ", "open "] {
+        if said.starts_with(v) { rest = said[v.len()..said.len()].clone() }
+    }
+    if rest.is_empty() { return .None }
+    for s in SITES {
+        if s.0 == rest { return .Some(Page { name: s.1.clone(), url: "https://${s.2}" }) }
+    }
+    // Une adresse dite en entier : un seul mot, avec un point dedans.
+    let words = flash.core.text.words(text)
+    let last = std.text.trim_matches(words[words.len() - 1], ".,;:!?").lower()
+    if flash.core.command.plain(last) != rest || !is_address(last) { return .None }
+    .Some(Page { name: last.clone(), url: "https://$last" })
+}
+
+/// Lettres sans accent, chiffres et tirets, puis une fin comme « .fr ».
+fn is_address(w: str) -> bool {
+    let parts = w.split(".")
+    if parts.len() < 2 { return false }
+    for i in 0..parts.len() {
+        if parts[i].is_empty() { return false }
+        let end = i + 1 == parts.len()
+        for k in 0..parts[i].len() {
+            let b = parts[i].byte(k)
+            let letter = b >= 'a' && b <= 'z'
+            if !letter && (end || !(b == '-' || (b >= '0' && b <= '9'))) { return false }
+        }
+        if end && (parts[i].len() < 2 || parts[i].len() > 6) { return false }
+    }
+    true
+}
+
+/// Le nom, puis l'adresse sur Mac et sur Windows ; « - » : cette page n'y existe pas.
+priv fn known(what: str) -> Option<(str, str, str)> {
+    let p: (str, str, str) = match what {
+        "" | "systeme" | "system" => ("Les réglages", "", ""),
+        "ecran" | "ecrans" | "affichage" | "luminosite" | "resolution" | "moniteur" | "display" => ("Les réglages de l'écran", "Displays-Settings.extension", "display"),
+        "son" | "sons" | "volume" | "audio" | "haut parleurs" | "micro" | "sound" => ("Les réglages du son", "Sound-Settings.extension", "sound"),
+        "wifi" | "wi fi" | "sans fil" => ("Les réglages du Wi-Fi", "wifi-settings-extension", "network-wifi"),
+        "bluetooth" | "bluetooth appareils" => ("Les réglages du Bluetooth", "BluetoothSettings", "bluetooth"),
+        "reseau" | "reseaux" | "internet" | "reseau internet" | "connexion" | "network" => ("Les réglages du réseau", "Network-Settings.extension", "network-status"),
+        "vpn" => ("Les réglages du VPN", "NetworkExtensionSettingsUI.NESettingsUIExtension", "network-vpn"),
+        "mode avion" | "avion" => ("Les réglages du mode avion", "-", "network-airplanemode"),
+        "partage connexion" | "point acces" | "partage" => ("Les réglages du partage", "Sharing-Settings.extension", "network-mobilehotspot"),
+        "applications" | "application" | "apps" | "app" | "applications installees" | "apps installees" => ("Les applications installées", "/Applications", "appsfeatures"),
+        "applications par defaut" | "apps par defaut" => ("Les applications par défaut", "-", "defaultapps"),
+        "personnalisation" | "apparence" | "theme" | "couleurs" | "mode sombre" | "mode clair" => ("Les réglages d'apparence", "Appearance-Settings.extension", "personalization"),
+        "fond ecran" | "fonds ecran" | "wallpaper" => ("Les réglages du fond d'écran", "Wallpaper-Settings.extension", "personalization-background"),
+        "eclairage nocturne" | "lumiere bleue" | "night shift" => ("Les réglages de l'éclairage nocturne", "Displays-Settings.extension", "nightlight"),
+        "ecran verrouillage" | "verrouillage" | "verrouillage ecran" => ("Les réglages du verrouillage", "Lock-Screen-Settings.extension", "lockscreen"),
+        "comptes" | "compte" | "utilisateurs" | "utilisateur" => ("Les réglages des comptes", "Users-Groups-Settings.extension", "yourinfo"),
+        "date" | "heure" | "date heure" | "heure langue" | "fuseau horaire" => ("Les réglages de la date et de l'heure", "Date-Time-Settings.extension", "dateandtime"),
+        "langue" | "langues" | "region" | "langue region" | "language" => ("Les réglages de la langue", "Localization-Settings.extension", "regionlanguage"),
+        "accessibilite" | "accessibility" => ("Les réglages d'accessibilité", "Accessibility-Settings.extension", "easeofaccess"),
+        "confidentialite" | "securite" | "confidentialite securite" | "privacy" => ("Les réglages de confidentialité", "settings.PrivacySecurity.extension", "privacy"),
+        "mise jour" | "mises jour" | "update" | "updates" => ("Les mises à jour", "Software-Update-Settings.extension", "windowsupdate"),
+        "stockage" | "espace disque" | "disque" | "storage" => ("Les réglages du stockage", "settings.Storage", "storagesense"),
+        "batterie" | "alimentation" | "energie" | "economie energie" | "battery" => ("Les réglages de la batterie", "Battery-Settings.extension", "batterysaver"),
+        "notifications" | "notification" => ("Les réglages des notifications", "Notifications-Settings.extension", "notifications"),
+        "souris" | "mouse" => ("Les réglages de la souris", "Mouse-Settings.extension", "mousetouchpad"),
+        "pave tactile" | "trackpad" | "touchpad" => ("Les réglages du pavé tactile", "Trackpad-Settings.extension", "devices-touchpad"),
+        "clavier" | "keyboard" => ("Les réglages du clavier", "Keyboard-Settings.extension", "typing"),
+        "imprimante" | "imprimantes" | "scanner" | "imprimantes scanners" | "printers" => ("Les réglages des imprimantes", "Print-Scan-Settings.extension", "printers"),
+        "barre taches" | "dock" | "bureau dock" => ("Les réglages du bureau", "Desktop-Settings.extension", "taskbar"),
+        "demarrage" | "ouverture" | "applications demarrage" => ("Les réglages du démarrage", "LoginItems-Settings.extension", "startupapps"),
+        "concentration" | "ne pas deranger" | "focus" => ("Les réglages de concentration", "Focus-Settings.extension", "quiethours"),
+        "propos" | "informations" | "informations systeme" => ("Les informations de l'ordinateur", "SystemProfiler.AboutExtension", "about"),
+        "presse papiers" => ("Les réglages du presse-papiers", "-", "clipboard"),
+        "multitache" => ("Les réglages du multitâche", "-", "multitasking"),
+        "polices" => ("Les polices", "-", "fonts"),
+        _ => return .None,
+    }
+    .Some(p)
+}

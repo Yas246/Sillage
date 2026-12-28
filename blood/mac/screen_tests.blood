@@ -115,8 +115,6 @@ test "les touches et les raccourcis des ordres" {
     assert copy == 'c' && flags == 1048576
     let (redo, both) = lettered(.Redo) ?? (0u32, 0u64)
     assert redo == 'z' && both == 1048576 + 131072
-    assert volume_script(0) == "set volume output muted true"
-    assert volume_script(-10) == "set volume output volume ((output volume of (get volume settings)) + (-10)) without output muted"
 }
 
 test "un élément disparu ne fait rien et le dit" {

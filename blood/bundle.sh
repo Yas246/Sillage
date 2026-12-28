@@ -62,6 +62,8 @@ cat > "$contents/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>ZeDriver écoute ta voix pour l'écrire. L'audio reste sur ton Mac.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>ZeDriver allume ou coupe le Bluetooth quand tu le demandes.</string>
 </dict>
 </plist>
 PLIST

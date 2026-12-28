@@ -1,0 +1,10 @@
+namespace flash.mac.removal
+
+test "only_an_app_of_the_person_can_be_removed" {
+    assert removable("/Applications/VLC.app") && removable("/Users/awa/Applications/Jeu.app")
+    for path in ["/System/Applications/Notes.app", "/Applications/ZeDriver.app", "/Applications", "/Users/awa/Documents/VLC.app", "/Applications/../System/Notes.app", ""] { assert !removable(path) }
+}
+
+test "winget_gets_the_exact_name" {
+    assert std.text.join(winget("uninstall", "VLC media player"), "|") == "uninstall|--name|VLC media player|--exact|--accept-source-agreements|--disable-interactivity|--silent"
+}

@@ -31,6 +31,8 @@ pub enum Act {
     /// Texte, et le champ où l'écrire si le curseur n'y est pas déjà.
     Write(str, Option<u64>),
     Press(str),
+    /// Un ordre que l'ordinateur sait faire lui-même.
+    Order(flash.core.command.Order),
 }
 
 /// L'écran tel qu'on le donne à lire, et ce sur quoi on peut agir.
@@ -756,6 +758,67 @@ pub fn sums(request: str) -> Option<str> needs { World } fails { flash.mac.Faile
     .Some(World.act(.Write(ask.op, .None))?)
 }
 
+/// Ce qui se fait sans modèle : une opération, un réglage, une app à ouvrir ou
+/// à fermer, une page des réglages, une app à désinstaller. `.None` : il faut
+/// réfléchir.
+pub fn sure(request: str) -> Option<str> needs { World } fails { flash.mac.Failed } {
+    if sums(request)? is .Some(said) { return .Some(said.clone()) }
+    if flash.core.system.asked(request) is .Some(deed) { return .Some(World.act(.Order(.Do(deed)))?) }
+    let none: Vec<str> = []
+    let apps: Vec<flash.core.command.App> = []
+    for name in World.apps() { apps.push(flash.core.command.App.new(name, none, name)) }
+    if flash.core.command.removal(request, apps) is .Some(app) { return .Some(World.act(.Order(.Remove(app.clone())))?) }
+    let .Some(all) = flash.core.command.orders(request, apps) else { return .None }
+    // Un seul geste à réfléchir, et toute la demande est à réfléchir.
+    for one in all {
+        if !one.direct() { return .None }
+    }
+    let said: Vec<str> = []
+    for one in all {
+        if World.stopped() { fail flash.mac.Failed { why: HALTED } }
+        said.push(match one {
+            .Open(app) => World.act(.Open(app.name.clone()))?,
+            _ => World.act(.Order(one.clone()))?,
+        })
+    }
+    .Some(std.text.join(said, ". "))
+}
+
+/// Les noms viennent de la demande : on reprend l'app telle qu'installée.
+priv fn installed(h: Hands, app: flash.core.command.App) -> flash.core.command.App fails { flash.mac.Failed } {
+    let .Some(found) = found_app(h, app.name) else { fail flash.mac.Failed { why: "Aucune app installée ne s'appelle « ${app.name} »" } }
+    found
+}
+
+priv fn carry(h: Hands, order: flash.core.command.Order) -> str needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
+    match order {
+        .Remove(app) => {
+            let app = installed(h, app)?
+            h.confirm("Désinstaller « ${app.shown()} » ?")?
+            step(h, "Je désinstalle ${app.shown()}")
+            Desk.carry(.Remove(app))?
+        }
+        .Quit(app) => {
+            let app = installed(h, app)?
+            step(h, "Je ferme ${app.shown()}")
+            Desk.carry(.Quit(app))?
+        }
+        .Do(deed) => {
+            step(h, deed.doing())
+            Desk.carry(order)?
+        }
+        // Une touche irait sinon dans ZeDriver.
+        .Press(_) | .Shortcut(_) => {
+            let _ = front()?
+            Desk.carry(order)?
+        }
+        _ => {
+            if !order.direct() { fail flash.mac.Failed { why: "Cela ne se fait pas d'un seul geste" } }
+            Desk.carry(order)?
+        }
+    }
+}
+
 priv fn write(h: Hands, text: str, id: Option<u64>) -> str needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (pid, app) = here(h)?
     if flash.core.sum.written(text) is .Some(op) {
@@ -809,6 +872,12 @@ pub fn Hands.act(h: Hands, act: Act) -> str needs { Desk, std.sys.Clock } fails 
         .Press(name) => {
             let _ = front()?
             press(h, name)?
+        }
+        .Order(order) => {
+            let said = carry(h, order)?
+            // Un réglage ne change rien à la fenêtre : rien à attendre.
+            if order is .Do(_) { return said }
+            said
         }
     }
     let watching = std.sync.Shared.with_mutex(h.state) { mut s => s.mouse.is_some() }
@@ -1160,8 +1229,13 @@ priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str,
 /// Une demande, de bout en bout. Rend le serveur à garder.
 priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked: str, brain: Brain) -> Option<flash.pilot.local.Server> needs { Desk, std.sys.Fs, std.sys.Net, std.sys.Unix, std.sys.Process, std.sys.Random, std.sys.Clock, std.Log } {
     Desk.forget()
-    // Sans l'accord, aucun geste ne marchera : on le dit, on n'essaie pas.
-    if !Desk.can_type() {
+    // Sans l'accord, aucun geste ne marchera : on le dit, on n'essaie pas. Un
+    // réglage du système, lui, n'en a pas besoin.
+    let alone = match flash.core.system.asked(asked) {
+        .Some(deed) => deed is .Set(_, _),
+        .None => false,
+    }
+    if !alone && !Desk.can_type() {
         std.sync.Shared.with_mutex(p.state) { mut s => s.running = false }
         p.hands.tell(.Failed(NO_ACCESS))
         return move slot
@@ -1175,7 +1249,7 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
     let request = asked.clone()
     // Ce qui est sûr se fait tout de suite, sans attendre un modèle.
     let sure: Option<std.Result<str, str>> = provide { Real(p.hands) } {
-        match try sums(request) {
+        match try sure(request) {
             .Ok(.Some(said)) => .Some(.Ok(said.clone())),
             .Ok(.None) => .None,
             .Err(e) => .Some(.Err(e.why.clone())),

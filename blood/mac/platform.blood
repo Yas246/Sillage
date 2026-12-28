@@ -373,8 +373,10 @@ pub fn carry_out(all: [flash.core.command.Order]) -> (str, str)
             .Write(text) => insert_direct(text)?,
             .Press(key) => flash.mac.screen.press(key)?,
             .Shortcut(shortcut) => flash.mac.screen.shortcut(shortcut)?,
-            .Volume(change) => flash.mac.screen.volume(change)?,
+            .Do(deed) => { what = flash.mac.system.run(deed)? }
             .Search(url, _) => flash.mac.screen.browse(url)?,
+            .Page(page) => flash.mac.screen.browse(page.url)?,
+            .Remove(app) => flash.mac.removal.remove(app)?,
         }
         if i + 1 < all.len() {
             // Le temps que l'app réagisse avant la suite.

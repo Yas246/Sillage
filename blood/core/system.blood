@@ -1,0 +1,702 @@
+/// « Baisse la luminosité », « mets le mode sombre », « coupe le Wi-Fi » : ce que
+/// l'ordinateur sait faire lui-même, sans qu'on aille cliquer dans ses menus.
+///
+/// Une phrase n'est un ordre que si chacun de ses mots est compris : un seul mot
+/// inconnu (« coupe le son de Spotify ») et elle n'en est pas un.
+namespace flash.core.system
+
+@derive(Copy, Eq, Show)
+pub enum Setting {
+    /// La luminosité de l'écran, sur cent.
+    Light,
+    /// Le mode sombre.
+    Dark,
+    Wifi,
+    Bluetooth,
+    Airplane,
+    /// Le volume, sur cent.
+    Sound,
+    /// Le son coupé.
+    Silence,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Change { On, Off, Flip, By(i32), To(i32) }
+
+@derive(Copy, Eq, Show)
+pub enum Media { Play, Pause, Next, Previous }
+
+@derive(Copy, Eq, Show)
+pub enum Frame {
+    /// Toute la place, sans quitter le bureau.
+    Fill,
+    Full,
+    /// Sa taille d'avant.
+    Back,
+    /// Montre le bureau, puis remet les fenêtres.
+    Desktop,
+    Windows,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Deed {
+    Set(Setting, Change),
+    Media(Media),
+    Window(Frame),
+}
+
+// ---- Comprendre ----
+
+/// Politesses et adresses, avant l'ordre.
+priv const BEFORE: [str; 22] = [
+    "s il te plait ", "s il vous plait ", "stp ", "please ", "est ce que tu peux ", "est ce que tu pourrais ", "est ce que vous pouvez ", "tu peux ", "peux tu ", "tu pourrais ", "pourrais tu ", "vous pouvez ",
+    "pouvez vous ", "can you ", "could you ", "ok ", "alors ", "bon ", "et ", "zedriver ", "ze driver ", "vas y ",
+]
+/// À ZeDriver, on demande aussi de biais. Dans une dictée, ce serait du texte.
+priv const HINTS: [str; 17] = [
+    "je veux que tu ", "je voudrais que tu ", "j aimerais que tu ", "il faut que tu ", "il faudrait que tu ", "je veux ", "je voudrais ", "j aimerais ", "il faut ", "il faudrait ", "faudrait ", "faut ", "tu dois ", "on peut ",
+    "i want you to ", "i want to ", "i want ",
+]
+priv const AFTER: [str; 14] = [" s il te plait", " s il vous plait", " stp", " please", " merci", " maintenant", " tout de suite", " thanks", " thank you", " now", " for me", " pour moi", " zedriver", " d accord"]
+
+/// Plusieurs mots pour une seule idée. Les plus longs d'abord.
+priv const SAME: [(str, str); 80] = [
+    (" mode d avion ", " @plane "), (" wi fi ", " wifi "), (" blue tooth ", " bluetooth "),
+    (" mode avion ", " @plane "), (" airplane mode ", " @plane "), (" flight mode ", " @plane "),
+    (" mode sombre ", " @dark "), (" mode nuit ", " @dark "), (" mode noir ", " @dark "), (" theme sombre ", " @dark "), (" theme noir ", " @dark "), (" apparence sombre ", " @dark "), (" dark mode ", " @dark "),
+    (" dark theme ", " @dark "), (" en sombre ", " en @dark "),
+    (" mode clair ", " @bright "), (" mode jour ", " @bright "), (" theme clair ", " @bright "), (" theme blanc ", " @bright "), (" apparence claire ", " @bright "), (" light mode ", " @bright "), (" light theme ", " @bright "),
+    (" en clair ", " en @bright "),
+    (" plein ecran ", " @full "), (" full screen ", " @full "), (" fullscreen ", " @full "),
+    (" en pause ", " @pause "), (" sur pause ", " @pause "), (" de pause ", " @pause "),
+    (" un tout petit peu ", " @little "), (" un petit peu ", " @little "), (" un peu ", " @little "), (" legerement ", " @little "), (" a little ", " @little "), (" a bit ", " @little "),
+    (" beaucoup ", " @lot "), (" a lot ", " @lot "), (" fortement ", " @lot "), (" nettement ", " @lot "),
+    (" au maximum ", " @most "), (" au max ", " @most "), (" a son maximum ", " @most "), (" a fond ", " @most "), (" au plus fort ", " @most "), (" au plus haut ", " @most "), (" to the max ", " @most "),
+    (" to maximum ", " @most "),
+    (" au minimum ", " @least "), (" au min ", " @least "), (" a son minimum ", " @least "), (" au plus bas ", " @least "), (" au plus faible ", " @least "), (" to minimum ", " @least "),
+    (" a la moitie ", " a 50 "), (" a moitie ", " a 50 "), (" to half ", " a 50 "),
+    (" pour cent ", " "), (" pourcent ", " "), (" percent ", " "),
+    (" quatre vingt dix ", " 90 "), (" quatre vingts ", " 80 "), (" quatre vingt ", " 80 "), (" soixante dix ", " 70 "), (" soixante ", " 60 "), (" cinquante ", " 50 "), (" quarante ", " 40 "), (" trente ", " 30 "),
+    (" vingt ", " 20 "), (" dix ", " 10 "), (" cent ", " 100 "),
+    (" turn on ", " active "), (" switch on ", " active "), (" turn off ", " desactive "), (" switch off ", " desactive "), (" turn up ", " monte "), (" turn down ", " baisse "),
+    (" taille normale ", " @normal "), (" taille d avant ", " @normal "), (" taille d origine ", " @normal "), (" en grand ", " @big "),
+]
+
+/// Ce que cette dictée demande à l'ordinateur, si elle n'est que cela.
+pub fn told(text: str) -> Option<Deed> { read(text, false) }
+
+/// La même chose, dite à ZeDriver : « il faudrait baisser la luminosité ».
+pub fn asked(text: str) -> Option<Deed> { read(text, true) }
+
+priv fn read(text: str, loose: bool) -> Option<Deed> {
+    let said = flash.core.command.plain(text)
+    // Au-delà, c'est une phrase, pas un ordre.
+    if said.is_empty() || said.split(" ").len() > 16 { return .None }
+    let hinted = false
+    loop {
+        let cut = false
+        for p in BEFORE {
+            if said.starts_with(p) {
+                said = said[p.len()..said.len()].clone()
+                cut = true
+            }
+        }
+        if loose {
+            for p in HINTS {
+                if said.starts_with(p) {
+                    said = said[p.len()..said.len()].clone()
+                    cut = true
+                    hinted = true
+                }
+            }
+        }
+        for a in AFTER {
+            if said.ends_with(a) {
+                said = said[0..said.len() - a.len()].clone()
+                cut = true
+            }
+        }
+        if !cut { break }
+    }
+    if whole(said, loose) is .Some(deed) { return .Some(deed) }
+    let padded: str = " $said "
+    for s in SAME { padded = padded.replace(s.0, s.1) }
+    let words = around(flash.core.text.words(padded))
+    if words.is_empty() { return .None }
+    if media(words) is .Some(m) { return .Some(.Media(m)) }
+    if window(words) is .Some(f) { return .Some(.Window(f)) }
+    if setting(words, hinted) is .Some(s) { return .Some(.Set(s.0, s.1)) }
+    .None
+}
+
+/// Les tournures qui ne se lisent pas mot à mot. `loose` : à ZeDriver on dit
+/// aussi « c'est trop fort », qui dans une dictée serait du texte.
+priv fn whole(said: str, loose: bool) -> Option<Deed> {
+    let deed: Deed = match said {
+        "mets en sourdine" | "met en sourdine" | "mets le son en sourdine" | "active la sourdine" => .Set(.Silence, .On),
+        "enleve la sourdine" | "desactive la sourdine" | "coupe la sourdine" | "remets le son comme avant" => .Set(.Silence, .Off),
+        "mets moi sur le bureau" | "va sur le bureau" | "retourne sur le bureau" | "reviens sur le bureau" => .Window(.Desktop),
+        _ => {
+            if !loose { return .None }
+            match said {
+                "c est trop fort" | "trop fort" | "c est un peu trop fort" | "le son est trop fort" | "la musique est trop forte" => .Set(.Sound, .By(-12)),
+                "c est pas assez fort" | "ce n est pas assez fort" | "pas assez fort" | "le son est trop bas" | "le son est trop faible" => .Set(.Sound, .By(12)),
+                "l ecran est trop sombre" | "mon ecran est trop sombre" => .Set(.Light, .By(20)),
+                "l ecran est trop lumineux" | "mon ecran est trop lumineux" | "l ecran est trop clair" | "baisse l ecran" => .Set(.Light, .By(-20)),
+                "titre suivant" | "le titre suivant" => .Media(.Next),
+                "titre precedent" | "chanson d avant" | "la chanson d avant" | "mets la chanson d avant" | "met la chanson d avant" | "remets la chanson d avant" => .Media(.Previous),
+                "agrandis le" | "agrandis la" => .Window(.Fill),
+                _ => return .None,
+            }
+        }
+    }
+    .Some(deed)
+}
+
+/// « Turn the Wi-Fi off » : le verbe est des deux côtés.
+priv fn around(words: Vec<str>) -> Vec<str> {
+    let n = words.len()
+    let split = n > 2 && (words[0] == "turn" || words[0] == "switch")
+    let verb = if !split { "" } else {
+        match words[n - 1] {
+            "on" => "active",
+            "off" => "desactive",
+            "up" => "monte",
+            "down" => "baisse",
+            _ => "",
+        }
+    }
+    let out: Vec<str> = []
+    if verb.is_empty() {
+        for w in words { out.push(w.clone()) }
+        return out
+    }
+    out.push(verb.clone())
+    for i in 1..n - 1 { out.push(words[i].clone()) }
+    out
+}
+
+priv fn small(w: str) -> bool {
+    match w {
+        "l" | "le" | "la" | "les" | "un" | "une" | "du" | "de" | "d" | "des" | "mon" | "ma" | "mes" | "a" | "au" | "en" | "sur" | "dans" | "moi" | "nous" | "the" | "my" | "to" | "of" | "cette" | "ce" | "cet" | "this" => true,
+        _ => false,
+    }
+}
+
+priv fn machine(w: str) -> bool {
+    match w {
+        "mac" | "macbook" | "pc" | "ordinateur" | "ordi" | "machine" | "computer" | "windows" | "systeme" => true,
+        _ => false,
+    }
+}
+
+@derive(Copy, Eq)
+priv enum Verb {
+    On,
+    Off,
+    /// « Ouvre le Wi-Fi », « ferme le Bluetooth ».
+    Open,
+    Close,
+    Up,
+    Down,
+    /// « Assombris », « éclaircis » : parlent de l'écran sans le nommer.
+    Dim,
+    Lighten,
+    Flip,
+    Put,
+    /// « Remets le son ».
+    Again,
+    Pass,
+    Tune,
+    Mute,
+}
+
+priv fn verb(w: str) -> Option<Verb> {
+    let v: Verb = match w {
+        "active" | "actives" | "activer" | "activez" | "reactive" | "reactiver" | "allume" | "allumes" | "allumer" | "allumez" | "rallume" | "rallumer" | "branche" | "connecte" | "enable" | "activate" => .On,
+        "desactive" | "desactives" | "desactiver" | "desactivez" | "coupe" | "coupes" | "couper" | "coupez" | "eteins" | "eteint" | "eteindre" | "eteignes" | "eteignez" | "enleve" | "enleves" | "enlever" | "retire" | "retirer"
+        | "deconnecte" | "stoppe" | "arrete" | "arretes" | "arreter" | "quitte" | "quitter" | "sors" | "disable" | "deactivate" => .Off,
+        "ouvre" | "ouvrir" | "ouvrez" | "open" => .Open,
+        "ferme" | "fermer" | "fermez" | "close" => .Close,
+        "monte" | "montes" | "monter" | "montez" | "remonte" | "remonter" | "augmente" | "augmentes" | "augmenter" | "augmentez" | "hausse" | "increase" | "raise" => .Up,
+        "baisse" | "baisses" | "baisser" | "baissez" | "diminue" | "diminues" | "diminuer" | "diminuez" | "reduis" | "reduit" | "reduire" | "reduisez" | "descends" | "descendre" | "attenue" | "attenuer" | "decrease" | "lower" | "reduce" => .Down,
+        "assombris" | "assombrir" | "assombrisse" | "dim" => .Dim,
+        "eclaircis" | "eclaircir" | "eclaire" | "eclairer" | "illumine" | "brighten" => .Lighten,
+        "bascule" | "basculer" | "inverse" | "toggle" => .Flip,
+        "mets" | "met" | "mettre" | "mettes" | "mettez" | "put" => .Put,
+        "remets" | "remet" | "remettre" | "remettes" | "retablis" | "retablir" | "unmute" => .Again,
+        "passe" | "passes" | "passer" | "passez" | "switch" => .Pass,
+        "regle" | "regles" | "regler" | "reglez" | "set" | "change" | "changer" => .Tune,
+        "mute" => .Mute,
+        _ => return .None,
+    }
+    .Some(v)
+}
+
+@derive(Copy, Eq)
+priv enum Noun { Light, Dark, Bright, Wifi, Bluetooth, Airplane, Sound }
+
+priv fn noun(w: str) -> Option<Noun> {
+    let n: Noun = match w {
+        "luminosite" | "brightness" => .Light,
+        "@dark" => .Dark,
+        "@bright" => .Bright,
+        "wifi" => .Wifi,
+        "bluetooth" => .Bluetooth,
+        "@plane" => .Airplane,
+        "son" | "volume" | "sound" => .Sound,
+        _ => return .None,
+    }
+    .Some(n)
+}
+
+/// Une valeur sur cent.
+priv fn number(w: str) -> Option<i32> {
+    if w.len() > 3 { return .None }
+    let n = try { std.text.parse_u64(w)? } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
+    if n > 100 { .None } else { .Some(n.to_i64().to_i32()) }
+}
+
+/// Un cran, comme on le dit : « un peu », rien, « beaucoup ».
+priv fn step(what: Setting, size: i32) -> i32 {
+    if what == .Light { if size < 0 { 10 } else if size > 0 { 40 } else { 20 } } else if size < 0 { 6 } else if size > 0 { 30 } else { 12 }
+}
+
+/// `hinted` : « je voudrais plus de luminosité », sans verbe.
+priv fn setting(words: Vec<str>, hinted: bool) -> Option<(Setting, Change)> {
+    let act = verb(words[0])
+    // « Plus fort » se dit seul. Sinon, sans verbe devant, « le Wi-Fi coupe » est
+    // une plainte.
+    let bare = act.is_none()
+    if bare && !hinted && words[0] != "plus" && words[0] != "moins" { return .None }
+    let from: u64 = if bare { 0 } else { 1 }
+    let what: Option<Noun> = .None
+    let screen = false
+    let music = false
+    // Plus ou moins, et de quoi : fort, bas.
+    let more: i32 = 0
+    let high: i32 = 0
+    let loud = false
+    let shine = false
+    let size: i32 = 0
+    let amount: Option<i32> = .None
+    let relative = false
+    let end: i32 = 0
+    for i in from..words.len() {
+        let w = words[i].clone()
+        if noun(w) is .Some(n) {
+            if what is .Some(_) { return .None }
+            what = .Some(n)
+            continue
+        }
+        if number(w) is .Some(n) {
+            if amount.is_some() { return .None }
+            amount = .Some(n)
+            relative = i > 0 && (words[i - 1] == "de" || words[i - 1] == "by")
+            continue
+        }
+        match w {
+            "ecran" | "ecrans" | "screen" | "display" => screen = true,
+            "musique" | "music" => music = true,
+            "plus" | "more" => more = 1,
+            "moins" | "less" => more = -1,
+            "fort" | "forte" | "louder" => {
+                high = 1
+                loud = true
+            }
+            "haut" | "haute" | "eleve" | "elevee" => high = 1,
+            "bas" | "basse" | "faible" | "doucement" => high = -1,
+            "clair" | "claire" | "lumineux" | "lumineuse" => {
+                high = 1
+                shine = true
+            }
+            "sombre" | "fonce" => {
+                high = -1
+                shine = true
+            }
+            "@little" => size = -1,
+            "@lot" => size = 1,
+            "@most" => end = 1,
+            "@least" => end = -1,
+            "encore" | "niveau" | "by" | "et" => {}
+            _ => if !small(w) && !machine(w) { return .None },
+        }
+    }
+    // Sans le nommer : « plus fort » est le son, « assombris l'écran » la lumière.
+    let dims = act == Option<Verb>.Some(.Dim) || act == Option<Verb>.Some(.Lighten)
+    let found: Noun = match what {
+        .Some(n) => n,
+        .None => if screen && (dims || shine) && !loud { .Light } else if music && !shine { .Sound } else if loud && !screen { .Sound } else { return .None },
+    }
+    let plain_only = more == 0 && high == 0 && size == 0 && end == 0 && amount.is_none()
+    let switch: Option<Setting> = match found {
+        .Dark | .Bright => .Some(.Dark),
+        .Wifi => .Some(.Wifi),
+        .Bluetooth => .Some(.Bluetooth),
+        .Airplane => .Some(.Airplane),
+        .Light | .Sound => .None,
+    }
+    if switch is .Some(s) {
+        if !plain_only || music { return .None }
+        let radio = s == .Wifi || s == .Bluetooth || s == .Airplane
+        let on: Option<bool> = match act {
+            .None => .Some(true),
+            .Some(.On) | .Some(.Put) | .Some(.Again) => .Some(true),
+            .Some(.Off) => .Some(false),
+            // « Passe-moi le Wi-Fi » demande un mot de passe.
+            .Some(.Pass) => if s == .Dark || s == .Airplane { .Some(true) } else { .None },
+            .Some(.Open) => if radio { .Some(true) } else { .None },
+            .Some(.Close) => if radio { .Some(false) } else { .None },
+            .Some(.Flip) => return .Some((s, .Flip)),
+            _ => .None,
+        }
+        let .Some(yes) = on else { return .None }
+        // Le mode clair, c'est le mode sombre enlevé.
+        let change: Change = if yes != (found == .Bright) { .On } else { .Off }
+        return .Some((s, change))
+    }
+    let level: Setting = if found == .Light { .Light } else { .Sound }
+    let way: i32 = match act {
+        .Some(.Up) | .Some(.Lighten) => 1,
+        .Some(.Down) | .Some(.Dim) => -1,
+        _ => 0,
+    }
+    if act is .Some(v) {
+        if v == .Open || v == .Close || v == .Flip { return .None }
+        if (v == .On || v == .Off || v == .Mute) && (level == .Light || !plain_only) { return .None }
+    }
+    if amount is .Some(n) {
+        if more != 0 || high != 0 || end != 0 || size != 0 { return .None }
+        if relative { return if way == 0 || n == 0 { .None } else { .Some((level, .By(way * n))) } }
+        return .Some((level, .To(n)))
+    }
+    if end != 0 {
+        // « Baisse le son au maximum » : le plus bas possible.
+        if way == 1 && end == -1 { return .None }
+        return .Some((level, .To(if way == -1 || end == -1 { 0 } else { 100 })))
+    }
+    if way != 0 {
+        if more == -1 { return .None }
+        return .Some((level, .By(way * step(level, size))))
+    }
+    if more != 0 {
+        let up = if high == -1 { -more } else { more }
+        return .Some((level, .By(up * step(level, size))))
+    }
+    if !plain_only || level == .Light || music { return .None }
+    match act {
+        .Some(.On) | .Some(.Again) | .Some(.Put) => .Some((.Silence, .Off)),
+        .Some(.Off) | .Some(.Mute) => .Some((.Silence, .On)),
+        _ => .None,
+    }
+}
+
+priv fn media(words: Vec<str>) -> Option<Media> {
+    let put = false
+    let halt = false
+    let go = false
+    let skip = false
+    let leave = false
+    let after: i32 = 0
+    let paused = false
+    // Ce dont on parle : la musique en général, ou un morceau précis.
+    let music = false
+    let piece = false
+    let film = false
+    for i in 0..words.len() {
+        let w = words[i].clone()
+        if i == 0 {
+            let known = match w {
+                "mets" | "met" | "mettre" | "mettes" | "mettez" | "fais" | "faire" | "put" => {
+                    put = true
+                    true
+                }
+                "arrete" | "arretes" | "arreter" | "stoppe" | "stopper" | "stop" | "coupe" | "couper" | "interromps" | "pause" => {
+                    halt = true
+                    true
+                }
+                "reprends" | "reprendre" | "reprenne" | "reprennes" | "relance" | "relancer" | "continue" | "continuer" | "remets" | "remettre" | "rejoue" | "rejouer" | "joue" | "jouer" | "play" | "resume" => {
+                    go = true
+                    true
+                }
+                "passe" | "passer" | "saute" | "sauter" | "zappe" | "zapper" | "skip" | "change" | "changer" | "va" | "reviens" | "revenir" => {
+                    skip = true
+                    true
+                }
+                "enleve" | "enlever" | "sors" => {
+                    leave = true
+                    true
+                }
+                _ => false,
+            }
+            if known { continue }
+        }
+        match w {
+            "musique" | "lecture" | "music" => music = true,
+            "chanson" | "morceau" | "piste" | "titre" | "song" | "track" | "podcast" => piece = true,
+            "video" | "film" => film = true,
+            "pause" | "@pause" => paused = true,
+            "suivante" | "suivant" | "prochaine" | "prochain" | "next" => after = 1,
+            "precedente" | "precedent" | "previous" => after = -1,
+            _ => if !small(w) { return .None },
+        }
+    }
+    let named = music || piece || film
+    let verbs = put || halt || go || skip || leave
+    if after != 0 {
+        if !named || halt || leave || paused { return .None }
+        // « Titre suivant », « vidéo suivante » : dits seuls, ce sont des mots.
+        if !verbs && (film || words[0] == "titre") { return .None }
+        return .Some(if after == 1 { .Next } else { .Previous })
+    }
+    if paused {
+        if leave { return .Some(.Play) }
+        return if put && !skip { .Some(.Pause) } else { .None }
+    }
+    if !named { return .None }
+    if halt { return .Some(.Pause) }
+    if go { return .Some(.Play) }
+    if put && music { return .Some(.Play) }
+    if skip && words[0] != "va" {
+        // « Passe la musique » veut plutôt dire l'inverse.
+        let passes = words[0] == "passe" || words[0] == "passer"
+        if piece || (music && !passes) { return .Some(.Next) }
+    }
+    .None
+}
+
+priv fn window(words: Vec<str>) -> Option<Frame> {
+    let put = false
+    let big = false
+    let leave = false
+    let back = false
+    let show = false
+    let hide = false
+    let full = false
+    let one = false
+    let many = false
+    let every = false
+    let desk = false
+    let normal = false
+    let grand = false
+    for i in 0..words.len() {
+        let w = words[i].clone()
+        if i == 0 {
+            let known = match w {
+                "mets" | "met" | "mettre" | "mettes" | "passe" | "passer" | "put" => {
+                    put = true
+                    true
+                }
+                "agrandis" | "agrandir" | "agrandisse" | "agrandissez" | "maximise" | "maximiser" | "maximize" => {
+                    big = true
+                    true
+                }
+                "quitte" | "quitter" | "sors" | "sortir" | "enleve" | "enlever" | "exit" | "leave" => {
+                    leave = true
+                    true
+                }
+                "remets" | "remettre" | "restaure" | "restaurer" | "retablis" | "reaffiche" | "restore" => {
+                    back = true
+                    true
+                }
+                "montre" | "montrer" | "affiche" | "afficher" | "va" | "show" => {
+                    show = true
+                    true
+                }
+                "reduis" | "reduire" | "minimise" | "minimiser" | "cache" | "cacher" | "minimize" | "hide" => {
+                    hide = true
+                    true
+                }
+                _ => false,
+            }
+            if known { continue }
+        }
+        match w {
+            "@full" => full = true,
+            "fenetre" | "window" => one = true,
+            "fenetres" | "windows" => many = true,
+            "toutes" | "tout" | "all" => every = true,
+            "bureau" | "desktop" => desk = true,
+            "@normal" | "normale" | "normal" => normal = true,
+            "@big" => grand = true,
+            "app" | "appli" | "application" | "sa" => {}
+            _ => if !small(w) { return .None },
+        }
+    }
+    if desk { return if show && !one && !many && !full { .Some(.Desktop) } else { .None } }
+    if full {
+        if leave { return .Some(.Back) }
+        let alone = words.len() == 1
+        return if (put || big || alone) && !many { .Some(.Full) } else { .None }
+    }
+    if many {
+        if hide && every { return .Some(.Desktop) }
+        return if back { .Some(.Windows) } else { .None }
+    }
+    if !one { return .None }
+    if big || (put && grand) { return .Some(.Fill) }
+    if back || (put && normal) { return .Some(.Back) }
+    .None
+}
+
+// ---- Le dire ----
+
+/// En deux mots, pour le journal et les essais : « Light By(-20) ».
+pub fn Deed.short(d: Deed) -> str {
+    match d {
+        .Set(s, c) => {
+            let what = match s {
+                .Light => "Light",
+                .Dark => "Dark",
+                .Wifi => "Wifi",
+                .Bluetooth => "Bluetooth",
+                .Airplane => "Airplane",
+                .Sound => "Sound",
+                .Silence => "Silence",
+            }
+            let how: str = match c {
+                .On => "On",
+                .Off => "Off",
+                .Flip => "Flip",
+                .By(n) => "By($n)",
+                .To(n) => "To($n)",
+            }
+            "$what $how"
+        }
+        .Media(m) => match m {
+            .Play => "Play",
+            .Pause => "Pause",
+            .Next => "Next",
+            .Previous => "Previous",
+        },
+        .Window(f) => match f {
+            .Fill => "Fill",
+            .Full => "Full",
+            .Back => "Back",
+            .Desktop => "Desktop",
+            .Windows => "Windows",
+        },
+    }
+}
+
+/// Ce qui est en train de se faire.
+pub fn Deed.doing(d: Deed) -> str {
+    match d {
+        .Set(.Light, .To(n)) => "Je mets la luminosité à $n %",
+        .Set(.Light, .By(n)) => if n > 0 { "J'augmente la luminosité" } else { "Je baisse la luminosité" },
+        .Set(.Light, _) => "Je règle la luminosité",
+        .Set(.Sound, .To(n)) => "Je mets le son à $n %",
+        .Set(.Sound, .By(n)) => if n > 0 { "Je monte le son" } else { "Je baisse le son" },
+        .Set(.Sound, _) => "Je règle le son",
+        .Set(.Silence, c) => if c == .Off { "Je remets le son" } else { "Je coupe le son" },
+        .Set(.Dark, c) => if c == .On { "Je passe en mode sombre" } else if c == .Off { "Je passe en mode clair" } else { "Je change l'apparence" },
+        .Set(s, c) => {
+            let name = called(s)
+            if c == .On { "J'active $name" } else if c == .Off { "Je coupe $name" } else { "Je bascule $name" }
+        }
+        .Media(.Play) => "Je relance la lecture",
+        .Media(.Pause) => "Je mets en pause",
+        .Media(.Next) => "Je passe au suivant",
+        .Media(.Previous) => "Je reviens au précédent",
+        .Window(.Fill) => "J'agrandis la fenêtre",
+        .Window(.Full) => "Je mets en plein écran",
+        .Window(.Back) => "Je remets la fenêtre à sa taille",
+        .Window(.Desktop) => "Je montre le bureau",
+        .Window(.Windows) => "Je remets les fenêtres",
+    }
+}
+
+/// « le Wi-Fi », dans une phrase.
+pub fn called(s: Setting) -> str {
+    match s {
+        .Light => "la luminosité",
+        .Dark => "le mode sombre",
+        .Wifi => "le Wi-Fi",
+        .Bluetooth => "le Bluetooth",
+        .Airplane => "le mode avion",
+        .Sound | .Silence => "le son",
+    }
+}
+
+/// Un réglage qui va de 0 à 100 ; les autres sont mis ou enlevés.
+pub fn Setting.graded(s: Setting) -> bool { s == .Light || s == .Sound }
+
+/// Un écran tout noir ne se rattrape plus à l'œil.
+pub const DIMMEST: i32 = 5
+
+/// Où il faut arriver, en partant de `now`.
+pub fn aim(s: Setting, change: Change, now: i32) -> i32 {
+    let least: i32 = if s == .Light { DIMMEST } else { 0 }
+    let most: i32 = if s.graded() { 100 } else { 1 }
+    let to: i32 = match change {
+        .On => 1,
+        .Off => 0,
+        .Flip => if now == 0 { 1 } else { 0 },
+        .By(n) => now + n,
+        .To(n) => n,
+    }
+    if to < least { least } else if to > most { most } else { to }
+}
+
+/// L'état lu après coup, tel qu'on le dit.
+pub fn reached(s: Setting, value: i32) -> str {
+    match s {
+        .Light => "Luminosité à $value %",
+        .Sound => "Son à $value %",
+        .Silence => if value == 1 { "Son coupé" } else { "Son remis" },
+        .Dark => if value == 1 { "Mode sombre activé" } else { "Mode clair activé" },
+        .Wifi => if value == 1 { "Wi-Fi activé" } else { "Wi-Fi coupé" },
+        .Bluetooth => if value == 1 { "Bluetooth activé" } else { "Bluetooth coupé" },
+        .Airplane => if value == 1 { "Mode avion activé" } else { "Mode avion coupé" },
+    }
+}
+
+/// Il y était déjà.
+pub fn already(s: Setting, value: i32) -> str {
+    match s {
+        .Light => if value >= 98 { "La luminosité est déjà au maximum" } else if value <= DIMMEST { "La luminosité est déjà au plus bas" } else { "La luminosité est déjà à $value %" },
+        .Sound => if value >= 98 { "Le son est déjà au maximum" } else if value <= 0 { "Le son est déjà au plus bas" } else { "Le son est déjà à $value %" },
+        .Silence => if value == 1 { "Le son est déjà coupé" } else { "Le son n'est pas coupé" },
+        .Dark => if value == 1 { "Le mode sombre est déjà activé" } else { "Le mode clair est déjà activé" },
+        .Wifi => if value == 1 { "Le Wi-Fi est déjà activé" } else { "Le Wi-Fi est déjà coupé" },
+        .Bluetooth => if value == 1 { "Le Bluetooth est déjà activé" } else { "Le Bluetooth est déjà coupé" },
+        .Airplane => if value == 1 { "Le mode avion est déjà activé" } else { "Le mode avion est déjà coupé" },
+    }
+}
+
+// ---- Pour un modèle ----
+
+/// Ce qu'un modèle peut demander, un nom par geste.
+pub const NAMES: [str; 22] = [
+    "plus de luminosité", "moins de luminosité", "mode sombre", "mode clair", "activer le Wi-Fi", "couper le Wi-Fi", "activer le Bluetooth", "couper le Bluetooth", "activer le mode avion", "couper le mode avion", "monter le son",
+    "baisser le son", "couper le son", "remettre le son", "mettre en pause", "reprendre la lecture", "morceau suivant", "morceau précédent", "agrandir la fenêtre", "plein écran", "fenêtre à sa taille normale", "montrer le bureau",
+]
+
+pub fn named(name: str) -> Option<Deed> {
+    let deed: Deed = match name {
+        "plus de luminosité" => .Set(.Light, .By(20)),
+        "moins de luminosité" => .Set(.Light, .By(-20)),
+        "mode sombre" => .Set(.Dark, .On),
+        "mode clair" => .Set(.Dark, .Off),
+        "activer le Wi-Fi" => .Set(.Wifi, .On),
+        "couper le Wi-Fi" => .Set(.Wifi, .Off),
+        "activer le Bluetooth" => .Set(.Bluetooth, .On),
+        "couper le Bluetooth" => .Set(.Bluetooth, .Off),
+        "activer le mode avion" => .Set(.Airplane, .On),
+        "couper le mode avion" => .Set(.Airplane, .Off),
+        "monter le son" => .Set(.Sound, .By(12)),
+        "baisser le son" => .Set(.Sound, .By(-12)),
+        "couper le son" => .Set(.Silence, .On),
+        "remettre le son" => .Set(.Silence, .Off),
+        "mettre en pause" => .Media(.Pause),
+        "reprendre la lecture" => .Media(.Play),
+        "morceau suivant" => .Media(.Next),
+        "morceau précédent" => .Media(.Previous),
+        "agrandir la fenêtre" => .Window(.Fill),
+        "plein écran" => .Window(.Full),
+        "fenêtre à sa taille normale" => .Window(.Back),
+        "montrer le bureau" => .Window(.Desktop),
+        _ => return .None,
+    }
+    .Some(deed)
+}

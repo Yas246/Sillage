@@ -1,9 +1,7 @@
 // Les apps du menu Démarrer : les lister, les ouvrir, reconnaître celle qui est
-// devant, la fermer. Et le volume du PC.
+// devant, la fermer.
 #include "flash_win.h"
 #include <appmodel.h>
-#include <endpointvolume.h>
-#include <mmdeviceapi.h>
 #include <propsys.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -188,6 +186,13 @@ uint32_t flash_open_target(const uint8_t *target, size_t len) {
     return ok;
 }
 
+// Sur Windows, une app se désinstalle par `winget` (`removal.blood`).
+uint32_t flash_trash(const uint8_t *path, size_t len) {
+    (void)path;
+    (void)len;
+    return 0;
+}
+
 // Une adresse, un dossier ou un fichier, avec l'app de la personne. `reveal` :
 // montré dans son dossier.
 uint32_t flash_open_path(const uint8_t *path, size_t len, uint32_t reveal) {
@@ -240,38 +245,4 @@ uint32_t flash_quit_app(const uint8_t *path, size_t len) {
     EnumWindows(close_if, (LPARAM)&c);
     free(id);
     return c.asked ? 1u : 0u;
-}
-
-// ---- Volume ----
-
-static const GUID kDevices = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } };
-static const GUID kIDevices = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } };
-static const GUID kIVolume = { 0x5cdf2c82, 0x841e, 0x4546, { 0x97, 0x22, 0x0c, 0xf7, 0x40, 0x78, 0x22, 0x9a } };
-
-// `change` en points sur cent ; zéro coupe le son.
-uint32_t flash_change_volume(int32_t change) {
-    flash_win_com();
-    IMMDeviceEnumerator *all = NULL;
-    IMMDevice *device = NULL;
-    IAudioEndpointVolume *volume = NULL;
-    HRESULT r = CoCreateInstance(&kDevices, NULL, CLSCTX_ALL, &kIDevices, (void **)&all);
-    if (SUCCEEDED(r)) r = IMMDeviceEnumerator_GetDefaultAudioEndpoint(all, eRender, eConsole, &device);
-    if (SUCCEEDED(r)) r = IMMDevice_Activate(device, &kIVolume, CLSCTX_ALL, NULL, (void **)&volume);
-    if (SUCCEEDED(r)) {
-        if (change == 0) {
-            r = IAudioEndpointVolume_SetMute(volume, TRUE, NULL);
-        } else {
-            float now = 0.0f;
-            r = IAudioEndpointVolume_GetMasterVolumeLevelScalar(volume, &now);
-            float want = now + (float)change / 100.0f;
-            want = want < 0.0f ? 0.0f : want > 1.0f ? 1.0f : want;
-            if (SUCCEEDED(r)) r = IAudioEndpointVolume_SetMasterVolumeLevelScalar(volume, want, NULL);
-            if (SUCCEEDED(r)) r = IAudioEndpointVolume_SetMute(volume, FALSE, NULL);
-        }
-    }
-    if (volume != NULL) IAudioEndpointVolume_Release(volume);
-    if (device != NULL) IMMDevice_Release(device);
-    if (all != NULL) IMMDeviceEnumerator_Release(all);
-    // S_FALSE : il était déjà comme on le voulait.
-    return SUCCEEDED(r) ? 1u : 0u;
 }

@@ -107,7 +107,9 @@ priv fn told(text: str) -> str {
             .Search(url, _) => url.clone(),
             .Press(k) => "Press(${key_name(k)})",
             .Shortcut(s) => "Shortcut(${shortcut_name(s)})",
-            .Volume(n) => "Volume($n)",
+            .Do(deed) => deed.short(),
+            .Page(page) => page.name.clone(),
+            .Remove(a) => "enlève ${a.name}",
         }
         each.push(line)
     }
@@ -115,7 +117,7 @@ priv fn told(text: str) -> str {
 }
 
 test "orders_act_in_the_app_in_front" {
-    let cases: [(str, str); 15] = [
+    let cases: [(str, str); 18] = [
         ("Clique sur Nouveau message.", "clic Nouveau message"),
         ("Clique sur le bouton Réglages", "clic Réglages"),
         ("Appuie sur Entrée.", "Press(Enter)"),
@@ -123,8 +125,11 @@ test "orders_act_in_the_app_in_front" {
         ("Descends.", "Press(PageDown)"),
         ("Ferme l'onglet.", "Shortcut(CloseTab)"),
         ("Ouvre un nouvel onglet", "Shortcut(NewTab)"),
-        ("Monte le son", "Volume(12)"),
+        ("Monte le son", "Sound By(12)"),
         ("Quitte Spotify.", "quitte Spotify"),
+        ("Réduis la fenêtre", "Shortcut(Minimize)"),
+        ("Baisse la luminosité et mets le mode sombre", "Light By(-20) | Dark On"),
+        ("Ouvre Spotify, monte le son et coupe le Wi-Fi", "ouvre Spotify | Sound By(12) | Wifi Off"),
         ("Cherche recette de crêpes sur YouTube.", "https://www.youtube.com/results?search_query=recette%20de%20cr%C3%AApes"),
         ("Cherche sur Google météo Cotonou", "https://www.google.com/search?q=m%C3%A9t%C3%A9o%20Cotonou"),
         ("Ouvre Notes et écris Bonjour à tous, ça va ?", "ouvre Notes | écrit Bonjour à tous, ça va ?"),

@@ -257,12 +257,19 @@ uint32_t flash_quit_app(const uint8_t *path, size_t len) {
     return 0;
 }
 
-// Sur Mac, ces quatre-là se font en Blood (`open`, `osascript`) ; elles
+// La corbeille, jamais une suppression : la personne peut la reprendre.
+uint32_t flash_trash(const uint8_t *path, size_t len) {
+    @autoreleasepool {
+        NSURL *app = [NSURL fileURLWithPath:flash_string(path, len)];
+        return [NSFileManager.defaultManager trashItemAtURL:app resultingItemURL:nil error:nil] ? 1 : 0;
+    }
+}
+
+// Sur Mac, ces trois-là se font en Blood (`open`, `osascript`) ; elles
 // n'existent ici que pour Windows (`win/flash_win_apps.c`).
 uint64_t flash_apps_list(uint8_t *out, size_t cap) { (void)out; (void)cap; return 0; }
 uint32_t flash_open_target(const uint8_t *target, size_t len) { (void)target; (void)len; return 0; }
 uint32_t flash_open_path(const uint8_t *path, size_t len, uint32_t reveal) { (void)path; (void)len; (void)reveal; return 0; }
-uint32_t flash_change_volume(int32_t change) { (void)change; return 0; }
 
 // ---- Presse-papier ----
 

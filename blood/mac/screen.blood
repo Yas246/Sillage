@@ -757,12 +757,6 @@ pub fn shortcut(what: flash.core.command.Shortcut) needs { flash.mac.Mac } fails
 
 // ---- Le reste du système ----
 
-/// Le script qui change le son ; zéro le coupe.
-pub fn volume_script(change: i32) -> str {
-    if change == 0i32 { "set volume output muted true" }
-    else { "set volume output volume ((output volume of (get volume settings)) + ($change)) without output muted" }
-}
-
 priv fn ran(program: str, args: [str]) -> bool needs { std.sys.Process } {
     let cmd = std.sys.command(program)
     for a in args { cmd.args.push(a.clone()) }
@@ -774,20 +768,11 @@ priv fn ran(program: str, args: [str]) -> bool needs { std.sys.Process } {
     }
 }
 
-pub fn volume(change: i32) needs { flash.mac.Mac, std.sys.Process } fails { flash.mac.Failed } {
-    if std.os.windows() {
-        if flash.mac.Mac.change_volume(change) == 0u32 { fail flash.mac.Failed { why: "Le volume n'a pas changé" } }
-        return
-    }
-    let args: Vec<str> = ["-e", volume_script(change)]
-    if !ran("/usr/bin/osascript", args) { fail flash.mac.Failed { why: "Le volume n'a pas changé" } }
-}
-
 pub fn browse(url: str) needs { flash.mac.Mac, std.sys.Process } fails { flash.mac.Failed } {
     if std.os.windows() {
-        if flash.mac.Mac.open_path(std.bytes.of_str(url), 0u32) == 0u32 { fail flash.mac.Failed { why: "Le navigateur ne s'est pas ouvert" } }
+        if flash.mac.Mac.open_path(std.bytes.of_str(url), 0u32) == 0u32 { fail flash.mac.Failed { why: if url.starts_with("http") { "Le navigateur ne s'est pas ouvert" } else { "Les réglages ne s'ouvrent pas" } } }
         return
     }
     let args: Vec<str> = [url.clone()]
-    if !ran("/usr/bin/open", args) { fail flash.mac.Failed { why: "Le navigateur ne s'est pas ouvert" } }
+    if !ran("/usr/bin/open", args) { fail flash.mac.Failed { why: if url.starts_with("http") { "Le navigateur ne s'est pas ouvert" } else { "Les réglages ne s'ouvrent pas" } } }
 }
