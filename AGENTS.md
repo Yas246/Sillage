@@ -318,11 +318,15 @@ certaines notes ci-dessous citent.
   surfaces et le dessin de la voix (`flash.view.theme.Style`).
 - **Pas de gros boutons** (2026-12-26). Le bouton principal fait 32 points de
   haut, comme les autres commandes : c'est sa couleur qui le distingue.
-- **Net ressemble à Hex** (2026-12-26, github.com/anomalyco/hex) : fond profond,
-  page en panneau posé dessus, cartes grises, titres de partie effacés, bouton
-  principal noir ou blanc, la couleur pour les petits signaux seulement. La bande
-  y est toujours sombre et la voix y est un champ de points. En bas de la
-  navigation, sa signature : filet, version, « Quitter », « Fait avec Rune ».
+- **Net suit `IDENTITE.md`** (Alade, 2026-12-28 : « We need a driver like identity »),
+  à la place du modèle de Hex (26 décembre) : navigation nuit en clair comme en sombre,
+  page en panneau posé dessus, bouton principal jaune, le jaune toujours en surface et
+  jamais en encre sur fond clair, titres en Gabarito, la route là où quelque chose avance.
+  Rétro vit dans l'introduction et sur les pages vides, jamais dans les Réglages. En bas
+  de la navigation, sa signature : filet, version, « Quitter », « Fait avec Blood ».
+  - Six couleurs au choix, jaune d'origine. Les versions d'avant écrivaient `blue` à chaque
+    enregistrement, choisi ou non : `blue` se lit « jamais choisi » et devient jaune. Le
+    bleu choisi aujourd'hui s'écrit `bleu`.
 - **Un clic apporte tout** (2026-12-27) : « Commencer », sur la première page, télécharge
   la voix puis le modèle qui agit (3,3 Go), pendant qu'on règle le reste. Avant, le second
   se cherchait dans les Réglages. La dernière page ne dit « C'est à toi » que si l'app
