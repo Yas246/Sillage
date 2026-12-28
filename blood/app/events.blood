@@ -308,7 +308,10 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
             .WatchTalk(turn) => app.later(1000, .TalkWatch(turn)),
             .Forget => {
                 pilot.forget()
-                if !app.safe { pilot.warm(brain(c.settings().pilot_brain)) }
+                // Les deux modèles à la fois se gêneraient, et c'est la voix qui
+                // presse : l'autre part dès qu'elle est là (`.Model`).
+                app.to_warm = !c.voice_there()
+                if !app.to_warm { pilot.warm(brain(c.settings().pilot_brain)) }
             }
             .Play(s) => c.play(engine_sound(s)),
             .Answer(yes) => {
@@ -573,6 +576,10 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
         }
         .Model => {
             if app.safe { std.Log.info("modèle chargé") }
+            if app.to_warm && c.voice_there() {
+                app.to_warm = false
+                if app.talk.on() { pilot.warm(brain(c.settings().pilot_brain)) }
+            }
             app.ui.refresh_models()
             app.collect()
         }

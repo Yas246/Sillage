@@ -113,6 +113,8 @@ pub struct App {
     /// La question ne se lit en entier que dans la note, et depuis quand celle-ci
     /// est vraiment à l'écran.
     pub must_read: bool = false
+    /// La tête attend la voix pour se charger.
+    pub to_warm: bool = false
     pub read_from: Option<u64> = .None
     pub noted: u64 = 0
     pub pointed: Option<(f64, f64)> = .None

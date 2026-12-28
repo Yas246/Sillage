@@ -247,3 +247,20 @@ test "a_file_never_takes_the_place_of_what_is_being_said" {
         rig.close()
     }
 }
+
+// Le modèle qui agit attend ce signe pour se charger à son tour.
+test "the_app_knows_when_the_voice_model_is_there" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        assert !rig.links.voice.load(std.sync.Ordering.Acquire)
+        rig.engine.reload_model(rig.links, true)
+        rig.pump()
+        assert rig.links.voice.load(std.sync.Ordering.Acquire) && rig.last() == .Some(EngineEvent.Model)
+        rig.engine.unload_model(rig.links)
+        rig.pump()
+        assert !rig.links.voice.load(std.sync.Ordering.Acquire)
+        rig.close()
+    }
+}

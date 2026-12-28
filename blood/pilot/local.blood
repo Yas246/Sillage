@@ -300,7 +300,7 @@ pub fn Server.port(s: Server) -> u16 { s.port }
 /// l'entrée se ferme et le serveur s'arrête avec elle.
 priv const WATCH: str = r#""$@" </dev/null & p=$!; (while kill -0 $p 2>/dev/null; do sleep 1; done; kill $$ 2>/dev/null) & read _; kill $p"#
 
-pub fn Server.start(model: str, places: flash.pilot.Places, quit: std.sync.Shared<std.sync.Atomic<bool>>) -> Server needs { std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Clock } fails { flash.mac.Failed } {
+pub fn Server.start(model: str, places: flash.pilot.Places, quit: std.sync.Shared<std.sync.Atomic<bool>>) -> Server needs { std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let .Some(bin) = own_server(places) else { fail failed("Il manque une partie de ZeDriver : réinstalle l'app") }
     let port = free_port()?
     // Une clé au hasard : aucune autre app ne se sert de ce serveur.
@@ -329,7 +329,8 @@ pub fn Server.start(model: str, places: flash.pilot.Places, quit: std.sync.Share
         .Err(e) => fail failed("llama.cpp ne démarre pas : ${e.kind}"),
     }
     let me = Server { child: move child, port, key: move key, quit: quit.share() }
-    let end = std.sys.Clock.now() + 90_000_000_000
+    let started = std.sys.Clock.now()
+    let end = started + 90_000_000_000
     let why = loop {
         if std.sys.Clock.now() >= end { break "Le modèle met trop longtemps à se charger" }
         if !me.alive() { break "llama.cpp s'est arrêté en chargeant le modèle" }
@@ -345,6 +346,7 @@ pub fn Server.start(model: str, places: flash.pilot.Places, quit: std.sync.Share
         (move me).stop()
         fail failed(why)
     }
+    std.Log.info("tête chargée en ${(std.sys.Clock.now() - started) / 1_000_000} ms")
     me
 }
 
@@ -754,16 +756,19 @@ priv fn opening(names: str) -> str { "Apps installées : $names\n\nDemande : " }
 
 /// Lit d'avance ce qui est pareil dans toutes les demandes, pendant que la
 /// personne parle encore. Ce qui échoue ici se dira à la vraie demande.
-pub fn warm(server: Server, apps: Vec<str>) needs { std.sys.Net, std.sys.Clock, std.Log } {
+/// `pressed` : une demande attend déjà. Elle a besoin des règles, rarement du tri.
+pub fn warm(server: Server, apps: Vec<str>, pressed: () -> bool) needs { std.sys.Net, std.sys.Clock, std.Log } {
     let started = std.sys.Clock.now()
     let one = "root ::= \"{\""
     match try choose(server, RULES, opening(std.text.join(apps, ", ")), one, 1) {
         .Ok(_) => {}
         .Err(e) => std.Log.info("modèle pas encore prêt : ${e.why}"),
     }
-    match try choose(server, QUICK, "Avant :\n", one, 1) {
-        .Ok(_) => {}
-        .Err(e) => std.Log.info("modèle pas encore prêt : ${e.why}"),
+    if !pressed() {
+        match try choose(server, QUICK, "Avant :\n", one, 1) {
+            .Ok(_) => {}
+            .Err(e) => std.Log.info("modèle pas encore prêt : ${e.why}"),
+        }
     }
     std.Log.info("modèle prêt en ${(std.sys.Clock.now() - started) / 1_000_000} ms")
 }

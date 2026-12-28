@@ -275,6 +275,9 @@ pub fn Controller.model_ready(c: Controller) -> bool needs { std.sys.Fs } {
     c.shelf().installed(c.links.settings().model_name)
 }
 
+/// Le modèle de voix est chargé : rien d'autre à attendre pour entendre.
+pub fn Controller.voice_there(c: Controller) -> bool { c.links.voice.load(std.sync.Ordering.Acquire) }
+
 pub fn Controller.state(c: Controller) -> flash.core.SystemState {
     state_of(c.links.state.load(std.sync.Ordering.Acquire))
 }

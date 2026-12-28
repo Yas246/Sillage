@@ -235,6 +235,9 @@ certaines notes ci-dessous citent.
   qui est dit pendant qu'il travaille attend son tour. « Stop » arrête le geste,
   « c'est tout » ou Échap ferme, et une minute sans rien ferme aussi.
   Il se souvient des six dernières demandes, le temps de la conversation.
+- **Le modèle qui agit se charge à l'ouverture d'une conversation** (2026-12-28), une fois le
+  modèle de voix en place, jamais au lancement ni pour une dictée : il prend 3 Go, rendus
+  après cinq minutes sans demande.
 - **Un petit modèle comprend d'abord, agit ensuite.** « Et à Maman aussi » est
   réécrit en demande entière (`local::whole`) avant le pilotage : donner tout
   l'historique au pilote ne réussissait qu'une suite sur trois.
@@ -304,6 +307,12 @@ certaines notes ci-dessous citent.
 - **On n'écrit qu'à la personne nommée** (2026-12-27) : si « Marc » n'est nulle part
   à l'écran, rien n'est envoyé et l'app dit qu'elle ne le trouve pas. C'est dans le
   code (`local::recipient`), car un petit modèle choisit sinon la personne d'à côté.
+- **Un message garde les mots de la personne** (2026-12-28). « Réponds à Paul que j'arrive »
+  écrivait « Je t'arrive » : le modèle tourne ce qui parle de l'autre (« que je l'appelle » :
+  « Je t'appelle »), et en ajoute. Le code (`pilot/message.blood`) compare son texte à ce qui
+  suit « que » : là où rien n'est à tourner, les mots de la personne reviennent ; ailleurs, il
+  décide. Un texte où d'autres mots changent n'est jamais touché. À mesurer avec
+  `blood test pilot -k the_words_of_the_person` et `FLASHSTT_PILOT_MODEL`.
 - **Reprendre la souris arrête tout** (2026-12-27), comme Skydive. Et « Non,
   plutôt… », « Finalement… » corrigent la demande en cours (`Said.Rather`) ;
   « Non, pas ça » tout seul ne fait toujours rien.

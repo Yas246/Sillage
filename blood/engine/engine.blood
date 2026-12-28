@@ -332,6 +332,7 @@ pub fn DictationEngine.reload_model(mut e: DictationEngine, links: Links, loud: 
 pub fn DictationEngine.unload_model(mut e: DictationEngine, links: Links) {
     e.send(links, VoiceJob.Unload)
     e.loaded_model = ""
+    links.voice.store(false, std.sync.Ordering.Release)
     e.token = .None
     e.streaming = false
 }
@@ -1072,6 +1073,7 @@ pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply
     match reply {
         .Loaded { model, token, streaming } => {
             e.loaded_model = model.clone()
+            links.voice.store(true, std.sync.Ordering.Release)
             e.token = token
             e.streaming = streaming
             e.last_used_ns = std.perf.now_ns()
@@ -1079,6 +1081,7 @@ pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply
         }
         .Unloaded => {
             e.loaded_model = ""
+            links.voice.store(false, std.sync.Ordering.Release)
             e.token = .None
             e.streaming = false
         }

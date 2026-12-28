@@ -103,6 +103,8 @@ pub struct Links {
     pub session_running: std.sync.Atomic<bool>
     /// Une phrase finie de la conversation attend d'être lue, ou se lit.
     pub waiting: std.sync.Atomic<bool>
+    /// Le modèle de voix est chargé.
+    pub voice: std.sync.Atomic<bool>
     /// Nos sons, et quand le micro peut les entendre (`Links.play`).
     pub sounding: std.sync.Mutex<Vec<Sounding>>
     /// Horloge de `std.perf.now_ns`, 0 : jamais.
@@ -138,6 +140,7 @@ pub fn Links.new(move settings: flash.core.Settings) -> Links needs { Pipe } {
         pressing: std.sync.Atomic.new(false),
         session_running: std.sync.Atomic.new(false),
         waiting: std.sync.Atomic.new(false),
+        voice: std.sync.Atomic.new(false),
         sounding: std.sync.Mutex.new([]),
         obeyed_at: std.sync.Atomic.new(0u64),
     }
@@ -148,7 +151,7 @@ pub fn Links.close(move links: Links) needs { Pipe } {
     let Links {
         inbox, jobs, hands, chores, web, downloads, events, wake: _, tape, feed_a, feed_b,
         stop_a: _, stop_b: _, streaming_slot: _, slow: _, dead_upto: _, cancel: _, pause: _, downloading: _,
-        settings, state: _, rehearsing: _, asking: _, piloted: _, pressing: _, session_running: _, waiting: _,
+        settings, state: _, rehearsing: _, asking: _, piloted: _, pressing: _, session_running: _, waiting: _, voice: _,
         sounding, obeyed_at: _,
     } = move links
     std.sync.Channel.release(move inbox)
