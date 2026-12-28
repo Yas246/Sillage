@@ -538,15 +538,15 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
             app.tell(.Acted)
         }
         .Reading => app.reading(),
-        .Asked { text: request, began: then } => {
-            if app.safe { std.Log.info("demandé : « $request »") }
+        .Asked { text: request, began: then, voiced } => {
+            if app.safe { std.Log.info(if voiced { "demandé : « $request »" } else { "un bruit, personne n'a parlé" }) }
             // Dit au moteur à la fin de ce tour (`Controller.heard`).
             app.answered = true
             if app.talk.on() {
                 // Deux horloges : seule une durée passe de l'une à l'autre.
                 let began = std.sys.Clock.now().saturating_sub(std.perf.now_ns().saturating_sub(then))
                 let around = app.around(c, pilot)
-                let acts = app.talk.asked(request, began, around)
+                let acts = if voiced { app.talk.asked(request, began, around) } else { nobody() }
                 app.perform(c, pilot, move acts)
                 // Le micro ne s'est pas fermé : la page oublie quand même ces mots.
                 if c.state() == .Recording { app.tell(.EngineState { state: .Recording, talking: app.talk.on() }) }

@@ -21,3 +21,8 @@ test "silence_never_writes_a_broadcast_credit" {
     std.test.assert_eq("signature seule", clean(" Société Radio-Canada. "), "")
     std.test.assert_eq("phrase", clean("J'ai rendez-vous à la Société Radio-Canada."), "J'ai rendez-vous à la Société Radio-Canada.")
 }
+
+test "a_thank_you_alone_is_doubted_and_no_other" {
+    for t in ["Merci.", " merci ! ", "Merci beaucoup.", "Merci à tous.", "Thank you."] { assert thanks(t) }
+    for t in ["", "Merci Paul.", "Non merci.", "Oui.", "Stop.", "Merci, ouvre Notes."] { assert !thanks(t) }
+}

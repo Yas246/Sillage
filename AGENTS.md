@@ -259,6 +259,13 @@ certaines notes ci-dessous citent.
   Il entend donc nos propres sons : tout son passe par `Links.play`, qui retient quand,
   et ce qui se tient tout entier dedans (0,35 s de plus pour la pièce) se jette en silence
   (`engine/echo.blood`). Une réponse lue à voix haute devra le dire aussi (`sounds_for`).
+- **Personne n'a parlé, l'app se tait** (Alade, 2026-12-28 : « Ca dire merci quand je ne le
+  dis pas pourquoi ? »). Une touche tapée ou un objet posé dépasse le seuil du micro, et
+  Whisper écrit « Merci. », aussi sûr de lui que pour un vrai : ni `avg_logprob` ni
+  `no_speech_prob` ne les séparent (mesuré). Le son, si : une voix vibre (`vad.voice`).
+  Un « Merci. » seul sans voix disparaît, partout (`transcriber.really`) ; en conversation,
+  un bruit ne fait plus dire « J'ai mal entendu », et un vrai merci n'appelle pas de réponse.
+  Un mot chuchoté ne vibre pas : ne jamais refuser un autre texte pour ça.
 - **Une phrase n'est pas un ordre tant qu'on ne l'a pas décidé** (2026-12-26).
   Le micro entend tout. Sans tri, « Non, pas ça » renvoyait le message d'avant.
   `local::meant` tranche avant tout geste, et dans le doute ne fait rien ; un

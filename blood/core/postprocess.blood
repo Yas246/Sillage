@@ -88,6 +88,16 @@ pub fn clean(text: str) -> str {
     if only_credit(said) { "" } else { move said }
 }
 
+/// « Merci. » et rien d'autre. Whisper l'écrit aussi sur une touche tapée ou un
+/// objet posé, aussi sûr de lui que pour un vrai : seul le son tranche (`vad.voice`).
+pub fn thanks(text: str) -> bool {
+    match flash.core.command.plain(text) {
+        "merci" | "merci beaucoup" | "merci bien" | "merci a tous" | "merci a vous" | "merci a toi" => true,
+        "thanks" | "thank you" | "thank you very much" | "thank you so much" => true,
+        _ => false,
+    }
+}
+
 /// Sur le silence, Whisper écrit « Sous-titrage Société Radio-Canada » : une fois
 /// « Sous-titrage » retiré, il ne reste que la signature. Elle n'est jetée que
 /// seule : dans une phrase, c'est quelqu'un qui en parle.

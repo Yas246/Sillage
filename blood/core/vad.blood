@@ -43,3 +43,43 @@ pub fn EnergyVad.push_frame(mut v: EnergyVad, rms: f32) -> VadEvent {
         .SpeechOngoing
     }
 }
+
+/// Une trame de `voice` : 30 ms à 8 kHz, une moitié des échantillons suffit.
+priv const HALF: u64 = 240
+/// Sous ce niveau, une trame ne compte pas.
+priv const SOFT: f32 = 0.0075
+/// Ce qu'une trame de voix a en commun avec elle-même un tour de cordes plus loin.
+priv const ALIKE: f32 = 0.6
+/// De suite. Mesuré (2026-12-28) : « Merci. » en tient cinq au moins, chez six voix,
+/// fort ou bas ; une touche, un clavier, un souffle, une toux n'en ont aucune.
+priv const HELD: u64 = 3
+
+/// Ça vibre, entre 70 et 400 Hz, comme des cordes vocales.
+priv fn vibrates(audio: [f32], at: u64) -> bool {
+    let own: f32 = 0.0
+    for i in 0..HALF { own += audio[at + 2 * i] * audio[at + 2 * i] }
+    if own < SOFT * SOFT * HALF.to_f32() { return false }
+    for lag in 20..115u64 {
+        let both: f32 = 0.0
+        let other: f32 = 0.0
+        for i in 0..HALF {
+            let b = audio[at + 2 * (i + lag)]
+            both += audio[at + 2 * i] * b
+            other += b * b
+        }
+        if both > 0.0 && both * both >= ALIKE * ALIKE * own * other { return true }
+    }
+    false
+}
+
+/// Quelqu'un a parlé dans `audio` (16 kHz). Un mot chuchoté ne vibre pas : ne s'en
+/// servir que pour douter d'un texte, jamais pour refuser d'écouter.
+pub fn voice(audio: [f32]) -> bool {
+    let held: u64 = 0
+    loop (at: u64 = 0) {
+        if at + 4 * HALF > audio.len() { break false }
+        held = if vibrates(audio, at) { held + 1 } else { 0 }
+        if held == HELD { break true }
+        continue(at + 2 * HALF)
+    }
+}

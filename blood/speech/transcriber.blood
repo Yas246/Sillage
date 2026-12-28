@@ -260,10 +260,23 @@ priv fn segments(session: u64) -> Vec<flash.core.TimedText> needs { Speech } {
     out
 }
 
+/// Le texte de ce son, sans le « Merci. » que personne n'a dit.
+fn really(move text: str, samples: [f32]) -> str {
+    if flash.core.postprocess.thanks(text) && !flash.core.vad.voice(samples) { "" } else { move text }
+}
+
+/// Le son d'un segment, un quart de seconde de marge comprise.
+priv fn around(samples: [f32], t0_ms: i64, t1_ms: i64) -> [f32] from { samples } {
+    let from = std.num.max(t0_ms - 250, 0i64).to_u64() * 16
+    let to = std.num.max(t1_ms + 250, 0i64).to_u64() * 16
+    let end = std.num.min(to, samples.len())
+    samples[std.num.min(from, end)..end]
+}
+
 pub fn GgufTranscriber.transcribe(mut t: GgufTranscriber, samples: [f32]) -> str needs { Speech, std.Log } fails { TranscribeError } {
     if samples.is_empty() { return "" }
     let text = t.run_batch(samples)?
-    flash.core.postprocess.clean(text.trim())
+    really(flash.core.postprocess.clean(text.trim()), samples)
 }
 
 pub fn GgufTranscriber.transcribe_timed(mut t: GgufTranscriber, samples: [f32]) -> Vec<flash.core.TimedText> needs { Speech, std.Log } fails { TranscribeError } {
@@ -273,10 +286,10 @@ pub fn GgufTranscriber.transcribe_timed(mut t: GgufTranscriber, samples: [f32]) 
     // Segments horodatés (Whisper) ; au moindre segment sans temps, on garde le
     // texte complet en un bloc plutôt que d'en perdre une partie.
     let all_timed = !rows.is_empty() && rows.all { s => s.t1_ms > s.t0_ms }
-    if !all_timed { return whole(flash.core.postprocess.clean(text.trim()), samples.len()) }
+    if !all_timed { return whole(really(flash.core.postprocess.clean(text.trim()), samples), samples.len()) }
     let out: Vec<flash.core.TimedText> = []
     for s in rows {
-        let piece = flash.core.postprocess.clean(s.text.trim())
+        let piece = really(flash.core.postprocess.clean(s.text.trim()), around(samples, s.t0_ms, s.t1_ms))
         if !piece.is_empty() { out.push(flash.core.TimedText { t0_ms: s.t0_ms, t1_ms: s.t1_ms, text: piece }) }
     }
     out

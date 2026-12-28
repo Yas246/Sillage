@@ -357,11 +357,15 @@ pub fn Conversation.heard(mut c: Conversation, text: str, began: u64, around: Ar
     (move said, move out)
 }
 
+/// Un bruit : personne n'a parlé, il n'y a rien à répondre.
+pub fn nobody() -> Vec<Act> { [.ClearPreview] }
+
 /// Une demande dite au micro de la conversation (`EngineEvent.Asked`). Rien
-/// n'est jamais ignoré en silence.
+/// n'est jamais ignoré en silence, sauf un merci : il ne demande rien.
 pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around: Around) -> Vec<Act>
     needs { std.sys.Clock }
 {
+    if flash.core.postprocess.thanks(request) { return nobody() }
     let busy = around.running
     c.full = false
     let (said, out) = c.heard(request, began, around)

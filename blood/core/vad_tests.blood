@@ -18,3 +18,34 @@ test "vad_speech_reset_after_end" {
     // nouveau cycle possible après une fin de parole
     assert vad.push_frame(0.5) == .SpeechStarted
 }
+
+/// Une seconde de pièce calme, avec `n` échantillons de `sound` au milieu.
+priv fn room(n: u64, sound: (u64, f32) -> f32) -> Vec<f32> {
+    let rng = std.rand.seeded(7)
+    let out: Vec<f32> = []
+    for i in 0..16000u64 {
+        let noise = rng.unit_f32() * 2.0 - 1.0
+        let x = noise * 0.003
+        if i >= 6000 && i < 6000 + n { x += sound(i - 6000, noise) }
+        out.push(x)
+    }
+    out
+}
+
+priv fn wave(i: u64, hz: f32) -> f32 { std.f32.sin(6.2831855 * hz * i.to_f32() / 16000.0) }
+
+// Vécu : « Ca dire merci quand je ne le dis pas pourquoi ? »
+test "a_voice_vibrates_and_a_key_does_not" {
+    for hz in [95.0f32, 130.0, 210.0, 320.0] {
+        for loud in [0.02f32, 0.2] {
+            // Deux cents millisecondes, la plus courte syllabe qu'on veut garder.
+            assert voice(room(3200, { i, _ => loud * (wave(i, hz) + 0.6 * wave(i, 2.0 * hz) + 0.4 * wave(i, 5.0 * hz)) }).view_of())
+        }
+    }
+    // Une touche, un souffle, un ventilateur, rien.
+    assert !voice(room(400, { i, noise => 0.8 * noise * (1.0 - i.to_f32() / 400.0) }).view_of())
+    assert !voice(room(8000, { _, noise => 0.1 * noise }).view_of())
+    assert !voice(room(0, { _, noise => noise }).view_of())
+    let none: Vec<f32> = []
+    assert !voice(none.view_of())
+}

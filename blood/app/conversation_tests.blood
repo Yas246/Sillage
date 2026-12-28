@@ -138,9 +138,12 @@ test "nothing_is_ever_ignored_without_showing_something" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         assert told(c.asked("  ", 10, idle())) == ["Moment.Pardon J'ai mal entendu, redis-le.", "efface"]
-        assert told(c.asked(" Merci. ", 20, idle())) == [
-            "Moment.Pardon Je n'ai pas bougé. : J'ai entendu « Merci. ». Dis-moi quoi faire en une phrase.", "efface",
+        assert told(c.asked("Bonsoir.", 20, idle())) == [
+            "Moment.Pardon Je n'ai pas bougé. : J'ai entendu « Bonsoir. ». Dis-moi quoi faire en une phrase.", "efface",
         ]
+        // Vécu : « Ca dire merci quand je ne le dis pas ». Un merci ne demande rien.
+        assert told(c.asked(" Merci. ", 30, idle())) == ["efface"]
+        assert told(nobody()) == ["efface"]
     }
 }
 

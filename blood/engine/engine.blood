@@ -14,7 +14,8 @@ pub enum EngineEvent {
     Opened(str)
     /// Demande dite pour être faite, pas écrite. `began` : quand le micro s'est
     /// ouvert pour elle (`std.perf.now_ns`).
-    Asked { text: str, began: u64 }
+    /// `voiced` : faux si personne n'a parlé, une touche tapée ou un objet posé.
+    Asked { text: str, began: u64, voiced: bool }
     /// En conversation, la phrase est finie et se lit ; le micro reste ouvert.
     Reading
     /// Ordres exécutés : quoi, et ce qui lui est arrivé.
@@ -765,7 +766,7 @@ pub fn DictationEngine.finish_dictation(mut e: DictationEngine, links: Links, mo
 {
     // « ... » n'est pas un texte.
     if !says_something(text) {
-        if e.asked { return e.told(links, "") }
+        if e.asked { return e.told(links, "", flash.core.vad.voice(audio.view_of())) }
         e.force(links, .Idle, "silence")
         e.capture_escape(links, false)
         links.engine(.Done(""))
@@ -780,7 +781,7 @@ pub fn DictationEngine.finish_dictation(mut e: DictationEngine, links: Links, mo
         e.pending = .Some(Pending { audio: move audio, ahead: flash.core.ahead.Ahead.new(), limit: 0.0, phase: .Ordering(id), after: id })
         return
     }
-    if e.asked { return e.told(links, move text) }
+    if e.asked { return e.told(links, move text, true) }
     e.capture_escape(links, false)
     if links.rehearsing() {
         e.placed(links, move text, move audio)
@@ -794,11 +795,11 @@ pub fn DictationEngine.finish_dictation(mut e: DictationEngine, links: Links, mo
 
 /// Une phrase de conversation est lue. La suivante attend que l'interface ait
 /// traité celle-ci (`heard`).
-priv fn DictationEngine.told(mut e: DictationEngine, links: Links, move text: str) needs { std.Log, Pipe } {
+priv fn DictationEngine.told(mut e: DictationEngine, links: Links, move text: str, voiced: bool) needs { std.Log, Pipe } {
     e.unheard = true
     e.settle(links, "asked")
     if e.rec.is_none() { e.capture_escape(links, false) }
-    links.engine(.Asked { text: move text, began: e.began })
+    links.engine(.Asked { text: move text, began: e.began, voiced })
 }
 
 /// Le texte est à sa place : son, historique, collecte.
