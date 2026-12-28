@@ -61,6 +61,7 @@ if (-not (Wait-Until 30 { $now = Get-App; $now -and (-not $first -or $now.Id -ne
 if (Test-Path "$dir/llama/vieux.txt") { $failures += 'un fichier de la version d''avant est resté' }
 
 Write-Output "== 3. Désinstaller, app ouverte et inscrite au démarrage"
+if (-not (Test-Path $run)) { New-Item $run | Out-Null }
 Set-ItemProperty $run ZeDriver "`"$dir\zedriver.exe`" --autostart"
 $data = Join-Path $env:APPDATA 'ZeDriver'
 if (Test-Path "$dir/unins000.exe") { (Start-Process "$dir/unins000.exe" '/VERYSILENT' -PassThru).WaitForExit(60000) | Out-Null }
