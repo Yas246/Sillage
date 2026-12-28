@@ -46,16 +46,14 @@ pub fn wait_for(app: flash.core.command.App) needs { flash.mac.Mac } fails { fla
         }
         flash.mac.Mac.sleep_ms(80)
     }
-    let name = app.name.clone()
-    fail flash.mac.Failed { why: "$name n'est pas encore prête" }
+    fail flash.mac.Failed { why: "${app.shown()} n'est pas encore prête" }
 }
 
 /// Ferme l'app comme « Quitter » : elle peut demander d'enregistrer.
 pub fn quit(app: flash.core.command.App) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let path = std.bytes.of_str(app.target)
     if flash.mac.Mac.quit_app(path) == 0u32 {
-        let name = app.name.clone()
-        fail flash.mac.Failed { why: "$name n'est pas ouverte" }
+        fail flash.mac.Failed { why: "${app.shown()} n'est pas ouverte" }
     }
 }
 

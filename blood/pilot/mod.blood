@@ -908,7 +908,12 @@ pub fn sure(request: str) -> Option<str> needs { World } fails { flash.mac.Faile
     if flash.core.system.asked(request) is .Some(deed) { return .Some(World.act(.Order(.Do(deed)))?) }
     let none: Vec<str> = []
     let apps: Vec<flash.core.command.App> = []
-    for name in World.apps() { apps.push(flash.core.command.App.new(name, none, name)) }
+    for name in World.apps() {
+        let app = flash.core.command.App.new(name, none, name)
+        // Sur Windows : beaucoup disent encore « les réglages ».
+        if name == "Paramètres" { app.also("Réglages") }
+        apps.push(move app)
+    }
     if flash.core.command.removal(request, apps) is .Some(app) { return .Some(World.act(.Order(.Remove(app.clone())))?) }
     let .Some(all) = flash.core.command.orders(request, apps) else { return .None }
     // Un seul geste à réfléchir, et toute la demande est à réfléchir.

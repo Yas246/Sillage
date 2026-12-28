@@ -158,6 +158,10 @@ test "an order is carried out, not written" {
         assert written().is_empty()
         assert count_of("ordres 1") == 1
         assert rig.last() == .Some(EngineEvent.Opened("Notes"))
+        rig.engine.force(rig.links, .Transcribing, "test")
+        rig.engine.finish_dictation(rig.links, "Ouvre la calculatrice.", [])
+        rig.pump()
+        assert rig.last() == .Some(EngineEvent.Opened("Calculatrice"))
         rig.close()
     }
 }

@@ -306,11 +306,13 @@ pub fn listed_apps(text: str) -> Vec<flash.core.command.App> {
     for line in text.lines() {
         let parts = line.split("\t")
         if parts.len() != 2 || parts[0].is_empty() || !is_an_app(parts[0], parts[1]) { continue }
-        let others: Vec<str> = []
+        let none: Vec<str> = []
+        // Le menu Démarrer donne déjà le nom que la personne lit.
+        let app = flash.core.command.App.new(parts[0], none, parts[1])
         // Le nom d'origine, que beaucoup disent encore.
-        if parts[1].starts_with("windows.immersivecontrolpanel") { others.push("Réglages") }
-        if parts[1] == "Microsoft.Windows.Explorer" { others.push("Explorateur") }
-        found.push(flash.core.command.App.new(parts[0], others, parts[1]))
+        if parts[1].starts_with("windows.immersivecontrolpanel") { app.also("Réglages") }
+        if parts[1] == "Microsoft.Windows.Explorer" { app.also("Explorateur") }
+        found.push(move app)
     }
     found
 }

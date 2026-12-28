@@ -160,6 +160,22 @@ test "sentences_with_order_words_stay_text" {
     }
 }
 
+test "an_app_is_named_as_the_person_knows_it" {
+    let .Some(app) = find("ouvre la calculatrice", apps()) else {
+        std.test.fail_msg("pas trouvée")
+        return
+    }
+    for o in [(Order.Open(app.clone()), "Calculatrice s'ouvre"), (Order.Quit(app.clone()), "Calculatrice se ferme"), (Order.Remove(app.clone()), "Calculatrice est désinstallée")] {
+        let (what, how) = o.0.told()
+        std.test.assert_eq("nom", "$what $how", o.1)
+    }
+    // Un nom de plus sert à l'appeler, jamais à le montrer.
+    let none: Vec<str> = []
+    let settings = App.new("Paramètres", none, "p")
+    settings.also("Réglages")
+    assert settings.shown() == "Paramètres" && find("ouvre les réglages", [settings]).is_some()
+}
+
 test "names_on_screen_are_matched_from_near_to_far" {
     assert closeness("nouveau message", "Nouveau message") == .Some(0)
     // En Rust, `None < Some(_)` : ici les deux doivent exister.

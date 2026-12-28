@@ -34,6 +34,12 @@ pub fn App.new(name: str, others: [str], target: str) -> App {
     App { name: name.clone(), target: target.clone(), called, local }
 }
 
+/// Un nom de plus pour l'appeler, sans rien changer à celui qu'on montre.
+pub fn App.also(mut a: App, name: str) {
+    let p = plain(name)
+    if !p.is_empty() { a.called.push(move p) }
+}
+
 /// Le nom sous lequel la personne la connaît : Calculatrice, pas Calculator.
 pub fn App.shown(a: App) -> str {
     match a.local {
@@ -270,15 +276,15 @@ pub enum Order {
 /// Ce que la bande affiche une fois l'ordre exécuté.
 pub fn Order.told(o: Order) -> (str, str) {
     match o {
-        .Open(a) => (a.name.clone(), "s'ouvre"),
-        .Quit(a) => (a.name.clone(), "se ferme"),
+        .Open(a) => (a.shown(), "s'ouvre"),
+        .Quit(a) => (a.shown(), "se ferme"),
         .Click(what) => (what.clone(), "cliqué"),
         .Write(what) => (what.clone(), "écrit"),
         .Press(_) | .Shortcut(_) => ("C'est fait", ""),
         .Do(deed) => (deed.doing(), ""),
         .Search(_, what) => (what.clone(), "recherché"),
         .Page(page) => (page.name.clone(), if page.url.starts_with("http") { "s'ouvre" } else { "sont à l'écran" }),
-        .Remove(a) => (a.name.clone(), "est désinstallée"),
+        .Remove(a) => (a.shown(), "est désinstallée"),
     }
 }
 

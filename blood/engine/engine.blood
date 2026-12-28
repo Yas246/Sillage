@@ -1241,7 +1241,7 @@ pub fn DictationEngine.on_hands(mut e: DictationEngine, links: Links, move reply
                     links.play(.Done)
                     let last = orders.len().saturating_sub(1)
                     if !orders.is_empty() && orders[last] is .Open(app) {
-                        links.engine(.Opened(app.name.clone()))
+                        links.engine(.Opened(app.shown()))
                     } else {
                         links.engine(.Acted(what.clone(), how.clone()))
                     }

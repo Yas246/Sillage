@@ -57,7 +57,7 @@ pub layer FakeDesk: Desk, DeskControl {
     }
     fn list_apps(_home: str) -> Vec<flash.core.command.App> {
         let none: Vec<str> = []
-        [flash.core.command.App.new("Notes", none, "/System/Applications/Notes.app")]
+        [flash.core.command.App.new("Notes", none, "/System/Applications/Notes.app"), flash.core.command.App.new("Calculator", ["Calculatrice"], "/System/Applications/Calculator.app")]
     }
 }
 
