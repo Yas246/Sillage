@@ -318,6 +318,12 @@ certaines notes ci-dessous citent.
   surfaces et le dessin de la voix (`flash.view.theme.Style`).
 - **Pas de gros boutons** (2026-12-26). Le bouton principal fait 32 points de
   haut, comme les autres commandes : c'est sa couleur qui le distingue.
+- **Les visites du site vont chez Owlee** (Alade, 2026-12-28 : « we need to connect
+  metric.devalade.me to the landing page » ; l'adresse est `metrics.devalade.me`, avec un
+  « s »). `website/src/mesure.ts` compte les visites et les clics sur un téléchargement
+  (`telechargement`, `systeme` : `mac` ou `windows`). Sans cookie, sans ce qui suit `?`
+  dans l'adresse, et rien ne part si le navigateur demande à ne pas être suivi. Le site
+  seulement : l'app, elle, n'envoie rien là-bas.
 - **Net suit `IDENTITE.md`** (Alade, 2026-12-28 : « We need a driver like identity »),
   à la place du modèle de Hex (26 décembre) : navigation nuit en clair comme en sombre,
   page en panneau posé dessus, bouton principal jaune, le jaune toujours en surface et

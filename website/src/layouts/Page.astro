@@ -46,5 +46,10 @@ const here = new URL(Astro.url.pathname, Astro.site).href;
   </head>
   <body>
     <slot />
+    <script>
+      import { mesure } from "../mesure";
+
+      mesure();
+    </script>
   </body>
 </html>

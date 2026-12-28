@@ -12,4 +12,6 @@ export const SITE = {
   // L'installeur Windows en ligne est encore l'ancien : dictée seulement.
   // Servi depuis Cloudflare R2 par worker/index.js.
   windows: { url: "/telecharger/Flash-STT-Setup-x64.exe" },
+  // Les visites, chez Owlee (metrics.devalade.me). Cette clé est publique.
+  mesure: { id: "pub_3ypHTsAoB8LBI36gNzgB", domaine: "zedriver.zecreator.com", script: "https://metrics.devalade.me/data.js" },
 };
