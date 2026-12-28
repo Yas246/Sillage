@@ -83,6 +83,14 @@ fn set(font: ui.Font, bytes: Vec<u8>, at: u32, len: u32, width: f32) -> (f32, u6
     (std.num.max<f32>(best, x + mot), lignes)
 }
 
+/// La vraie largeur de `s`. `v.measure_text` répond 0,6 fois le corps à chaque lettre tant
+/// qu'il n'y a pas de fenêtre : pour prouver qu'un texte tient, c'est ceci qu'il faut.
+pub fn largeur(s: str, font: ui.Font) -> f32 {
+    let bytes = std.bytes.of_str(s)
+    let (w, _) = set(font, bytes, 0u32, bytes.len().to_u32(), 1_000_000.0)
+    w
+}
+
 fn metrics(font: ui.Font, w: f32, lignes: u64) -> ui.engine.GlyphMetrics {
     let pt = font.effective_pt()
     let pas = if font.line_height > 0.0 { font.line_height } else { pt * 1.21 }

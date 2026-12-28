@@ -1094,7 +1094,9 @@ fn Cadre.suite(c: Cadre, mut v: ui.View<flash.view.Msg>, f: Fil) -> Option<Suite
     let w = m.sx + l0 + v.measure_text(texte, police(m.petit, 500u32)) + lf + 26.0
     let loin = (m.suite_h + m.suite_ecart) * p
     let y = if c.bas { c.y - loin } else { c.y + c.f.h - m.suite_h + loin }
-    .Some(Suite { x: c.x, y, w, vue: if c.calme { 1.0 } else { doux((p - 0.45) / 0.5) }, qui: move texte, fin })
+    // Sous une bande encore courte, elle ne sort pas de la fenêtre.
+    let x = std.num.min<f32>(c.x, flash.view.overlay.SIZE.0 - flash.view.overlay.EDGE - 9.0 - w)
+    .Some(Suite { x, y, w, vue: if c.calme { 1.0 } else { doux((p - 0.45) / 0.5) }, qui: move texte, fin })
 }
 
 // ---------------------------------------------------------------- tout ensemble

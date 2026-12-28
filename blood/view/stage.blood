@@ -1,7 +1,7 @@
 /// La signature de l'app : ta voix se dessine, en points dans Net, en traits
 /// dans Contraste, puis tes mots prennent sa place. Plus la syllabe est forte,
-/// plus elle monte ; un silence laisse un blanc. Le même dessin sert dans la
-/// page et dans la bande de l'overlay.
+/// plus elle monte ; un silence laisse un blanc. La bande, elle, a ses propres
+/// points (`bande.blood`) : elle ne prend ici que les mesures de la voix.
 namespace flash.view.stage
 
 /// Le volume est mesuré toutes les 50 ms.
@@ -16,11 +16,7 @@ const LATE: u64 = 5
 const MOST: u64 = 160
 /// Mesures gardées pour la voix en direct : maintenant, puis 50 ms plus tôt…
 pub const RECENT: u64 = 6
-/// Traits de la voix en direct, du milieu vers le bord.
-const HALF: u64 = 4
-/// Points du champ de Net, du milieu vers le haut.
-const ROWS: u64 = 4
-/// Un trait de la voix en direct ne descend pas plus bas : il devient un point.
+/// Le silence : une mesure ne descend pas plus bas.
 pub const FLOOR: f32 = 0.125
 
 /// Une syllabe : sa hauteur de 0 à 1, et les mesures qui la composent. Une
@@ -31,19 +27,14 @@ pub struct Syllable {
     pub steps: [f32; 3] = [0.0, 0.0, 0.0]
 }
 
-/// La voix, partagée par la fenêtre et l'overlay.
+/// La voix, partagée par la fenêtre et la bande.
 pub struct Wave {
     said: Vec<Syllable>
     now: [f32; 3]
     steps: u64
     pub level: f32
-    /// Les dernières mesures, prêtes à étirer un trait (de `FLOOR` à 1).
+    /// Les dernières mesures, de `FLOOR` à 1.
     pub recent: [f32; 6]
-}
-
-/// L'éclat d'un point du champ, à `row` points du milieu.
-pub fn glow(level: f32, row: u64) -> f32 {
-    std.num.min<f32>(std.num.max<f32>(level * (ROWS.to_f32() + 0.4) - row.to_f32(), 0.14), 1.0)
 }
 
 pub fn Wave.new() -> Wave {
@@ -229,56 +220,7 @@ fn paint_points(mut c: ui.canvas.Ctx, word: Vec<Syllable>, base: f32, u: f32, co
     }
 }
 
-/// La voix en direct dans Net : un petit écran de points. Le milieu est
-/// maintenant ; le son s'éloigne vers les bords. Au repos, une ligne luit.
-pub fn scope(mut v: ui.View<flash.view.Msg>, key: str, w: Wave, color: ui.Color) {
-    let DOT: f32 = 2.6
-    let GAP: f32 = 1.6
-    let cols = RECENT * 2u64 - 1u64
-    let rows = ROWS * 2u64 - 1u64
-    let size = ui.Size { w: DOT * cols.to_f32() + GAP * (cols - 1u64).to_f32(), h: DOT * rows.to_f32() + GAP * (rows - 1u64).to_f32() }
-    let recent = w.recent
-    v.canvas(key, size) { mut c, _ =>
-        loop (i = 0u64) {
-            if i >= cols * rows { break }
-            let col = i % cols
-            let row = i / cols
-            let ago = if col >= RECENT - 1u64 { col - (RECENT - 1u64) } else { RECENT - 1u64 - col }
-            let off = if row >= ROWS - 1u64 { row - (ROWS - 1u64) } else { ROWS - 1u64 - row }
-            let center = pt(col.to_f32() * (DOT + GAP) + DOT / 2.0, row.to_f32() * (DOT + GAP) + DOT / 2.0)
-            let ink = color.scale_alpha(flash.view.theme.linear_alpha(glow(recent[ago], off), true))
-            c.line(center, pt(center.x + 0.01, center.y), pen(DOT, ink))
-            continue(i + 1u64)
-        }
-    }
-}
-
-/// La voix en direct, sans rien d'autre : toujours à la même place, elle
-/// grandit quand on parle et se tasse en points dans le silence. Au milieu,
-/// maintenant ; vers les bords, les 150 dernières millisecondes.
-pub fn pulse(mut v: ui.View<flash.view.Msg>, key: str, w: Wave, h: f32, color: ui.Color) {
-    let thick = h * FLOOR
-    let bars = HALF * 2u64 - 1u64
-    let size = ui.Size { w: thick * (bars * 2u64 - 1u64).to_f32(), h }
-    let recent = w.recent
-    v.canvas(key, size) { mut c, _ =>
-        loop (i = 0u64) {
-            if i >= bars { break }
-            let ago = if i >= HALF - 1u64 { i - (HALF - 1u64) } else { HALF - 1u64 - i }
-            let tall = std.num.max<f32>(h * recent[ago], thick)
-            let x = thick * (i * 2u64).to_f32() + thick / 2.0
-            c.line(pt(x, (h - tall) / 2.0 + thick / 2.0), pt(x, (h + tall) / 2.0 - thick / 2.0 + 0.01), pen(thick, color))
-            continue(i + 1u64)
-        }
-    }
-}
-
 /// La voix en simple barre de niveau.
-pub fn meter(mut v: ui.View<flash.view.Msg>, key: str, w: Wave, width: f32, t: flash.view.theme.Theme) {
-    let level = w.level
-    v.canvas(key, ui.Size { w: width, h: 6.0 }) { mut c, _ => paint_meter(mut c, t, level, 0.0, 0.0, width) }
-}
-
 fn paint_meter(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, level: f32, x: f32, y: f32, width: f32) {
     c.line(pt(x + 3.0, y + 3.0), pt(x + width - 3.0, y + 3.0), pen(6.0, t.muted.scale_alpha(flash.view.theme.linear_alpha(0.28, t.dark))))
     let full = width * std.num.min<f32>(level, 1.0)
