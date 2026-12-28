@@ -49,8 +49,8 @@ All take `c: Controller`, return at once and are safe from the interface thread.
 - History and collection: `history`, `history_delete`, `history_clear`, `reinsert(text)`,
   `collect_stats`, `collect_export`, `collect_clear`, `log_tail`.
 - Onboarding and mic: `set_lesson`, `pressing`, `microphones`, `start_probe`, `stop_probe`.
-- For the conversation and the pilot: `listen`, `ask(on)`, `set_piloted(on)`, `phrase_began`
-  (`std.perf.now_ns`), `just_obeyed`, `state`, `rehearse(on)`, `rehearsing`, `play(kind)`, `report(text)`.
+- For the conversation and the pilot: `listen`, `ask(on)`, `set_piloted(on)`, `heard`, `leave`,
+  `just_obeyed`, `state`, `rehearse(on)`, `rehearsing`, `play(kind)`, `report(text)`.
 
 ## Events
 
@@ -61,6 +61,14 @@ Watch `c.wake_fd()` for reading. When it is readable: `c.drain_wake()` first, th
 `AppEvent`: `Engine(EngineEvent)`, `Session(SessionEvent)`, `Escape(bool)`, `Probe`,
 `ProbeFailed`, `ListenFailed`, `Progress`, `Downloaded`, `DownloadStopped`, `File`,
 `Repos`, `Files`, `Exported`, `Settings`.
+
+In a conversation the microphone stays open from one sentence to the next. When a
+sentence ends, the engine sends `Reading` and keeps recording while it reads. The answer
+is `Asked { text, began }` (`began`: `std.perf.now_ns` when that sentence started; a yes
+counts only if it began after the question). Nothing else is concluded until the app has
+called `set_piloted` and then `heard()`: otherwise an order said right after a request
+would run before the guard is up. `leave()` closes the microphone and drops every
+sentence not read yet.
 
 The app owns the global shortcuts:
 

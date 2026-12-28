@@ -349,6 +349,11 @@ priv fn turn(
     app.collect()
     app.drain(c, pilot)
     c.set_piloted(pilot.running() || pilot.hands.waiting())
+    // Le garde-fou d'abord : une phrase dite entre-temps ne peut pas le devancer.
+    if app.answered {
+        app.answered = false
+        c.heard()
+    }
 
     let now = std.sys.Clock.now()
     let gone = settle_float(mut app.band, now)
@@ -417,7 +422,8 @@ priv fn engine_tag(e: flash.engine.AppEvent) -> str {
     match e {
         .Engine(inner) => match inner {
             .State(st) => "state:${state_name(st)}",
-            .Asked(_) => "asked",
+            .Asked { .. } => "asked",
+            .Reading => "reading",
             .Done(_) => "done",
             .Error(_) => "error",
             .Opened(_) => "opened",

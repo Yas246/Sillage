@@ -12,6 +12,10 @@ pub enum Msg {
     Cancel
     /// Échap : annule l'enregistrement, ou la transcription en cours.
     Escape
+    /// L'interface a traité la dernière demande dite : la suivante peut se lire.
+    Heard
+    /// La conversation est finie : ce qui y a été dit ne se lit plus.
+    Leave
     TogglePause
     Reload
     WarmStart
@@ -99,7 +103,6 @@ pub struct Links {
     pub session_running: std.sync.Atomic<bool>
     /// Horloge de `std.perf.now_ns`, 0 : jamais.
     pub obeyed_at: std.sync.Atomic<u64>
-    pub phrase_began: std.sync.Atomic<u64>
 }
 
 pub fn Links.new(move settings: flash.core.Settings) -> Links needs { Pipe } {
@@ -131,7 +134,6 @@ pub fn Links.new(move settings: flash.core.Settings) -> Links needs { Pipe } {
         pressing: std.sync.Atomic.new(false),
         session_running: std.sync.Atomic.new(false),
         obeyed_at: std.sync.Atomic.new(0u64),
-        phrase_began: std.sync.Atomic.new(0u64),
     }
 }
 
@@ -141,7 +143,7 @@ pub fn Links.close(move links: Links) needs { Pipe } {
         inbox, jobs, hands, chores, web, downloads, events, wake: _, tape, feed_a, feed_b,
         stop_a: _, stop_b: _, streaming_slot: _, slow: _, dead_upto: _, cancel: _, pause: _, downloading: _,
         settings, state: _, rehearsing: _, asking: _, piloted: _, pressing: _, session_running: _,
-        obeyed_at: _, phrase_began: _,
+        obeyed_at: _,
     } = move links
     std.sync.Channel.release(move inbox)
     std.sync.Channel.release(move jobs)

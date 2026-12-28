@@ -248,6 +248,12 @@ certaines notes ci-dessous citent.
 - **La 0.4.4 est publiée** (Alade, 2026-12-27 : « yes, publish 0.4.4 and make it the Mac
   download »). Publier une version : `./bundle.sh`, commit, `gh release create` avec le
   `.dmg`, puis le lien dans `site.ts` et le README, puis le site. Elle demande macOS 15.
+- **En conversation, le micro ne se ferme plus entre deux phrases** (2026-12-28) : une
+  phrase finie se lit pendant que la suivante s'enregistre (`DictationEngine.cut`). Les
+  phrases se concluent dans l'ordre, une à la fois, et chacune attend que l'app ait traité
+  la précédente (`Controller.heard`) : sinon un ordre dit juste après une demande partirait
+  avant le garde-fou. Le micro se ferme quand même quand une question se pose (ce qui se
+  disait s'oublie, un oui commence après la question) et si quatre phrases attendent.
 - **Une phrase n'est pas un ordre tant qu'on ne l'a pas décidé** (2026-12-26).
   Le micro entend tout. Sans tri, « Non, pas ça » renvoyait le message d'avant.
   `local::meant` tranche avant tout geste, et dans le doute ne fait rien ; un

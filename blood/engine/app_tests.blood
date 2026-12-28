@@ -45,6 +45,15 @@ pub fn done_of(seen: [AppEvent]) -> Option<str> {
     .None
 }
 
+/// Les demandes dites, et quand chacune a commencé.
+pub fn questions(seen: [AppEvent]) -> Vec<(str, u64)> {
+    let out: Vec<(str, u64)> = []
+    for e in seen {
+        if e is .Engine(.Asked { text, began }) { out.push((text.clone(), began)) }
+    }
+    out
+}
+
 /// Dit `audio` dans le faux micro, à la vitesse de la parole (tranches de 10 ms).
 pub fn speak(c: Controller, audio: [f32]) needs { std.sys.Clock } {
     let begun = std.perf.now_ns()

@@ -315,9 +315,13 @@ pub fn Controller.listen(c: Controller) { c.links.post(.Start { ask: true, liste
 /// pour les demandes dites.
 pub fn Controller.set_piloted(c: Controller, on: bool) { c.links.piloted.store(on, std.sync.Ordering.Release) }
 
-/// Quand le micro s'est ouvert pour la phrase qui vient de finir
-/// (`std.perf.now_ns`, 0 : jamais).
-pub fn Controller.phrase_began(c: Controller) -> u64 { c.links.phrase_began.load(std.sync.Ordering.Acquire) }
+/// La demande dite (`EngineEvent.Asked`) est traitée, et `set_piloted` est à jour :
+/// sans ce mot, un ordre dit juste après passerait à côté du garde-fou.
+pub fn Controller.heard(c: Controller) { c.links.post(.Heard) }
+
+/// La conversation est finie : le micro se ferme, rien de ce qui y a été dit ne
+/// sera lu.
+pub fn Controller.leave(c: Controller) { c.links.post(.Leave) }
 
 /// Vrai juste après un arrêt sans appui : un appui à ce moment veut dire stop.
 pub fn Controller.just_obeyed(c: Controller) -> bool {

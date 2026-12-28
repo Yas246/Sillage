@@ -126,6 +126,18 @@ test "la capture rend des tranches a 16 kHz et tout le son a l'arret" {
     }
 }
 
+test "couper une phrase ne ferme pas le micro et ne perd rien" {
+    provide { flash.mac.Mac } {
+        let c = AudioCapture.loopback(16000)
+        c.feed(Vec.filled(1024, 0.1f32), 1)
+        let first = c.cut()
+        c.feed(Vec.filled(512, 0.3f32), 1)
+        let next = c.stop()
+        assert first.len() == 1024 && absf(first[1023] - 0.1f32) < 1e-6f32
+        assert next.len() == 512 && absf(next[0] - 0.3f32) < 1e-6f32
+    }
+}
+
 test "le tampon plein compte ce qu'il perd au lieu d'ecraser" {
     provide { flash.mac.Mac } {
         let c = AudioCapture.loopback(16000)

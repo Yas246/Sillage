@@ -371,9 +371,10 @@ test "a conversation asks instead of writing" {
                 speak(c, tone(8000).view_of())
                 // Le tour se clôt à 1,1 s de silence, pas aux 3 s des réglages.
                 speak(c, quiet_for(1400).view_of())
-                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Asked("appuie sur entrée")) })
+                assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
                 // L'ouverture du micro : après la demande, avant la parole finie.
-                assert c.phrase_began() >= asked && c.phrase_began() < asked + 500_000_000
+                let said = questions(seen.view_of())
+                assert said[0].0 == "appuie sur entrée" && said[0].1 >= asked && said[0].1 < asked + 500_000_000
                 assert written().is_empty()
                 assert count_of("son Start") == 0 && count_of("son Stop") == 0
                 c.quit()

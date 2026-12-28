@@ -1,0 +1,171 @@
+/// En conversation, le micro reste ouvert pendant que la phrase se lit : rien de
+/// ce qui se dit entre-temps n'est perdu, et rien ne se conclut dans le désordre.
+namespace flash.engine
+
+priv fn slow(streaming: bool) -> Factory { Factory.Fake(FakeVoice { delay_ms: 1500, streaming }) }
+
+priv fn log_in(dir: str) -> str { std.path.join(dir, "logs/flashstt.log") }
+
+priv fn ears() -> flash.core.Settings { flash.core.Settings { insert_delay_ms: 0, auto_unload_minutes: 0 } }
+
+/// « ECHO n echantillons ».
+priv fn count(text: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b >= '0' && b <= '9' { n = n * 10 + (b - '0').to_u64() }
+    }
+    n
+}
+
+/// Dit une phrase d'une seconde, puis se tait assez pour la finir.
+priv fn sentence(c: Controller) needs { std.sys.Clock } {
+    speak(c, tone(16000).view_of())
+    speak(c, quiet_for(1250).view_of())
+}
+
+/// Tout ce qui arrive pendant `ms`.
+priv fn linger(c: Controller, mut seen: Vec<AppEvent>, ms: u64) {
+    let end = std.perf.now_ns() + ms * 1_000_000
+    while std.perf.now_ns() < end {
+        if c.wait_event(20) is .Some(e) { seen.push(e.clone()) }
+    }
+}
+
+priv fn closed(seen: [AppEvent]) -> bool {
+    seen.any { e => is_state(e, .Idle) || is_state(e, .Transcribing) }
+}
+
+@timeout(ms: 60000)
+test "what_is_said_while_a_sentence_is_read_is_kept" {
+    provide { std.sys.Host } {
+        for streaming in [false, true] {
+            let tmp = std.r#test.TempDir.with_prefix("flash_talk_")?
+            defer std.r#test.TempDir.close_quiet(move tmp)
+            provide { std.tasks.PoolTasks, flash.core.logging.File(log_in(tmp.path()), log_in(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+                let c = app(tmp.path(), slow(streaming), Trial {}, ears())?
+                scope {
+                    let engine = fork { c.run() }
+                    defer c.quit()
+                    let seen: Vec<AppEvent> = []
+                    c.set_piloted(true)
+                    c.listen()
+                    assert until(c, mut seen, { e => is_state(e, .Recording) })
+                    seen = []
+                    sentence(c)
+                    // Aussitôt la suivante, pendant que la première se lit.
+                    sentence(c)
+                    if questions(seen.view_of()).is_empty() {
+                        assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                    }
+                    // La suivante attend que la première soit traitée.
+                    linger(c, mut seen, 2000)
+                    assert questions(seen.view_of()).len() == 1
+                    c.heard()
+                    assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                    let said = questions(seen.view_of())
+                    assert count(said[0].0) >= 16000
+                    // Entière, depuis son premier mot.
+                    assert count(said[1].0) >= 16000
+                    assert said[1].1 > said[0].1
+                    // Le micro ne s'est jamais fermé.
+                    assert !closed(seen.view_of()) && c.state() == .Recording
+                    assert seen.contains(AppEvent.Engine(EngineEvent.Reading))
+                    c.quit()
+                    std.tasks.Task.join_ok(move engine)
+                }
+                c.close()
+            }
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "an_order_said_right_after_a_request_waits_for_the_guard" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_talk_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_in(tmp.path()), log_in(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), Factory.Fake(FakeVoice { says: "ouvre notes" }), Trial {}, ears())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.set_piloted(true)
+                c.listen()
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                seen = []
+                sentence(c)
+                assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                // L'interface n'a encore rien dit : même sans garde-fou, l'ordre d'après
+                // ne part pas.
+                c.set_piloted(false)
+                sentence(c)
+                linger(c, mut seen, 600)
+                assert count_of("ordres 1") == 0 && questions(seen.view_of()).len() == 1
+                c.set_piloted(true)
+                c.heard()
+                assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                assert count_of("ordres 1") == 0
+                // Rien ne se pilote : un ordre part, et le micro reste ouvert.
+                c.set_piloted(false)
+                c.heard()
+                sentence(c)
+                assert until(c, mut seen, { e => e is .Engine(.Opened(_)) })
+                assert count_of("ordres 1") == 1 && !closed(seen.view_of())
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "closing_the_conversation_forgets_what_was_said" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_talk_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_in(tmp.path()), log_in(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), slow(false), Trial {}, ears())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.set_piloted(true)
+                c.listen()
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                sentence(c)
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Reading) })
+                c.leave()
+                assert until(c, mut seen, { e => is_state(e, .Idle) })
+                linger(c, mut seen, 2500)
+                assert questions(seen.view_of()).is_empty() && c.state() == .Idle
+                assert seen.contains(AppEvent.Escape(false))
+
+                // Une question se pose : ce qui se dit s'oublie, la phrase finie se lit
+                // quand même, et le micro d'après s'ouvre après la question.
+                c.listen()
+                seen = []
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                sentence(c)
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Reading) })
+                let asked = std.perf.now_ns()
+                c.cancel_recording()
+                assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                let first = questions(seen.view_of())
+                assert count(first[0].0) >= 16000 && first[0].1 < asked
+                if c.state() != .Idle { assert until(c, mut seen, { e => is_state(e, .Idle) }) }
+                c.heard()
+                c.listen()
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                sentence(c)
+                assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                assert questions(seen.view_of())[1].1 > asked
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}

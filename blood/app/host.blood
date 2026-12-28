@@ -140,6 +140,8 @@ pub struct App {
     pub closing: bool = false
     /// Début de la session, pour la pastille.
     pub session_from: u64 = 0
+    /// Une demande dite vient d'être traitée : le moteur attend de le savoir.
+    pub answered: bool = false
     /// La prochaine prise annoncée est déjà jetée : la bande ne la montre pas.
     pub dropping: bool = false
     /// Gestes à donner à la fenêtre, un par image.

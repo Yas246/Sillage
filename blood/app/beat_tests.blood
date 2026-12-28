@@ -45,3 +45,22 @@ test "the_voice_goes_flat_when_the_mic_closes" {
         assert beat_at(mut app, 0.0) == (false, false)
     }
 }
+
+test "a_sentence_is_read_with_the_microphone_open" {
+    provide { std.sys.Clock.Test } {
+        let app = app_of()
+        app.ui.engine = .Recording
+        app.hud.moment = .Mots
+        app.reading()
+        assert app.hud.moment == .Mots
+        let _ = app.talk.talk.open()
+        app.reading()
+        assert app.hud.moment == .Relit && app.dirty && app.ui.micro()
+        // Ce qui se fait, ou une question, garde sa place.
+        for m in [flash.view.overlay.Moment.Demande, .Fait_etape, .Bloque] {
+            app.hud.moment = m
+            app.reading()
+            assert app.hud.moment == m
+        }
+    }
+}

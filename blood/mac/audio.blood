@@ -210,6 +210,14 @@ pub fn AudioCapture.drain(mut c: AudioCapture) -> Vec<Chunk> needs { flash.mac.M
     all
 }
 
+/// Rend tout ce qui a été capté jusqu'ici, à 16 kHz, et continue : le micro ne se
+/// ferme pas, rien de ce qui suit n'est perdu.
+pub fn AudioCapture.cut(mut c: AudioCapture) -> Vec<f32> needs { flash.mac.Mac } {
+    let _ = c.drain()
+    let raw = std.mem.replace(mut c.raw, [])
+    downsample_linear(raw, c.rate, 16000)
+}
+
 /// Arrête la capture et retourne les échantillons mono resamplés à 16 kHz.
 pub fn AudioCapture.stop(move c: AudioCapture) -> Vec<f32> needs { flash.mac.Mac } {
     flash.mac.Mac.audio_stop(c.handle)

@@ -348,6 +348,8 @@ priv fn Conductor.handle(mut k: Conductor, c: Controller, move msg: Msg) -> bool
             try { k.engine.request_cancel(c.links)? } catch { Refused { why } => std.Log.debug("annulation : $why") }
         }
         .Escape => k.engine.escape(c.links),
+        .Heard => k.engine.heard(c.links),
+        .Leave => k.engine.leave(c.links),
         .TogglePause => k.toggle_pause(c.links),
         .Reload => k.engine.reload_model(c.links, true),
         .WarmStart => {

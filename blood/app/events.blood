@@ -173,8 +173,8 @@ pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pil
     // Le moteur annonce après coup un micro que la conversation a déjà refermé.
     let dropped = std.mem.replace(mut app.dropping, false)
     if dropped && st == .Recording { return }
-    // En conversation, le micro se ferme et se rouvre entre deux phrases : la
-    // bande, elle, ne bouge pas.
+    // En conversation, le micro reste ouvert d'une phrase à l'autre. S'il se ferme
+    // (une question, un ordi très lent), la bande ne bouge pas.
     if app.talk.on() && (st == .Recording || st == .Transcribing || st == .Idle) {
         if st == .Idle {
             let around = app.around(c, pilot)
@@ -328,6 +328,7 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
             .CancelRecording => c.cancel_recording(),
             .Closed(unannounced) => {
                 app.dropping = unannounced
+                c.leave()
                 app.talk_closed()
             }
             .Show { moment, haut, texte, ms } => app.show(c, moment, haut, texte, ms),
@@ -383,6 +384,13 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
 priv fn App.heard_it(mut app: App) {
     app.hud.apart = ""
     if app.hud.moment == .Mots || app.hud.moment == .Relit { app.say(.Attend, "") }
+}
+
+/// Sa phrase se lit, et le micro reste ouvert. Ce qui se fait garde sa place.
+pub fn App.reading(mut app: App) {
+    if !app.talk.on() || (app.hud.moment != .Attend && app.hud.moment != .Mots) { return }
+    app.hud.moment = .Relit
+    app.dirty = true
 }
 
 /// La conversation est finie : la bande, la main et la note se rangent.
@@ -517,13 +525,19 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
             app.perform(c, pilot, [flash_line("", flash.core.text.trim("$what $how"), false)])
             app.tell(.Acted)
         }
-        .Asked(request) => {
+        .Reading => app.reading(),
+        .Asked { text: request, began: then } => {
             if app.safe { std.Log.info("demandé : « $request »") }
+            // Dit au moteur à la fin de ce tour (`Controller.heard`).
+            app.answered = true
             if app.talk.on() {
-                let began = c.phrase_began()
+                // Deux horloges : seule une durée passe de l'une à l'autre.
+                let began = std.sys.Clock.now().saturating_sub(std.perf.now_ns().saturating_sub(then))
                 let around = app.around(c, pilot)
                 let acts = app.talk.asked(request, began, around)
                 app.perform(c, pilot, move acts)
+                // Le micro ne s'est pas fermé : la page oublie quand même ces mots.
+                if c.state() == .Recording { app.tell(.EngineState { state: .Recording, talking: app.talk.on() }) }
             }
             app.tell(.Acted)
         }
@@ -537,6 +551,7 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
         .Error(why) => {
             if app.safe { std.Log.info("erreur : $why") }
             let (what, how) = what_then_how(why)
+            app.hud.apart = ""
             app.perform(c, pilot, [says(.Bloque, what, how, if what.is_empty() { 5000 } else { 8000 })])
             app.tell(.Error(move why))
         }

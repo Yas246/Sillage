@@ -229,3 +229,17 @@ test "text is kept when the hands fail" {
         rig.close()
     }
 }
+
+test "a_file_never_takes_the_place_of_what_is_being_said" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        assert started(mut rig)
+        rig.engine.transcribe_samples(rig.links, "note.wav", tone(16000))
+        rig.pump()
+        assert rig.seen.contains(AppEvent.File { name: "note.wav", result: .Err(busy(.Recording)) })
+        assert rig.engine.state() == .Recording && rig.engine.pending.is_none()
+        rig.close()
+    }
+}

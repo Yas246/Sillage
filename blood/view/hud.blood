@@ -9,7 +9,8 @@ pub enum Moment {
     Attend
     /// La personne parle.
     Mots
-    /// Sa phrase est finie, le micro est fermé, il la relit.
+    /// Sa phrase est finie, il la relit. Le micro, lui, reste presque toujours
+    /// ouvert : seul `micro` le dit.
     Relit
     Compris
     Corrige
