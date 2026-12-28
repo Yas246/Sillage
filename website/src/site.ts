@@ -7,7 +7,8 @@ export const SITE = {
   // existe, sa case dans `Installer.astro` devient un lien.
   mac: { url: `${REPO}/releases/download/v0.4.9/ZeDriver-0.4.9-Mac.dmg` },
   // Le film de l'affiche, fait dans Motion Studio (« zedriver-demo-route »).
-  film: { url: "/film.mp4", poster: "/film.jpg", captions: "/film.vtt" },
+  // Le navigateur garde un film une heure : change `v` à chaque nouveau film.
+  film: { url: "/film.mp4?v=2", poster: "/film.jpg?v=2", captions: "/film.vtt?v=2" },
   // L'installeur Windows en ligne est encore l'ancien : dictée seulement.
   // Servi depuis Cloudflare R2 par worker/index.js.
   windows: { url: "/telecharger/Flash-STT-Setup-x64.exe" },
