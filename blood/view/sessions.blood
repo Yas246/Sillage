@@ -172,7 +172,7 @@ fn archive(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
                 if some {
                     rows(mut v, s, l, l.t.inset, l.inner())
                 } else {
-                    flash.view.kit.blank(mut v, "none", l, flash.view.icons.SESSIONS, "Aucune session pour l'instant", "Chaque session terminée est gardée ici et dans un fichier texte, sur ta machine.") { mut _v => }
+                    flash.view.retro.vide(mut v, "none", l, s.eveil(), "Aucune session pour l'instant", "Chaque session terminée est gardée ici et dans un fichier texte, sur ta machine.") { mut _v => }
                 }
             })
         })
@@ -183,7 +183,7 @@ fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let t = l.t
     let pad = l.pad()
     v.row("list-head", ui.Box { h: .Fixed { pt: 52.0 - std.num.min<f32>(t.edge, 1.0) }, align: .Center, gap: 8.0, pad: ui.Insets { left: pad, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
-        v.col("title", ui.Box {}) { mut v => flash.view.kit.line(mut v, "t", "Sessions passées", t.heading(), t.ink) }
+        v.col("title", ui.Box {}) { mut v => flash.view.kit.line(mut v, "t", "Sessions passées", t.part(), t.ink) }
         v.describe_heading()
         folder(mut v, l)
     }
@@ -212,11 +212,15 @@ pub fn glued(p: str) -> str {
     p.replace(" ?", "\u{a0}?").replace(" !", "\u{a0}!").replace(" :", "\u{a0}:").replace(" ;", "\u{a0};").replace(" »", "\u{a0}»").replace("« ", "«\u{a0}")
 }
 
+/// Dans Net, une session ouverte est une pastille, comme une dictée de l'historique ;
+/// ailleurs, elle va d'un bord à l'autre. Le texte, lui, ne bouge pas.
+fn outside(l: flash.view.kit.Look) -> f32 { if l.t.barred() { 0.0 } else { 6.0 } }
+
 fn rows(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, inset: f32, width: f32) {
     v.col("rows", ui.Box {}) { mut v =>
         for i in 0..s.sessions.len() {
             v.col_ix(i, ui.Box {}) { mut v =>
-                past(mut v, s, l, i, inset, width)
+                v.col("around", ui.Box { pad: ui.Insets.all(outside(l)) }) { mut v => past(mut v, s, l, i, inset, width) }
                 if i + 1u64 < s.sessions.len() { flash.view.kit.rule(mut v, "rule", l) }
             }
         }
@@ -234,15 +238,15 @@ fn past(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let inner = width - inset * 2.0
     let fill = if on { t.picked(t.page) } else { ui.Color.clear() }
     let hover = if on { fill } else { t.hovered(t.page) }
-    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover) })
+    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: if t.barred() { 0.0 } else { t.round }, border_w: if on && !t.barred() { 1.0 } else { 0.0 }, border: .Some(t.rim) })
     let strong = t.strong()
     let small = t.small()
     let spans = flash.view.history.clamped(mut v, preview, small, inner, 2u64)
     let count = spans.len()
     let number = t.number()
     let height = 28.0 + strong.line_height + 3.0 + small.line_height * count.to_f32() + 3.0 + number.line_height
-    v.col(name, ui.Box { style: st, gap: 3.0, pad: ui.Insets.xy(inset, 14.0) }) { mut v =>
-        if on && t.gutter == 0.0 {
+    v.col(name, ui.Box { style: st, gap: 3.0, pad: ui.Insets.xy(inset - outside(l), 14.0 - outside(l)) }) { mut v =>
+        if on && t.barred() {
             let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 3.0, height), fill: t.accent })
         }
         flash.view.kit.clamp(mut v, "when", title, strong, t.ink, inner, 1u64)
