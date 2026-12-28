@@ -28,6 +28,9 @@ certaines notes ci-dessous citent.
   - Le film de lancement se fait avec Higgsfield : une personne à l'accent français
     d'Afrique parle à son ordinateur, « calm sound on the background ». Lui a donc des
     voix ; le film du site, non.
+  - Des trois directions montrées, Alade a dit du rétroviseur (deux yeux qui regardent) :
+    « The third onne look good in some way » (2026-12-28). La route reste l'idée ; on
+    cherche à y mettre ce regard, sans qu'il surveille la personne.
 - **La vidéo du site part de celle de Benson** (Alade, 2026-12-28) : « Download the video
   on Benson page and make it the basement of our. » On en garde la construction (un bureau
   filmé en entier, une petite barre qui écrit ce qu'elle entend, des ordres courts à la
