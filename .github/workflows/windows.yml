@@ -101,7 +101,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ZeDriver-Windows
-          path: blood/build/ZeDriver-*-Windows.zip
+          path: |
+            blood/build/ZeDriver-*-Windows.zip
+            blood/build/ZeDriver-*-Windows.exe
+          retention-days: 14
+      - name: L'installer, le mettre à jour, le désinstaller
+        run: ./installeur-essai.ps1 -Setup (Get-Item build/ZeDriver-*-Windows.exe).FullName
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installeur
+          path: blood/build/installeur
           retention-days: 14
       - uses: actions/cache@v4
         id: modele

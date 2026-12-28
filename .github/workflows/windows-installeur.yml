@@ -1,0 +1,43 @@
+# L'installateur d'une version déjà publiée, à partir de son .zip : sans reconstruire
+# l'app. Il ne publie rien, le fichier se prend dans les résultats.
+name: Installateur Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Une version publiée, par exemple 0.4.9
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+    working-directory: blood
+
+jobs:
+  installateur:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire
+        run: |
+          gh release download "v$env:VERSION" --pattern "ZeDriver-$env:VERSION-Windows.zip" --dir build
+          Expand-Archive "build/ZeDriver-$env:VERSION-Windows.zip" -DestinationPath build/publiee
+          ./installeur.ps1 -Version $env:VERSION -App build/publiee/ZeDriver
+      - name: L'installer, le mettre à jour, le désinstaller
+        run: ./installeur-essai.ps1 -Setup "build/ZeDriver-$env:VERSION-Windows.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installateur
+          path: |
+            blood/build/ZeDriver-*-Windows.exe
+            blood/build/installeur
+          retention-days: 14
