@@ -49,6 +49,8 @@ certaines notes ci-dessous citent.
     « Breath » de HoliznaCC0, domaine public (opengameart.org/content/funk-collection).
   - Aucune voix (Alade, 2026-12-28 : « We don't need a voice plz ») : les ordres se lisent
     à l'écran, mot après mot.
+  - Elle est à refaire (Alade, 2026-12-28 : « We need to change the demo video on our
+    landing page. ») : nouvelle bande, Rétro, la route, les couleurs de la page.
 - **Plus de thème papier** (Alade, 2026-12-28) : « We might need to remove the paper them
   that we have on zedriver. We don't need that theme anymore plz. »
 - **La mission : tu parles, ZeDriver exécute** (Alade, 2026-12-28) : « That's the main
