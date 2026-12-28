@@ -195,11 +195,10 @@ certaines notes ci-dessous citent.
   sa cursive et ses polices : n'en remets rien dans l'app. Qui l'avait choisi retrouve
   l'app en Net. Pas de lueur, pas de dégradé, pas de cartes empilées. TerpPilot est la
   référence à dépasser, pas à copier.
-- **L'icône est un Z qui est une route**, nuit sur jaune (2026-12-28), à la place de la
-  voix en points blancs sur un carré bleu. Pas de flèche de curseur : un concurrent a
-  déjà un disque bleu à flèche blanche. Le dessin est dans `website/src/marque.ts`, et
-  `website/icons.mjs` en tire tous les fichiers. `view/guide.blood` trace encore
-  l'ancienne : à refaire avec la bande.
+- **L'icône est Rétro sur une tuile jaune** (Alade, 2026-12-28 : « the mascot should be
+  the logo and the favicon »). Pas de flèche de curseur : un concurrent a déjà un disque
+  bleu à flèche blanche. Le dessin est dans `website/src/mascotte.ts`, `website/icons.mjs`
+  en tire tous les fichiers, et `view/guide.blood` le trace pour la tuile à glisser.
 - **La bande par-dessus les apps** laisse passer les clics et ne prend jamais
   le clavier. Elle ne se déplace donc pas à la souris : six places au choix.
 - **Le texte est prêt à l'arrêt** (2026-12-26). `app/src/ahead.rs` transcrit à
