@@ -595,8 +595,8 @@ pub fn Ui.micro(ui: Ui) -> bool {
     ui.engine == .Recording || ui.engine == .Session || ui.probing
 }
 
-/// Il est réveillé : une conversation est ouverte, ou quelque chose tourne. Entre
-/// deux phrases le micro est fermé, et lui ne dort pas.
+/// Il est réveillé : une conversation est ouverte, ou quelque chose tourne. Le micro
+/// se ferme un instant quand une question se pose, et lui ne dort pas.
 pub fn Ui.eveil(ui: Ui) -> bool {
     ui.micro() || ui.talking || ui.engine == .Transcribing || ui.working
 }
@@ -967,7 +967,7 @@ fn Ui.receive(mut ui: Ui, move msg: Msg) {
             if state == .Recording { ui.preview = "" }
             ui.talking = talking
             ui.engine = state
-            // Entre deux phrases, le micro se rouvre : la page ne clignote pas.
+            // Le micro se rouvre après une question : la page ne clignote pas.
             let between = talking && (state == .Idle || state == .Transcribing)
             ui.state = if between { flash.core.SystemState.Recording } else { state }
         }
