@@ -3,15 +3,15 @@
 namespace flash.view.tests
 
 /// Les scènes dont la page est portée. Les autres s'ajoutent avec leur page.
-priv const DONE: [str; 63] = [
+priv const DONE: [str; 69] = [
     "home", "fresh", "drop", "long", "recording", "preview", "meter", "writing", "paused", "first", "downloading",
     "file", "file-failed", "history", "history-empty", "history-full", "history-open", "history-link",
     "history-delete", "history-search", "history-none", "clear", "sessions", "session", "session-start",
     "session-stopping", "session-voices", "session-unsaved", "session-done", "session-past", "sessions-empty",
-    "models", "models-search", "models-empty", "models-first", "models-gone",
+    "models", "models-search", "models-empty", "models-first", "models-3", "models-97", "models-gone",
     "hotkeys", "mic", "insertion", "pilot", "sounds", "look", "system", "vad", "help",
-    "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-deaf", "welcome-refused", "welcome-key",
-    "welcome-type", "welcome-drag", "welcome-wait", "welcome-say", "welcome-said", "welcome-order", "welcome-start",
+    "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-heard", "welcome-deaf", "welcome-refused", "welcome-key",
+    "welcome-type", "welcome-drag", "welcome-wait", "welcome-wait-3", "welcome-wait-97", "welcome-stopped", "welcome-say", "welcome-said", "welcome-order", "welcome-start",
     "welcome-end", "welcome-last", "unfinished", "finishing",
 ]
 
@@ -27,12 +27,35 @@ priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
     }
 }
 
+/// Sans hôte, `ui` compte 0,6 fois le corps par signe. Gabarito est plus serrée qu'Inter
+/// (0,47 mesuré sur « Sessions passées ») : à 0,6, un titre déborderait ici et pas à
+/// l'écran. 0,5 garde de la marge ; le reste compte toujours 0,6.
+priv layer Serre(): ui.engine.MeasureTextHost {
+    fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
+        let signs = 0u64
+        for b in text {
+            if b < 128u8 || b >= 192u8 { signs += 1u64 }
+        }
+        signs.to_f32() * size_pt * if face == flash.view.theme.FACE_GABARITO.to_u32() { 0.5 } else { 0.6 }
+    }
+}
+
 priv fn open(name: str, look: str, theme: str, width: f32, height: f32) -> ui.Scene<flash.view.Msg> {
     // 300 dictées dans l'historique : des milliers de nœuds.
     let sc = ui.Scene.open<flash.view.Msg>(8192u64, width, height)
     sc.prefer(.Instant)
     let sh = ui.FakeShell {}
     let _ = sc.step_with(demo(name, look, theme), mut sh, ui.OutlineText {}, draw)
+    sc
+}
+
+/// La même, aux largeurs de `Serre`.
+priv fn measured(name: str, look: str, theme: str, width: f32, height: f32) -> ui.Scene<flash.view.Msg> needs { ui.WindowHost, ui.engine.MeasureTextHost } {
+    let sc = ui.Scene.open<flash.view.Msg>(8192u64, width, height)
+    sc.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let ht = ui.engine.HostText { handle: 7u64, fallback_adv: 6.0, fontset_rev: 0u64 }
+    let _ = sc.step_host_text_measured_with(demo(name, look, theme), mut sh, ht, draw)
     sc
 }
 
@@ -69,8 +92,8 @@ priv fn cut_on_purpose(s: flash.view.Ui, text: str) -> bool {
 }
 
 /// Rien qui déborde ni de texte coupé, pas de tiret cadratin.
-priv fn check(name: str, look: str, theme: str, width: f32, height: f32) -> u64 needs { std.sys.Stdio } {
-    let sc = open(name, look, theme, width, height)
+priv fn check(name: str, look: str, theme: str, width: f32, height: f32) -> u64 needs { std.sys.Stdio, ui.WindowHost, ui.engine.MeasureTextHost } {
+    let sc = measured(name, look, theme, width, height)
     let texts = shown(sc)
     // scène vide
     assert texts.len() >= 2u64
@@ -95,7 +118,7 @@ priv fn check(name: str, look: str, theme: str, width: f32, height: f32) -> u64 
     bad
 }
 
-priv fn every_scene_fits(look: str) needs { std.sys.Stdio } {
+priv fn every_scene_fits(look: str) needs { std.sys.Stdio, ui.WindowHost, ui.engine.MeasureTextHost } {
     let bad = 0u64
     for name in DONE {
         for theme in ["light", "dark"] {
@@ -109,11 +132,11 @@ priv fn every_scene_fits(look: str) needs { std.sys.Stdio } {
 }
 
 test "every_scene_fits_net" {
-    provide { std.sys.Host } { every_scene_fits("net") }
+    provide { std.sys.Host, ui.WindowHost, Serre() } { every_scene_fits("net") }
 }
 
 test "every_scene_fits_contraste" {
-    provide { std.sys.Host } { every_scene_fits("contraste") }
+    provide { std.sys.Host, ui.WindowHost, Serre() } { every_scene_fits("contraste") }
 }
 
 /// Les scènes dont la page reste à porter doivent au moins se dessiner.
@@ -153,13 +176,14 @@ test "a_saved_cahier_opens_in_net" {
         assert flash.view.kit.node_of(sc, "contraste") is .Some(_)
         assert flash.view.kit.node_of(sc, "net") is .None
     }
-    provide { std.sys.Host } { assert check("home", "cahier", "dark", 1040.0, 720.0) == 0u64 }
+    provide { std.sys.Host, ui.WindowHost, Serre() } { assert check("home", "cahier", "dark", 1040.0, 720.0) == 0u64 }
 }
 
-test "five_accents_each_tint_the_voice" {
+test "every_accent_tints_the_voice" {
     let all = flash.view.theme.accents()
-    assert all.len() == 5u64
-    for i in 0..5u64 {
+    // Le jaune, puis les cinq d'avant.
+    assert all.len() == 6u64
+    for i in 0..6u64 {
         let a = flash.view.theme.Theme.new(.Net, true, all[i].id).accent
         for j in 0..i {
             let b = flash.view.theme.Theme.new(.Net, true, all[j].id).accent

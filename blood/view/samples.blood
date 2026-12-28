@@ -9,14 +9,14 @@ const NOW: u64 = 1_000_000
 const TYPING_BLOCKED: str = "Texte copié. Pour qu'il s'écrive tout seul, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité."
 
 /// Les scènes, dans l'ordre.
-pub const SCENES: [str; 62] = [
+pub const SCENES: [str; 68] = [
     "home", "fresh", "drop", "long", "recording", "preview", "meter", "writing", "paused", "first", "downloading",
-    "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-deaf", "welcome-refused", "welcome-key",
-    "welcome-type", "welcome-drag", "welcome-wait", "welcome-say", "welcome-said", "welcome-order", "welcome-start",
+    "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-heard", "welcome-deaf", "welcome-refused", "welcome-key",
+    "welcome-type", "welcome-drag", "welcome-wait", "welcome-wait-3", "welcome-wait-97", "welcome-stopped", "welcome-say", "welcome-said", "welcome-order", "welcome-start",
     "welcome-end", "welcome-last", "unfinished", "finishing", "file", "file-failed", "history", "history-empty", "history-full", "history-open", "history-link",
     "history-delete", "history-search", "history-none", "clear", "sessions", "session", "session-start",
     "session-stopping", "session-voices", "session-unsaved", "session-done", "session-past", "sessions-empty",
-    "models", "models-search", "models-empty", "models-first", "models-gone", "hotkeys", "mic", "insertion", "pilot",
+    "models", "models-search", "models-empty", "models-first", "models-3", "models-97", "models-gone", "hotkeys", "mic", "insertion", "pilot",
     "sounds", "look", "system", "vad",
 ]
 /// La dernière, hors du tableau (sa taille est fixe).
@@ -63,11 +63,19 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
         }
         "welcome-hello" => {
             downloading(mut s)
+            s.probing = true
             s.probe = flash.view.stage.Wave.sample(12u64)
             s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, listening: .Some(NOW) })
         }
+        "welcome-heard" => {
+            downloading(mut s)
+            s.probing = true
+            s.probe = flash.view.stage.Wave.sample(12u64)
+            s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, listening: .Some(NOW), voiced: true })
+        }
         "welcome-deaf" => {
             downloading(mut s)
+            s.probing = true
             s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, listening: .Some(NOW - 9000u64) })
         }
         "welcome-refused" => {
@@ -92,6 +100,20 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
         }
         "welcome-wait" => {
             downloading(mut s)
+            s.welcome = .Some(typed())
+        }
+        // Au tout début, et presque au bout.
+        "welcome-wait-3" => {
+            arrived(mut s, 3u64)
+            s.welcome = .Some(typed())
+        }
+        "welcome-wait-97" => {
+            arrived(mut s, 97u64)
+            s.welcome = .Some(typed())
+        }
+        "welcome-stopped" => {
+            downloading(mut s)
+            s.downloads[0].paused = true
             s.welcome = .Some(typed())
         }
         "welcome-say" => {
@@ -219,6 +241,14 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
             downloading(mut s)
             s.page = .Models
         }
+        "models-3" => {
+            arrived(mut s, 3u64)
+            s.page = .Models
+        }
+        "models-97" => {
+            arrived(mut s, 97u64)
+            s.page = .Models
+        }
         "models-gone" => {
             s.page = .Models
             s.s.model_name = "ggml-large-v3.bin"
@@ -252,6 +282,8 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
         }
         _ => return Option.None
     }
+    // Dans l'app, la page suit le moteur : le micro d'une scène est vraiment ouvert.
+    s.engine = s.state
     Option.Some(move s)
 }
 
@@ -332,6 +364,12 @@ fn downloading(mut s: flash.view.Ui) {
     first(mut s)
     s.setting_up = true
     s.downloads.push(flash.view.Download { id: s.s.model_name.clone(), done: 217_000_000u64, total: 574_000_000u64 })
+}
+
+/// Le même téléchargement, à `pct` %.
+fn arrived(mut s: flash.view.Ui, pct: u64) {
+    downloading(mut s)
+    s.downloads[0].done = s.downloads[0].total / 100u64 * pct
 }
 
 fn typed() -> flash.view.Welcome {
