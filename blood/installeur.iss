@@ -68,11 +68,23 @@ begin
   Result := '';
 end;
 
-// Sans autre page, Inno montre quand même « Prêt à installer » : on passe.
-procedure CurPageChanged(Page: Integer);
+// Sans autre page, Inno montre quand même « Prêt à installer » : on passe. Un clic fait
+// avant que la fenêtre soit là ne compte pas, d'où la minuterie.
+function SetTimer(Wnd, Id, Elapse, Proc: LongWord): LongWord; external 'SetTimer@user32.dll stdcall';
+function KillTimer(Wnd, Id: LongWord): LongWord; external 'KillTimer@user32.dll stdcall';
+
+procedure Tick(Wnd, Msg, Id, Time: LongWord);
 begin
-  if Page = wpReady then
+  if WizardForm.Visible and (WizardForm.CurPageID = wpReady) then begin
+    KillTimer(0, Id);
     WizardForm.NextButton.OnClick(WizardForm.NextButton);
+  end;
+end;
+
+procedure InitializeWizard;
+begin
+  if not WizardSilent then
+    SetTimer(0, 0, 100, CreateCallback(@Tick));
 end;
 
 // Les modèles pèsent 3 Go : ils ne restent pas sans qu'on le dise.
