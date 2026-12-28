@@ -439,3 +439,10 @@ Le bouton Windows donne ZeDriver, depuis GitHub (Alade, 2026-12-28 : « Le bouto
 télécharger renvoie vers le mauvais fichier sur le site »). Il donnait encore Flash STT,
 la dictée seule. L'ancienne adresse, `/telecharger/Flash-STT-Setup-x64.exe`, y renvoie :
 ne la supprime pas, elle a circulé.
+
+**Windows s'installe d'un double-clic** (Alade, 2026-12-28 : « On a pas un
+installateur ? »). `blood/bundle.ps1` finit par `installeur.ps1`, qui fait
+`ZeDriver-<version>-Windows.exe` : c'est lui que donne le site, jamais le `.zip`. Il ne
+pose aucune question, ne demande pas l'administrateur, ferme l'ancienne copie et ouvre la
+nouvelle. `installeur-essai.ps1` l'essaie dans `windows.yml`. Pour une version déjà
+publiée : `gh workflow run windows-installeur.yml -f version=0.4.9`.
