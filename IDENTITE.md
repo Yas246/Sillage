@@ -40,29 +40,28 @@ même chose sans image. L'un ne va jamais sans l'autre.
 - Le site garde « Dis-le, ton ordi le fait. » et dit de l'accord : « Rien ne part sans
   ton feu vert. »
 
-## La marque
+## Le logo
 
-Un Z qui est une route, vue par celui qui conduit : fine au loin, large à ses pieds.
-Elle sort de l'icône à droite, on est déjà dessus. Ses trois traits sont « On va où ».
+**La mascotte est le logo** (Alade, 2026-12-28 : « the mascot should be the logo and the
+favicon »). Elle est sur l'icône de l'app, dans l'onglet du navigateur, et à côté du nom.
 
-Sur une grille de 512 :
-
-- la barre du haut fait 56 d'épaisseur, celle du bas 130 : toujours 1 pour 2,3 ;
-- la tuile est jaune, coins de 112 ; la route est nuit ; les traits sont blancs, bouts ronds ;
-- à 16, 24 et 32 px, un autre dessin, calé sur les pixels, garde les deux traits du bas.
+- La tuile est jaune, coins de 112 sur 512. La mascotte pend à son bord du haut, les yeux
+  ouverts, tournée vers toi. C'est un portrait : elle ne dit rien du micro. Ce qui le dit,
+  c'est elle dans la bande et à côté de l'heure.
+- À 16, 24 et 32 px, un autre dessin, calé sur les pixels : pas de rotule, la tête droite,
+  les yeux plus gros. Ne réduis jamais le grand.
 
 | Fichier (`website/public/marque/`) | Pour |
 |---|---|
-| `icone.svg`, `icone-petite.svg` | l'icône, au-dessus et jusqu'à 32 px |
-| `marque.svg`, `marque-une-couleur.svg` | la route sans tuile ; en une couleur, les traits sont découpés |
+| `logo.svg` | la tuile et le nom, côte à côte : haut de page, présentation. Dès 100 px de large |
+| `icone.svg`, `icone-petite.svg` | la tuile seule, au-dessus et jusqu'à 32 px |
+| `marque.svg`, `marque-une-couleur.svg` | la mascotte sans tuile, à coller contre un bord du haut |
 | `nom.svg` | le nom seul, dès 14 px de haut |
 | `signature.svg` | le nom posé sur la route : fin de film, bas de page, affiche. 200 px de large au moins |
 
-Autour, laisse la hauteur de la barre du haut. Quand la signature touche un bord, la
-route va jusqu'au bord. Tout se refait par `node icons.mjs`, dans `website/`.
-
-L'icône de l'app reste le Z : elle est nette à 16 px, elle porte la première lettre du nom,
-et elle n'a pas d'yeux à fermer. La mascotte, elle, regarderait tout le temps depuis le Dock.
+Le Z du nom reste une route, vue par celui qui conduit : la barre du haut fait 1 quand
+celle du bas fait 2,3. Quand la signature touche un bord, la route va jusqu'au bord. Tout
+se refait par `node icons.mjs`, dans `website/`.
 
 ## La mascotte
 
@@ -79,7 +78,8 @@ la route. C'est par là qu'il entre et qu'il sort.
 
 ### Son regard dit vrai
 
-- **Yeux fermés vers le bas : le micro est fermé.** Jamais autrement, nulle part.
+- **Yeux fermés vers le bas : le micro est fermé.** Jamais autrement, nulle part. Seul le
+  logo garde les yeux ouverts : c'est un portrait.
 - Yeux ouverts : il écoute ou il travaille. Il regarde la route, son travail, ou toi quand
   tu parles et quand il attend ta réponse.
 - Un battement, un clin d'œil ou les yeux en arc du « On y est » durent moins d'une seconde.
@@ -134,8 +134,7 @@ garder d'une image à l'autre. Les yeux partent d'abord, la tête suit 40 ms apr
 | Le film | selon le plan | dans la bande, et à la fin : il descend de la route, un clin d'œil |
 
 À 26 px on voit encore s'il dort ou non, mais plus ce qu'il ressent. Sous 56 px, le dessin
-change tout seul. Il ne vit ni dans l'icône de l'app, ni dans les Réglages, ni dans une liste
-pleine, ni sur une photo. Un seul à la fois ; dans une image de l'app, la bande garde le sien.
+change tout seul. Il ne vit ni dans les Réglages, ni dans une liste pleine, ni sur une photo. Un seul à la fois ; dans une image de l'app, la bande garde le sien.
 
 **Jamais** : les paupières plates ou penchées vers le nez, une bouche, des sourcils, des bras,
 un corps jaune ou d'une autre couleur (sur la nuit : `SUR.nuit`, un liseré jaune), dans le
@@ -218,7 +217,7 @@ musique reste dessous et les trois notes tombent sur les trois traits de la sign
 ## Interdit
 
 - Volant, moteur, compteur, damier, lignes de vitesse, klaxon, flèche de curseur.
-- Un autre visage que celui de la mascotte, ou des yeux sur la marque.
+- Un autre visage que celui de la mascotte, ou des yeux sur le Z.
 - Un vrai panneau de route, l'allure d'une marque de voiture ou d'une compagnie de taxi.
 - Lueur, dégradé, ombre dure, papier, écriture à la main.
 - Déguiser quelqu'un en conducteur, ou imiter un accent par écrit.

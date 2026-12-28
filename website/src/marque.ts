@@ -1,6 +1,6 @@
-// La marque de ZeDriver : un Z qui est une route, vue par celui qui conduit. Large
-// à tes pieds, fine au loin. Tout ce qui la dessine part d'ici : les icônes
-// (`icons.mjs`), la page, le film. Les règles sont dans `IDENTITE.md`.
+// La route de ZeDriver et son nom. Le Z est une route, vue par celui qui conduit : large
+// à tes pieds, fine au loin. Le logo, lui, est la mascotte (`mascotte.ts`, `icons.mjs`).
+// Les règles sont dans `IDENTITE.md`.
 
 export const COULEURS = {
   /** L'app elle-même, et ce qui est déjà parcouru. */
@@ -73,48 +73,6 @@ export const SOL: ReadonlyArray<{ de: Point; a: Point; large: number }> = [
   { de: [170, 355], a: [262, 355], large: 32 },
   { de: [366, 355], a: [548, 355], large: 32 },
 ];
-
-/** À 16 et 32 px : tout tombe sur la grille de 16 (un pixel fait 32 unités). */
-export const PETITE = {
-  route: contour([
-    [96, 96, 8],
-    [384, 96, 20],
-    [384, 172, 10],
-    [262, 256, 4],
-    [640, 256, 0],
-    [640, 416, 0],
-    [64, 416, 34],
-    [64, 276, 20],
-    [244, 160, 4],
-    [96, 160, 8],
-  ]),
-  /** Les traits au sol : x, y, largeur, hauteur. */
-  sol: [
-    [160, 320, 128, 32],
-    [352, 320, 192, 32],
-  ],
-} as const;
-
-/** À 24 px, la même sur sa propre grille : celle de 16 y tomberait entre deux pixels. */
-const PX = 512 / 24;
-export const MOYENNE = {
-  route: contour([
-    [5 * PX, 4 * PX, 6],
-    [18 * PX, 4 * PX, 22],
-    [18 * PX, 7.8 * PX, 10],
-    [12.6 * PX, 12 * PX, 4],
-    [30 * PX, 12 * PX, 0],
-    [30 * PX, 20 * PX, 0],
-    [3 * PX, 20 * PX, 34],
-    [3 * PX, 12.9 * PX, 20],
-    [11.6 * PX, 7 * PX, 4],
-    [5 * PX, 7 * PX, 6],
-  ]),
-  sol: [
-    [7 * PX, 15 * PX, 6 * PX, 2 * PX],
-    [16 * PX, 15 * PX, 9 * PX, 2 * PX],
-  ],
-} as const;
 
 /** Le nom, en Gabarito 900 (OFL), 1000 unités par cadratin, ligne de base à 0. */
 export const NOM = {

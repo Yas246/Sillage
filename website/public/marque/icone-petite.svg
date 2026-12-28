@@ -2,6 +2,6 @@
   <clipPath id="tuile"><rect width="512" height="512" rx="112"/></clipPath>
   <g clip-path="url(#tuile)">
     <rect width="512" height="512" fill="#ffc91f"/>
-    <path d="M96 104A8 8 0 0 1 104 96L364 96A20 20 0 0 1 384 116L384 166.7A10 10 0 0 1 379.7 175L272.6 248.7A4 4 0 0 0 274.9 256L640 256L640 416L98 416A34 34 0 0 1 64 382L64 286.9A20 20 0 0 1 73.2 270.1L232.6 167.4A4 4 0 0 0 230.4 160L104 160A8 8 0 0 1 96 152Z" fill="#161b4d"/><g fill="#ffffff"><path d="M160 320h128v32h-128Z"/><path d="M352 320h192v32h-192Z"/></g>
+    <g transform="scale(16)"><path d="M14 0h4v8h-4ZM6 7H26Q31 7 31 12L28.45 22Q26.95 27 23.45 27H8.55Q5.050000000000001 27 3.5500000000000003 22L1 12Q1 7 6 7Z" fill="#161b4d"/><path d="M4 17a6 6 0 1 0 12 0a6 6 0 1 0 -12 0ZM16 17a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z" fill="#ffffff"/><path d="M6.9 16.5a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0ZM18.9 16.5a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0Z" fill="#161b4d"/><path d="M11 14h2v2h-2ZM23 14h2v2h-2Z" fill="#ffffff"/></g>
   </g>
 </svg>
