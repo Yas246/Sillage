@@ -24,7 +24,7 @@ test "windows_counts_down_from_the_top" {
     assert at_edge(screen_down(), "top-left", size, MARGIN, INSET) == (16.0f32, 20.0f32)
     assert at_edge(screen_down(), "bottom-center", size, MARGIN, INSET) == (460.0f32, 744.0f32)
     let (x, y) = pointer_place(screen_down(), (100.0, 200.0))
-    assert x == 86.0 && y == 187.0
+    assert x == 74.0 && y == 174.0
 }
 
 test "a_second_screen_keeps_its_own_corner" {
@@ -36,9 +36,9 @@ test "a_second_screen_keeps_its_own_corner" {
 test "the_note_hangs_top_right_and_the_pointer_touches_its_target" {
     let note = at_edge(screen(), "top-right", (396.0, 320.0), NOTE_MARGIN, 0.0)
     assert note == (1044.0f32, 550.0f32)
-    // La pointe est à (14, 13) dans la fenêtre de 52 points.
+    // Le milieu du disque est au milieu de sa fenêtre de 52 points.
     let (x, y) = pointer_place(screen(), (100.0, 200.0))
-    assert x == 86.0 && y == 900.0 - (200.0 - 13.0) - 52.0
+    assert x == 74.0 && y == 900.0 - (200.0 - 26.0) - 52.0
 }
 
 test "he_looks_where_the_hand_goes" {

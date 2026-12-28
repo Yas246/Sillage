@@ -87,6 +87,16 @@ fn mesures(look: flash.view.theme.Style) -> Mesures {
     }
 }
 
+/// Ce qui se pose à côté d'elle (la note, la durée d'une session) est de sa famille : son
+/// fond, son coin, et son bord, au repos ou quand elle attend ton feu vert.
+pub fn carte(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, sombre: bool, coin: f32, attend: bool) -> ui.StyleId {
+    let (m, t) = (mesures(look), flash.view.theme.bande(look, sombre))
+    v.style(ui.Style {
+        bg: .Some(t.plaque), radius: std.num.min<f32>(m.r, coin), clip_children: true,
+        border_w: if attend { m.fort } else { m.bord }, border: .Some(if attend { t.arret } else { t.bord }),
+    })
+}
+
 /// Les coins coupés de l'arrêt.
 const COUPE: f32 = 15.0
 

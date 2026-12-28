@@ -80,7 +80,6 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.hud.system_dark = app.dark
     app.hud.look = flash.view.theme.Style.from_id(s.look)
     app.hud.meter_bar = s.meter_style == "bar"
-    app.pill.accent = s.accent.clone()
     app.pill.theme = s.theme.clone()
     app.pill.system_dark = app.dark
     app.pill.look = app.hud.look
@@ -88,11 +87,9 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.guide.theme = s.theme.clone()
     app.guide.system_dark = app.dark
     app.guide.look = app.hud.look
-    app.mark.accent = s.accent.clone()
     app.mark.theme = s.theme.clone()
     app.mark.system_dark = app.dark
     app.mark.look = app.hud.look
-    app.note.accent = s.accent.clone()
     app.note.theme = s.theme.clone()
     app.note.system_dark = app.dark
     app.note.look = app.hud.look

@@ -48,29 +48,11 @@ pub fn spoken(s: Hud) -> str {
     }
 }
 
-/// Dans Net, la bande est toujours sombre : un instrument, pas une page.
-fn palette(look: flash.view.theme.Style, dark: bool, accent: str) -> flash.view.theme.Theme {
-    flash.view.theme.Theme.new(look, dark || look == flash.view.theme.Style.Net, accent)
-}
-
-/// Le fond est plein et le bord tranche avec lui : la pastille se lit sur tout.
-fn strip(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, h: f32) -> ui.StyleId {
-    let (radius, edge, line): (f32, f32, ui.Color) = match t.style {
-        .Net => (std.f32.round(h / 3.0), t.edge, flash.view.theme.over(t.surface, t.ink, 0.18))
-        .Contraste => (t.radius, t.edge, t.ink)
-    }
-    v.style(ui.Style {
-        bg: .Some(t.surface), radius, border_w: edge, border: .Some(line), clip_children: true,
-        shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
-    })
-}
-
 // ---------------------------------------------------------------- session
 
 /// La session en cours : le point rouge de l'enregistrement, et sa durée.
 pub struct Pill {
     pub seconds: u64 = 0
-    pub accent: str = "blue"
     pub theme: str = "system"
     pub system_dark: bool = true
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
@@ -98,15 +80,15 @@ pub fn pill(mut v: ui.View<flash.view.Msg>, s: Pill) {
 }
 
 pub fn tag(mut v: ui.View<flash.view.Msg>, key: str, s: Pill, dark: bool) {
-    let t = palette(s.look, dark, s.accent)
+    let t = flash.view.theme.bande(s.look, dark)
     let time = clock(s.seconds)
-    let font = t.strong()
+    let font = flash.view.theme.Theme.new(s.look, true, "blue").strong()
     let w = std.f32.ceil(v.measure_text(time, font)) + 1.0
-    let st = strip(mut v, t, 34.0)
-    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 34.0 }, style: st, gap: 8.0, align: .Center, pad: ui.Insets { left: 13.0, top: 0.0, right: 15.0, bottom: 0.0 } }) { mut v =>
-        let red = v.style(ui.Style { bg: .Some(t.alert), radius: 4.5 })
+    let st = flash.view.bande.carte(mut v, s.look, dark, 17.0, false)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 34.0 }, style: st, gap: 8.0, align: .Center, pad: ui.Insets { left: 14.0, top: 0.0, right: 16.0, bottom: 0.0 } }) { mut v =>
+        let red = v.style(ui.Style { bg: .Some(t.alerte), radius: 4.5 })
         v.rect("dot", ui.Box { w: .Fixed { pt: 9.0 }, h: .Fixed { pt: 9.0 }, style: red })
-        let ink = v.style(ui.Style { font, color: .Some(t.ink) })
+        let ink = v.style(ui.Style { font, color: .Some(t.encre) })
         v.text_box("clock", time, .Fixed { pt: w }, .Fixed { pt: font.line_height }, ink)
     }
     v.describe_click_label("Session en cours, $time")
@@ -205,23 +187,23 @@ pub fn view(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, dark: 
     let back = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(if dark { 0x1B1F23u32 } else { 0xE3E8EBu32 }, 1.0)) })
     let all = states(look)
     let (width, _) = flash.view.overlay.SIZE
-    let t = flash.view.theme.Theme.new(look, dark, "blue")
+    let theme = if dark { "dark" } else { "light" }
     let par = 9u64
     v.row("board", ui.Box { h: .Fill, style: back }) { mut v =>
         for k in 0..3u64 {
             v.col_ix(k, ui.Box { w: .Fixed { pt: width }, h: .Fill }) { mut v =>
                 for i in (k * par)..std.num.min<u64>((k + 1u64) * par, all.len()) {
                     let h = all[i].clone().hud
-                    h.theme = if dark { "dark" } else { "light" }
+                    h.theme = theme.clone()
                     v.stack_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: if look == .Net { 160.0 } else { 178.0 } }, style: v.style(ui.Style { clip_children: true }) }) { mut v => flash.view.overlay.hud(mut v, h, 0u64) }
                 }
                 if k == 2u64 {
                     v.row("pills", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 60.0 }, gap: 24.0, align: .Center, justify: .Center }) { mut v =>
-                        flash.view.pointer.hand(mut v, "pointer", t)
+                        flash.view.pointer.hand(mut v, "pointer", flash.view.pointer.Mark { look, theme: theme.clone() })
                         flash.view.overlay.tag(mut v, "a", flash.view.overlay.Pill { seconds: 754u64, look }, dark)
                         flash.view.overlay.tag(mut v, "b", flash.view.overlay.Pill { seconds: 3725u64, look }, dark)
                     }
-                    flash.view.pointer.page(mut v, "answer", t, "Léa propose une randonnée sur la côte en juin et demande si tu viens. Kate dit que le client aime la direction, mais veut plus de couleurs et une animation plus variée. Elle attend une nouvelle version au plus vite.")
+                    flash.view.pointer.page(mut v, "answer", flash.view.pointer.Mark { look, theme: theme.clone(), said: "Léa propose une randonnée sur la côte en juin et demande si tu viens. Kate dit que le client aime la direction, mais veut plus de couleurs et une animation plus variée. Elle attend une nouvelle version au plus vite." })
                 }
             }
         }

@@ -58,7 +58,7 @@ pub fn guide_place(screen: Screen, frame: [f64; 4]) -> (f32, f32) {
     from_top(screen, x, y, h)
 }
 
-/// La fenêtre du curseur pour que sa pointe soit en `at` (points depuis le
+/// La fenêtre de la main pour que son disque soit posé en `at` (points depuis le
 /// haut de l'écran).
 pub fn pointer_place(screen: Screen, at: (f64, f64)) -> (f32, f32) {
     let (x, y) = flash.view.pointer.origin(at)

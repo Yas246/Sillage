@@ -1,6 +1,6 @@
-/// La main de celui qui pilote : un curseur à lui, qui va vers ce qu'il touche
+/// La main de celui qui pilote : un disque à lui, qui va vers ce qu'il touche
 /// avant de le toucher, et une note pour une réponse trop longue pour la bande.
-/// Comme la bande, ils laissent passer les clics.
+/// Tous deux ont les couleurs de la bande, et laissent passer les clics comme elle.
 ///
 /// L'app ouvre deux fenêtres `OverlayHud { ignores_mouse: true }` : `pointer`
 /// (`SIZE`) qu'elle déplace avec `glide` et `origin`, et `note` (`NOTE`) posée
@@ -8,8 +8,8 @@
 namespace flash.view.pointer
 
 pub const SIZE: (f32, f32) = (52.0, 52.0)
-/// La pointe du curseur dans sa petite fenêtre.
-pub const TIP: (f32, f32) = (14.0, 13.0)
+/// Le point touché, au milieu du disque, dans sa petite fenêtre.
+pub const TOUCHE: (f32, f32) = (26.0, 26.0)
 pub const NOTE: (f32, f32) = (396.0, 320.0)
 pub const EDGE: f32 = 18.0
 /// L'écran d'un petit portable.
@@ -18,7 +18,6 @@ const ECRAN: (f32, f32) = (1440.0, 900.0)
 pub const STEPS: u32 = 12
 
 pub struct Mark {
-    pub accent: str = "blue"
     pub theme: str = "system"
     pub system_dark: bool = true
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
@@ -33,11 +32,9 @@ pub fn Mark.new() -> Mark {
     Mark {}
 }
 
-pub fn Mark.palette(s: Mark) -> flash.view.theme.Theme {
-    flash.view.theme.Theme.new(s.look, flash.view.theme.is_dark(s.theme, s.system_dark), s.accent)
-}
+fn Mark.sombre(s: Mark) -> bool { flash.view.theme.is_dark(s.theme, s.system_dark) }
 
-/// Où est la pointe au pas `step` (de 0 à `STEPS`) : elle part vite et se pose
+/// Où est la main au pas `step` (de 0 à `STEPS`) : elle part vite et se pose
 /// doucement.
 pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
     let (fx, fy) = from
@@ -47,27 +44,31 @@ pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
     (fx + (tx - fx) * t, fy + (ty - fy) * t)
 }
 
-/// Le coin haut gauche de la fenêtre pour que la pointe soit en `at`.
+/// Le coin haut gauche de la fenêtre pour que le disque soit posé en `at`.
 pub fn origin(at: (f64, f64)) -> (f32, f32) {
     let (x, y) = at
-    (x.to_f32() - TIP.0, y.to_f32() - TIP.1)
+    (x.to_f32() - TOUCHE.0, y.to_f32() - TOUCHE.1)
 }
 
-/// La fenêtre du curseur.
+/// La fenêtre de la main.
 pub fn pointer(mut v: ui.View<flash.view.Msg>, s: Mark) {
-    hand(mut v, "pointer", s.palette())
+    hand(mut v, "pointer", s)
 }
 
-/// Le curseur, dans une boîte de `SIZE`. Le fond et le trait tranchent
-/// l'un avec l'autre : il se voit sur tout.
-pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme) {
-    v.col(key, ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 }, pad: ui.Insets { left: TIP.0 - 6.0, top: TIP.1 - 5.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-        let st = v.style(ui.Style {
-            bg: .Some(t.accent), radius: 16.0, border_w: 2.0, border: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
-            shadow_blur: 8.0, shadow_dy: 2.0, shadow_alpha: 0.35,
-        })
-        v.col("dot", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, style: st, align: .Center, justify: .Center }) { mut v =>
-            flash.view.kit.glyph(mut v, "glyph", flash.view.icons.PILOT, 20.0, t.on_accent)
+/// La main, dans une boîte de `SIZE` : un disque cerné, comme dans le film, sans flèche. Le
+/// cerne et son bord tranchent l'un avec l'autre : elle se voit sur du blanc, sur du noir et
+/// sur une page chargée.
+pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
+    let t = flash.view.theme.bande(s.look, s.sombre())
+    // Le disque, son bord et son cœur.
+    let (d, bord, coeur): (f32, f32, f32) = match s.look {
+        .Net => (28.0, 1.5, 16.0)
+        .Contraste => (34.0, 3.0, 22.0)
+    }
+    v.row(key, ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 }, align: .Center, justify: .Center }) { mut v =>
+        let cerne = v.style(ui.Style { bg: .Some(t.plaque), radius: d / 2.0, border_w: bord, border: .Some(t.encre) })
+        v.row("dot", ui.Box { w: .Fixed { pt: d }, h: .Fixed { pt: d }, style: cerne, align: .Center, justify: .Center }) { mut v =>
+            v.rect("coeur", ui.Box { w: .Fixed { pt: coeur }, h: .Fixed { pt: coeur }, style: v.style(ui.Style { bg: .Some(t.fait), radius: coeur / 2.0 }) })
         }
     }
 }
@@ -130,20 +131,11 @@ pub fn note_taille(s: Mark) -> (f32, f32) {
 
 /// La fenêtre de la note.
 pub fn note(mut v: ui.View<flash.view.Msg>, s: Mark) {
-    if s.entier { whole(mut v, "page", s) } else { page(mut v, "page", s.palette(), s.said) }
-}
-
-fn sheet(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme) -> ui.StyleId {
-    v.style(ui.Style {
-        bg: .Some(t.surface), radius: std.num.max<f32>(t.radius, 3.0),
-        border_w: std.num.max<f32>(t.edge, 1.0), border: .Some(t.line),
-        shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
-    })
+    if s.entier { whole(mut v, "page", s) } else { page(mut v, "page", s) }
 }
 
 /// Le texte entier d'un accord, posé comme `note_taille` l'a prévu, à droite de sa fenêtre.
 pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
-    let t = s.palette()
     let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
     let all = flash.view.kit.lignes_sures(s.said, p.font.size_pt, p.large)
     let place = p.lignes * p.colonnes
@@ -155,8 +147,8 @@ pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let colonnes = std.num.max<u64>((all.len() + p.lignes - 1u64) / p.lignes, 1u64)
     let c = colonnes.to_f32()
     let width = p.large * c + ENTRE * (c - 1.0) + BORD.0 * 2.0
-    let st = sheet(mut v, t)
-    let ink = v.style(ui.Style { font: p.font, color: .Some(t.ink) })
+    let st = flash.view.bande.carte(mut v, s.look, s.sombre(), 18.0, true)
+    let ink = v.style(ui.Style { font: p.font, color: .Some(flash.view.theme.bande(s.look, s.sombre()).encre) })
     v.row(key, ui.Box { h: .Fill, justify: .End, align: .Start, pad: ui.Insets.all(EDGE) }) { mut v =>
         v.row("note", ui.Box { w: .Fixed { pt: width }, style: st, gap: ENTRE, align: .Start, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
             for k in 0..colonnes {
@@ -172,12 +164,13 @@ pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
 }
 
 /// La note : au plus dix lignes, dans la largeur de `NOTE`.
-pub fn page(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, said: str) {
+pub fn page(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let width = NOTE.0 - EDGE * 2.0
     v.col(key, ui.Box { w: .Fixed { pt: NOTE.0 }, pad: ui.Insets.all(EDGE) }) { mut v =>
-        let st = sheet(mut v, t)
+        let st = flash.view.bande.carte(mut v, s.look, s.sombre(), 18.0, false)
+        let font = flash.view.theme.Theme.new(s.look, true, "blue").label()
         v.col("note", ui.Box { w: .Fixed { pt: width }, style: st, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
-            flash.view.kit.clamp(mut v, "said", said, t.label(), t.ink, width - BORD.0 * 2.0, 10u64)
+            flash.view.kit.clamp(mut v, "said", s.said, font, flash.view.theme.bande(s.look, s.sombre()).encre, width - BORD.0 * 2.0, 10u64)
         }
         v.describe_live_polite()
     }
