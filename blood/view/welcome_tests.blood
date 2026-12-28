@@ -208,9 +208,9 @@ test "a_refused_microphone_is_named_and_recovers" {
 /// battre la page que pour le test des réglages.
 test "a_voice_moves_the_introduction_past_the_microphone" {
     let s = demo("welcome-mic", "net", "light")
-    assert at_step(s, .Mic) && !s.listens()
+    assert at_step(s, .Mic) && !s.micro()
     let _ = flash.view.update(mut s, .Welcome(.Listen))
-    assert s.listens()
+    assert s.micro()
     for _ in 0..40 {
         let _ = flash.view.update(mut s, .ProbeLevel(0.05))
         let _ = flash.view.update(mut s, .Beat)
@@ -219,7 +219,7 @@ test "a_voice_moves_the_introduction_past_the_microphone" {
     s.tick_welcome()
     assert at_step(s, .Key)
     // Le micro se referme avec l'étape.
-    assert !s.listens()
+    assert !s.micro()
 }
 
 /// Le fichier demandé, s'il y en a un.

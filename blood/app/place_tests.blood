@@ -41,6 +41,20 @@ test "the_note_hangs_top_right_and_the_pointer_touches_its_target" {
     assert x == 86.0 && y == 900.0 - (200.0 - 13.0) - 52.0
 }
 
+test "he_looks_where_the_hand_goes" {
+    let size = flash.view.overlay.SIZE
+    let eyes: (f32, f32) = (55.0, 44.0)
+    // La bande en bas au centre : ce qui est plus haut à l'écran est au-dessus de ses yeux.
+    let band = at_edge(screen(), "bottom-center", size, MARGIN, INSET)
+    let (dx, dy) = from_eyes(screen(), band, eyes, (100.0, 200.0))
+    assert dx == 100.0 - band.0 - 55.0 && dy == 200.0 - (900.0 - 20.0 - size.1) - 44.0
+    assert dx < 0.0 && dy < 0.0
+    // Pareil sur Windows, qui compte depuis le haut.
+    let band = at_edge(screen_down(), "top-left", size, MARGIN, INSET)
+    let (dx, dy) = from_eyes(screen_down(), band, eyes, (171.0, 264.0))
+    assert dx == 100.0 && dy == 200.0
+}
+
 test "the_guide_sits_under_the_settings_window" {
     let (x, y) = guide_place(screen(), [200.0, 100.0, 700.0, 500.0])
     let gap = GUIDE_GAP - flash.view.guide.EDGE

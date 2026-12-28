@@ -121,6 +121,11 @@ pub struct Ui {
     pub page: Page = Page.Home
     pub tab: Tab = Tab.Dictate
     pub state: flash.core.SystemState = flash.core.SystemState.Idle
+    /// Ce que le moteur fait vraiment : `state`, lui, ne clignote pas entre deux
+    /// phrases d'une conversation, alors que le micro s'y ferme.
+    pub engine: flash.core.SystemState = flash.core.SystemState.Idle
+    /// Celui qui pilote travaille.
+    pub working: bool = false
     pub preview: str = ""
     /// Une conversation est ouverte (Mac).
     pub talking: bool = false
@@ -582,11 +587,18 @@ pub fn Ui.open_tab(mut ui: Ui, tab: Tab) {
     }
 }
 
-/// Un micro est ouvert et sa voix se dessine : l'app fait battre `beat`. Lu
-/// ici et nulle part ailleurs. Quand l'app tenait son propre état, le micro de
-/// l'introduction s'ouvrait sans battement : la voix arrivait, rien ne bougeait.
-pub fn Ui.listens(ui: Ui) -> bool {
-    ui.state == .Recording || ui.state == .Session || ui.probing
+/// Le micro est ouvert, pour de vrai. Lu ici et nulle part ailleurs : la bande,
+/// l'icône près de l'horloge, l'accueil et l'horloge de la voix (`beat`). Quand
+/// l'app tenait son propre état, le micro de l'introduction s'ouvrait sans
+/// battement : la voix arrivait, rien ne bougeait.
+pub fn Ui.micro(ui: Ui) -> bool {
+    ui.engine == .Recording || ui.engine == .Session || ui.probing
+}
+
+/// Il est réveillé : une conversation est ouverte, ou quelque chose tourne. Entre
+/// deux phrases le micro est fermé, et lui ne dort pas.
+pub fn Ui.eveil(ui: Ui) -> bool {
+    ui.micro() || ui.talking || ui.engine == .Transcribing || ui.working
 }
 
 pub fn Ui.leave_mic_test(mut ui: Ui) {
@@ -762,7 +774,7 @@ pub fn Ui.tick(mut ui: Ui, today: flash.core.Local, can_type: bool) {
 /// Toutes les 50 ms, comme l'horloge de l'app Rust : la page et la bande
 /// écrivent la voix, et le test du micro aussi.
 pub fn Ui.beat(mut ui: Ui) {
-    let live = ui.state == .Recording || ui.state == .Session
+    let live = ui.engine == .Recording || ui.engine == .Session
     if live {
         ui.quiet = match ui.level {
             .Some(v) => v,
@@ -944,6 +956,7 @@ fn Ui.receive(mut ui: Ui, move msg: Msg) {
         .EngineState { state, talking } => {
             if state == .Recording { ui.preview = "" }
             ui.talking = talking
+            ui.engine = state
             // Entre deux phrases, le micro se rouvre : la page ne clignote pas.
             let between = talking && (state == .Idle || state == .Transcribing)
             ui.state = if between { flash.core.SystemState.Recording } else { state }

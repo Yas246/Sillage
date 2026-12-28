@@ -1234,6 +1234,7 @@ priv fn until_done(pilot: Pilot, yes: bool) -> Vec<str> needs { std.sys.Clock } 
     for _ in 0..1800 {
         let .Some(event) = pilot.wait_event(100_000_000) else { continue }
         match event {
+            .Compris(s) => seen.push("compris $s"),
             .Step(s) => seen.push("étape $s"),
             .Confirm(s) => {
                 seen.push("accord $s")

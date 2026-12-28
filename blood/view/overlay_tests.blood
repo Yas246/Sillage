@@ -1,7 +1,7 @@
 namespace flash.view.overlay.tests
 
 priv fn draw(h: flash.view.overlay.Hud, mut v: ui.View<flash.view.Msg>) {
-    flash.view.overlay.hud(mut v, h)
+    flash.view.overlay.hud(mut v, h, 0u64)
 }
 
 priv fn drawn(h: flash.view.overlay.Hud) -> ui.Scene<flash.view.Msg> {

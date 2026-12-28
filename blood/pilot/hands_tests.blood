@@ -25,6 +25,7 @@ priv fn Bench.said(b: Bench) -> Vec<str> {
     loop {
         match b.events.try_recv() {
             .Ok(event) => all.push(match event {
+                .Compris(s) => "compris $s",
                 .Step(s) => "étape $s",
                 .Confirm(s) => "accord $s",
                 .Point(x, y) => "main",

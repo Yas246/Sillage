@@ -8,6 +8,9 @@ namespace flash.pilot
 
 @derive(Eq)
 pub enum PilotEvent {
+    /// La demande telle qu'il la comprend, entière. Une seconde fois si elle est
+    /// réécrite : « non, plutôt quinze minutes » devient la demande corrigée.
+    Compris(str),
     /// Ce qui est en train de se faire.
     Step(str),
     /// Attend l'accord de la personne pour ceci.
@@ -1219,9 +1222,11 @@ priv fn rest(move slot: Option<flash.pilot.local.Server>) needs { std.sys.Proces
     }
 }
 
-/// `request` ressort complétée : c'est elle qu'on garde en mémoire.
-priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str, before: str) -> str needs { Desk, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+/// `request` ressort complétée : c'est elle qu'on garde en mémoire. `led` : son
+/// début est déjà fait, elle n'est plus entière.
+priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str, before: str, led: bool) -> str needs { Desk, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let .Some(whole) = flash.pilot.local.meant(server, request, before)? else { fail flash.mac.Failed { why: NOT_ASKED } }
+    if !led && whole != request { p.hands.tell(.Compris(whole.clone())) }
     request = move whole
     provide { Real(p.hands) } { flash.pilot.local.run(server, request)? }
 }
@@ -1268,7 +1273,7 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
     p.hands.learn_apps()
     p.hands.mind_the_mouse()
     let trimmed = flash.core.text.trim(asked)
-    p.hands.tell(.Step("J'ai compris : « $trimmed »"))
+    p.hands.tell(.Compris(move trimmed))
     let started = std.sys.Clock.now()
     let before = p.before()
     let request = asked.clone()
@@ -1296,7 +1301,7 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
         .Local => match loaded(p, move slot) {
             .Ok(server) => {
                 let held = move server
-                let done: std.Result<str, str> = match try think_here(p, held, mut request, before) {
+                let done: std.Result<str, str> = match try think_here(p, held, mut request, before, !first.is_empty()) {
                     .Ok(said) => .Ok(said.clone()),
                     .Err(e) => .Err(e.why.clone()),
                 }

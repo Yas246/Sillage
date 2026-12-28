@@ -8,6 +8,7 @@ pub const IN_BAND: u64 = 110
 /// Ce que fait celui qui pilote reste affiché au plus ce temps (ms).
 pub const WORKING_MS: u64 = 90_000
 
+
 /// Ce que la conversation voit du reste, au moment de décider.
 @derive(Copy)
 pub struct Around {
@@ -39,10 +40,17 @@ pub enum Act {
     /// La conversation est finie : la bande, la main et la note se rangent.
     /// Vrai : un micro demandé n'a pas encore été annoncé par le moteur.
     Closed(bool)
-    /// Message dans la bande, pendant `ms`.
-    Show { what: str, how: str, bad: bool, ms: u64 }
-    /// En cours, fini : chacun son signe dans la bande.
-    Mood { calm: bool, done: bool }
+    /// Ce que dit la bande, pendant `ms` (`flash.view.overlay.Hud`).
+    Show { moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64 }
+    /// La demande comprise, entière : une nouvelle route.
+    Route(str)
+    /// Étapes finies.
+    Etapes(u64)
+    /// Comment répondre, quand ce n'est pas en le disant.
+    Reponse(str)
+    /// Ce qui attend son tour, et combien d'autres après.
+    Suite { texte: str, autres: u64 }
+    /// Ce que la personne disait est traité : ses mots ne sont plus à l'écran.
     ClearPreview
     Point(f64, f64)
     /// Ranger la note après ce délai.
@@ -71,6 +79,15 @@ pub struct Conversation {
     pub held: bool = false
     /// La dictée en cours a été ouverte par un appui gardé.
     pub pushing: bool = false
+    /// Étapes finies de la demande en cours, et s'il y en a une qui se fait.
+    priv steps: u64 = 0
+    priv doing: bool = false
+    /// La file telle que la bande la montre.
+    priv queued: str = ""
+    priv behind: u64 = 0
+    /// Ce qui attend est une correction, pas la suite : elle part dès que ce qui
+    /// se fait s'est arrêté.
+    priv correcting: bool = false
 }
 
 pub fn Conversation.new() -> Conversation {
@@ -81,6 +98,9 @@ pub fn Conversation.on(c: Conversation) -> bool { c.talk.on() }
 
 /// Ouvre la conversation : on écoute jusqu'à ce qu'elle soit finie.
 pub fn Conversation.open(mut c: Conversation, around: Around) -> Vec<Act> needs { std.sys.Clock } {
+    c.correcting = false
+    c.queued = ""
+    c.behind = 0
     let out: Vec<Act> = [.Forget]
     let turn = c.talk.open()
     out.push(.Play(.Start))
@@ -88,6 +108,22 @@ pub fn Conversation.open(mut c: Conversation, around: Around) -> Vec<Act> needs 
     // Un micro oublié se ferme tout seul.
     out.push(.WatchTalk(turn))
     out
+}
+
+/// Ce qui attend son tour, dit seulement quand cela change.
+priv fn Conversation.tell_queue(mut c: Conversation, mut out: Vec<Act>) {
+    let (first, more): (str, u64) = if c.correcting { ("", 0) } else { c.talk.queue() }
+    if first == c.queued && more == c.behind { return }
+    c.queued = first.clone()
+    c.behind = more
+    out.push(.Suite { texte: move first, autres: more })
+}
+
+/// Une demande comprise : une nouvelle route, rien de fait encore.
+priv fn Conversation.understood(mut c: Conversation, what: str) -> Vec<Act> {
+    c.steps = 0
+    c.doing = false
+    [.Route(what.clone()), says(.Compris, "", what, WORKING_MS)]
 }
 
 /// Rouvre le micro pour la phrase suivante, si la conversation dure encore.
@@ -130,6 +166,7 @@ pub fn Conversation.ask(c: Conversation, around: Around) -> Vec<Act> {
 pub fn Conversation.next(mut c: Conversation, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if around.running { return out }
+    c.correcting = false
     if c.talk.next() is .Some(request) { out.push(.Start(request.clone())) }
     out
 }
@@ -158,12 +195,14 @@ pub fn Conversation.heard(mut c: Conversation, text: str, began: u64, around: Ar
         .Instead(request) => {
             c.talk.clear()
             c.talk.later(request)
+            c.correcting = true
             out.push(.Answer(false))
         }
         .Rather(request) => {
             // Ce qui se fait s'arrête ; sa fin lance la correction.
             c.talk.clear()
             c.talk.later(request)
+            c.correcting = true
             out.push(.StopPilot)
         }
         .Ask(request) => {
@@ -186,35 +225,24 @@ pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around:
     // Ce qui vient de partir se fait déjà.
     let running = busy || out.any { a => a is .Start(_) }
     match said {
-        // Ce qui attend son tour se dit, sinon on répète.
-        .Then(what) => {
-            out.push(.Show { what: "", how: "Ensuite : « $what »", bad: true, ms: WORKING_MS })
-            out.push(.Mood { calm: true, done: false })
-        }
-        .Rather(what) => {
-            out.push(.Show { what: "", how: "Je corrige : « $what »", bad: true, ms: WORKING_MS })
-            out.push(.Mood { calm: true, done: false })
-        }
         // Tout de suite, avant que celui qui pilote ne démarre.
         .Ask(what) => if running {
-            out.push(.Show { what: "", how: "J'ai compris : « $what »", bad: true, ms: WORKING_MS })
-            out.push(.Mood { calm: true, done: false })
+            for a in move c.understood(what) { out.push(move a) }
         }
+        .Rather(what) => out.push(says(.Corrige, "", what, WORKING_MS))
+        .Instead(what) => out.push(says(.Corrige, "", what, WORKING_MS))
         .Nothing => if !busy && !around.waiting {
             let trimmed = flash.core.text.trim(request)
-            let why = if trimmed.is_empty() {
-                "Je n'ai pas bien entendu, redis-le."
+            out.push(if trimmed.is_empty() {
+                says(.Pardon, "", "J'ai mal entendu, redis-le.", 4000)
             } else {
-                "J'ai entendu « $trimmed », je n'ai rien fait. Dis-moi quoi faire en une phrase."
-            }
-            out.push(.Show { what: "", how: move why, bad: true, ms: 4000 })
-        } else if busy && !around.waiting && flash.core.text.words(request).len() > 1 {
-            // Sans rien dire, on croirait qu'il n'a pas entendu.
-            out.push(.Show { what: "", how: "Je finis d'abord. J'ai entendu « ${flash.core.text.trim(request)} » : redis-le après.", bad: true, ms: WORKING_MS })
-            out.push(.Mood { calm: true, done: false })
+                says(.Pardon, "Je n'ai pas bougé.", "J'ai entendu « $trimmed ». Dis-moi quoi faire en une phrase.", 4000)
+            })
         }
         _ => {}
     }
+    // Ce qui attend son tour se dit, sinon on répète.
+    c.tell_queue(mut out)
     out.push(.ClearPreview)
     move out
 }
@@ -248,7 +276,7 @@ pub fn Conversation.pilot_key(mut c: Conversation, around: Around) -> Vec<Act> n
     } else if around.state == .Recording {
         out.push(.StopRecording)
     } else if around.state != .Idle {
-        out.push(flash_line("Pas maintenant", "ZeDriver est en pause ou occupé", false))
+        out.push(says(.Pause, "Pas maintenant.", "ZeDriver est en pause ou occupé.", 3500))
     } else if !around.obeyed {
         return c.open(around)
     }
@@ -289,9 +317,13 @@ pub fn Conversation.escape(mut c: Conversation, on: bool) -> bool {
     on || c.talk.on()
 }
 
+pub fn says(moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64) -> Act {
+    .Show { moment, haut: haut.clone(), texte: texte.clone(), ms }
+}
+
 /// Message bref : 3,5 s, plus long pour lire un problème.
 pub fn flash_line(what: str, how: str, bad: bool) -> Act {
-    .Show { what: what.clone(), how: how.clone(), bad, ms: if bad { 5000 } else { 3500 } }
+    says(if bad { .Bloque } else { .Arrive }, what, how, if bad { 5000 } else { 3500 })
 }
 
 /// Un raccourci qui parle ou dicte, au moment où il change.
@@ -347,7 +379,7 @@ pub fn Conversation.dictation_key(mut c: Conversation, key: Press, around: Aroun
         // Cet appui a déjà servi à un ordre.
     } else if around.state == .Paused {
         out.push(.Play(.Reject))
-        out.push(flash_line("En pause", "${key.pause_keys} pour reprendre", false))
+        out.push(says(.Pause, "", "${key.pause_keys} pour reprendre", 3500))
     } else if key.mode != .PushToTalk {
         out.push(.Toggle)
     } else {
@@ -371,11 +403,11 @@ pub fn length(text: str) -> u64 {
 priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
     out.push(.Play(.Done))
     if length(said) <= IN_BAND {
-        out.push(.Show { what: "", how: said.clone(), bad: true, ms: 6000 })
+        out.push(says(.Arrive, "", said, 6000))
         return
     }
     out.push(.Note(said.clone()))
-    out.push(.Show { what: "", how: "C'est fait, la réponse est en haut à droite.", bad: true, ms: 4000 })
+    out.push(says(.Note, "", "La réponse est en haut à droite.", 4000))
     if !talking { out.push(.NoteAway(20_000)) }
 }
 
@@ -383,51 +415,49 @@ priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
 /// raccourci principal, tel qu'on le montre.
 pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent, keys: str, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
-    let calm = false
-    let done = false
-    let finished = false
-    let watched = false
     match event {
         .Point(x, y) => {
             out.push(.Point(x, y))
             return out
         }
-        .Step(what) => {
+        .Compris(what) => {
             out.push(.NoteAway(0))
             out.push(.Escape(true))
-            out.push(.Show { what: "", how: what.clone(), bad: true, ms: WORKING_MS })
-            calm = true
-            watched = true
+            for a in move c.understood(what) { out.push(move a) }
+            out.push(.Watch)
+            return out
+        }
+        .Step(what) => {
+            // Celle d'avant est finie.
+            if c.doing { c.steps += 1 }
+            c.doing = true
+            out.push(.NoteAway(0))
+            out.push(.Escape(true))
+            out.push(.Etapes(c.steps))
+            out.push(says(.Fait_etape, "", what, WORKING_MS))
+            out.push(.Watch)
+            return out
         }
         .Confirm(what) => {
             out.push(.Play(.Resume))
             for a in move c.ask(around) { out.push(move a) }
-            let how = if c.talk.on() {
-                "$what Dis « c'est d'accord », ou non."
-            } else {
-                "$what $keys : oui. Échap : non."
-            }
-            out.push(.Show { what: "", how: move how, bad: true, ms: WORKING_MS })
-            watched = true
+            out.push(says(.Demande, what, "", WORKING_MS))
+            if !c.talk.on() { out.push(.Reponse("$keys : oui. Échap : non.")) }
+            out.push(.Watch)
+            return out
         }
         .Done(said) => {
             out.push(.Escape(false))
             tell(said, c.talk.on(), mut out)
-            done = true
-            finished = true
         }
         .Failed(why) => {
             out.push(.Escape(false))
             out.push(.Play(.Reject))
-            out.push(.Show { what: "", how: why.clone(), bad: true, ms: 6000 })
-            finished = true
+            out.push(says(.Bloque, "", why, 6000))
         }
     }
-    if watched { out.push(.Watch) }
-    out.push(.Mood { calm, done })
-    if finished {
-        out.push(.PointerAway)
-        for a in move c.next(around) { out.push(move a) }
-    }
+    out.push(.PointerAway)
+    for a in move c.next(around) { out.push(move a) }
+    c.tell_queue(mut out)
     out
 }

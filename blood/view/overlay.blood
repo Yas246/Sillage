@@ -18,34 +18,6 @@ pub const EDGE: f32 = 18.0
 /// La bande quand il y a des mots à lire.
 pub const FULL: f32 = 520.0 - EDGE * 2.0
 
-/// L'état de la bande.
-pub struct Hud {
-    pub state: flash.core.SystemState = flash.core.SystemState.Idle
-    pub preview: str = ""
-    /// Message bref (« En pause ») à la place de la ligne : (quoi, comment).
-    pub notice: Option<(str, str)> = Option.None
-    /// Ce message se lit en entier, sur deux lignes : un problème, sauf `calm`.
-    pub bad: bool = false
-    pub calm: bool = false
-    /// C'est fini : une coche, pas les points de ce qui se fait encore.
-    pub done: bool = false
-    /// En conversation : Échap la finit au lieu de jeter une dictée.
-    pub talk: bool = false
-    pub accent: str = "blue"
-    /// Réglage « Thème ».
-    pub theme: str = "system"
-    pub system_dark: bool = true
-    pub look: flash.view.theme.Style = flash.view.theme.Style.Net
-    pub meter_bar: bool = false
-    pub wave: flash.view.stage.Wave
-    /// Côté de l'écran où elle est posée : c'est de l'autre qu'elle s'allonge.
-    pub align: ui.Align = ui.Align.Center
-}
-
-pub fn Hud.new(move wave: flash.view.stage.Wave) -> Hud {
-    Hud { wave: move wave }
-}
-
 /// Les mesures de la bande dans chaque apparence.
 @derive(Copy)
 struct Cut {
@@ -83,7 +55,7 @@ fn strip(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, h: f32) -> u
 }
 
 /// La bande, dans sa fenêtre de `SIZE`.
-pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud) {
+pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud, _now: u64) {
     let side = match s.align {
         .Start => ui.Justify.Start
         .End => ui.Justify.End

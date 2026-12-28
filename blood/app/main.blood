@@ -302,8 +302,7 @@ priv fn boot(mut app: App, start: Start, c: flash.engine.Controller, pilot: flas
 /// Les horloges ne tournent que quand il y a quelque chose à faire avancer :
 /// au repos, rien ne réveille le programme.
 priv fn App.clocks(mut app: App) needs { std.sys.Clock } {
-    let live = app.ui.listens()
-    if live && !(app.pending { j => j is .Beat }) { app.later(STEP, .Beat) }
+    if app.ui.micro() && !(app.pending { j => j is .Beat }) { app.later(STEP, .Beat) }
     let seconds = app.main_open || app.ui.state == .Session
     if seconds && !(app.pending { j => j is .Second }) { app.later(1000, .Second) }
 }
@@ -359,10 +358,17 @@ priv fn turn(
     if app.safe && (c.state() == .Recording || app.ui.probing) && !(app.pending { j => j is .Feed }) { app.later(0, .Feed) }
     app.clocks()
     windows(mut r, mut app)
+    app.truth(pilot)
+    if app.band_only {
+        app.band_only = false
+        r.invalidate(.Band)
+    }
     if app.dirty {
         app.dirty = false
+        app.hud.suis(std.sys.Clock.now())
         r.invalidate_all()
     }
+    app.wait_band()
     // L'échéance suivante, dans l'horloge de `ui`.
     r.sample_clock()
     app.wake_at = match app.next_due() {
@@ -372,6 +378,25 @@ priv fn turn(
         }
         .None => .None,
     }
+}
+
+/// Le micro et ses yeux, tels qu'ils sont à la fin de ce tour.
+priv fn App.truth(mut app: App, pilot: flash.pilot.Pilot) needs { std.sys.Clock } {
+    app.ui.talking = app.talk.on()
+    app.ui.working = pilot.running()
+    let micro = app.ui.micro()
+    let eveil = app.ui.eveil()
+    if micro != app.hud.micro || eveil != app.hud.eveil { app.dirty = true }
+    app.hud.micro = micro
+    app.hud.eveil = eveil
+}
+
+/// Le réveil de la bande : un seul, à l'heure qu'elle demande.
+priv fn App.wait_band(mut app: App) needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let next: Option<u64> = if app.band.up { app.hud.prochain(now) } else { .None }
+    app.unplan { j => j is .Band }
+    if next is .Some(at) { app.timers.push(Timer { due: at, job: .Band }) }
 }
 
 priv fn engine_tag(e: flash.engine.AppEvent) -> str {
@@ -398,6 +423,7 @@ priv fn engine_tag(e: flash.engine.AppEvent) -> str {
 
 priv fn pilot_tag(e: flash.pilot.PilotEvent) -> str {
     match e {
+        .Compris(_) => "pilot:step",
         .Step(_) => "pilot:step",
         .Confirm(_) => "pilot:confirm",
         .Point(_, _) => "pilot:point",
@@ -413,7 +439,7 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
     }
 {
     match move job {
-        .PutAway(id) => if app.notice == id { app.put_away() },
+        .PutAway(id) => if app.notice == id { app.put_away(pilot) },
         .NoteAway(id) => if app.noted == id { hide_float(mut app.answer, NOTE_TITLE) },
         .Glide { from, to, step } => app.glide(from, to, step),
         .Watch(id) => {
@@ -422,7 +448,7 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
             } else if app.notice == id {
                 app.capture_escape(false)
                 app.pointer_away()
-                app.put_away()
+                app.put_away(pilot)
             }
         }
         .TalkWatch(turn) => {
@@ -446,8 +472,7 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
         }
         .Beat => {
             app.ui.now_ms = now_ms()
-            let live = app.ui.state == .Recording || app.ui.state == .Session
-            if live {
+            if app.ui.engine == .Recording || app.ui.engine == .Session {
                 app.quiet = match app.level {
                     .Some(v) => v,
                     .None => app.quiet * 0.7,
@@ -460,6 +485,10 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
                 app.hud.wave.rest()
             }
             app.tell(.Beat)
+        }
+        .Band => {
+            app.hud.suis(std.sys.Clock.now())
+            app.band_only = true
         }
         .Follow => app.follow(),
         .Feed => app.feed(c),

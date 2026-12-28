@@ -1,0 +1,150 @@
+/// Ce que l'app dit à la bande. Le dessin est dans `overlay.blood` : ici, rien
+/// que des faits. Un champ faux, et la bande ment.
+namespace flash.view.overlay
+
+/// Où l'on en est. La forme de la bande en dépend.
+@derive(Copy, Eq, Show)
+pub enum Moment {
+    /// « On va où ? »
+    Attend
+    /// La personne parle.
+    Mots
+    /// Sa phrase est finie, le micro est fermé, il la relit.
+    Relit
+    Compris
+    Corrige
+    Fait_etape
+    /// Il attend un accord.
+    Demande
+    Arrive
+    /// C'est fini, et la réponse est trop longue pour la bande.
+    Note
+    Bloque
+    /// La personne l'a arrêté, ou a dit non : ce n'est pas un échec.
+    Arrete
+    Pardon
+    // ---- dictée ----
+    Dicte
+    Ecrit
+    Pause
+}
+
+pub struct Hud {
+    pub moment: Moment = Moment.Attend
+    /// La petite ligne. Vide : la phrase du moment. En `Demande`, le geste et la
+    /// fenêtre où il tombe ; en `Fait_etape`, la demande.
+    pub haut: str = ""
+    /// La phrase.
+    pub texte: str = ""
+    /// La demande comprise, entière : c'est elle qui fait la route.
+    pub demande: str = ""
+    /// Étapes finies de cette demande.
+    pub etapes: u64 = 0
+    /// L'instant du « c'est d'accord » (`std.sys.Clock.now()`), 0 sinon.
+    pub accord_ns: u64 = 0
+    /// Un « oui » trop court pour compter : ce qui a été entendu.
+    pub mal: str = ""
+    /// Comment répondre à `Demande`. Vide : « Dis « c'est d'accord », ou non. »
+    /// Hors conversation le micro est fermé : ce sont alors des touches.
+    pub reponse: str = ""
+    /// Ce que la personne dit pendant qu'il fait.
+    pub apart: str = ""
+    /// La demande qui attend son tour, et combien d'autres après elle.
+    pub suite: str = ""
+    pub autres: u64 = 0
+    /// Le micro est ouvert, pour de vrai (`Ui.micro`).
+    pub micro: bool = false
+    /// Il est réveillé (`Ui.eveil`).
+    pub eveil: bool = false
+    /// 8 s sans nouvelle de celui qui pilote.
+    pub pense: bool = false
+    /// Où va sa main, depuis le milieu de ses yeux.
+    pub main: Option<(f32, f32)> = Option.None
+    /// « Réduire les animations » du système.
+    pub reduit: bool = false
+    /// Le bord de l'écran où elle s'accroche, et le côté.
+    pub bord: ScreenEdge = ScreenEdge.Bottom
+    pub align: ui.Align = ui.Align.Center
+
+    pub accent: str = "blue"
+    /// Réglage « Thème ».
+    pub theme: str = "system"
+    pub system_dark: bool = true
+    pub look: flash.view.theme.Style = flash.view.theme.Style.Net
+    pub meter_bar: bool = false
+    pub wave: flash.view.stage.Wave
+
+    // ---- L'ancien dessin : déduit de ce qui précède par `suis`. Part avec lui.
+    pub state: flash.core.SystemState = flash.core.SystemState.Idle
+    pub preview: str = ""
+    /// Message bref (« En pause ») à la place de la ligne : (quoi, comment).
+    pub notice: Option<(str, str)> = Option.None
+    /// Ce message se lit en entier, sur deux lignes : un problème, sauf `calm`.
+    pub bad: bool = false
+    pub calm: bool = false
+    /// C'est fini : une coche, pas les points de ce qui se fait encore.
+    pub done: bool = false
+    /// En conversation : Échap la finit au lieu de jeter une dictée.
+    pub talk: bool = false
+}
+
+pub fn Hud.new(move wave: flash.view.stage.Wave) -> Hud {
+    Hud { wave: move wave }
+}
+
+/// L'app a pu changer quelque chose : appelé avant chaque dessin.
+pub fn Hud.suis(mut h: Hud, _now: u64) {
+    h.notice = Option.None
+    h.bad = false
+    h.calm = false
+    h.done = false
+    h.preview = ""
+    h.talk = h.moment != .Dicte && h.moment != .Ecrit
+    h.state = if h.moment == .Pause {
+        flash.core.SystemState.Paused
+    } else if h.moment == .Ecrit || h.moment == .Relit {
+        flash.core.SystemState.Transcribing
+    } else {
+        flash.core.SystemState.Recording
+    }
+    let how = h.texte.clone()
+    match h.moment {
+        .Attend | .Mots | .Relit | .Dicte | .Ecrit => {
+            h.preview = move how
+            return
+        }
+        .Pause => {
+            h.notice = Option.Some(("En pause", move how))
+            return
+        }
+        .Compris => how = "J'ai compris : « ${h.texte} »"
+        .Corrige => how = "Je corrige : « ${h.texte} »"
+        .Demande => {
+            let said = if h.texte.is_empty() { h.haut.clone() } else { "${h.haut} : ${h.texte}" }
+            let how_to = if h.reponse.is_empty() { "Dis « c'est d'accord », ou non." } else { h.reponse.clone() }
+            how = "$said ? $how_to"
+        }
+        .Fait_etape => {}
+        _ => if !h.haut.is_empty() { how = "${h.haut} ${h.texte}" }
+    }
+    h.notice = Option.Some(("", move how))
+    h.bad = true
+    h.done = h.moment == .Arrive || h.moment == .Note
+    h.calm = h.moment != .Demande && h.moment != .Bloque && !h.done
+}
+
+/// La bande revient à l'écran : elle ne garde rien de la fois d'avant.
+pub fn Hud.repart(mut _h: Hud) {}
+
+/// L'instant où l'image change d'elle-même. `.None` : rien à attendre.
+pub fn Hud.prochain(_h: Hud, _now: u64) -> Option<u64> { Option.None }
+
+/// Ce que montrent les points de la voix : pareil, rien à redessiner.
+pub fn Hud.voix_cle(h: Hud) -> u64 {
+    let key: u64 = if h.micro { 1u64 } else { 0u64 }
+    for v in h.wave.recent { key = key * 33u64 + (v * 32.0).to_u64() }
+    key
+}
+
+/// Le milieu de ses yeux, dans la fenêtre de la bande.
+pub fn Hud.yeux(_h: Hud) -> (f32, f32) { (EDGE + 37.0, SIZE.1 / 2.0) }

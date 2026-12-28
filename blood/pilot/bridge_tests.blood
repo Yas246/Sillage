@@ -45,6 +45,10 @@ priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> ne
     for _ in 0..300 {
         let .Some(event) = pilot.wait_event(100_000_000) else { continue }
         match event {
+            .Compris(s) => {
+                seen.push("compris $s")
+                if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
+            }
             .Step(s) => {
                 seen.push("étape $s")
                 if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
@@ -195,7 +199,7 @@ test "a_handed_over_request_goes_through_the_guarded_hands" {
                 assert pilot.door_open()
                 let seen = follow(pilot, false, "")
                 say(std.text.join(seen, "\n"))
-                assert seen[0] == "étape J'ai compris : « Dis à Paul bonne nuit »"
+                assert seen[0] == "compris Dis à Paul bonne nuit"
                 assert seen[1] == "étape J'ouvre Telegram"
                 assert seen[seen.len() - 2] == "accord « Envoyer » dans « Paul » : « bonne nuit » ?"
                 assert seen[seen.len() - 1] == "fait C'est fait."

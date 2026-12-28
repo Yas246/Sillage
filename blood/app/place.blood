@@ -62,3 +62,10 @@ pub fn pointer_place(screen: Screen, at: (f64, f64)) -> (f32, f32) {
     let (x, y) = flash.view.pointer.origin(at)
     from_top(screen, x, y, flash.view.pointer.SIZE.1)
 }
+
+/// Où est `at` (points depuis le haut de l'écran), vu du milieu de ses yeux :
+/// `band` est le coin de la fenêtre de la bande, `eyes` leur place dedans.
+pub fn from_eyes(screen: Screen, band: (f32, f32), eyes: (f32, f32), at: (f64, f64)) -> (f32, f32) {
+    let (x, top) = from_top(screen, band.0, band.1, flash.view.overlay.SIZE.1)
+    (at.0.to_f32() - x - eyes.0, at.1.to_f32() - top - eyes.1)
+}

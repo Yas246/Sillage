@@ -13,8 +13,11 @@ fn kind(a: Act) -> str {
         .StopRecording => "fin de prise",
         .CancelRecording => "jette",
         .Closed(_) => "fermée",
-        .Show { what, how, .. } => if what.is_empty() { "dit $how" } else { "dit $what : $how" },
-        .Mood { calm, done } => "air $calm $done",
+        .Show { moment, haut, texte, .. } => if haut.is_empty() { "$moment $texte" } else { "$moment $haut : $texte" },
+        .Route(r) => "route $r",
+        .Etapes(n) => "étapes $n",
+        .Reponse(how) => "réponse $how",
+        .Suite { texte, autres } => if texte.is_empty() { "suite" } else { "suite $texte + $autres" },
         .ClearPreview => "efface",
         .Point(x, y) => "pointe $x $y",
         .NoteAway(ms) => "range $ms",
@@ -46,8 +49,6 @@ fn opened() -> Conversation needs { std.sys.Clock } {
     c
 }
 
-fn quiet_line(how: str) -> str { "dit $how" }
-
 test "opening_forgets_listens_and_is_watched" {
     provide { std.sys.Clock.Test } {
         let c = Conversation.new()
@@ -69,7 +70,7 @@ test "a_clear_refusal_is_heard_at_once" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         assert told(c.asked("Non.", 40, asking())) == ["non", "efface"]
-        assert told(c.asked("Non, dis plutôt demain", 140, asking())) == ["non", "efface"]
+        assert told(c.asked("Non, dis plutôt demain", 140, asking())) == ["non", "Moment.Corrige Non, dis plutôt demain", "efface"]
         // Le remplacement part quand la main est libre.
         assert told(c.next(idle())) == ["lance Non, dis plutôt demain"]
     }
@@ -86,13 +87,13 @@ test "stop_halts_the_work" {
 test "an_order_said_during_work_waits_and_the_rest_is_answered" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.asked("200 plus 100", 140, busy())) == ["dit Ensuite : « 200 plus 100 »", "air true false", "efface"]
+        assert told(c.asked("200 plus 100", 140, busy())) == ["suite 200 plus 100 + 0", "efface"]
         assert told(c.next(idle())) == ["lance 200 plus 100"]
         // Le reste ne se fait pas, mais on dit l'avoir entendu.
-        assert told(c.asked("Mais qu'est-ce qu'il fait là", 140, busy())) == ["dit Je finis d'abord. J'ai entendu « Mais qu'est-ce qu'il fait là » : redis-le après.", "air true false", "efface"]
+        assert told(c.asked("Mais qu'est-ce qu'il fait là", 140, busy())) == ["suite", "efface"]
         assert told(c.asked("Voilà.", 140, busy())) == ["efface"]
         let acts = told(c.asked("Ensuite, ouvre l'app Notes.", 150, busy()))
-        assert acts == ["dit Ensuite : « ouvre l'app Notes. »", "air true false", "efface"]
+        assert acts == ["suite ouvre l'app Notes. + 0", "efface"]
         assert told(c.next(busy())) == []
         assert told(c.next(idle())) == ["lance ouvre l'app Notes."]
     }
@@ -102,7 +103,7 @@ test "a_request_starts_and_says_it_was_understood" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         let acts = told(c.asked("Ouvre Telegram", 10, idle()))
-        assert acts == ["lance Ouvre Telegram", "dit J'ai compris : « Ouvre Telegram »", "air true false", "efface"]
+        assert acts == ["lance Ouvre Telegram", "route Ouvre Telegram", "Moment.Compris Ouvre Telegram", "efface"]
     }
 }
 
@@ -121,9 +122,9 @@ test "that_is_all_closes" {
 test "nothing_is_ever_ignored_without_showing_something" {
     provide { std.sys.Clock.Test } {
         let c = opened()
-        assert told(c.asked("  ", 10, idle())) == [quiet_line("Je n'ai pas bien entendu, redis-le."), "efface"]
+        assert told(c.asked("  ", 10, idle())) == ["Moment.Pardon J'ai mal entendu, redis-le.", "efface"]
         assert told(c.asked(" Merci. ", 20, idle())) == [
-            quiet_line("J'ai entendu « Merci. », je n'ai rien fait. Dis-moi quoi faire en une phrase."), "efface",
+            "Moment.Pardon Je n'ai pas bougé. : J'ai entendu « Merci. ». Dis-moi quoi faire en une phrase.", "efface",
         ]
     }
 }
@@ -163,7 +164,7 @@ test "the_main_key_accepts_stops_then_ends" {
         assert told(c.pilot_key(recording())) == ["son Sound.Stop", "jette", "fermée"]
         // Fermée : un appui pendant une dictée la termine.
         assert told(c.pilot_key(recording())) == ["fin de prise"]
-        assert told(c.pilot_key(Around { state: .Paused })) == ["dit Pas maintenant : ZeDriver est en pause ou occupé"]
+        assert told(c.pilot_key(Around { state: .Paused })) == ["Moment.Pause Pas maintenant. : ZeDriver est en pause ou occupé."]
         assert told(c.pilot_key(Around { obeyed: true })) == []
         assert told(c.pilot_key(idle())) == ["oublie", "son Sound.Start", "écoute", "veille 2"]
     }
@@ -208,7 +209,7 @@ test "the_dictation_key_holds_toggles_and_pauses" {
         assert told(c.dictation_key(Press { down: true, mode: .PushToTalk, pause_keys: "Ctrl + P" }, idle())) == ["pousse"]
         assert told(c.dictation_key(Press { down: false, mode: .PushToTalk, pause_keys: "Ctrl + P" }, idle())) == ["fin de prise"]
         assert told(c.dictation_key(Press { down: true, pause_keys: "Ctrl + P" }, Around { state: .Paused })) == [
-            "son Sound.Reject", "dit En pause : Ctrl + P pour reprendre",
+            "son Sound.Reject", "Moment.Pause Ctrl + P pour reprendre",
         ]
         let _ = c.dictation_key(Press { down: false, pause_keys: "Ctrl + P" }, idle())
         assert told(c.dictation_key(Press { down: true, pressing: true, pause_keys: "Ctrl + P" }, idle())) == ["leçon"]
@@ -236,11 +237,11 @@ test "a_question_reopens_the_mic_for_the_answer" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         assert told(c.on_pilot(.Confirm("Envoyer ?"), "Maj + Cmd + Espace", recording())) == [
-            "son Sound.Resume", "jette", "dit Envoyer ? Dis « c'est d'accord », ou non.", "guette", "air false false",
+            "son Sound.Resume", "jette", "Moment.Demande Envoyer ? : ", "guette",
         ]
         let _ = c.close(idle())
         assert told(c.on_pilot(.Confirm("Envoyer ?"), "Maj + Cmd + Espace", idle())) == [
-            "son Sound.Resume", "dit Envoyer ? Maj + Cmd + Espace : oui. Échap : non.", "guette", "air false false",
+            "son Sound.Resume", "Moment.Demande Envoyer ? : ", "réponse Maj + Cmd + Espace : oui. Échap : non.", "guette",
         ]
     }
 }
@@ -249,12 +250,12 @@ test "a_short_answer_stays_in_the_band_a_long_one_is_a_note" {
     provide { std.sys.Clock.Test } {
         let c = Conversation.new()
         assert told(c.on_pilot(.Done("C'est fait."), "", idle())) == [
-            "échap false", "son Sound.Done", "dit C'est fait.", "air false true", "main rangée",
+            "échap false", "son Sound.Done", "Moment.Arrive C'est fait.", "main rangée",
         ]
         let long = "é".repeat(IN_BAND + 1)
         assert told(c.on_pilot(.Done(long.clone()), "", idle())) == [
-            "échap false", "son Sound.Done", "note $long", "dit C'est fait, la réponse est en haut à droite.",
-            "range 20000", "air false true", "main rangée",
+            "échap false", "son Sound.Done", "note $long", "Moment.Note La réponse est en haut à droite.",
+            "range 20000", "main rangée",
         ]
         // 110 caractères accentués tiennent encore : on compte les lettres.
         assert length("é".repeat(IN_BAND)) == IN_BAND
@@ -265,10 +266,10 @@ test "what_is_done_shows_and_a_failure_is_read" {
     provide { std.sys.Clock.Test } {
         let c = Conversation.new()
         assert told(c.on_pilot(.Step("J'ouvre Telegram."), "", busy())) == [
-            "range 0", "échap true", "dit J'ouvre Telegram.", "guette", "air true false",
+            "range 0", "échap true", "étapes 0", "Moment.Fait_etape J'ouvre Telegram.", "guette",
         ]
         assert told(c.on_pilot(.Failed("Impossible."), "", idle())) == [
-            "échap false", "son Sound.Reject", "dit Impossible.", "air false false", "main rangée",
+            "échap false", "son Sound.Reject", "Moment.Bloque Impossible.", "main rangée",
         ]
         assert told(c.on_pilot(.Point(3.0, 4.0), "", busy())) == ["pointe 3.0 4.0"]
     }
@@ -279,7 +280,7 @@ test "the_next_request_follows_the_end_of_the_first" {
         let c = opened()
         let _ = c.asked("Ensuite, ouvre Notes.", 10, busy())
         let acts = told(c.on_pilot(.Done("Voilà."), "", idle()))
-        assert acts[acts.len() - 1] == "lance ouvre Notes."
+        assert acts[acts.len() - 2] == "lance ouvre Notes." && acts[acts.len() - 1] == "suite"
     }
 }
 
@@ -296,7 +297,7 @@ test "a_correction_stops_then_starts_again" {
         let c = Conversation.new()
         let _ = c.open(idle())
         let acts = told(c.asked("Non, plutôt quinze minutes", 150, busy()))
-        assert acts == ["arrête", "dit Je corrige : « Non, plutôt quinze minutes »", "air true false", "efface"]
+        assert acts == ["arrête", "Moment.Corrige Non, plutôt quinze minutes", "efface"]
         let after = told(c.on_pilot(.Failed("Arrêté"), "", idle()))
         assert after[after.len() - 1] == "lance Non, plutôt quinze minutes"
     }

@@ -192,6 +192,12 @@ pub fn Talk.next(mut t: Talk) -> Option<str> {
     try { .Some(std.Vec.remove(mut t.waiting, 0)?) } catch { std.NotFound { .. } => .None }
 }
 
+/// La première demande qui attend, et combien d'autres après elle.
+pub fn Talk.queue(t: Talk) -> (str, u64) {
+    if t.waiting.is_empty() { return ("", 0) }
+    (t.waiting[0].clone(), t.waiting.len() - 1)
+}
+
 pub fn Talk.clear(mut t: Talk) {
     t.waiting.clear()
 }

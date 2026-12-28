@@ -44,6 +44,8 @@ pub enum Job {
     /// L'horloge d'une seconde, et celle de la voix.
     Second
     Beat
+    /// L'image de la bande change d'elle-même (`Hud.prochain`).
+    Band
     Follow
     /// Essais : le micro de remplacement et le scénario.
     Feed
@@ -108,6 +110,8 @@ pub struct App {
     pub quit: bool = false
     /// Quelque chose a changé : on redessine.
     pub dirty: bool = false
+    /// Seule la bande a changé.
+    pub band_only: bool = false
     /// La fenêtre principale vient d'être fermée par la personne.
     pub closing: bool = false
     /// Début de la session, pour la pastille.
@@ -149,6 +153,15 @@ pub fn App.later(mut app: App, ms: u64, move job: Job) needs { std.sys.Clock } {
 
 pub fn App.pending(app: App, same: |Job| -> bool) -> bool {
     app.timers.any { t => same(t.job) }
+}
+
+/// Oublie les travaux de cette sorte.
+pub fn App.unplan(mut app: App, same: |Job| -> bool) {
+    if !app.pending(same) { return }
+    let all = std.mem.replace(mut app.timers, [])
+    for t in move all {
+        if !same(t.job) { app.timers.push(move t) }
+    }
 }
 
 /// Retire et rend les travaux dont l'heure est passée, dans l'ordre.
@@ -285,10 +298,10 @@ pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
     if app.wake_at is .Some(at) { sh.at("host", at, host_msg("wake")) }
 }
 
-pub fn draw(w: Win, app: App, mut v: ui.View<flash.view.Msg>) {
+pub fn draw(w: Win, app: App, mut v: ui.View<flash.view.Msg>) needs { std.sys.Clock } {
     match w {
         .Main => flash.view.shell.view(mut v, app.ui),
-        .Band => flash.view.overlay.hud(mut v, app.hud),
+        .Band => flash.view.overlay.hud(mut v, app.hud, std.sys.Clock.now()),
         .Session => flash.view.overlay.pill(mut v, app.pill),
         .Guide => flash.view.guide.view(mut v, app.guide),
         .Pointer => flash.view.pointer.pointer(mut v, app.mark),
