@@ -28,6 +28,11 @@ certaines notes ci-dessous citent.
   - Le film de lancement se fait avec Higgsfield : une personne à l'accent français
     d'Afrique parle à son ordinateur, « calm sound on the background ». Lui a donc des
     voix ; le film du site, non.
+  - Le film de lancement est arrêté (Alade, 2026-12-28), après le premier brouillon
+    (« On va où ? », cinq villes) : « This is the worst launch video that I've ever seen in
+    my life. I will give you the direction later on. Leave the lunch video ». On n'y touche
+    plus et on ne dépense rien chez Higgsfield avant sa direction. Ne pas repartir de ce
+    brouillon.
   - Des trois directions montrées, Alade a dit du rétroviseur (deux yeux qui regardent) :
     « The third onne look good in some way », puis « We can use it as a mascot to make it
     look fun » (2026-12-28). La route est donc l'identité, et le rétroviseur la mascotte.
