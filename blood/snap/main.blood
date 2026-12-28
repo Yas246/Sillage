@@ -1,5 +1,5 @@
 /// snap --scene S [--look L] [--theme T] [--accent A] [--size WxH] [--fonts DIR]
-///      [--at MS] [--motion reduced] [--edge top] (scène « film »)
+///      [--at MS] [--motion reduced] [--edge top] (scènes « film » et « attente »)
 ///      --headless-render out.png --frames 3
 ///
 /// `--headless-render` est lu par l'hôte de `ui` lui-même : sans lui une vraie
@@ -83,7 +83,7 @@ pub fn main() -> u8 {
             return 0u8
         }
         // La bande à un instant de la conversation d'essai, dans sa fenêtre.
-        if a.scene == "film" {
+        if a.scene == "film" || a.scene == "attente" {
             film(a)
             return 0u8
         }
@@ -141,7 +141,8 @@ fn film(a: Args) needs { ui.WindowHost } {
     h.theme = a.theme.clone()
     h.reduit = a.reduit
     if a.top { h.bord = .Top }
-    let now = flash.view.film.joue(mut h, 0.0, a.at.to_f32() / 1000.0)
+    let t = a.at.to_f32() / 1000.0
+    let now = if a.scene == "attente" { flash.view.film.attends(mut h, t) } else { flash.view.film.joue(mut h, 0.0, t) }
     let (w, haute) = flash.view.overlay.SIZE
     let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
     defer r.close()

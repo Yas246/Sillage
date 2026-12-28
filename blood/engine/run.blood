@@ -440,6 +440,7 @@ priv fn conduct(c: Controller)
             next_idle = std.perf.now_ns() + idle_ns
             k.engine.check_idle(c.links)
         }
+        k.engine.tell_waiting(c.links)
     }
     return_after(mut k, c.links)
 }

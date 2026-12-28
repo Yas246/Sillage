@@ -148,3 +148,23 @@ pub fn joue(mut h: flash.view.overlay.Hud, de: f32, a: f32) -> u64 {
     h.suis(ns(a))
     ns(a)
 }
+
+/// L'ordi charge encore ce qui lit la voix. À 1 s, elle parle ; à 3 s sa phrase est finie
+/// et attend ; de 6 s à 8 s, elle en dit une autre. Rend l'heure de `a`.
+pub fn attends(mut h: flash.view.overlay.Hud, a: f32) -> u64 {
+    h.moment = .Attend
+    h.micro = true
+    h.eveil = true
+    let i = 24u64
+    while i.to_f32() / 60.0 <= a + 0.0001 {
+        let t = i.to_f32() / 60.0
+        h.lit = t >= 3.0
+        let parle = t >= 1.0 && t < 2.4 || t >= 6.0 && t < 8.0
+        let n = std.f32.floor(t / 0.05 + 0.001) * 0.05
+        for k in 0..6u64 { h.wave.recent[k] = if parle { 0.35 + 0.3 * std.f32.sin((n - k.to_f32() * 0.05) * 11.0) } else { 0.0 } }
+        h.suis(ns(t))
+        i += 1u64
+    }
+    h.suis(ns(a))
+    ns(a)
+}

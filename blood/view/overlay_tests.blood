@@ -59,7 +59,8 @@ test "the_words_never_move" {
             let (bord, align) = flash.view.overlay.placement(place)
             let x: f32 = -1.0
             for n in flash.view.overlay.board.states(look) {
-                if n.name == "attend" || n.name == "dicte" { continue }
+                // Les trois plaques courtes : pas encore un mot d'elle.
+                if n.name == "attend" || n.name == "dicte" || n.name == "entendu" { continue }
                 let h = n.hud.clone()
                 h.bord = bord
                 h.align = align
@@ -374,16 +375,66 @@ test "a_sentence_is_read_with_the_microphone_open" {
         h.suis(t + 1_000_000_000u64)
         let i = image_de(h, h.fil, t + 1_250_000_000u64, false)
         assert a_ecrit(i, "Un instant.") && !a_ecrit(i, "Je t'écoute.")
-        // Trop courte pour s'être écrite, la phrase laisse la bande telle quelle.
-        let court = nomme("attend", look)
-        court.suis(0u64)
-        let calme = image_de(court, court.fil, t, false)
-        court.moment = .Relit
-        court.suis(t)
-        for dt in [0u64, 100_000_000u64, 500_000_000u64] {
-            let i = image_de(court, court.fil, t + dt, false)
-            assert i.mots.len() == calme.mots.len() && pres(i.w, calme.w) && pres(i.h, calme.h)
-            for k in 0..i.mots.len() { assert i.mots[k].s == calme.mots[k].s && i.mots[k].encre == calme.mots[k].encre }
+    }
+}
+
+const ENTENDU: str = "J'ai entendu, un instant."
+const MS: u64 = 1_000_000u64
+
+/// Le modèle se charge encore, ou une phrase d'avant se lit : douze secondes, parfois. Ce qui
+/// est dit ne se redemande pas.
+test "what_was_heard_is_not_asked_again" {
+    for look in flash.view.theme.ALL {
+        // L'app le dit par le moment, ou par ce qui attend encore d'être lu : pareil.
+        for moment in [flash.view.overlay.Moment.Relit, .Attend] {
+            let h = nomme("attend", look)
+            h.suis(0u64)
+            let t = 2_000u64 * MS
+            let avant = image_de(h, h.fil, t, false)
+            assert a_ecrit(avant, "On va où ?") && a_ecrit(avant, "pour finir")
+            h.moment = moment
+            h.lit = true
+            h.suis(t)
+            for dt in [100u64, 200u64, 300u64, 1_000u64, 3_000u64, 12_000u64] {
+                h.suis(t + dt * MS)
+                let i = image_de(h, h.fil, t + dt * MS, false)
+                assert !a_ecrit(i, "On va où ?") && !a_ecrit(i, "pour finir") && a_ecrit(i, ENTENDU) == (dt > 240u64)
+                // Le micro est ouvert, et cela se voit. Rien d'autre ne bouge.
+                assert a_ecrit(i, "Je t'écoute.") && pres(i.w, avant.w) && pres(i.h, avant.h) && pres(gauche(i), gauche(avant))
+                assert h.fil.visage == (if dt < 3_000u64 { flash.view.mascotte.Visage.Ecoute } else { flash.view.mascotte.Visage.Reflechit })
+            }
+            // Elle en dit une autre, et l'app change d'avis sur le moment : la phrase reste.
+            for m in [flash.view.overlay.Moment.Attend, .Relit, .Attend] {
+                h.moment = m
+                h.wave.recent[0] = 0.6
+                h.suis(t + 12_500u64 * MS)
+                let i = image_de(h, h.fil, t + 12_501u64 * MS, false)
+                assert a_ecrit(i, ENTENDU) && !a_ecrit(i, "On va où ?") && h.fil.visage == .Entend
+            }
+            // Plus rien n'attend : il redemande.
+            h.lit = false
+            h.suis(t + 13_000u64 * MS)
+            assert a_ecrit(image_de(h, h.fil, t + 13_500u64 * MS, false), "On va où ?")
+        }
+    }
+}
+
+/// Une phrase lue tout de suite : « J'ai entendu » n'a pas le temps de se lire, donc ne vient
+/// jamais, même en s'effaçant.
+test "a_quick_reading_shows_no_flash_of_words" {
+    for look in flash.view.theme.ALL {
+        let h = nomme("attend", look)
+        h.suis(0u64)
+        h.lit = true
+        h.suis(2_000u64 * MS)
+        h.lit = false
+        h.moment = .Compris
+        h.texte = "Réponds à Paul que j'arrive"
+        h.demande = h.texte.clone()
+        h.suis(2_200u64 * MS)
+        for dt in 200u64..700u64 {
+            let i = image_de(h, h.fil, (2_000u64 + dt) * MS, false)
+            assert !a_ecrit(i, ENTENDU) && !a_ecrit(i, "On va où ?")
         }
     }
 }

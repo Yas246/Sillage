@@ -374,7 +374,7 @@ priv fn turn(
             app.later(40, .Drawn)
         }
     }
-    app.truth(pilot)
+    app.truth(c, pilot)
     if app.dirty || app.band_only { app.hud.suis(std.sys.Clock.now()) }
     if app.dirty {
         r.invalidate_all()
@@ -398,12 +398,14 @@ priv fn turn(
 }
 
 /// Le micro et ses yeux, tels qu'ils sont à la fin de ce tour.
-priv fn App.truth(mut app: App, pilot: flash.pilot.Pilot) needs { std.sys.Fs, std.sys.Clock, std.Log, flash.mac.Mac } {
+priv fn App.truth(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot) needs { std.sys.Fs, std.sys.Clock, std.Log, flash.mac.Mac } {
     app.ui.talking = app.talk.on()
     app.ui.working = pilot.running()
     let micro = app.ui.micro()
     let eveil = app.ui.eveil()
-    if micro != app.hud.micro || eveil != app.hud.eveil { app.dirty = true }
+    let lit = app.talk.on() && c.waiting()
+    if micro != app.hud.micro || eveil != app.hud.eveil || lit != app.hud.lit { app.dirty = true }
+    app.hud.lit = lit
     app.hud.micro = micro
     app.hud.eveil = eveil
     // L'essai du micro et la conversation ne changent pas l'état du moteur : l'icône

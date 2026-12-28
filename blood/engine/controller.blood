@@ -319,6 +319,9 @@ pub fn Controller.set_piloted(c: Controller, on: bool) { c.links.piloted.store(o
 /// sans ce mot, un ordre dit juste après passerait à côté du garde-fou.
 pub fn Controller.heard(c: Controller) { c.links.post(.Heard) }
 
+/// Une phrase dite, finie, n'est pas encore lue.
+pub fn Controller.waiting(c: Controller) -> bool { c.links.waiting.load(std.sync.Ordering.Acquire) }
+
 /// La conversation est finie : le micro se ferme, rien de ce qui y a été dit ne
 /// sera lu.
 pub fn Controller.leave(c: Controller) { c.links.post(.Leave) }

@@ -127,6 +127,8 @@ const PARLE: f32 = 0.2
 const ACCORD_NS: u64 = 520_000_000u64
 /// Micro fermé depuis ce temps, il cherche.
 const LONG_NS: u64 = 3_000_000_000u64
+/// « J'ai entendu » ne vient qu'après ce temps : une phrase lue plus vite n'écrit rien.
+const RETENU: f32 = 0.24
 /// Une étape qui dure moins que cela ne s'anime pas.
 const VITE_NS: u64 = 300_000_000u64
 /// Au-delà, un fait est posé : il ne bouge plus rien.
@@ -256,7 +258,7 @@ fn secondes(s: f32) -> u64 { (s * 1_000_000.0).to_u64() * 1000u64 }
 fn visage(h: flash.view.overlay.Hud, f: Fil, now: u64) -> flash.view.mascotte.Visage {
     if !h.eveil { return .Dort }
     let parle = f.voix_ns != 0u64 && h.micro && now < f.voix_ns + VOIX_NS
-    match h.moment {
+    match h.vu() {
         .Attend => if parle { .Entend } else { .Ecoute }
         .Mots => if parle { .Entend } else { .Ecoute }
         .Dicte => if parle { .Entend } else { .Ecoute }
@@ -311,15 +313,15 @@ pub fn suivre(mut f: Fil, h: flash.view.overlay.Hud, now: u64) {
     let premier = f.faits.is_empty()
     if h.micro && h.wave.recent[0] > PARLE { f.voix_ns = now }
     let long = f.faits.len() > 0u64 && f.faits[dernier(f)].plein
-    // Une phrase trop courte pour s'être écrite se relit aussi : rien à montrer, donc rien ne bouge.
-    let vide = h.texte.is_empty() && (h.moment == .Dicte || h.moment == .Relit)
+    // Une phrase dont aucun mot n'est encore venu : la plaque ne bouge pas.
+    let vide = h.texte.is_empty() && (h.vu() == .Dicte || h.vu() == .Relit)
     let fait = Fait {
-        ns: now, moment: h.moment, haut: h.haut.clone(), texte: h.texte.clone(), demande: h.demande.clone(), etapes: h.etapes,
+        ns: now, moment: h.vu(), haut: h.haut.clone(), texte: h.texte.clone(), demande: h.demande.clone(), etapes: h.etapes,
         accord: h.accord_ns, mal: h.mal.clone(), reponse: h.reponse.clone(), rappel: h.rappel.clone(),
-        note: h.moment == .Demande && deborde(h.haut, h.texte),
-        plein: long || h.moment != .Attend && !vide,
-        ferme: h.moment == .Relit && !h.micro,
-        vite: h.moment == .Fait_etape && f.faits.len() > 0u64 && f.faits[dernier(f)].moment == .Fait_etape && now < f.faits[dernier(f)].ns + VITE_NS,
+        note: h.vu() == .Demande && deborde(h.haut, h.texte),
+        plein: long || h.vu() != .Attend && !vide,
+        ferme: h.vu() == .Relit && !h.micro,
+        vite: h.vu() == .Fait_etape && f.faits.len() > 0u64 && f.faits[dernier(f)].moment == .Fait_etape && now < f.faits[dernier(f)].ns + VITE_NS,
     }
     if premier {
         f.fin_ns = now + 400_000_000u64
@@ -359,7 +361,7 @@ pub fn suivre(mut f: Fil, h: flash.view.overlay.Hud, now: u64) {
     // Lui. Il change de visage, ou sa main va ailleurs.
     let v = visage(h, f, now)
     let but = flash.view.mascotte.pose(v)
-    if v == .Travaille && h.moment != .Ecrit && h.main is .Some(p) { but = flash.view.mascotte.vers_la_main(p.0, p.1) }
+    if v == .Travaille && h.vu() != .Ecrit && h.main is .Some(p) { but = flash.view.mascotte.vers_la_main(p.0, p.1) }
     let ailleurs = std.f32.abs(but.x - f.but.x) + std.f32.abs(but.y - f.but.y) > 0.02
     if premier || v != f.visage || ailleurs {
         let fixe = h.reduit || h.look == .Contraste
@@ -410,13 +412,13 @@ pub fn prochain(f: Fil, h: flash.view.overlay.Hud, now: u64) -> Option<u64> {
     let best = std.u64.MAX
     if f.faits.is_empty() { return .None }
     let calme = h.reduit
-    if !calme && cherche(h.moment) {
+    if !calme && cherche(h.vu()) {
         let d = f.faits[dernier(f)]
         best = std.num.max<u64>(now + SOUFFLE_NS, d.ns + secondes(SOUFFLE_APRES + retard_accord(d)))
     }
     if h.micro && f.voix_ns != 0u64 && now < f.voix_ns + VOIX_NS { best = std.num.min<u64>(best, f.voix_ns + VOIX_NS) }
-    if h.moment == .Fait_etape && h.accord_ns != 0u64 && now < h.accord_ns + ACCORD_NS { best = std.num.min<u64>(best, h.accord_ns + ACCORD_NS) }
-    if h.moment == .Relit && f.visage != .Reflechit { best = std.num.min<u64>(best, debut(f, meme_moment) + LONG_NS) }
+    if h.vu() == .Fait_etape && h.accord_ns != 0u64 && now < h.accord_ns + ACCORD_NS { best = std.num.min<u64>(best, h.accord_ns + ACCORD_NS) }
+    if h.vu() == .Relit && f.visage != .Reflechit { best = std.num.min<u64>(best, debut(f, meme_moment) + LONG_NS) }
     if !calme && h.look != .Contraste {
         let ms = age(now, f.visage_ns) * 1000.0
         if f.visage == .Ecoute {
@@ -443,6 +445,10 @@ const DIS: str = "« c'est d'accord »"
 /// Où est le reste, quand la bande ne peut pas tout montrer.
 const NOTE: str = "À lire en entier en haut à droite."
 
+/// Sa phrase attend d'être lue, sans un mot à montrer. Micro fermé, « Un instant. » est
+/// déjà la petite ligne.
+fn entendu(ferme: bool) -> str { if ferme { "J'ai entendu." } else { "J'ai entendu, un instant." } }
+
 /// Ce que montre un fait, une fois mis en lignes.
 struct Mise {
     haut: str
@@ -462,6 +468,9 @@ struct Mise {
     sol: bool = false
 }
 
+/// « J'ai entendu » : sa phrase, sans l'invitation.
+fn Mise.muette(p: Mise) -> bool { p.invite && p.aide.is_empty() }
+
 /// La demande qui fait la route.
 fn phrase(f: Fait) -> str {
     if !f.demande.is_empty() { return f.demande.clone() }
@@ -478,10 +487,12 @@ fn mise(mut v: ui.View<flash.view.Msg>, f: Fait, m: Mesures) -> Mise {
     let base = if sol { m.h } else { m.seul }
     if g == .Attend || (g == .Dicte || g == .Relit) && f.texte.is_empty() {
         let aide = if g == .Dicte { "pour jeter" } else { "pour finir" }
-        let dit = if g == .Dicte || f.ferme { "" } else if f.texte.is_empty() { "On va où ?" } else { f.texte.clone() }
+        let dit = if g == .Dicte { "" } else if f.texte.is_empty() { "On va où ?" } else { f.texte.clone() }
         let la = capsule(mut v, m) + 7.0 + v.measure_text(aide, police(m.petit, 400u32))
         let mots = if dit.is_empty() { 0.0 } else { v.measure_text(dit, police(m.invite, 700u32)) + 18.0 }
         let w = if f.plein { m.l } else { std.num.min<f32>(std.f32.ceil(m.x + mots + la + 22.0), m.l) }
+        // L'invitation s'en va, la plaque reste : il dit qu'il a entendu.
+        if g == .Relit { return Mise { haut, corps: [entendu(f.ferme)], invite: true, w, h: m.seul } }
         return Mise { haut, corps: [dit], invite: true, aide, w, h: m.seul }
     }
     if g == .Mots || g == .Relit || g == .Dicte {
@@ -707,9 +718,11 @@ fn Cadre.passage(c: Cadre, f: Fil, k: u64) -> Passage {
     // Quand la plaque grandit beaucoup, les mots lui laissent le temps d'arriver.
     let grandit = !c.calme && k > 0u64 && c.mises[k].h - c.mises[k - 1u64].h > 24.0
     let dt = age(c.now, f.faits[k].ns)
-    let attend = ATTEND + (if grandit { 0.04 } else { 0.0 })
+    let attend = if c.mises[k].muette() { RETENU } else { ATTEND + (if grandit { 0.04 } else { 0.0 }) }
+    // Ce qui n'a pas eu le temps de s'écrire n'a rien à effacer.
+    let ecrit = if k > 0u64 && c.mises[k - 1u64].muette() { doux((age(f.faits[k].ns, f.faits[c.corps_de(k - 1u64)].ns) - RETENU) / VIENT) } else { 1.0 }
     Passage {
-        part: 1.0 - doux(dt / PART), vient: doux((dt - attend) / VIENT),
+        part: (1.0 - doux(dt / PART)) * ecrit, vient: doux((dt - attend) / VIENT),
         dy: if c.calme { 0.0 } else { MONTE * (1.0 - sort((dt - attend) / 0.2)) },
     }
 }
@@ -778,8 +791,10 @@ fn Cadre.haut_depuis(c: Cadre) -> u64 {
     k
 }
 
-fn Cadre.corps_depuis(c: Cadre) -> u64 {
-    let k = c.i
+fn Cadre.corps_depuis(c: Cadre) -> u64 { c.corps_de(c.i) }
+
+fn Cadre.corps_de(c: Cadre, i: u64) -> u64 {
+    let k = i
     while k > 0u64 {
         let (a, b) = (c.mises[k - 1u64].clone(), c.mises[k].clone())
         if a.corps != b.corps || a.geste != b.geste || a.mal != b.mal || a.cote != b.cote || a.dessous != b.dessous || c.mots_x(a) != c.mots_x(b) || c.corps_y(a, 0u64) != c.corps_y(b, 0u64) { break }

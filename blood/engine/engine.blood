@@ -613,6 +613,14 @@ pub fn DictationEngine.advance(mut e: DictationEngine, links: Links)
     }
 }
 
+/// Dit à l'interface s'il reste une phrase finie à lire : tant que oui, elle ne redemande
+/// pas quoi faire.
+pub fn DictationEngine.tell_waiting(e: DictationEngine, links: Links) needs { Pipe } {
+    let reads = if e.pending is .Some(p) { e.asked && p.phase.reads() } else { false }
+    let waiting = reads || !e.ended.is_empty()
+    if links.waiting.swap(waiting, std.sync.Ordering.AcqRel) != waiting { links.wake.signal() }
+}
+
 /// L'interface a traité la dernière demande.
 pub fn DictationEngine.heard(mut e: DictationEngine, links: Links)
     needs { Desk, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }

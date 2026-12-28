@@ -32,6 +32,15 @@ priv fn linger(c: Controller, mut seen: Vec<AppEvent>, ms: u64) {
     }
 }
 
+/// `waiting` devient `want`, un instant après l'évènement qui le dit.
+priv fn waits(c: Controller, mut seen: Vec<AppEvent>, want: bool) -> bool {
+    for _ in 0..100 {
+        if c.waiting() == want { return true }
+        linger(c, mut seen, 20)
+    }
+    false
+}
+
 priv fn closed(seen: [AppEvent]) -> bool {
     seen.any { e => is_state(e, .Idle) || is_state(e, .Transcribing) }
 }
@@ -61,8 +70,11 @@ test "what_is_said_while_a_sentence_is_read_is_kept" {
                     // La suivante attend que la première soit traitée.
                     linger(c, mut seen, 2000)
                     assert questions(seen.view_of()).len() == 1
+                    assert c.waiting()
                     c.heard()
                     assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
+                    // Tout est lu : plus rien n'attend.
+                    assert waits(c, mut seen, false)
                     let said = questions(seen.view_of())
                     assert count(said[0].0) >= 16000
                     // Entière, depuis son premier mot.
@@ -137,8 +149,10 @@ test "closing_the_conversation_forgets_what_was_said" {
                 assert until(c, mut seen, { e => is_state(e, .Recording) })
                 sentence(c)
                 assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Reading) })
+                assert waits(c, mut seen, true)
                 c.leave()
                 assert until(c, mut seen, { e => is_state(e, .Idle) })
+                assert waits(c, mut seen, false)
                 linger(c, mut seen, 2500)
                 assert questions(seen.view_of()).is_empty() && c.state() == .Idle
                 assert seen.contains(AppEvent.Escape(false))

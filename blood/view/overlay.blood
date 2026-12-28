@@ -27,9 +27,10 @@ pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud, now: u64) {
 /// la route. Rien pendant que les mots arrivent.
 pub fn spoken(s: Hud) -> str {
     let dit = if s.haut.is_empty() { "" } else { "${s.haut} " }
-    match s.moment {
+    match s.vu() {
         .Attend | .Dicte => "ZeDriver t'écoute."
-        .Mots | .Relit => ""
+        .Relit => if s.texte.is_empty() { "J'ai entendu, un instant." } else { "" }
+        .Mots => ""
         .Compris => "J'ai compris : ${s.texte}"
         .Corrige => "Je corrige : ${s.texte}"
         .Fait_etape => s.texte.clone()
@@ -141,6 +142,7 @@ pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
         etat("mots", look, .Mots, "", "Réponds à Paul que j'arrive", "", 0u64),
         etat("long", look, .Mots, "", GROUPE, "", 0u64),
         etat("relit", look, .Relit, "", PAUL, "", 0u64),
+        etat("entendu", look, .Attend, "", "", "", 0u64),
         etat("compris", look, .Compris, "", PAUL, PAUL, 0u64),
         etat("compris long", look, .Compris, "", GROUPE, GROUPE, 0u64),
         etat("étape", look, .Fait_etape, "", "J'écris « J'arrive dans dix minutes »", PAUL, 2u64),
@@ -169,6 +171,7 @@ pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
                 all[i].hud.suite = VENTES
                 all[i].hud.autres = 2u64
             }
+            "entendu" => all[i].hud.lit = true
             "à côté" => all[i].hud.apart = "Ensuite, ouvre Suivi des ventes et des stocks"
             "mal" => all[i].hud.mal = "oui"
             "lis d'abord" => all[i].hud.rappel = "Lis d'abord tout le texte."

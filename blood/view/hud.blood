@@ -58,6 +58,8 @@ pub struct Hud {
     pub autres: u64 = 0
     /// Le micro est ouvert, pour de vrai (`Ui.micro`).
     pub micro: bool = false
+    /// Une phrase finie attend d'être lue : elle ne redemande pas « On va où ? ».
+    pub lit: bool = false
     /// Il est réveillé (`Ui.eveil`).
     pub eveil: bool = false
     /// 8 s sans nouvelle de celui qui pilote.
@@ -85,6 +87,9 @@ pub struct Hud {
 pub fn Hud.new(move wave: flash.view.stage.Wave) -> Hud {
     Hud { wave: move wave }
 }
+
+/// Le moment à montrer. Il a entendu, et l'app n'a encore rien à en dire : il lit.
+pub fn Hud.vu(h: Hud) -> Moment { if h.moment == .Attend && h.lit { .Relit } else { h.moment } }
 
 /// L'app a pu changer quelque chose, à `now` : à appeler avant chaque dessin.
 pub fn Hud.suis(mut h: Hud, now: u64) {
