@@ -20,7 +20,7 @@ certaines notes ci-dessous citent.
 - **Une identité de conducteur** (Alade, 2026-12-28) : « We need a driver like identity ».
   Tout la suit : l'app, le site, le film de lancement.
   - Elle est écrite dans `IDENTITE.md` : la route, les phrases de la bande, les couleurs,
-    le mouvement. C'est une proposition, Alade ne l'a pas encore vue.
+    le mouvement. Montrée à Alade le 2026-12-28.
   - « The dark bar that display the message of our agent » se dessine avec soin, états et
     petits mouvements compris.
   - « The landing page should change and follow accordingly to the driver them. » Cela
@@ -29,8 +29,10 @@ certaines notes ci-dessous citent.
     d'Afrique parle à son ordinateur, « calm sound on the background ». Lui a donc des
     voix ; le film du site, non.
   - Des trois directions montrées, Alade a dit du rétroviseur (deux yeux qui regardent) :
-    « The third onne look good in some way » (2026-12-28). La route reste l'idée ; on
-    cherche à y mettre ce regard, sans qu'il surveille la personne.
+    « The third onne look good in some way », puis « We can use it as a mascot to make it
+    look fun » (2026-12-28). La route est donc l'identité, et le rétroviseur la mascotte.
+    Son regard dit vrai : yeux fermés quand le micro est fermé, sur toi quand tu parles
+    ou qu'il attend ton feu vert, sur son travail le reste du temps.
 - **La vidéo du site part de celle de Benson** (Alade, 2026-12-28) : « Download the video
   on Benson page and make it the basement of our. » On en garde la construction (un bureau
   filmé en entier, une petite barre qui écrit ce qu'elle entend, des ordres courts à la
