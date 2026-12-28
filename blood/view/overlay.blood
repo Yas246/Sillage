@@ -1,54 +1,58 @@
-/// Bandes posées par-dessus les autres apps : la dictée et la session.
+/// Bandes posées par-dessus les autres apps : la dictée, la conversation et la session.
 /// Elles ne prennent jamais le focus ni les clics.
 ///
-/// La bande dit trois choses, à trois places qui ne bougent pas : à gauche la
-/// voix en direct (je t'entends), trois points (j'écris) ou un signe (c'est
-/// fait) ; au milieu les mots ; à droite, au début, comment tout jeter. Elle
-/// reste courte tant qu'il n'y a rien à lire.
-///
-/// L'app ouvre une fenêtre `ui.app.WindowKind.OverlayHud { ignores_mouse:
-/// true }` de `SIZE` (ou `PILL`) et appelle `hud` (ou `pill`) avec l'état du
-/// moment ; le fond reste transparent.
+/// L'app ouvre une fenêtre `ui.app.WindowKind.OverlayHud { ignores_mouse: true }` de `SIZE`
+/// (ou `PILL`) et appelle `hud` (ou `pill`) avec l'état du moment ; le fond reste
+/// transparent. La fenêtre de la bande est plus grande que son dessin : trois lignes et la
+/// demande suivante doivent y tenir. Le dessin est dans `bande.blood`, les raisons dans
+/// `BANDE.md`.
 namespace flash.view.overlay
 
-/// Avec la place de l'ombre autour.
-/// La bande ne montre pas ces deux textes en entier : ce que la personne accepte se
-/// lit alors dans la note. À remplacer avec le dessin, qui sait mesurer.
-pub fn deborde(haut: str, texte: str) -> bool {
-    texte.contains("\n") || flash.core.text.count(haut) > 48 || flash.core.text.count(texte) > 100
-}
-
-pub const SIZE: (f32, f32) = (520.0, 88.0)
+pub const SIZE: (f32, f32) = (574.0, 216.0)
 pub const PILL: (f32, f32) = (140.0, 60.0)
 pub const EDGE: f32 = 18.0
-/// La bande quand il y a des mots à lire.
-pub const FULL: f32 = 520.0 - EDGE * 2.0
 
-/// Les mesures de la bande dans chaque apparence.
-@derive(Copy)
-struct Cut {
-    h: f32
-    /// La hauteur d'une minuscule (`stage.Line.unit`).
-    unit: f32
-    /// La case de gauche : la voix.
-    cell: f32
-    /// Largeur sans mots à lire.
-    short: f32
+/// La bande à l'instant `now`, dans sa fenêtre de `SIZE`. Qui ne la voit pas entend une
+/// seule phrase, la phrase simple.
+pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud, now: u64) {
+    v.stack("hud", ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 } }) { mut v =>
+        v.stack("overlay", ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 } }) { mut v => flash.view.bande.dessine(mut v, s, now) }
+        v.decorative()
+    }
+    v.describe_image(spoken(s))
+    v.describe_live_polite()
 }
 
-fn cut(look: flash.view.theme.Style) -> Cut {
-    match look {
-        .Net => Cut { h: 48.0, unit: 9.4, cell: 74.0, short: 316.0 }
-        .Contraste => Cut { h: 56.0, unit: 9.8, cell: 88.0, short: 372.0 }
+/// Ce que dit la bande à qui ne la voit pas : toujours la phrase simple, jamais l'image de
+/// la route. Rien pendant que les mots arrivent.
+pub fn spoken(s: Hud) -> str {
+    let dit = if s.haut.is_empty() { "" } else { "${s.haut} " }
+    match s.moment {
+        .Attend | .Dicte => "ZeDriver t'écoute."
+        .Mots | .Relit => ""
+        .Compris => "J'ai compris : ${s.texte}"
+        .Corrige => "Je corrige : ${s.texte}"
+        .Fait_etape => s.texte.clone()
+        .Demande => {
+            let quoi = if s.texte.is_empty() { s.haut.clone() } else { "${s.haut} : ${flash.view.bande.cite(s.texte)}" }
+            let comment = if !s.reponse.is_empty() { s.reponse.clone() } else if !s.mal.is_empty() { "Pas « ${s.mal} », dis « c'est d'accord »." } else { "Dis « c'est d'accord », ou non." }
+            "J'attends ton accord. $quoi $comment"
+        }
+        .Arrive | .Note => "C'est fait. ${s.texte}"
+        .Bloque => "Je n'y arrive pas. ${s.texte}"
+        .Arrete => if dit.is_empty() { "Je m'arrête. ${s.texte}" } else { "$dit${s.texte}" }
+        .Pardon => "Pardon ? ${s.texte}"
+        .Ecrit => "ZeDriver écrit."
+        .Pause => "ZeDriver est en pause. ${s.texte}"
     }
 }
 
 /// Dans Net, la bande est toujours sombre : un instrument, pas une page.
-pub fn palette(look: flash.view.theme.Style, dark: bool, accent: str) -> flash.view.theme.Theme {
+fn palette(look: flash.view.theme.Style, dark: bool, accent: str) -> flash.view.theme.Theme {
     flash.view.theme.Theme.new(look, dark || look == flash.view.theme.Style.Net, accent)
 }
 
-/// Le fond est plein et le bord tranche avec lui : la bande se lit sur tout.
+/// Le fond est plein et le bord tranche avec lui : la pastille se lit sur tout.
 fn strip(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, h: f32) -> ui.StyleId {
     let (radius, edge, line): (f32, f32, ui.Color) = match t.style {
         .Net => (std.f32.round(h / 3.0), t.edge, flash.view.theme.over(t.surface, t.ink, 0.18))
@@ -58,185 +62,6 @@ fn strip(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, h: f32) -> u
         bg: .Some(t.surface), radius, border_w: edge, border: .Some(line), clip_children: true,
         shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
     })
-}
-
-/// La bande, dans sa fenêtre de `SIZE`.
-pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud, _now: u64) {
-    let side = match s.align {
-        .Start => ui.Justify.Start
-        .End => ui.Justify.End
-        _ => ui.Justify.Center
-    }
-    let dark = flash.view.theme.is_dark(s.theme, s.system_dark)
-    v.row("hud", ui.Box { h: .Fill, align: .Center, justify: side, pad: ui.Insets.xy(EDGE, 0.0) }) { mut v =>
-        band(mut v, "overlay", s, dark)
-    }
-}
-
-/// Trois points, et un point vif qui les parcourt : la voix est finie, ça écrit.
-/// Le mouvement est celui du trait : rien à redessiner.
-pub fn dots(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme) {
-    let dim = flash.view.theme.over(t.surface, t.ink, 0.35)
-    let lit = t.ink
-    v.canvas(key, ui.Size { w: 30.0, h: 6.0 }) { mut c, _ =>
-        for i in 0..3u64 {
-            let x = 3.0 + i.to_f32() * 12.0
-            c.line(ui.canvas.Pt.new(x, 3.0), ui.canvas.Pt.new(x + 0.01, 3.0), ui.canvas.StrokeStyle { width: 6.0, ink: dim, caps: ui.CAP_ROUND })
-        }
-        c.line(ui.canvas.Pt.new(3.0, 3.0), ui.canvas.Pt.new(27.0, 3.0), ui.canvas.StrokeStyle {
-            width: 6.0, ink: lit, caps: ui.CAP_ROUND, s0: 0.0, s1: 0.01,
-            drift: ui.canvas.Drift.Slide { period_ns: 1_200_000_000u64 },
-        })
-    }
-}
-
-/// Ce que dit la bande à qui ne la voit pas.
-pub fn spoken(s: Hud) -> str {
-    if s.notice is .Some(n) {
-        let (what, how) = n
-        return "$what, $how"
-    }
-    match s.state {
-        .Recording => "ZeDriver t'écoute"
-        .Transcribing => "ZeDriver écrit"
-        _ => "ZeDriver"
-    }
-}
-
-fn mark(mut v: ui.View<flash.view.Msg>, s: Hud, t: flash.view.theme.Theme, c: Cut) {
-    let done = s.done
-    if s.notice.is_some() {
-        if done {
-            flash.view.kit.glyph(mut v, "over", flash.view.icons.CHECK, 22.0, t.accent)
-        } else if s.bad && s.calm {
-            dots(mut v, "doing", t)
-        } else if s.bad {
-            flash.view.kit.glyph(mut v, "bad", flash.view.icons.ALERT, 22.0, t.alert)
-        } else if s.state == .Paused {
-            flash.view.kit.glyph(mut v, "paused", flash.view.icons.PAUSE, 22.0, t.ink)
-        } else {
-            flash.view.kit.glyph(mut v, "done", flash.view.icons.CHECK, 22.0, t.ink)
-        }
-        return
-    }
-    match s.state {
-        .Recording => {
-            if s.meter_bar {
-                flash.view.stage.meter(mut v, "meter", s.wave, c.cell - 34.0, t)
-            } else {
-                match t.style {
-                    .Net => flash.view.stage.scope(mut v, "voice", s.wave, t.accent)
-                    .Contraste => flash.view.stage.pulse(mut v, "voice", s.wave, c.h * 0.5, t.accent)
-                }
-            }
-        }
-        .Transcribing => dots(mut v, "dots", t)
-        // La bande s'efface : ne rien annoncer de nouveau.
-        _ => {}
-    }
-}
-
-/// La bande seule (sans sa fenêtre), sous la clé `key`.
-pub fn band(mut v: ui.View<flash.view.Msg>, key: str, s: Hud, dark: bool) {
-    let t = palette(s.look, dark, s.accent)
-    let c = cut(t.style)
-    let l = flash.view.kit.Look { t, width: SIZE.0 }
-    let font = t.dictated(c.unit, c.unit * 4.0)
-    let top = (c.h - font.line_height) / 2.0
-    let listening = s.state == .Recording && s.notice.is_none()
-    let notice = s.notice.is_some()
-    let wide = !notice && !s.preview.is_empty()
-    let problem = notice && s.bad
-    // Un signe est plus étroit que la voix.
-    let cell_w: f32 = if notice { 56.0 } else { c.cell }
-    let pl: f32 = 2.0
-    let pr: f32 = 22.0
-
-    // Comment jeter, au début seulement.
-    let cancel = listening && !wide
-    let cancel_words = if s.talk { "pour finir" } else { "pour jeter" }
-    let cap_w = std.num.max<f32>(v.measure_text(flash.view.kit.key_name("escape"), t.small()) + 14.0, 24.0)
-    let cancel_w: f32 = if cancel { std.f32.ceil(cap_w + 7.0 + v.measure_text(cancel_words, t.small()) + 18.0) } else { 0.0 }
-
-    // Le message bref : « quoi » en grand, « comment » à côté.
-    let what = ""
-    let how = ""
-    if s.notice is .Some(n) {
-        let (a, b) = n
-        what = a.clone()
-        how = b.clone()
-    }
-    let what_w: f32 = if notice && !problem && what.len() > 0u64 { std.num.min<f32>(std.f32.ceil(v.measure_text(what, font)) + 1.0, 200.0) } else { 0.0 }
-    let gap: f32 = if what_w > 0.0 { 10.0 } else { 0.0 }
-    let how_room = FULL - cell_w - pl - pr - what_w - gap
-    let how_w: f32 = if notice && !problem { std.num.min<f32>(std.f32.ceil(v.measure_text(how, t.label())) + 1.0, how_room) } else { 0.0 }
-
-    let width: f32 = if problem || wide {
-        FULL
-    } else if notice {
-        std.num.min<f32>(cell_w + pl + what_w + gap + how_w + pr, FULL)
-    } else {
-        c.short
-    }
-    let words_w = width - cell_w - cancel_w
-    let st = strip(mut v, t, c.h)
-    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: c.h }, style: st }) { mut v =>
-        v.row("content", ui.Box { h: .Fixed { pt: c.h } }) { mut v =>
-            v.col("cell", ui.Box { w: .Fixed { pt: cell_w }, h: .Fixed { pt: c.h }, align: .Center, justify: .Center }) { mut v => mark(mut v, s, t, c) }
-            if problem {
-                // Un problème se lit en entier : deux petites lignes, pas une coupée.
-                v.col("words", ui.Box { w: .Fixed { pt: words_w }, h: .Fixed { pt: c.h }, justify: .Center, pad: ui.Insets { left: pl, top: 0.0, right: pr, bottom: 0.0 } }) { mut v =>
-                    flash.view.kit.clamp(mut v, "why", how, t.label(), t.ink, words_w - pl - pr, 2u64)
-                }
-            } else {
-                v.col("words", ui.Box { w: .Fixed { pt: words_w }, h: .Fixed { pt: c.h }, pad: ui.Insets { left: pl, top, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    if notice {
-                        v.row("notice", ui.Box { w: .Hug, h: .Fixed { pt: font.line_height }, gap: 10.0 }) { mut v =>
-                            if what_w > 0.0 {
-                                let big = v.style(ui.Style { font, color: .Some(t.ink) })
-                                flash.view.kit.leaf(mut v, "what", what, font, big, .Fixed { pt: what_w })
-                            }
-                            // Sur la même ligne de base que « quoi ».
-                            let under = std.num.max<f32>(flash.view.theme.baseline(font) - flash.view.theme.baseline(t.label()), 0.0)
-                            v.col("aside", ui.Box { w: .Fixed { pt: how_w }, pad: ui.Insets { left: 0.0, top: under, right: 0.0, bottom: 0.0 } }) { mut v =>
-                                let small = v.style(ui.Style { font: t.label(), color: .Some(t.muted) })
-                                flash.view.kit.leaf(mut v, "how", how, t.label(), small, .Fixed { pt: how_w })
-                            }
-                        }
-                    } else if !wide {
-                        // Un état, pas des mots dictés : plus discret, sans curseur.
-                        // Déjà tapé ou jeté, rien : la bande s'efface sans
-                        // annoncer autre chose.
-                        if s.state == .Recording || s.state == .Transcribing {
-                            let (state, _) = flash.view.stage.words(s.state, "", false)
-                            let faint = v.style(ui.Style { font, color: .Some(t.muted) })
-                            let w = std.f32.ceil(v.measure_text(state, font)) + 1.0
-                            flash.view.kit.leaf(mut v, "state", state, font, faint, .Fixed { pt: w })
-                        }
-                    } else {
-                        let line = flash.view.stage.Line {
-                            state: if listening { s.state } else { flash.core.SystemState.Transcribing },
-                            preview: s.preview.clone(),
-                            width: FULL - c.cell - 36.0,
-                            unit: c.unit,
-                            lines: 1u64,
-                            t,
-                        }
-                        // La voix est dans la case de gauche : ici, les mots ne
-                        // bougent que lorsqu'il en arrive d'autres.
-                        flash.view.stage.write(mut v, "line", line, flash.view.stage.Wave.new())
-                    }
-                }
-            }
-            if cancel {
-                v.row("cancel", ui.Box { w: .Fixed { pt: cancel_w }, h: .Fixed { pt: c.h }, gap: 7.0, align: .Center }) { mut v =>
-                    flash.view.kit.keycaps(mut v, "keys", l, "escape", t.muted, t.line, t.surface)
-                    flash.view.kit.txt(mut v, "throw", cancel_words, t.small(), t.muted)
-                }
-            }
-        }
-    }
-    if notice { v.describe_live_polite() }
 }
 
 // ---------------------------------------------------------------- session
@@ -310,87 +135,90 @@ pub struct Named {
     pub hud: flash.view.overlay.Hud
 }
 
-fn shot(name: str, look: flash.view.theme.Style, state: flash.core.SystemState, wave: u64, preview: str) -> Named {
-    Named { name: name.clone(), hud: flash.view.overlay.Hud { state, preview: preview.clone(), look, wave: flash.view.stage.Wave.sample(wave) } }
+const PAUL: str = "Réponds à Paul que j'arrive dans dix minutes"
+const GROUPE: str = "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures et que chacun vient avec sa liste"
+const VENTES: str = "Ouvre Suivi des ventes et des stocks"
+
+fn etat(name: str, look: flash.view.theme.Style, moment: flash.view.overlay.Moment, haut: str, texte: str, demande: str, etapes: u64) -> Named {
+    let wave = flash.view.stage.Wave.sample(if moment == .Mots { 8u64 } else { 0u64 })
+    Named {
+        name: name.clone(),
+        hud: flash.view.overlay.Hud {
+            moment, haut: haut.clone(), texte: texte.clone(), demande: demande.clone(), etapes, look, bord: .Top, wave: move wave,
+            micro: moment != .Pause && moment != .Ecrit && moment != .Relit, eveil: moment != .Pause,
+        },
+    }
 }
 
-fn said(name: str, look: flash.view.theme.Style, state: flash.core.SystemState, what: str, how: str, bad: bool) -> Named {
-    Named { name: name.clone(), hud: flash.view.overlay.Hud { state, notice: Option.Some((what.clone(), how.clone())), bad, look, wave: flash.view.stage.Wave.sample(0u64) } }
-}
-
-/// Les états par lesquels passe la bande, et ceux qui la mettent à mal.
+/// Les moments par lesquels passe la bande, et ceux qui la mettent à mal.
 pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
-    let long = "Compte rendu de la réunion : le client valide la maquette mais demande que le bouton de paiement soit visible sans défiler, et Kossi s'en occupe avant mardi"
-    let bar = shot("barre", look, .Recording, 8u64, "")
-    bar.hud.meter_bar = true
-    [
-        shot("silence", look, .Recording, 0u64, ""),
-        shot("voix", look, .Recording, 8u64, ""),
-        shot("mots", look, .Recording, 7u64, "Salut Aïcha, je te"),
-        shot("long", look, .Recording, 11u64, long),
-        move bar,
-        shot("écrit", look, .Transcribing, 0u64, ""),
-        shot("écrit-mots", look, .Transcribing, 0u64, "Salut Aïcha, je te confirme la livraison"),
-        said("pause", look, .Paused, "En pause", "Ctrl + Maj + P pour reprendre", false),
-        said("raté", look, .Transcribing, "Problème", "Aucun micro trouvé. Branche un micro ou choisis-en un autre dans les réglages.", true),
-        said("ouvre", look, .Transcribing, "Spotify", "s'ouvre", false),
-    ]
-}
-
-/// Une conversation : ce qu'on entend, ce qui se fait, ce qui est demandé.
-pub fn talk(look: flash.view.theme.Style) -> Vec<Named> {
     let all: Vec<Named> = [
-        shot("écoute", look, .Recording, 0u64, ""),
-        shot("entend", look, .Recording, 8u64, "Réponds à Paul que"),
-        said("fait", look, .Recording, "", "J'ai compris : « Can you please open Telegram and write to Paul that I am coming? »", true),
-        said("demande", look, .Recording, "", "« Envoyer » dans « Paul Mensah » : « J'arrive dans dix minutes » ? Dis « c'est d'accord », ou non.", true),
-        said("demande longue", look, .Recording, "", "« Envoyer mainten… » dans « Équipe Produit, C… » : « Bonjour à t… » ? Dis « c'est d'accord », ou non.", true),
-        said("dit", look, .Recording, "", "Le message est envoyé à Paul.", true),
+        etat("attend", look, .Attend, "", "", "", 0u64),
+        etat("dicte", look, .Dicte, "", "", "", 0u64),
+        etat("mots", look, .Mots, "", "Réponds à Paul que j'arrive", "", 0u64),
+        etat("long", look, .Mots, "", GROUPE, "", 0u64),
+        etat("relit", look, .Relit, "", PAUL, "", 0u64),
+        etat("compris", look, .Compris, "", PAUL, PAUL, 0u64),
+        etat("compris long", look, .Compris, "", GROUPE, GROUPE, 0u64),
+        etat("étape", look, .Fait_etape, "", "J'écris « J'arrive dans dix minutes »", PAUL, 2u64),
+        etat("étape longue", look, .Fait_etape, "", "Je clique sur « Paul Mensah, Tu arrives quand ?, 14:02, 1 non lu »", GROUPE, 15u64),
+        etat("suite", look, .Fait_etape, "", "Je clique sur « Envoyer »", PAUL, 3u64),
+        etat("à côté", look, .Fait_etape, "", "Je clique sur « Envoyer »", PAUL, 3u64),
+        etat("corrige", look, .Corrige, "", "Non, plutôt quinze minutes", "", 0u64),
+        etat("demande", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", PAUL, 3u64),
+        etat("demande trois lignes", look, .Demande, "« Envoyer » dans « Boutique de Lomé »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste.", GROUPE, 2u64),
+        etat("demande entière dans la note", look, .Demande, "« Envoyer » dans « Équipe Produit, Comité de pilotage »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, et Abla compte la réserve avant midi.", GROUPE, 2u64),
+        etat("mal", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", PAUL, 3u64),
+        etat("touches", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", "", 0u64),
+        etat("arrivé", look, .Arrive, "", "Le message est envoyé à Paul.", PAUL, 4u64),
+        etat("note", look, .Note, "", "La réponse est en haut à droite.", "Résume-moi les messages du matin", 1u64),
+        etat("bloqué", look, .Bloque, "", "Je ne trouve pas « Marc » à l'écran, je n'ai rien envoyé.", "", 0u64),
+        etat("arrêté", look, .Arrete, "On n'y va pas.", "Rien n'est envoyé.", PAUL, 3u64),
+        etat("pardon", look, .Pardon, "", "J'ai mal entendu, redis-le.", "", 0u64),
+        etat("écrit", look, .Ecrit, "", "Salut Aïcha, je te confirme la livraison", "", 0u64),
+        etat("pause", look, .Pause, "", "Ctrl + Maj + P pour reprendre", "", 0u64),
     ]
     for i in 0..all.len() {
-        all[i].hud.talk = true
-        all[i].hud.calm = i != 3u64 && i != 4u64
-        all[i].hud.done = i == 5u64
+        match all[i].name {
+            "suite" => {
+                all[i].hud.suite = VENTES
+                all[i].hud.autres = 2u64
+            }
+            "à côté" => all[i].hud.apart = "Ensuite, ouvre Suivi des ventes et des stocks"
+            "mal" => all[i].hud.mal = "oui"
+            "touches" => {
+                all[i].hud.reponse = "Maj + Cmd + Espace : oui. Échap : non."
+                all[i].hud.micro = false
+            }
+            _ => {}
+        }
     }
     all
 }
 
-/// Quelle planche montrer.
-@derive(Copy, Eq)
-pub enum Page { States, Talk }
-
-/// Deux colonnes, fond clair et fond sombre : chaque état de la bande, ou la
-/// conversation avec le curseur et la note.
-pub fn view(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, dark: bool, page: Page) {
-    let talking = page == Page.Talk
-    v.row("board", ui.Box { h: .Fill }) { mut v =>
-        side(mut v, "clair", 0xF4F5F7u32, look, dark, talking)
-        side(mut v, "sombre", 0x0B0C0Fu32, look, dark, talking)
-    }
-}
-
-priv fn side(mut v: ui.View<flash.view.Msg>, key: str, back: u32, look: flash.view.theme.Style, dark: bool, talking: bool) {
-    let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(back, 1.0)) })
-    let all = if talking { talk(look) } else { states(look) }
-    v.col(key, ui.Box { w: .Fixed { pt: flash.view.overlay.SIZE.0 }, h: .Fill, style: st }) { mut v =>
-        for i in 0..all.len() {
-            v.row_ix(i, ui.Box { w: .Fixed { pt: flash.view.overlay.SIZE.0 }, h: .Fixed { pt: 72.0 }, align: .Center, justify: .Center }) { mut v =>
-                flash.view.overlay.band(mut v, "overlay", all[i].hud, dark)
-            }
-        }
-        if talking {
-            let t = flash.view.theme.Theme.new(look, dark, "blue")
-            v.row("hand", ui.Box { w: .Fixed { pt: flash.view.overlay.SIZE.0 }, h: .Fixed { pt: 60.0 }, align: .Center, justify: .Center }) { mut v =>
-                flash.view.pointer.hand(mut v, "pointer", t)
-            }
-            let answer = "Léa propose une randonnée sur la côte en juin et demande si tu viens. Kate dit que le client aime la direction, mais veut plus de couleurs et une animation plus variée. Elle attend une nouvelle version au plus vite."
-            v.row("said", ui.Box { w: .Fixed { pt: flash.view.overlay.SIZE.0 }, h: .Fixed { pt: 260.0 }, justify: .Center }) { mut v =>
-                flash.view.pointer.page(mut v, "answer", t, answer)
-            }
-        } else {
-            v.row("pills", ui.Box { w: .Fixed { pt: flash.view.overlay.SIZE.0 }, h: .Fixed { pt: 60.0 }, gap: 24.0, align: .Center, justify: .Center }) { mut v =>
-                flash.view.overlay.tag(mut v, "a", flash.view.overlay.Pill { seconds: 754u64, look }, dark)
-                flash.view.overlay.tag(mut v, "b", flash.view.overlay.Pill { seconds: 3725u64, look }, dark)
+/// Trois colonnes : chaque état de la bande, puis le curseur, la note et la pastille.
+pub fn view(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, dark: bool) {
+    let back = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(if dark { 0x1B1F23u32 } else { 0xE3E8EBu32 }, 1.0)) })
+    let all = states(look)
+    let (width, _) = flash.view.overlay.SIZE
+    let t = flash.view.theme.Theme.new(look, dark, "blue")
+    let par = 9u64
+    v.row("board", ui.Box { h: .Fill, style: back }) { mut v =>
+        for k in 0..3u64 {
+            v.col_ix(k, ui.Box { w: .Fixed { pt: width }, h: .Fill }) { mut v =>
+                for i in (k * par)..std.num.min<u64>((k + 1u64) * par, all.len()) {
+                    let h = all[i].clone().hud
+                    h.theme = if dark { "dark" } else { "light" }
+                    v.stack_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: if look == .Net { 128.0 } else { 152.0 } }, style: v.style(ui.Style { clip_children: true }) }) { mut v => flash.view.overlay.hud(mut v, h, 0u64) }
+                }
+                if k == 2u64 {
+                    v.row("pills", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 60.0 }, gap: 24.0, align: .Center, justify: .Center }) { mut v =>
+                        flash.view.pointer.hand(mut v, "pointer", t)
+                        flash.view.overlay.tag(mut v, "a", flash.view.overlay.Pill { seconds: 754u64, look }, dark)
+                        flash.view.overlay.tag(mut v, "b", flash.view.overlay.Pill { seconds: 3725u64, look }, dark)
+                    }
+                    flash.view.pointer.page(mut v, "answer", t, "Léa propose une randonnée sur la côte en juin et demande si tu viens. Kate dit que le client aime la direction, mais veut plus de couleurs et une animation plus variée. Elle attend une nouvelle version au plus vite.")
+                }
             }
         }
     }

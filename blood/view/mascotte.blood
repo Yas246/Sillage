@@ -233,25 +233,42 @@ const CORPS: [f32; 48] = [
     -102.0, 36.0, -102.0, 20.0, -94.0, 12.0, -84.0, 2.0, -62.0, 0.0, 0.0, 0.0,
 ]
 
+/// Un point de son contour, `hors` plus loin du milieu de son corps.
+fn autour(r: Repere, x: f32, y: f32, hors: f32) -> ui.canvas.Pt { tete(r, x * (1.0 + hors / 100.0), 58.0 + (y - 58.0) * (1.0 + hors / 58.0)) }
+
 fn trait_rond(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
 
 fn disque(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, r: f32, ink: ui.Color) { c.line(p, pt(p.x + 0.01, p.y), trait_rond(r * 2.0, ink)) }
 
-/// Un arc qui passe par les deux coins de l'œil, à `demi` du centre, et monte de `h`
-/// au milieu (descend, si `h` est négatif). `dehors` : son épaisseur va au-delà de la
-/// ligne, vers le haut si `haut`, et la ligne reste nette ; sinon elle est centrée.
-fn paupiere(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, demi: f32, h: f32, large: f32, tourne: f32, dehors: f32, st: ui.canvas.StrokeStyle) {
-    let bombe = if std.f32.abs(h) < 0.12 { if h < 0.0 { -0.12 } else { 0.12 } } else { h }
-    let creux = std.f32.abs(bombe)
-    let rayon = (demi * demi + creux * creux) / (2.0 * creux)
-    let sens = if bombe > 0.0 { 1.0 } else { -1.0 }
-    // Le centre du cercle est sous la ligne quand elle monte, au-dessus quand elle descend.
-    let dy = sens * (rayon - creux)
-    let centre = pt(p.x - dy * std.f32.sin(tourne), p.y + dy * std.f32.cos(tourne))
-    let ouvre = std.f32.atan2(demi, rayon - creux)
-    let axe = tourne - sens * std.f32.PI * 0.5
-    c.arc(centre, rayon + sens * dehors * large * 0.5, axe - ouvre * 0.95, axe + ouvre * 0.95, ui.canvas.StrokeStyle { width: large, ..st })
+/// Une paupière : la couleur du corps, d'un seul côté d'une ligne nette. La ligne est une
+/// demi-ellipse posée sur les deux coins de l'œil, large de `re` de part et d'autre, qui monte
+/// de `h` au milieu (descend, s'il est négatif). `haut` : elle cache ce qui est au-dessus.
+fn paupiere(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, re: f32, h: f32, tourne: f32, haut: bool, baisse: f32, encre: ui.Color) {
+    let monte = if h < 0.0 { -1.0 } else { 1.0 }
+    let cote = if haut { 1.0 } else { -1.0 }
+    let creux = std.f32.abs(h)
+    let (co, si) = (std.f32.cos(tourne), std.f32.sin(tourne))
+    if monte == cote {
+        // Du côté bombé, un trait qui longe la ligne jusqu'au bord de l'œil.
+        let large = re - creux + cote * baisse
+        if large < re * 0.03 { return }
+        demi_ellipse(mut c, p, re + (large + 0.9) * 0.5, monte * (creux + (large + 0.9) * 0.5), co, si, ui.canvas.StrokeStyle { width: large + 0.9, ink: encre })
+        return
+    }
+    // Du côté creux, tout ce qui est sous l'arche, puis l'autre moitié de l'œil.
+    let bord = re + 1.0
+    let y = -cote * (bord + baisse) * 0.5
+    c.line(coin(p, -bord, y, co, si), coin(p, bord, y, co, si), ui.canvas.StrokeStyle { width: bord + baisse + 0.6, ink: encre })
+    if creux > 0.3 { demi_ellipse(mut c, p, re - creux * 0.5, monte * creux * 0.5, co, si, ui.canvas.StrokeStyle { width: creux, ink: encre }) }
 }
+
+/// Une seule courbe : deux moitiés laisseraient un fil au milieu.
+fn demi_ellipse(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, a: f32, b: f32, co: f32, si: f32, st: ui.canvas.StrokeStyle) {
+    let k = -b * 4.0 / 3.0
+    c.cubic_bezier(coin(p, -a, 0.0, co, si), coin(p, -a, k, co, si), coin(p, a, k, co, si), coin(p, a, 0.0, co, si), st)
+}
+
+fn coin(p: ui.canvas.Pt, x: f32, y: f32, co: f32, si: f32) -> ui.canvas.Pt { pt(p.x + x * co - y * si, p.y + x * si + y * co) }
 
 /// `milieu` : la ligne entre ses deux yeux. Chaque œil reste de son côté et dans son cadre :
 /// sa paupière ne mord ni sur l'autre ni hors de son corps.
@@ -273,32 +290,23 @@ fn oeil(mut c: ui.canvas.Ctx, r: Repere, p: Pose, droit: bool, corps: ui.Color, 
     let cadre = re + 0.6
     let (gauche, droite) = if droit { (milieu, centre.x + cadre) } else { (centre.x - cadre, milieu) }
     c.set_clip(ui.Rect.new(gauche, centre.y - cadre, droite - gauche, cadre * 2.0))
-    if reste <= 0.16 {
-        // Fermé : un trait courbe, vers le bas s'il dort, vers le haut s'il est content.
-        paupiere(mut c, coins, re * 0.8, re * (plafond - creux) * 0.5, re * 0.27, incline, 0.0, trait_rond(1.0, blanc))
-        return
+    disque(mut c, centre, re, blanc)
+    if reste > 0.16 {
+        let rp = rayon * 0.6
+        let px = cx + (p.x - signe * p.serre) * (rayon - rp) * 0.94
+        let py = cy + p.y * (rayon - rp) * 0.94
+        disque(mut c, tete(r, px, py), rp * r.e, corps)
+        // Le reflet, sauf si une paupière le couperait en deux.
+        let (ex, ey, eclat) = (px + rp * 0.34, py - rp * 0.36, rayon * 0.17)
+        let u = (ex + eclat - cx) / rayon
+        let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * rayon
+        if ey - eclat > cy + baisse - plafond * arc && ey + eclat < cy + baisse + creux * arc { disque(mut c, tete(r, ex, ey), eclat * r.e, blanc) }
     }
-    let rp = rayon * 0.6
-    let px = cx + (p.x - signe * p.serre) * (rayon - rp) * 0.94
-    let py = cy + p.y * (rayon - rp) * 0.94
-    disque(mut c, tete(r, cx, cy), re, blanc)
-    disque(mut c, tete(r, px, py), rp * r.e, corps)
-    // Le reflet, sauf si une paupière le couperait en deux.
-    let (ex, ey, eclat) = (px + rp * 0.34, py - rp * 0.36, rayon * 0.17)
-    let u = (ex + eclat - cx) / rayon
-    let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * rayon
-    if ey - eclat > cy + baisse - plafond * arc && ey + eclat < cy + baisse + creux * arc { disque(mut c, tete(r, ex, ey), eclat * r.e, blanc) }
-    // Les paupières, par-dessus, de la couleur de son corps.
-    let couvre = ui.canvas.StrokeStyle { width: 1.0, ink: corps }
-    let vide_haut = rayon * (1.0 - plafond) + baisse
-    if vide_haut > rayon * 0.03 {
-        let pente = signe * p.pente * std.f32.PI / 180.0 * borne(reste * 2.0)
-        paupiere(mut c, coins, re, re * plafond, vide_haut * r.e + 0.9, incline + pente, 1.0, couvre)
-    }
-    let vide_bas = rayon * (1.0 - creux) - baisse
-    if vide_bas > rayon * 0.03 {
-        paupiere(mut c, coins, re, -re * creux, vide_bas * r.e + 0.9, incline, 1.0, couvre)
-    }
+    // Les paupières, par-dessus, de la couleur de son corps. Fermé, il reste un croissant,
+    // vers le bas s'il dort, vers le haut s'il est content.
+    let pente = signe * p.pente * std.f32.PI / 180.0 * borne(reste * 2.0)
+    paupiere(mut c, coins, re, re * plafond, incline + pente, true, baisse * r.e, corps)
+    paupiere(mut c, coins, re, -re * creux, incline, false, baisse * r.e, corps)
 }
 
 /// Ses couleurs dans la bande.
@@ -338,10 +346,14 @@ pub fn dessine(mut c: ui.canvas.Ctx, x: f32, y: f32, p: Pose, taille: f32, plus:
     c.clear_clip()
     // La tige va du bord jusqu'à dix unités dans le corps ; elle recouvre son liseré.
     c.line(pt(x, y), tete(r, 0.0, 0.0), ui.canvas.StrokeStyle { width: 26.0 * e + bord, ink: k.bord })
+    // Son liseré est tout entier dehors, sauf quand il est de la couleur du corps.
+    let (large, hors): (f32, f32) = if k.plein { (bord, 0.0) } else { (bord * 0.5, bord * 0.25 / e) }
     for s in 0..8u64 {
         let i = s * 6u64
-        let from = if s == 0u64 { tete(r, 0.0, 0.0) } else { tete(r, CORPS[i - 2u64], CORPS[i - 1u64]) }
-        c.cubic_bezier(from, tete(r, CORPS[i], CORPS[i + 1u64]), tete(r, CORPS[i + 2u64], CORPS[i + 3u64]), tete(r, CORPS[i + 4u64], CORPS[i + 5u64]), trait_rond(if k.plein { bord } else { bord * 0.5 }, k.bord))
+        c.cubic_bezier(
+            if s == 0u64 { autour(r, 0.0, 0.0, hors) } else { autour(r, CORPS[i - 2u64], CORPS[i - 1u64], hors) },
+            autour(r, CORPS[i], CORPS[i + 1u64], hors), autour(r, CORPS[i + 2u64], CORPS[i + 3u64], hors), autour(r, CORPS[i + 4u64], CORPS[i + 5u64], hors),
+            trait_rond(large, k.bord))
     }
     c.line(pt(x, y), tete(r, 0.0, 10.0), ui.canvas.StrokeStyle { width: 26.0 * e, ink: k.corps })
 }

@@ -431,19 +431,31 @@ fn libres(all: Vec<str>) -> Vec<str> {
     out
 }
 
-/// Les derniers mots entiers qui tiennent : ce qui est ancien sort par la gauche.
-pub fn tail(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> str {
-    let mots = glue(s)
-    let espace = v.measure_text("a a", font) - v.measure_text("aa", font)
-    let i = mots.len()
+/// La largeur de chaque morceau, et celle d'une espace.
+pub fn widths(mut v: ui.View<flash.view.Msg>, mots: Vec<str>, font: ui.Font) -> (Vec<f32>, f32) {
+    let out: Vec<f32> = []
+    for mot in mots { out.push(v.measure_text(mot, font)) }
+    (out, v.measure_text("a a", font) - v.measure_text("aa", font))
+}
+
+/// Le premier des derniers morceaux qui tiennent dans `width`.
+pub fn tail_from(ws: Vec<f32>, espace: f32, width: f32) -> u64 {
+    let i = ws.len()
     let x: f32 = 0.0
     while i > 0u64 {
-        let w = v.measure_text(mots[i - 1u64], font) + (if i < mots.len() { espace } else { 0.0 })
-        if x + w > width && i < mots.len() { break }
+        let w = ws[i - 1u64] + (if i < ws.len() { espace } else { 0.0 })
+        if x + w > width && i < ws.len() { break }
         x += w
         i -= 1u64
     }
-    libre(std.text.join(mots.slice(i, mots.len()), " "))
+    i
+}
+
+/// Les derniers mots entiers qui tiennent : ce qui est ancien sort par la gauche.
+pub fn tail(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> str {
+    let mots = glue(s)
+    let (ws, espace) = widths(mut v, mots, font)
+    libre(std.text.join(mots.slice(tail_from(ws, espace, width), mots.len()), " "))
 }
 
 /// Au plus `max` lignes de `s`, la dernière finissant par « … » s'il reste du

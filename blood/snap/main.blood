@@ -1,4 +1,5 @@
 /// snap --scene S [--look L] [--theme T] [--accent A] [--size WxH] [--fonts DIR]
+///      [--at MS] [--motion reduced] [--edge top] (scène « film »)
 ///      --headless-render out.png --frames 3
 ///
 /// `--headless-render` est lu par l'hôte de `ui` lui-même : sans lui une vraie
@@ -14,6 +15,10 @@ struct Args {
     h: f32 = 720.0
     fonts: str = "app/assets/fonts"
     png: str = ""
+    /// L'instant du film, en millisecondes ; et ses variantes.
+    at: u64 = 0
+    reduit: bool = false
+    top: bool = false
 }
 
 fn args(list: Vec<str>) -> Args {
@@ -28,6 +33,9 @@ fn args(list: Vec<str>) -> Args {
             "--accent" => a.accent = move value
             "--fonts" => a.fonts = move value
             "--headless-render" => a.png = move value
+            "--at" => a.at = std.num.parse_u64(value) ?? 0u64
+            "--motion" => a.reduit = value == "reduced"
+            "--edge" => a.top = value == "top"
             "--size" => {
                 let (w, h): (f32, f32) = size(value, a.w, a.h)
                 a.w = w
@@ -74,6 +82,11 @@ pub fn main() -> u8 {
             board(a.look, a.theme, a.fonts, a.w, a.h)
             return 0u8
         }
+        // La bande à un instant de la conversation d'essai, dans sa fenêtre.
+        if a.scene == "film" {
+            film(a)
+            return 0u8
+        }
         std.sys.Stdio.eprintln("scène inconnue : ${a.scene}")
         2u8
     }
@@ -112,6 +125,26 @@ fn board(look: str, theme: str, dir: str, w: f32, h: f32) needs { ui.WindowHost 
         r.font(f.face, "$dir/${f.file}")
     }
     while r.next(mut state, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, h) },
-        { _w, _s, mut v => flash.view.overlay.board.view(mut v, style, dark, .Talk) },
+        { _w, _s, mut v => flash.view.overlay.board.view(mut v, style, dark) },
+        { mut _s, move _m, mut _c => {} }) {}
+}
+
+fn film(a: Args) needs { ui.WindowHost } {
+    let h = flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
+    h.look = flash.view.theme.Style.from_id(a.look)
+    h.theme = a.theme.clone()
+    h.reduit = a.reduit
+    if a.top { h.bord = .Top }
+    let now = flash.view.film.joue(mut h, 0.0, a.at.to_f32() / 1000.0)
+    let (w, haute) = flash.view.overlay.SIZE
+    let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
+    defer r.close()
+    for f in flash.view.theme.fonts() { r.font(f.face, "${a.fonts}/${f.file}") }
+    let fond = if a.theme == "dark" { 0x1B1F23u32 } else { 0xDFE5E9u32 }
+    while r.next(mut h, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, haute) },
+        { _w, h, mut v =>
+            let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(fond, 1.0)) })
+            v.stack("fond", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: haute }, style: st }) { mut v => flash.view.overlay.hud(mut v, h, now) }
+        },
         { mut _s, move _m, mut _c => {} }) {}
 }
