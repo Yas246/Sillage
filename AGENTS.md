@@ -11,6 +11,13 @@ certaines notes ci-dessous citent.
 
 ## Décisions
 
+- **La mission : tu parles, ZeDriver exécute** (Alade, 2026-12-28) : « That's the main
+  mission of our app. You talk to zedrive and it execute. ZeDriver should execute
+  instruction from first principles. » Un ordre passe d'abord par la fonction du système
+  qui le fait (luminosité, mode sombre, Wi-Fi, Bluetooth, mode avion, son, musique,
+  fenêtres, désinstaller), puis l'app relit l'état avant de dire « fait ». Cliquer dans
+  les menus comme une personne ne vient qu'après, quand le système n'offre rien de direct.
+  Pareil sur Mac et sur Windows. L'app Sillage de Yas246 en montre la version Windows.
 - **On travaille dans ce dépôt, et l'app s'appelle ZeDriver** (Alade, 2026-12-28) :
   « On devrait pas travaille sur ce repos. Le repos normal est ceci
   https://github.com/Yas246/Sillage. Nous allons l'appeler zedriver. » Le nom dit que
