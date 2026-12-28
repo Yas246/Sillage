@@ -768,14 +768,14 @@ fn Cadre.textes(c: Cadre, mut v: ui.View<flash.view.Msg>, f: Fil) -> Vec<Texte> 
     let pa = c.passage(f, ka)
     let pd = c.passage(f, kd)
     // Ta phrase, comprise, monte à la place de la destination.
-    let voyage = ka > 0u64 && ici == .Fait_etape && f.faits[ka - 1u64].moment == .Compris && c.mises[ka - 1u64].corps.len() == 1u64
+    let voyage = !c.calme && ka > 0u64 && ici == .Fait_etape && f.faits[ka - 1u64].moment == .Compris && c.mises[ka - 1u64].corps.len() == 1u64
         && f.faits[ka - 1u64].texte == (if f.faits[i].haut.is_empty() { f.faits[i].demande.clone() } else { f.faits[i].haut.clone() })
     // Ce que tu dis pendant qu'il fait s'écrit là, le temps que tu le dis. Jamais sur la question.
     let oreille = if p.stop { 0.0 } else if f.apart.is_empty() { 1.0 - borne(age(c.now, f.apart_ns) / OREILLE) } else { borne(age(c.now, f.apart_ns) / OREILLE) }
     let dit = if f.apart.is_empty() { f.apart_avant.clone() } else { f.apart.clone() }
     if dit.is_empty() { oreille = 0.0 }
     let laisse = borne(1.0 - 2.0 * oreille)
-    let monte = if !voyage || c.calme { 1.0 } else { vers(0.0, 1.0, age(c.now, f.faits[ka].ns), VOYAGE, false) }
+    let monte = if !voyage { 1.0 } else { vers(0.0, 1.0, age(c.now, f.faits[ka].ns), VOYAGE, false) }
     if voyage && monte < 1.0 {
         let a = c.mises[ka - 1u64].clone()
         c.titre_de(mut out, f, ka - 1u64, 0.0, pa.part * laisse)
@@ -795,10 +795,13 @@ fn Cadre.textes(c: Cadre, mut v: ui.View<flash.view.Msg>, f: Fil) -> Vec<Texte> 
     if kd == 0u64 || (ici == .Mots || ici == .Dicte) && f.faits[kd - 1u64].moment == ici && !c.mises[kd - 1u64].invite {
         c.phrase_de(mut v, mut out, i, 0.0, 1.0)
     } else {
-        if !(voyage && ka == kd && !c.calme) { c.phrase_de(mut v, mut out, kd - 1u64, 0.0, pd.part) }
+        if !(voyage && ka == kd) { c.phrase_de(mut v, mut out, kd - 1u64, 0.0, pd.part) }
         c.phrase_de(mut v, mut out, i, pd.dy, pd.vient)
     }
-    out
+    // Quand la plaque se referme d'un coup, rien ne reste écrit hors d'elle.
+    let dedans: Vec<Texte> = []
+    for t in out { if t.y - t.font.effective_pt() * 0.75 >= c.y && t.y <= c.y + c.f.h { dedans.push(t.clone()) } }
+    dedans
 }
 
 /// Le temps que ton à-côté met à venir, et à partir.
@@ -947,7 +950,7 @@ fn Cadre.trace(c: Cadre, mut v: ui.View<flash.view.Msg>, mut out: Vec<Ligne>, f:
     // Bloqué, ou refusé : ce qui reste s'éteint.
     let coupe = if g == .Bloque || g == .Arrete { if calme { 0.0 } else { 1.0 - doux(dt / 0.16) } } else { 1.0 }
     let oui = if g == .Fait_etape && f.faits[i].accord != 0u64 { age(t, f.faits[i].accord) } else { 9.0 }
-    let attend = if g == .Demande { if calme { 1.0 } else { doux(dt / 0.12) } } else if calme { 0.0 } else { 1.0 - doux((oui - TENU) / 0.16) }
+    let attend = if g == .Demande { if calme { 1.0 } else { doux(dt / 0.12) } } else { 1.0 - doux((oui - TENU) / 0.16) }
     let feu = if g == .Demande { k.arret } else { flash.view.theme.over(k.arret, k.vert, doux(oui / 0.1)) }
     let vit = c.souffle(f, i, t)
     // Le trait devant lui : ce qui respire, et ce qu'il faut de corail pour qu'on le voie.
@@ -968,7 +971,7 @@ fn Cadre.trace(c: Cadre, mut v: ui.View<flash.view.Msg>, mut out: Vec<Ligne>, f:
                 manque -= (b - a) * (1.0 - q)
                 fond = flash.view.theme.over(fond, feu, borne(attend))
             }
-            if vu && a >= -1.0 { pose_ligne(mut out, m, a, b, flash.view.theme.over(k.plaque, fond, voile)) }
+            if vu && b > -1.0 { pose_ligne(mut out, m, a, b, flash.view.theme.over(k.plaque, fond, voile)) }
         }
         if q > 0.001 && (b - a) * q > 0.4 {
             pose_ligne(mut out, m, a, a + std.num.max<f32>(std.num.min<f32>(m.trait, b - a), (b - a) * q), flash.view.theme.over(k.plaque, k.fait, voile))
@@ -1004,7 +1007,7 @@ fn contour(f: Forme, x: f32, y: f32) -> [ui.canvas.Pt; 8] {
 }
 
 /// Un trait épais à bouts ronds le long du polygone : des coins ronds exacts. `plein` :
-/// l'intérieur se remplit de huit traits épais, quatre par moitié, en escalier le long des
+/// l'intérieur se remplit de neuf traits épais, moitié par moitié, en escalier le long des
 /// coins coupés. Pas de triangles : `ui` les peint toujours sous les traits du même dessin.
 fn remplit(mut c: ui.canvas.Ctx, x: f32, y: f32, f: Forme, r: f32, encre: ui.Color, plein: bool) {
     let p = contour(f, x, y)
@@ -1016,8 +1019,13 @@ fn remplit(mut c: ui.canvas.Ctx, x: f32, y: f32, f: Forme, r: f32, encre: ui.Col
     for j in 0..4u64 {
         let u = j.to_f32() / 3.0
         let gauche = 2.0 * (m - std.num.min<f32>(f.gy, m) * u)
-        let droite = 2.0 * (m - std.num.min<f32>(f.dy, m) * u)
         if gauche > 0.1 { c.line(pt(l + f.gx * (1.0 - u), t + m), pt(mi + 1.0, t + m), ui.canvas.StrokeStyle { width: gauche + 1.0, ink: encre }) }
+    }
+    // La pointe d'une plaque de trois lignes est haute : une marche de plus, ou le contour
+    // laisse des trous.
+    for j in 0..5u64 {
+        let u = j.to_f32() / 4.0
+        let droite = 2.0 * (m - std.num.min<f32>(f.dy, m) * u)
         if droite > 0.1 { c.line(pt(mi - 1.0, t + m), pt(d - f.dx * (1.0 - u), t + m), ui.canvas.StrokeStyle { width: droite + 1.0, ink: encre }) }
     }
 }
@@ -1168,7 +1176,8 @@ fn peins(mut v: ui.View<flash.view.Msg>, h: flash.view.overlay.Hud, f: Fil, now:
     }
     v.canvas("plaque", taille) { mut k, _ =>
         plaque(mut k, c.x, c.y, c.f, m, c.t, vif)
-        k.set_clip(ui.Rect.new(c.x + m.case, c.y, c.f.w + c.f.sort - m.case, c.f.h))
+        // Une longue demande entre par la gauche : coupée net juste avant le bord des mots.
+        k.set_clip(ui.Rect.new(c.x + m.x - 3.0, c.y, c.f.w + c.f.sort - m.x + 3.0, c.f.h))
         let (x0, y0) = (c.x + m.x, c.y + c.f.h - m.sol)
         for l in route { k.line(pt(x0 + l.a, y0), pt(x0 + l.b, y0), plume(m.trait, l.encre)) }
         k.clear_clip()
@@ -1188,7 +1197,7 @@ fn peins(mut v: ui.View<flash.view.Msg>, h: flash.view.overlay.Hud, f: Fil, now:
             if touche is .Some(q) {
                 let (x, y, alpha) = q
                 let ht = std.f32.round((m.petit - 1.0) * 1.6)
-                let trait = v.style(ui.Style { border_w: 1.0, radius: 4.0, border: .Some(flash.view.theme.over(c.t.plaque, c.t.bord, alpha)) })
+                let trait = v.style(ui.Style { border_w: 1.0, radius: 4.0, border: .Some(c.t.bord.scale_alpha(alpha)) })
                 v.row("touche", ui.Box { pad: ui.Insets { left: std.num.max<f32>(x - bord, 0.0), top: y - ht + 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
                     v.rect("bord", ui.Box { w: .Fixed { pt: capsule(mut v, m) }, h: .Fixed { pt: ht }, style: trait })
                 }

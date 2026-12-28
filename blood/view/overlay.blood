@@ -209,7 +209,7 @@ pub fn view(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, dark: 
                 for i in (k * par)..std.num.min<u64>((k + 1u64) * par, all.len()) {
                     let h = all[i].clone().hud
                     h.theme = if dark { "dark" } else { "light" }
-                    v.stack_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: if look == .Net { 128.0 } else { 152.0 } }, style: v.style(ui.Style { clip_children: true }) }) { mut v => flash.view.overlay.hud(mut v, h, 0u64) }
+                    v.stack_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: if look == .Net { 160.0 } else { 178.0 } }, style: v.style(ui.Style { clip_children: true }) }) { mut v => flash.view.overlay.hud(mut v, h, 0u64) }
                 }
                 if k == 2u64 {
                     v.row("pills", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 60.0 }, gap: 24.0, align: .Center, justify: .Center }) { mut v =>
