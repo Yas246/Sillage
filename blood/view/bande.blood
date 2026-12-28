@@ -496,6 +496,8 @@ fn arret(mut v: ui.View<flash.view.Msg>, f: Fait, m: Mesures) -> Mise {
     let all: Vec<str> = []
     if !f.texte.is_empty() {
         all = flash.view.kit.lines(mut v, cite(f.texte), police(m.corps, m.gras), place, if f.note { 2u64 } else { 3u64 })
+        // Rien ne se coupe en silence : `deborde` a compté ces lignes-ci.
+        if !f.note && all[all.len() - 1u64].contains("…") && !f.texte.contains("…") { all = flash.view.kit.lignes_sures(cite(f.texte), m.corps, m.place()) }
     }
     let mal = ""
     if !f.mal.is_empty() {
@@ -523,7 +525,7 @@ pub fn deborde(haut: str, texte: str) -> bool {
     for look in flash.view.theme.ALL {
         let m = mesures(look)
         if flash.view.kit.wide_at_most(haut, m.petit + 0.5) > m.place() { return true }
-        if flash.view.kit.lines_at_most(entier, m.corps, m.place()) > 3u64 { return true }
+        if flash.view.kit.lignes_sures(entier, m.corps, m.place()).len() > 3u64 { return true }
     }
     false
 }

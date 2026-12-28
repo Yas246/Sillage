@@ -26,6 +26,13 @@ test "a_cut_text_closes_its_quote" {
     assert v.measure_text(court, police()) <= 260.0
     assert !court.contains(",…") && !court.contains(".…")
     assert flash.view.kit.fit(mut v, "Un mot", police(), 260.0) == "Un mot"
+    // Un guillemet qui s'ouvre plus loin que la place ne compte pas.
+    let loin = "de Lomé est samedi à huit heures, et chacun vient avec sa liste, dans le classeur « Suivi des ventes » de la boutique. »"
+    let la = flash.view.kit.fit(mut v, loin, police(), 300.0)
+    assert la.starts_with("de Lomé") && la.ends_with("… »") && !la.contains("«") && v.measure_text(la, police()) <= 300.0
+    let suite = "Je clique sur « Envoyer » dans la fenêtre où Paul Mensah a écrit hier soir, tout en bas de la page"
+    let ici = flash.view.kit.fit(mut v, suite, police(), 300.0)
+    assert ici.starts_with("Je clique") && ici.ends_with("…") && v.measure_text(ici, police()) <= 300.0
     // Un seul mot plus long que la place : coupé, jamais vide.
     let dur = flash.view.kit.fit(mut v, std.text.repeat("é", 200u64), police(), 100.0)
     assert dur.ends_with("…") && v.measure_text(dur, police()) <= 100.0
@@ -71,11 +78,13 @@ test "nothing_is_wider_than_its_line" {
     }
 }
 
-test "the_guess_is_never_too_small" {
-    for s in ["« Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. »", "COMMANDE WAGNER : MMM, œuvre, 14 000 F à 9 h 30", "Un\n\nDeux", ""] {
-        let vrai = 0u64
-        flash.view.letters.tests.measured() { mut v => vrai = flash.view.kit.lines_of(mut v, s, police(), 180.0).len() }
-        let devine = flash.view.kit.lines_at_most(s, 15.0, 180.0)
-        assert devine >= vrai && devine <= vrai + 2u64
+test "sure_lines_lose_nothing_and_never_overflow" {
+    let mail = "Bonjour Madame Wagner, comme convenu je vous envoie le compte rendu de MERCREDI 14 janvier.\nLe chantier de Kpalimé avance : 1 250 000 F ont été payés. Koffi Mawuli et Abla Woźniak passent à 8 h 30 avec les clés.\n\n"
+    for s in [mail.repeat(40u64), "COMMANDE WAGNER : MMM, œuvre, 14 000 F à 9 h 30", "Un\n\nDeux", "", "Voir https://exemple.tg/boutique/inventaire/2026/decembre/liste-complete.pdf demain", "你好，库存盘点在周六早上八点"] {
+        for width in [120.0f32, 180.0, 385.0] {
+            let all = flash.view.kit.lignes_sures(s, 13.0, width)
+            for l in all { assert flash.view.kit.wide_at_most(l, 13.0) <= width + 0.01 }
+            assert std.text.join(all, "").replace(" ", "") == s.replace(" ", "").replace("\n", "")
+        }
     }
 }

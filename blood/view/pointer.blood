@@ -79,27 +79,34 @@ const BORD: (f32, f32) = (18.0, 15.0)
 /// Ce qu'une note entière laisse libre en hauteur : la bande, sur le même côté ou en face.
 pub const LAISSE: f32 = 282.0
 
-/// Comment se pose un texte entier : ses lettres, ses colonnes, et combien de lignes chacune.
-@derive(Copy)
-struct Pose { font: ui.Font, colonnes: u64, lignes: u64, tout: bool }
+/// Une ligne plus longue se lit mal : l'œil perd le début de la suivante.
+const LARGE: f32 = 460.0
 
-/// La première qui le montre en entier : une colonne, puis deux ou trois, puis des lettres
-/// de 13 points, jamais moins. `au_plus` compte les lignes d'un texte.
-fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font| -> u64) -> Pose {
+/// Comment se pose un texte entier : ses lettres, ses colonnes, leur largeur, et combien de
+/// lignes chacune.
+@derive(Copy)
+struct Pose { font: ui.Font, colonnes: u64, large: f32, lignes: u64, tout: bool }
+
+/// La première qui le montre en entier : une colonne, puis deux ou trois, puis des colonnes
+/// plus larges, jusqu'aux bords de l'écran. Des lettres de 13 points seulement après, jamais
+/// moins. `au_plus` compte les lignes d'un texte dans une largeur.
+fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font, f32| -> u64) -> Pose {
     let grand = flash.view.theme.Theme.new(look, true, "blue").label()
-    let petit = flash.view.theme.ui_font(13.0, 18.0, 500u32)
+    let petit = flash.view.theme.ui_font(13.0, 19.0, 500u32)
     let dedans = std.num.max<f32>(ecran.1 - LAISSE - BORD.1 * 2.0, 40.0)
     let place = ((ecran.0 - EDGE * 2.0 - BORD.0 * 2.0 + ENTRE) / (COLONNE + ENTRE)).to_u64()
     let max = std.num.min<u64>(std.num.max<u64>(place, 1u64), 3u64)
-    let out = Pose { font: petit, colonnes: max, lignes: (dedans / petit.line_height).to_u64(), tout: false }
+    let tient = (ecran.0 - EDGE * 2.0 - BORD.0 * 2.0 - ENTRE * (max - 1u64).to_f32()) / max.to_f32()
+    let large = std.num.min<f32>(std.num.max<f32>(std.f32.floor(tient), COLONNE), LARGE)
+    let out = Pose { font: petit, colonnes: max, large, lignes: (dedans / petit.line_height).to_u64(), tout: false }
     for font in [grand, petit] {
-        let n = au_plus(font)
         let lignes = (dedans / font.line_height).to_u64()
+        let n = au_plus(font, COLONNE)
         for c in 1u64..(max + 1u64) {
-            if n <= lignes * c {
-                return Pose { font, colonnes: c, lignes: std.num.min<u64>(n, lignes), tout: true }
-            }
+            if n <= lignes * c { return Pose { font, colonnes: c, large: COLONNE, lignes: std.num.min<u64>(n, lignes), tout: true } }
         }
+        let n = au_plus(font, large)
+        if n <= lignes * max { return Pose { font, colonnes: max, large, lignes: std.num.min<u64>(n, lignes), tout: true } }
     }
     out
 }
@@ -108,7 +115,7 @@ fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font| -> u
 /// apparences ? Compté sans rien dessiner, et jamais trop peu : à « oui », rien n'est coupé.
 pub fn note_tient(texte: str, ecran: (f32, f32)) -> bool {
     for look in flash.view.theme.ALL {
-        if !pose(look, ecran, |f: ui.Font| flash.view.kit.lines_at_most(texte, f.size_pt, COLONNE)).tout { return false }
+        if !pose(look, ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(texte, f.size_pt, w).len()).tout { return false }
     }
     true
 }
@@ -116,9 +123,9 @@ pub fn note_tient(texte: str, ecran: (f32, f32)) -> bool {
 /// La taille de la fenêtre de la note : `NOTE`, ou ce qu'il faut à un texte entier.
 pub fn note_taille(s: Mark) -> (f32, f32) {
     if !s.entier { return NOTE }
-    let p = pose(s.look, s.ecran, |f: ui.Font| flash.view.kit.lines_at_most(s.said, f.size_pt, COLONNE))
+    let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
     let c = p.colonnes.to_f32()
-    (COLONNE * c + ENTRE * (c - 1.0) + (BORD.0 + EDGE) * 2.0, p.lignes.to_f32() * p.font.line_height + (BORD.1 + EDGE) * 2.0)
+    (p.large * c + ENTRE * (c - 1.0) + (BORD.0 + EDGE) * 2.0, p.lignes.to_f32() * p.font.line_height + (BORD.1 + EDGE) * 2.0)
 }
 
 /// La fenêtre de la note.
@@ -137,8 +144,8 @@ fn sheet(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme) -> ui.StyleI
 /// Le texte entier d'un accord, posé comme `note_taille` l'a prévu, à droite de sa fenêtre.
 pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let t = s.palette()
-    let p = pose(s.look, s.ecran, |f: ui.Font| flash.view.kit.lines_at_most(s.said, f.size_pt, COLONNE))
-    let all = flash.view.kit.lines_of(mut v, s.said, p.font, COLONNE)
+    let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
+    let all = flash.view.kit.lignes_sures(s.said, p.font.size_pt, p.large)
     let place = p.lignes * p.colonnes
     if all.len() > place {
         // Trop long, malgré tout : elle le dit, au lieu de couper en silence.
@@ -147,15 +154,15 @@ pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     }
     let colonnes = std.num.max<u64>((all.len() + p.lignes - 1u64) / p.lignes, 1u64)
     let c = colonnes.to_f32()
-    let width = COLONNE * c + ENTRE * (c - 1.0) + BORD.0 * 2.0
+    let width = p.large * c + ENTRE * (c - 1.0) + BORD.0 * 2.0
     let st = sheet(mut v, t)
     let ink = v.style(ui.Style { font: p.font, color: .Some(t.ink) })
     v.row(key, ui.Box { h: .Fill, justify: .End, align: .Start, pad: ui.Insets.all(EDGE) }) { mut v =>
         v.row("note", ui.Box { w: .Fixed { pt: width }, style: st, gap: ENTRE, align: .Start, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
             for k in 0..colonnes {
-                v.col_ix(k, ui.Box { w: .Fixed { pt: COLONNE } }) { mut v =>
+                v.col_ix(k, ui.Box { w: .Fixed { pt: p.large } }) { mut v =>
                     for i in (k * p.lignes)..std.num.min<u64>((k + 1u64) * p.lignes, all.len()) {
-                        v.row_ix(i, ui.Box {}) { mut v => flash.view.kit.leaf(mut v, "t", all[i], p.font, ink, .Fixed { pt: COLONNE }) }
+                        v.row_ix(i, ui.Box {}) { mut v => flash.view.kit.leaf(mut v, "t", all[i], p.font, ink, .Fixed { pt: p.large }) }
                     }
                 }
             }

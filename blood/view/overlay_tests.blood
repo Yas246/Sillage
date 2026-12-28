@@ -27,7 +27,7 @@ priv fn image_de(h: flash.view.overlay.Hud, f: flash.view.bande.Fil, now: u64, c
     flash.view.letters.tests.measured() { mut v =>
         let c = flash.view.bande.cadre(mut v, h, f, now, calme)
         let mots: Vec<Mot> = []
-        for t in c.textes(mut v, f) { mots.push(Mot { s: t.s.clone(), x: t.x, y: t.y, fin: t.x + v.measure_text(t.s, t.font) * t.echelle, corps: t.font.effective_pt(), encre: t.encre }) }
+        for t in c.textes(mut v, f) { mots.push(Mot { s: t.s.clone(), x: t.x, y: t.y, fin: t.x + flash.view.letters.tests.largeur(t.s, t.font) * t.echelle, corps: t.font.effective_pt(), encre: t.encre }) }
         out = Image { mots: move mots, x: c.x, y: c.y, w: c.f.w, h: c.f.h, sort: c.f.sort, fort: c.f.fort, traits: c.route(mut v, f), suite: c.suite(mut v, f) }
     }
     out

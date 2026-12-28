@@ -87,6 +87,12 @@ pub fn main() -> u8 {
             film(a)
             return 0u8
         }
+        // La note d'un accord, à sa place sur un écran de `--size` : le plus long texte qu'elle
+        // accepte, ou un texte de `--at` signes.
+        if a.scene == "note" {
+            note(a)
+            return 0u8
+        }
         std.sys.Stdio.eprintln("scène inconnue : ${a.scene}")
         2u8
     }
@@ -145,6 +151,58 @@ fn film(a: Args) needs { ui.WindowHost } {
         { _w, h, mut v =>
             let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(fond, 1.0)) })
             v.stack("fond", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: haute }, style: st }) { mut v => flash.view.overlay.hud(mut v, h, now) }
+        },
+        { mut _s, move _m, mut _c => {} }) {}
+}
+
+const LETTRE: [str; 9] = [
+    "Bonjour à tous. L'inventaire de la Boutique de Lomé est samedi à huit heures, et chacun vient avec sa liste.",
+    "Kossi garde la clé et ouvre la réserve dès sept heures et demie. Abla compte les tissus, Yao les tomates et l'huile, et Mawuli note tout dans le classeur « Suivi des ventes et des stocks ».",
+    "Si un carton est ouvert, on compte ce qui reste dedans et on l'écrit sur le carton, avec la date et son nom.",
+    "Les produits abîmés vont à part, près de la porte, et personne ne les jette avant la photo.",
+    "À midi, on mange ensemble. Le repas est payé par la boutique : 1 500 F par personne, à demander à Abla.",
+    "L'après-midi, deux personnes refont le compte des articles chers, sans regarder la première liste. Si les deux comptes ne sont pas les mêmes, on recommence à trois.",
+    "Le camion de Cotonou arrive vers seize heures avec 48 sacs de riz et 120 bidons. Il faut quatre bras et la place libre devant le rideau.",
+    "Celui qui ne peut pas venir le dit avant jeudi soir, dans ce groupe, pour qu'on trouve quelqu'un d'autre.",
+    "Merci à tous. Paul Mensah",
+]
+
+fn note(a: Args) needs { ui.WindowHost, std.sys.Stdio } {
+    let s = flash.view.pointer.Mark { entier: true, ecran: (a.w, a.h), theme: a.theme.clone(), look: flash.view.theme.Style.from_id(a.look) }
+    // On ajoute des phrases tant que la note dit qu'elle tient.
+    let k = 0u64
+    while k < 60u64 {
+        let plus = if s.said.is_empty() { LETTRE[0].clone() } else { "${s.said}${if k % 3u64 == 0u64 { "\n" } else { " " }}${LETTRE[k % 9u64]}" }
+        if !flash.view.pointer.note_tient(plus, s.ecran) || a.at > 0u64 && flash.core.text.count(plus) > a.at { break }
+        s.said = move plus
+        k += 1u64
+    }
+    std.sys.Stdio.eprintln("${flash.core.text.count(s.said)} signes")
+    let (large, haute) = flash.view.pointer.note_taille(s)
+    let (w, h) = (a.w, a.h)
+    let bande = flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
+    bande.look = s.look
+    bande.theme = a.theme.clone()
+    bande.moment = .Demande
+    bande.haut = "« Envoyer » dans « Boutique de Lomé »"
+    bande.texte = s.said.clone()
+    bande.demande = "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures"
+    bande.etapes = 2u64
+    bande.micro = true
+    bande.eveil = true
+    let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
+    defer r.close()
+    for f in flash.view.theme.fonts() { r.font(f.face, "${a.fonts}/${f.file}") }
+    while r.next(mut s, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, h) },
+        { _w, s, mut v =>
+            let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(if s.theme == "dark" { 0x1B1F23u32 } else { 0xDFE5E9u32 }, 1.0)) })
+            v.stack("fond", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: st }) { mut v =>
+                v.row("note", ui.Box { pad: ui.Insets { left: w - large, top: 24.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.stack("n", ui.Box { w: .Fixed { pt: large }, h: .Fixed { pt: haute } }) { mut v => flash.view.pointer.note(mut v, s) }
+                }
+                let (bw, bh) = flash.view.overlay.SIZE
+                v.row("bande", ui.Box { pad: ui.Insets { left: (w - bw) / 2.0, top: h - bh - 4.0, right: 0.0, bottom: 0.0 } }) { mut v => flash.view.overlay.hud(mut v, bande, 0u64) }
+            }
         },
         { mut _s, move _m, mut _c => {} }) {}
 }

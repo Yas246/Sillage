@@ -167,7 +167,7 @@ pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
         etat("corrige", look, .Corrige, "", "Non, plutôt quinze minutes", "", 0u64),
         etat("demande", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", PAUL, 3u64),
         etat("demande trois lignes", look, .Demande, "« Envoyer » dans « Boutique de Lomé »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste.", GROUPE, 2u64),
-        etat("demande entière dans la note", look, .Demande, "« Envoyer » dans « Équipe Produit, Comité de pilotage »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, et Abla compte la réserve avant midi.", GROUPE, 2u64),
+        etat("demande entière dans la note", look, .Demande, "« Envoyer » dans « Équipe Produit, Comité de pilotage »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, et Abla compte la réserve avant midi. Le repas est payé par la boutique.", GROUPE, 2u64),
         etat("mal", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", PAUL, 3u64),
         etat("touches", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", "", 0u64),
         etat("arrivé", look, .Arrive, "", "Le message est envoyé à Paul.", PAUL, 4u64),
