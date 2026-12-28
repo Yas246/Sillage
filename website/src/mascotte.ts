@@ -212,7 +212,7 @@ function oeil(trace: Trace, p: Pose, cote: 0 | 1, petit: boolean): Yeux {
   const eclat = r * 0.17;
   const ex = px + rp * 0.34;
   const ey = py - rp * 0.36;
-  const libre = voit && ey - eclat > haut(ex) && ey + eclat < bas(ex);
+  const libre = voit && [ex - eclat, ex, ex + eclat].every((x) => ey - eclat > haut(x) && ey + eclat < bas(x));
   return {
     blanc: visible(trace, { x: cx, y: cy, r }, haut, bas),
     pupille: voit ? visible(trace, { x: px, y: py, r: rp }, haut, bas) : "",
@@ -472,6 +472,11 @@ export function versLaMain(dx: number, dy: number): Pose {
   return { ...EXPRESSIONS.travaille, x: x * 0.9, y, tourne: x * 0.5, penche: x * 5 };
 }
 
+/** Une image de plus vers `but`, `dt` ms après la précédente. Pour suivre ce qui bouge sans prévenir. */
+export function suivre(avant: Pose, but: Pose, dt: number): Pose {
+  return entreDeux(avant, but, 1 - Math.exp(-dt / 60), 1 - Math.exp(-dt / 150));
+}
+
 export interface Cadre {
   /** Largeur de son corps, et du dessin autour. */
   taille?: number;
@@ -480,9 +485,9 @@ export interface Cadre {
   couleurs?: Couleurs;
 }
 
-/** Un `<svg>` prêt à poser contre un bord : il pend au milieu du haut. */
+/** Un `<svg>` prêt à poser contre un bord : il pend au milieu du haut, coupé net là-haut. */
 export function svg(p: Pose, { taille = 200, largeur = taille * 1.4, hauteur = taille, couleurs = SUR.clair }: Cadre = {}): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${net(largeur)}" height="${net(hauteur)}" viewBox="${net(-largeur / 2)} 0 ${net(largeur)} ${net(hauteur)}" aria-hidden="true">${traces(p, taille, couleurs)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${net(largeur)}" height="${net(hauteur)}" viewBox="${net(-largeur / 2)} 0 ${net(largeur)} ${net(hauteur)}" style="overflow:hidden" aria-hidden="true">${traces(p, taille, couleurs)}</svg>`;
 }
 
 function un(chemin: string, fond: string): string {

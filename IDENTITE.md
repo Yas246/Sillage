@@ -4,11 +4,12 @@
 
 Un conducteur écoute, répète la destination, roule, s'arrête quand il le faut et dit
 quand on est arrivé. L'app fait la même chose dans le même ordre. On le montre par la
-route et par sa façon de parler, jamais par un visage : une app qui ouvre le micro et
-lit l'écran ne doit pas avoir l'air de surveiller.
+route, par sa façon de parler, et par une mascotte qui rend tout cela drôle : le
+rétroviseur. L'app ouvre le micro et lit l'écran ; le regard de la mascotte dit donc
+toujours ce qui se passe vraiment.
 
-Proposée le 28 décembre 2026, à valider par Alade. Le dessin est dans
-`website/src/marque.ts`, les variables du site dans `website/src/styles/identite.css`.
+Montrée à Alade le 28 décembre 2026. Le dessin est dans `website/src/marque.ts` et
+`website/src/mascotte.ts`, les variables du site dans `website/src/styles/identite.css`.
 
 ## Les mots
 
@@ -60,8 +61,85 @@ Sur une grille de 512 :
 Autour, laisse la hauteur de la barre du haut. Quand la signature touche un bord, la
 route va jusqu'au bord. Tout se refait par `node icons.mjs`, dans `website/`.
 
-Dans la barre des menus, chaque état change la couleur **et** la forme : jaune (prêt),
-rouge avec un feu allumé (le micro est ouvert), gris avec deux barres (en pause).
+L'icône de l'app reste le Z : elle est nette à 16 px, elle porte la première lettre du nom,
+et elle n'a pas d'yeux à fermer. La mascotte, elle, regarderait tout le temps depuis le Dock.
+
+## La mascotte
+
+Le rétroviseur : il pend à un bord, il conduit, et vos regards se croisent. Vif, chaleureux,
+un peu taquin, bon dans son métier. Alade n'a pas encore choisi son nom.
+
+**Un corps** nuit, plus large en haut, aux coins ronds. **Une tige** et une rotule. **Deux
+grands yeux** blancs, une pupille nuit, un reflet. Pas de bouche, pas de sourcils : les
+paupières, la tête et la tige jouent tout. Les paupières sont des arcs, jamais des droites :
+droites, elles lui font un masque et l'air fâché.
+
+**Il pend toujours à un bord** : celui de l'écran, de la bande, de la page, ou le dessous de
+la route. C'est par là qu'il entre et qu'il sort.
+
+### Son regard dit vrai
+
+- **Yeux fermés vers le bas : le micro est fermé.** Jamais autrement, nulle part.
+- Yeux ouverts : il écoute ou il travaille. Il regarde la route, son travail, ou toi quand
+  tu parles et quand il attend ta réponse.
+- Un battement, un clin d'œil ou les yeux en arc du « On y est » durent moins d'une seconde.
+- Il s'endort après la fermeture du micro, et se réveille avec son ouverture.
+
+| Nom dans le code | Quand | Ce qu'il fait |
+|---|---|---|
+| `dort` | micro fermé, rien ne tourne ; en pause | yeux fermés, tête penchée |
+| `ecoute` | **On va où ?** | il regarde la ligne où tes mots vont se poser |
+| `entend` | tu parles | il te regarde ; il revient à `ecoute` 600 ms après ta voix |
+| `compris` | **On y va.**, au départ | un clin d'œil, une fois, puis la route |
+| `travaille` | **On y va.**, une main à l'écran | il suit sa main (`versLaMain`) |
+| `reflechit` | **On y va.**, rien à cliquer encore | d'un coin à l'autre |
+| `demande` | **Ton feu vert ?** | tourné vers toi, les yeux ronds, immobile |
+| `accord` | tu as dit oui | un petit saut, 520 ms |
+| `arrive` | **On y est.** | les yeux en arc, puis il te regarde |
+| `bloque` | **Ça bloque.** | désolé, il regarde à côté |
+| `freine` | **Je m'arrête.**, **On n'y va pas.** | la tige se balance une fois |
+| `pardon` | **Pardon ?**, **Je n'ai pas bougé.** | il penche la tête, un œil plus fermé |
+
+### Son mouvement
+
+Tout est dans `mascotte.ts` : `anime(nom, t)` rend la pose à la milliseconde `t`, sans rien
+garder d'une image à l'autre. Les yeux partent d'abord, la tête suit 40 ms après.
+
+| Mouvement | Durée | Courbe |
+|---|---|---|
+| Regarder ailleurs | yeux 140 ms, tête 300 ms | freiner |
+| Battre des paupières | 70 fermer, 40 fermé, 130 rouvrir | rouler |
+| Clin d'œil | 90 fermer, 170 fermé, 160 rouvrir | freiner, puis rouler |
+| Entrer | 420 ms, yeux fermés ; un œil s'ouvre, puis l'autre | freiner |
+| Sortir | 340 ms : les yeux se ferment, puis il remonte | en accélérant |
+| Se réveiller | 340 ms, un œil 90 ms avant l'autre | rouler |
+| S'endormir | yeux 260 ms, puis la tête, 700 ms en tout | rouler |
+| Freiner | la tige part de 12 degrés, revient, s'arrête : 1 170 ms | amorti |
+
+- Lui seul a le droit de dépasser un peu, une fois. La route ne rebondit jamais.
+- **Au repos, il ne coûte rien.** `REPOS` dit quand il ne bouge plus : on arrête de
+  redessiner. Endormi ou devant « Ton feu vert ? », il est une image fixe.
+- En attente, il bat des paupières quatre fois en 26 secondes, puis plus du tout.
+- Avec « réduire les animations », `posee(nom)` : il change d'expression sans bouger.
+
+### Où il vit
+
+| Lieu | Taille | Règle |
+|---|---|---|
+| La bande | 40 | à gauche, pendu à son bord du haut |
+| À côté de l'heure | l'icône | endormi sur jaune, yeux ouverts sur rouge, endormi sur gris avec deux barres |
+| L'accueil | 190 | un par étape ; il se réveille quand le micro s'ouvre |
+| Les pages vides | 96 | il dort |
+| Le site | 200 et plus | il pend sous la route et suit sa main, ou le pointeur du visiteur |
+| Le film | selon le plan | dans la bande, et à la fin : il descend de la route, un clin d'œil |
+
+À 26 px on voit encore s'il dort ou non, mais plus ce qu'il ressent. Sous 56 px, le dessin
+change tout seul. Il ne vit ni dans l'icône de l'app, ni dans les Réglages, ni dans une liste
+pleine, ni sur une photo. Un seul à la fois ; dans une image de l'app, la bande garde le sien.
+
+**Jamais** : les paupières plates ou penchées vers le nez, une bouche, des sourcils, des bras,
+un corps jaune ou d'une autre couleur (sur la nuit : `SUR.nuit`, un liseré jaune), dans le
+vide sans bord, penché de plus de 20 degrés, en blanc sur du noir.
 
 ## Les couleurs
 
@@ -100,18 +178,19 @@ Toutes en licence OFL, toutes déjà là.
 - **Un mot, un trait.** Sa longueur est celle du mot, un mot d'une lettre est un point
   (`traits()` dans `marque.ts`). Au-delà de 24 mots, deux voisins font un seul trait.
 - L'écart entre deux traits vaut deux fois leur épaisseur. Bouts toujours ronds.
-- La voix reste en points. Un point, c'est ta voix ; un trait, c'est la route.
+- La voix reste en points. Un point, c'est ta voix ; un trait, c'est la route. Neuf points,
+  au bout du dernier trait : le mot se pose là où il sonne.
 - Une route est horizontale ou suit la diagonale du Z. Elle s'épaissit vers le bas.
-- **La bande** : 484 x 60, coins de 20, fond nuit. À gauche, dans 62 : la voix ou le feu
-  (disque de 26, avec un signe dedans). Au milieu : « quoi » en 18, « comment » en 14.
-  En bas, à 9 du bord et sur 440 de large : la route, en traits de 4. Sans route, le
-  texte est centré.
+- **La bande** : 484 x 60, coins de 20, fond nuit. À gauche, la mascotte, large de 40, son
+  milieu à 42 du bord. Les mots commencent à 74 : « quoi » en 18, « comment » en 14. À droite,
+  le feu, un disque de 26 avec un signe, à 17 du bord et seulement quand il y en a un. En bas,
+  à 9 du bord et sur 440 de large : la route, en traits de 4, ou les points de la voix.
 - Boutons : coins de 16. Pas de pilule, elle ressemble à un trait.
 
 ## Le mouvement
 
 Rouler `cubic-bezier(0.65, 0, 0.35, 1)`, freiner `cubic-bezier(0.23, 1, 0.32, 1)`.
-Rien ne rebondit : un bon conducteur freine tôt.
+Rien ne rebondit : un bon conducteur freine tôt. La mascotte a ses propres règles, plus haut.
 
 1. **Un mot arrive** : son trait se pose dessous, de gauche à droite. 160 ms, freiner.
    Quand la phrase dépasse la bande, seuls les mots visibles ont leur trait.
@@ -139,7 +218,7 @@ musique reste dessous et les trois notes tombent sur les trois traits de la sign
 ## Interdit
 
 - Volant, moteur, compteur, damier, lignes de vitesse, klaxon, flèche de curseur.
-- Des yeux, un visage, une mascotte.
+- Un autre visage que celui de la mascotte, ou des yeux sur la marque.
 - Un vrai panneau de route, l'allure d'une marque de voiture ou d'une compagnie de taxi.
 - Lueur, dégradé, ombre dure, papier, écriture à la main.
 - Déguiser quelqu'un en conducteur, ou imiter un accent par écrit.
