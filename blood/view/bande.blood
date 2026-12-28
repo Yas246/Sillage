@@ -66,6 +66,8 @@ struct Mesures {
     /// La graisse de la petite ligne et de la phrase.
     gras: u32
     lui: f32
+    /// La largeur de « Ton feu vert ? », connue d'avance : la première image est déjà juste.
+    question: f32
 }
 
 fn mesures(look: flash.view.theme.Style) -> Mesures {
@@ -74,13 +76,13 @@ fn mesures(look: flash.view.theme.Style) -> Mesures {
             l: 468.0, sortie: 16.0, h: 62.0, seul: 58.0, ligne: 20.0, sx: 20.0, milieu: 35.0, case: 62.0, x: 70.0, bout: 40.0,
             voix_y: 46.0, haut_y: 21.0, corps_y: 41.0, corps: 15.0, haut: 12.5, petit: 12.5, titre: 14.0, invite: 18.0,
             point: 2.5, pas_x: 4.2, pas_y: 3.8, r: 18.0, vif: 8.0, bord: 1.0, fort: 2.5, trait: 4.0, vide: 8.0, sol: 10.0,
-            stop_q: 27.0, stop_a: 49.0, stop_c: 70.0, suite_h: 27.0, suite_ecart: 5.0, gras: 500u32, lui: 44.0,
+            stop_q: 27.0, stop_a: 49.0, stop_c: 70.0, suite_h: 27.0, suite_ecart: 5.0, gras: 500u32, lui: 44.0, question: 112.7,
         }
         .Contraste => Mesures {
             l: 520.0, sortie: 18.0, h: 74.0, seul: 70.0, ligne: 24.0, sx: 23.0, milieu: 42.0, case: 74.0, x: 82.0, bout: 46.0,
             voix_y: 56.0, haut_y: 26.0, corps_y: 49.0, corps: 17.5, haut: 14.5, petit: 14.0, titre: 16.5, invite: 20.0,
             point: 3.07, pas_x: 5.0, pas_y: 4.75, r: 18.0, vif: 8.0, bord: 2.0, fort: 5.0, trait: 5.0, vide: 9.0, sol: 13.0,
-            stop_q: 32.0, stop_a: 58.0, stop_c: 83.0, suite_h: 32.0, suite_ecart: 6.0, gras: 600u32, lui: 55.0,
+            stop_q: 32.0, stop_a: 58.0, stop_c: 83.0, suite_h: 32.0, suite_ecart: 6.0, gras: 600u32, lui: 55.0, question: 125.2,
         }
     }
 }
@@ -115,6 +117,8 @@ const PARLE: f32 = 0.2
 const ACCORD_NS: u64 = 520_000_000u64
 /// Micro fermé depuis ce temps, il cherche.
 const LONG_NS: u64 = 3_000_000_000u64
+/// Une étape qui dure moins que cela ne s'anime pas.
+const VITE_NS: u64 = 300_000_000u64
 /// Au-delà, un fait est posé : il ne bouge plus rien.
 const OUBLI_NS: u64 = 1_500_000_000u64
 /// Le trait qui respire : 20 images par seconde.
@@ -196,10 +200,15 @@ struct Fait {
     accord: u64
     mal: str
     reponse: str
+    rappel: str
     /// La bande ne peut pas tout montrer : le texte entier est dans la note.
     note: bool
     /// Elle s'est déjà allongée : elle ne rétrécit plus tant qu'elle est là.
     plein: bool
+    /// Il relit, micro fermé : « Un instant. » Micro ouvert, il t'écoute toujours.
+    ferme: bool
+    /// L'étape d'avant n'a presque pas duré : celle-ci la remplace sans passage.
+    vite: bool
 }
 
 /// Les dernières secondes de la bande. L'app l'avance par `Hud.suis`, et n'y touche pas.
@@ -241,7 +250,7 @@ fn visage(h: flash.view.overlay.Hud, f: Fil, now: u64) -> flash.view.mascotte.Vi
         .Attend => if parle { .Entend } else { .Ecoute }
         .Mots => if parle { .Entend } else { .Ecoute }
         .Dicte => if parle { .Entend } else { .Ecoute }
-        .Relit => if h.pense || f.faits.len() > 0u64 && now >= debut(f, meme_moment) + LONG_NS { .Reflechit } else { .Ecoute }
+        .Relit => if parle { .Entend } else if h.pense || f.faits.len() > 0u64 && now >= debut(f, meme_moment) + LONG_NS { .Reflechit } else { .Ecoute }
         .Compris => .Compris
         .Corrige => .Entend
         .Fait_etape => {
@@ -292,18 +301,22 @@ pub fn suivre(mut f: Fil, h: flash.view.overlay.Hud, now: u64) {
     let premier = f.faits.is_empty()
     if h.micro && h.wave.recent[0] > PARLE { f.voix_ns = now }
     let long = f.faits.len() > 0u64 && f.faits[dernier(f)].plein
+    // Une phrase trop courte pour s'être écrite se relit aussi : rien à montrer, donc rien ne bouge.
+    let vide = h.texte.is_empty() && (h.moment == .Dicte || h.moment == .Relit)
     let fait = Fait {
         ns: now, moment: h.moment, haut: h.haut.clone(), texte: h.texte.clone(), demande: h.demande.clone(), etapes: h.etapes,
-        accord: h.accord_ns, mal: h.mal.clone(), reponse: h.reponse.clone(),
+        accord: h.accord_ns, mal: h.mal.clone(), reponse: h.reponse.clone(), rappel: h.rappel.clone(),
         note: h.moment == .Demande && deborde(h.haut, h.texte),
-        plein: long || h.moment != .Attend && !(h.moment == .Dicte && h.texte.is_empty()),
+        plein: long || h.moment != .Attend && !vide,
+        ferme: h.moment == .Relit && !h.micro,
+        vite: h.moment == .Fait_etape && f.faits.len() > 0u64 && f.faits[dernier(f)].moment == .Fait_etape && now < f.faits[dernier(f)].ns + VITE_NS,
     }
     if premier {
         f.fin_ns = now + 400_000_000u64
         f.faits.push(move fait)
     } else {
         let d = f.faits[dernier(f)]
-        let pareil = meme_nouvelle(d, fait) && d.haut == fait.haut && d.mal == fait.mal && d.reponse == fait.reponse && d.accord == fait.accord
+        let pareil = meme_nouvelle(d, fait) && d.haut == fait.haut && d.mal == fait.mal && d.reponse == fait.reponse && d.rappel == fait.rappel && d.accord == fait.accord && d.ferme == fait.ferme
         if !pareil {
             f.fin_ns = std.num.max<u64>(f.fin_ns, now + secondes(remue(d, fait)))
             f.faits.push(move fait)
@@ -451,11 +464,11 @@ fn mise(mut v: ui.View<flash.view.Msg>, f: Fait, m: Mesures) -> Mise {
     let corps = police(m.corps, m.gras)
     let route = roule(g) && !phrase(f).is_empty() && !((g == .Bloque || g == .Arrete) && f.etapes == 0u64)
     let sol = ecoute(g) || route
-    let haut = if f.haut.is_empty() { titre(g) } else { f.haut.clone() }
+    let haut = if !f.haut.is_empty() { f.haut.clone() } else if g == .Relit && !f.ferme { titre(.Mots) } else { titre(g) }
     let base = if sol { m.h } else { m.seul }
-    if g == .Attend || g == .Dicte && f.texte.is_empty() {
-        let aide = if g == .Attend { "pour finir" } else { "pour jeter" }
-        let dit = if g == .Dicte { "" } else if f.texte.is_empty() { "On va où ?" } else { f.texte.clone() }
+    if g == .Attend || (g == .Dicte || g == .Relit) && f.texte.is_empty() {
+        let aide = if g == .Dicte { "pour jeter" } else { "pour finir" }
+        let dit = if g == .Dicte || f.ferme { "" } else if f.texte.is_empty() { "On va où ?" } else { f.texte.clone() }
         let la = capsule(mut v, m) + 7.0 + v.measure_text(aide, police(m.petit, 400u32))
         let mots = if dit.is_empty() { 0.0 } else { v.measure_text(dit, police(m.invite, 700u32)) + 18.0 }
         let w = if f.plein { m.l } else { std.num.min<f32>(std.f32.ceil(m.x + mots + la + 22.0), m.l) }
@@ -474,7 +487,7 @@ fn mise(mut v: ui.View<flash.view.Msg>, f: Fait, m: Mesures) -> Mise {
     if g == .Demande { return arret(mut v, f, m) }
     let signe = if a_signe(g) { m.bout } else { 0.0 }
     let all: Vec<str> = [""]
-    if !f.texte.is_empty() { all = flash.view.kit.lines(mut v, f.texte, corps, place - signe, 3u64) }
+    if !f.texte.is_empty() { all = flash.view.kit.lines(mut v, f.texte, corps, place - signe, au_plus(g)) }
     let h = base + m.ligne * (all.len() - 1u64).to_f32()
     Mise { haut: flash.view.kit.fit(mut v, haut, police(m.titre, 700u32), place), corps: move all, w: m.l, h, sol }
 }
@@ -484,14 +497,16 @@ fn arret(mut v: ui.View<flash.view.Msg>, f: Fait, m: Mesures) -> Mise {
     let place = m.place()
     let haut = titre(.Demande)
     let petit = police(m.petit, m.gras)
-    let reste = place - v.measure_text(haut, police(m.invite, 700u32)) - ECART_REPONSE
+    let reste = place - m.question - ECART_REPONSE
     let dessous: Vec<str> = []
-    let cote = f.reponse.clone()
+    // Ce qu'il faut faire d'abord passe devant : redire « dis oui » ferait redire pour rien.
+    let repond = if f.rappel.is_empty() { f.reponse.clone() } else { f.rappel.clone() }
+    let cote = repond.clone()
     if f.note { dessous.push(NOTE.clone()) }
-    if !cote.is_empty() && v.measure_text(cote, petit) > reste {
+    if flash.view.kit.wide_at_most(cote, m.petit) > reste {
         // Trop long à côté de la question : la réponse passe sous le texte.
         if f.note { cote = dessous.pop() ?? "" } else { cote = "" }
-        dessous.push(flash.view.kit.fit(mut v, f.reponse, petit, place))
+        dessous.push(flash.view.kit.fit(mut v, repond, petit, place))
     }
     let all: Vec<str> = []
     if !f.texte.is_empty() {
@@ -506,7 +521,7 @@ fn arret(mut v: ui.View<flash.view.Msg>, f: Fait, m: Mesures) -> Mise {
     }
     let n = (all.len() + dessous.len()).to_f32()
     Mise {
-        haut, stop: true, geste: flash.view.kit.fit(mut v, f.haut, police(m.petit + 0.5, 600u32), place), mal, cote, w: m.l,
+        haut, stop: true, geste: if f.note { flash.view.kit.fit(mut v, f.haut, police(m.petit + 0.5, 600u32), place) } else { f.haut.clone() }, mal, cote, w: m.l,
         h: (if n > 0.0 { m.stop_c + m.ligne * (n - 1.0) } else { m.stop_a }) + m.h - m.corps_y, corps: move all, dessous: move dessous, sol: true,
     }
 }
@@ -529,6 +544,10 @@ pub fn deborde(haut: str, texte: str) -> bool {
     }
     false
 }
+
+/// Ta demande, tu la connais : trois lignes. Ce qu'il t'apprend en prend une de plus plutôt
+/// que d'être coupé.
+fn au_plus(g: flash.view.overlay.Moment) -> u64 { if cherche(g) || g == .Corrige { 3u64 } else { 4u64 } }
 
 fn a_signe(g: flash.view.overlay.Moment) -> bool { arrive(g) || g == .Bloque || g == .Arrete }
 
@@ -674,6 +693,7 @@ struct Passage { part: f32, vient: f32, dy: f32 }
 
 /// `k` : depuis quel fait ces mots sont là.
 fn Cadre.passage(c: Cadre, f: Fil, k: u64) -> Passage {
+    if f.faits[k].vite { return Passage { part: 0.0, vient: 1.0, dy: 0.0 } }
     // Quand la plaque grandit beaucoup, les mots lui laissent le temps d'arriver.
     let grandit = !c.calme && k > 0u64 && c.mises[k].h - c.mises[k - 1u64].h > 24.0
     let dt = age(c.now, f.faits[k].ns)
@@ -709,7 +729,7 @@ fn Cadre.phrase_de(c: Cadre, mut v: ui.View<flash.view.Msg>, mut out: Vec<Texte>
     if p.stop {
         c.ecris(mut out, p.geste, x, c.ligne_y(p, m.stop_a) + dy, police(m.petit + 0.5, 600u32), c.t.encre, alpha)
         // Quoi répondre : du texte, jamais un bouton, puisque les clics traversent la bande.
-        let rx = x + v.measure_text(p.haut, police(m.invite, 700u32)) + ECART_REPONSE
+        let rx = x + m.question + ECART_REPONSE
         let ry = c.haut_y(p) + dy
         if !p.cote.is_empty() || !p.dessous.is_empty() && p.dessous[p.dessous.len() - 1u64] != NOTE {
             c.ecris(mut out, p.cote, rx, ry, police(m.petit, m.gras), c.t.encre, alpha)

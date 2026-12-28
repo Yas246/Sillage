@@ -114,10 +114,21 @@ test "how_to_answer_fits_beside_the_question" {
         let m = flash.view.bande.mesures(look)
         let mince = flash.view.bande.police(m.petit, 400u32)
         let gras = flash.view.bande.police(m.petit, 600u32)
-        let x = flash.view.letters.tests.largeur("Ton feu vert ?", flash.view.bande.police(m.invite, 700u32)) + flash.view.bande.ECART_REPONSE
+        assert std.f32.abs(m.question - flash.view.letters.tests.largeur("Ton feu vert ?", flash.view.bande.police(m.invite, 700u32))) < 0.2
+        let x = m.question + flash.view.bande.ECART_REPONSE
         x += flash.view.letters.tests.largeur(flash.view.bande.DIS, gras) + 5.0
         assert x + flash.view.letters.tests.largeur("Dis", mince) + flash.view.letters.tests.largeur("ou", mince) + flash.view.letters.tests.largeur("« non »", gras) + 10.0 <= m.place()
         assert x + flash.view.letters.tests.largeur("Pas « oui », dis", mince) <= m.place()
+        // Ce qu'il faut faire d'abord s'y met aussi, à la place de la réponse, sans rien bouger.
+        let avant = posee(nomme("demande", look))
+        for s in ["Lis d'abord tout le texte.", "Lis d'abord, puis appuie encore.", "Redis-le maintenant."] {
+            let h = nomme("demande", look)
+            h.rappel = s.clone()
+            let i = posee(h)
+            assert a_ecrit(i, s) && !a_ecrit(i, flash.view.bande.DIS) && pres(i.h, avant.h)
+            for t in i.mots { assert t.fin <= i.x + i.w - m.sx + 0.5 }
+            assert flash.view.overlay.spoken(h).ends_with(s)
+        }
     }
 }
 
@@ -229,7 +240,9 @@ test "every_state_fits_its_image" {
             let sc = scene(n.hud, 0u64)
             assert sc.slab.v.decl.strokes.len() <= 230u64
             for f in ui.lint_layout(sc, ui.LayoutLintConfig {}) {
-                if !reponse(text_of(sc, f.node.to_u64())) { assert "${f.rule.slug()} ${f.detail}" == n.name }
+                // Le geste entier : `a_consent_is_never_half_shown` le mesure en vraies lettres.
+                let dit = text_of(sc, f.node.to_u64())
+                if !reponse(dit) && dit != n.hud.haut { assert "${f.rule.slug()} ${f.detail}" == n.name }
             }
         }
     }
@@ -341,6 +354,87 @@ test "a_closed_microphone_puts_out_its_dots" {
     assert scene(h, 2_320_000_000u64).slab.v.decl.strokes.len() == ferme
 }
 
+priv fn a_ecrit(i: Image, s: str) -> bool { i.mots.any { m => m.s == s } }
+
+/// Le micro reste ouvert pendant qu'il relit : « Un instant. » ne vaut que s'il se ferme.
+test "a_sentence_is_read_with_the_microphone_open" {
+    for look in flash.view.theme.ALL {
+        let h = nomme("mots", look)
+        h.suis(0u64)
+        let t = 2_000_000_000u64
+        let avant = image_de(h, h.fil, t, false)
+        h.moment = .Relit
+        h.suis(t)
+        // Rien ne bouge : ni un mot, ni un trait, ni la plaque.
+        for dt in [0u64, 60_000_000u64, 200_000_000u64] {
+            let i = image_de(h, h.fil, t + dt, false)
+            assert a_ecrit(i, "Je t'écoute.") && i.mots.len() == avant.mots.len() && i.traits.len() == avant.traits.len() && pres(i.w, avant.w) && pres(i.h, avant.h)
+        }
+        h.micro = false
+        h.suis(t + 1_000_000_000u64)
+        let i = image_de(h, h.fil, t + 1_250_000_000u64, false)
+        assert a_ecrit(i, "Un instant.") && !a_ecrit(i, "Je t'écoute.")
+        // Trop courte pour s'être écrite, la phrase laisse la bande telle quelle.
+        let court = nomme("attend", look)
+        court.suis(0u64)
+        let calme = image_de(court, court.fil, t, false)
+        court.moment = .Relit
+        court.suis(t)
+        for dt in [0u64, 100_000_000u64, 500_000_000u64] {
+            let i = image_de(court, court.fil, t + dt, false)
+            assert i.mots.len() == calme.mots.len() && pres(i.w, calme.w) && pres(i.h, calme.h)
+            for k in 0..i.mots.len() { assert i.mots[k].s == calme.mots[k].s && i.mots[k].encre == calme.mots[k].encre }
+        }
+    }
+}
+
+test "a_very_short_step_does_not_flicker" {
+    let h = nomme("étape", .Net)
+    h.suis(0u64)
+    let t = 2_000_000_000u64
+    h.texte = "J'ouvre Telegram"
+    h.suis(t)
+    h.texte = "Je cherche Paul"
+    h.suis(t + 100_000_000u64)
+    let vite = image_de(h, h.fil, t + 101_000_000u64, false)
+    let vrai = posee(h)
+    assert vite.mots.len() == vrai.mots.len()
+    for i in 0..vite.mots.len() { assert vite.mots[i].s == vrai.mots[i].s && vite.mots[i].encre == vrai.mots[i].encre && pres(vite.mots[i].y, vrai.mots[i].y) }
+    // Une étape qui a duré laisse sa place en passant, comme les autres.
+    h.texte = "J'écris le message"
+    h.suis(t + 900_000_000u64)
+    assert !a_ecrit(image_de(h, h.fil, t + 901_000_000u64, false), "J'écris le message")
+}
+
+/// Les phrases les plus longues que l'app sache dire, dans les vraies lettres : entières.
+test "the_longest_sentences_are_whole" {
+    let bloque = [
+        "Ton ordi manque de mémoire pour lire ta voix. Ferme quelques apps, ou choisis un modèle plus petit dans la page Modèles.",
+        "Le modèle de voix ne s'ouvre pas. Télécharge-le à nouveau, ou choisis-en un autre, dans la page Modèles.",
+        "Pour agir dans tes apps, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité.",
+        "Je n'ai rien reçu du micro. Regarde s'il est bien branché, puis réessaie.",
+        "Je ne peux pas te montrer tout le texte, je n'ai rien envoyé.",
+        // La plus longue réponse que l'app laisse dans la bande : 110 signes (`IN_BAND`).
+        "Le classeur « Suivi des ventes et des stocks » est enregistré, et Mawuli recevra la copie demain matin à 8 h",
+    ]
+    for look in flash.view.theme.ALL {
+        let m = flash.view.bande.mesures(look)
+        let corps = flash.view.bande.police(m.corps, m.gras)
+        for s in bloque {
+            let vrais = flash.view.kit.Mots { mots: flash.view.kit.glue(s), w: [], espace: flash.view.letters.tests.largeur(" ", corps) }
+            for q in vrais.mots { vrais.w.push(flash.view.letters.tests.largeur(q, corps)) }
+            assert vrais.lignes(m.place() - m.bout, 9u64).len() <= flash.view.bande.au_plus(.Bloque)
+            // Et la plaque tient dans sa fenêtre, avec une demande qui attend dessous.
+            let h = nomme("bloqué", look)
+            h.texte = s.clone()
+            h.suite = "Réponds à Abla"
+            let i = posee(h)
+            assert i.h >= m.h && i.y >= 0.0 && i.y + i.h <= flash.view.overlay.SIZE.1
+            for t in i.mots { assert t.fin <= i.x + i.w - m.sx + 0.5 && !t.s.contains("…") }
+        }
+    }
+}
+
 test "less_motion_puts_everything_in_place" {
     let h = nomme("compris", .Net)
     h.reduit = true
@@ -387,9 +481,15 @@ priv fn dit(name: str) -> str { flash.view.overlay.spoken(nomme(name, .Net)) }
 test "spoken_says_the_plain_sentence" {
     assert dit("attend") == "ZeDriver t'écoute."
     assert dit("compris") == "J'ai compris : $PAUL"
-    assert dit("demande") == "J'attends ton accord. « Envoyer » dans « Paul Mensah » : « J'arrive dans dix minutes » Dis « c'est d'accord », ou non."
+    assert dit("demande") == "J'attends ton accord. « Envoyer » dans « Paul Mensah » : « J'arrive dans dix minutes ». Dis « c'est d'accord », ou non."
     assert dit("arrivé") == "C'est fait. Le message est envoyé à Paul."
     assert dit("mots") == ""
+    let h = nomme("demande", .Net)
+    h.haut = "« Envoyer » dans « Paul Mensah », je crois avoir écrit :"
+    assert flash.view.overlay.spoken(h).contains("je crois avoir écrit : « J'arrive dans dix minutes ». Dis")
+    h.haut = "« Envoyer » dans « Paul Mensah », texte caché"
+    h.texte = ""
+    assert flash.view.overlay.spoken(h).contains("texte caché. Dis")
     for n in flash.view.overlay.board.states(.Net) {
         let s = flash.view.overlay.spoken(n.hud)
         // Ni la route, ni son surnom : la phrase simple.

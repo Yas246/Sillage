@@ -493,8 +493,9 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
             app.perform(c, pilot, move acts)
         }
         .BandAway => hide_float(mut app.band, BAND_TITLE),
-        .ApartAway(said) => if app.hud.apart == said {
+        .ApartAway(said) => if app.hud.apart == said || app.hud.rappel == said {
             app.hud.apart = ""
+            app.hud.rappel = ""
             app.dirty = true
         }
         .TalkWatch(turn) => {

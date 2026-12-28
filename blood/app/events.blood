@@ -144,6 +144,7 @@ priv fn App.say(mut app: App, moment: flash.view.overlay.Moment, texte: str) {
     app.hud.texte = texte.clone()
     app.hud.reponse = ""
     app.hud.mal = ""
+    app.hud.rappel = ""
     app.hud.pense = false
     app.dirty = true
 }
@@ -354,11 +355,11 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
                 app.guard += 1
                 app.later(500, .Watch(app.guard))
             }
-            .Mal(heard) => app.hud.mal = move heard,
-            .Apart(said) => {
-                app.hud.apart = said.clone()
-                app.later(4000, .ApartAway(move said))
+            .Mal(heard) => {
+                app.hud.mal = move heard
+                app.hud.rappel = ""
             }
+            .Apart(said) => app.aside(move said),
             .Pense => app.hud.pense = true,
             .Silence { id, ms } => {
                 app.unplan { j => j is .Silence { .. } }
@@ -386,6 +387,17 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
 priv fn App.heard_it(mut app: App) {
     app.hud.apart = ""
     if app.hud.moment == .Mots || app.hud.moment == .Relit { app.say(.Attend, "") }
+}
+
+/// Un mot de lui, quatre secondes. Sur une question, la bande ne montre pas ce que dit la
+/// personne : ce qu'il lui répond a donc sa propre place.
+pub fn App.aside(mut app: App, move said: str) needs { std.sys.Clock } {
+    app.unplan { j => j is .ApartAway(_) }
+    app.hud.apart = ""
+    app.hud.rappel = ""
+    if app.hud.moment == .Demande { app.hud.rappel = said.clone() } else { app.hud.apart = said.clone() }
+    app.later(4000, .ApartAway(move said))
+    app.dirty = true
 }
 
 /// Sa phrase se lit, et le micro reste ouvert. Ce qui se fait garde sa place.

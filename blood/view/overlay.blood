@@ -34,8 +34,9 @@ pub fn spoken(s: Hud) -> str {
         .Corrige => "Je corrige : ${s.texte}"
         .Fait_etape => s.texte.clone()
         .Demande => {
-            let quoi = if s.texte.is_empty() { s.haut.clone() } else { "${s.haut} : ${flash.view.bande.cite(s.texte)}" }
-            let comment = if !s.reponse.is_empty() { s.reponse.clone() } else if !s.mal.is_empty() { "Pas « ${s.mal} », dis « c'est d'accord »." } else { "Dis « c'est d'accord », ou non." }
+            // « je crois avoir écrit : » porte déjà ses deux points.
+            let quoi = if s.texte.is_empty() { "${s.haut}." } else if s.haut.ends_with(":") { "${s.haut} ${flash.view.bande.cite(s.texte)}." } else { "${s.haut} : ${flash.view.bande.cite(s.texte)}." }
+            let comment = if !s.rappel.is_empty() { s.rappel.clone() } else if !s.reponse.is_empty() { s.reponse.clone() } else if !s.mal.is_empty() { "Pas « ${s.mal} », dis « c'est d'accord »." } else { "Dis « c'est d'accord », ou non." }
             "J'attends ton accord. $quoi $comment"
         }
         .Arrive | .Note => "C'est fait. ${s.texte}"
@@ -169,10 +170,12 @@ pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
         etat("demande trois lignes", look, .Demande, "« Envoyer » dans « Boutique de Lomé »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste.", GROUPE, 2u64),
         etat("demande entière dans la note", look, .Demande, "« Envoyer » dans « Équipe Produit, Comité de pilotage »", "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, et Abla compte la réserve avant midi. Le repas est payé par la boutique.", GROUPE, 2u64),
         etat("mal", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", PAUL, 3u64),
+        etat("lis d'abord", look, .Demande, "« Envoyer » dans « Paul Mensah », je crois avoir écrit :", "J'arrive dans dix minutes", PAUL, 3u64),
         etat("touches", look, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans dix minutes", "", 0u64),
         etat("arrivé", look, .Arrive, "", "Le message est envoyé à Paul.", PAUL, 4u64),
         etat("note", look, .Note, "", "La réponse est en haut à droite.", "Résume-moi les messages du matin", 1u64),
         etat("bloqué", look, .Bloque, "", "Je ne trouve pas « Marc » à l'écran, je n'ai rien envoyé.", "", 0u64),
+        etat("bloqué long", look, .Bloque, "", "Ton ordi manque de mémoire pour lire ta voix. Ferme quelques apps, ou choisis un modèle plus petit dans la page Modèles.", "", 0u64),
         etat("arrêté", look, .Arrete, "On n'y va pas.", "Rien n'est envoyé.", PAUL, 3u64),
         etat("pardon", look, .Pardon, "", "J'ai mal entendu, redis-le.", "", 0u64),
         etat("écrit", look, .Ecrit, "", "Salut Aïcha, je te confirme la livraison", "", 0u64),
@@ -186,6 +189,7 @@ pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
             }
             "à côté" => all[i].hud.apart = "Ensuite, ouvre Suivi des ventes et des stocks"
             "mal" => all[i].hud.mal = "oui"
+            "lis d'abord" => all[i].hud.rappel = "Lis d'abord tout le texte."
             "touches" => {
                 all[i].hud.reponse = "Maj + Cmd + Espace : oui. Échap : non."
                 all[i].hud.micro = false

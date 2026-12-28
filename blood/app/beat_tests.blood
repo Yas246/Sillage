@@ -66,6 +66,20 @@ test "a_sentence_is_read_with_the_microphone_open" {
     }
 }
 
+/// « Lis d'abord tout le texte. » se dit pendant la question, là où la bande cache ce que
+/// dit la personne : sans sa place à lui, un « oui » resterait sans réponse à l'écran.
+test "his_reminder_is_shown_on_the_question" {
+    provide { std.sys.Clock.Test } {
+        let app = app_of()
+        app.hud.moment = .Demande
+        app.aside("Lis d'abord tout le texte.")
+        assert app.hud.rappel == "Lis d'abord tout le texte." && app.hud.apart == ""
+        app.hud.moment = .Fait_etape
+        app.aside("Je finis d'abord, redis-le après.")
+        assert app.hud.rappel == "" && app.hud.apart == "Je finis d'abord, redis-le après."
+    }
+}
+
 test "less_motion_reaches_every_window" {
     let app = app_of()
     assert app.motion() is .Full
