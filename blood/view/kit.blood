@@ -143,32 +143,203 @@ pub fn glyph(mut v: ui.View<flash.view.Msg>, key: str, icon: str, size: f32, col
     flash.view.icons.icon(mut v, key, icon, size, color)
 }
 
-/// Coupe `s` en lignes d'au plus `width` points (les retours à la ligne sont
-/// gardés). Un mot trop long est laissé seul sur sa ligne.
-pub fn lines_of(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Vec<str> {
+// ---------------------------------------------------------------- aller à la ligne
+
+/// L'espace qui ne se coupe pas. Elle ne sort pas d'ici : une fois les lignes faites,
+/// le texte rendu n'a que des espaces ordinaires.
+const DUR: str = "\u{00A0}"
+
+/// Le texte à montrer.
+fn libre(s: str) -> str { s.replace(DUR, " ") }
+
+/// Une majuscule, accents compris (À à Þ, et Œ).
+fn majuscule(s: str) -> bool {
+    if s.len() == 0u64 { return false }
+    let b = s.byte(0u64)
+    if b >= 65u8 && b <= 90u8 { return true }
+    if s.len() < 2u64 { return false }
+    let c = s.byte(1u64)
+    b == 0xC3u8 && c >= 0x80u8 && c <= 0x9Eu8 && c != 0x97u8 || b == 0xC5u8 && c == 0x92u8
+}
+
+/// Le mot finit comme un mot, pas sur une virgule ou un point.
+fn lettre_a_la_fin(s: str) -> bool {
+    let b = s.byte(s.len() - 1u64)
+    b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b >= 0x80u8
+}
+
+/// Ce qui ne se sépare pas : un guillemet et son mot, un mot et « : ; ? ! > », les deux
+/// mots d'un nom (« Paul Mensah »). Rend les morceaux, un par endroit où couper.
+pub fn glue(s: str) -> Vec<str> {
     let out: Vec<str> = []
-    let space = v.measure_text("a a", font) - v.measure_text("aa", font)
-    for paragraph in s.split("\n") {
-        let row = ""
-        let x: f32 = 0.0
-        for word in paragraph.split(" ") {
-            if word.len() == 0u64 { continue }
-            let w = v.measure_text(word, font)
-            if row.len() == 0u64 {
-                row = word.clone()
-                x = w
-            } else if x + space + w <= width {
-                row = "$row $word"
-                x += space + w
-            } else {
-                out.push(move row)
-                row = word.clone()
-                x = w
+    let nom = false
+    for mot in s.split(" ") {
+        if mot.len() == 0u64 { continue }
+        if out.len() > 0u64 {
+            let n = out.len() - 1u64
+            let avant = out[n].clone()
+            let seul = mot == "»" || mot.len() == 1u64 && (mot == ":" || mot == ";" || mot == "?" || mot == "!" || mot == ">")
+            let deux = !nom && majuscule(mot) && majuscule(dernier(avant)) && lettre_a_la_fin(avant)
+            if mot.starts_with("»") || seul || deux || avant == "«" || avant.ends_with("${DUR}«") {
+                out[n] = "$avant$DUR$mot"
+                nom = deux
+                continue
             }
         }
-        out.push(move row)
+        out.push(mot.clone())
+        nom = false
     }
     out
+}
+
+/// Le dernier mot d'un morceau déjà collé, sans son guillemet.
+fn dernier(s: str) -> str {
+    let all = s.split(DUR)
+    all[all.len() - 1u64].clone()
+}
+
+/// Un petit mot (« à », « de », « le ») ne finit pas une ligne : il suit le sien.
+fn petit_mot(s: str) -> bool {
+    let n = 0u64
+    for _c in s.chars() { n += 1u64 }
+    n <= 2u64 && !s.ends_with("»") && !s.ends_with("?") && !s.ends_with("!") && !s.ends_with(",") && !s.ends_with(".")
+}
+
+/// Des morceaux en lignes d'au plus `width` points, jamais plus de `max` : la dernière
+/// porte alors tout le reste, à couper par `fit`. Un morceau trop long reste seul.
+fn remplis(mut v: ui.View<flash.view.Msg>, mots: Vec<str>, font: ui.Font, width: f32, max: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let espace = v.measure_text("a a", font) - v.measure_text("aa", font)
+    let ligne: Vec<str> = []
+    let x: f32 = 0.0
+    for mot in mots {
+        let w = v.measure_text(mot, font)
+        if ligne.is_empty() || x + espace + w <= width || out.len() + 1u64 == max {
+            x = if ligne.is_empty() { w } else { x + espace + w }
+            ligne.push(mot.clone())
+            continue
+        }
+        let traine: Vec<str> = []
+        if ligne.len() > 2u64 && petit_mot(ligne[ligne.len() - 1u64]) {
+            traine.push(ligne.pop() ?? "")
+        }
+        out.push(std.text.join(ligne, " "))
+        ligne = move traine
+        x = if ligne.is_empty() { 0.0 } else { v.measure_text(ligne[0], font) + espace }
+        x = if ligne.is_empty() { w } else { x + w }
+        ligne.push(mot.clone())
+    }
+    out.push(std.text.join(ligne, " "))
+    out
+}
+
+/// Coupe `s` en lignes d'au plus `width` points (les retours à la ligne sont gardés). Un
+/// mot trop long est laissé seul sur sa ligne.
+pub fn lines_of(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    for paragraph in s.split("\n") {
+        for row in remplis(mut v, glue(paragraph), font, width, std.u64.MAX) { out.push(libre(row)) }
+    }
+    out
+}
+
+/// `s` sur une ligne de `width` points : coupé entre deux mots, « … » à la fin, et le
+/// guillemet ouvert se referme toujours.
+pub fn fit(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> str {
+    let tout = std.text.join(glue(s), " ")
+    if v.measure_text(tout, font) <= width { return libre(tout) }
+    let ouvre = "«$DUR"
+    let ferme = "$DUR»"
+    let i = tout.find(ouvre) ?? tout.len()
+    let debut = if i < tout.len() { i + ouvre.len() } else { 0u64 }
+    let avant = tout[0u64..debut].clone()
+    let dedans = tout[debut..tout.len()].clone()
+    let fin = ""
+    let j = dernier_de(dedans, ferme)
+    if j < dedans.len() {
+        fin = dedans[j..dedans.len()].clone()
+        dedans = dedans[0u64..j].clone()
+    }
+    let mots = dedans.split(" ")
+    while mots.len() > 1u64 {
+        let _ = mots.pop() ?? ""
+        let essai = "$avant${sans_ponctuation(std.text.join(mots, " "))}…$fin"
+        if v.measure_text(essai, font) <= width { return libre(essai) }
+    }
+    let mot = mots[0].clone()
+    while mot.len() > 1u64 && v.measure_text("$avant$mot…$fin", font) > width {
+        mot = mot[0u64..mot.floor_char_boundary(mot.len() - 1u64)].clone()
+    }
+    libre("$avant$mot…$fin")
+}
+
+/// Où commence le dernier `motif` de `s` ; `s.len()` s'il n'y est pas.
+fn dernier_de(s: str, motif: str) -> u64 {
+    let ici = s.len()
+    let de = 0u64
+    loop {
+        let k = s.find_from(motif, de) ?? s.len()
+        if k >= s.len() { break }
+        ici = k
+        de = k + motif.len()
+    }
+    ici
+}
+
+fn sans_ponctuation(s: str) -> str {
+    let n = s.len()
+    while n > 0u64 {
+        let b = s.byte(n - 1u64)
+        if b == 32u8 || b == 44u8 || b == 46u8 || b == 58u8 || b == 59u8 || b == 33u8 || b == 63u8 {
+            n -= 1u64
+        } else if n >= 2u64 && b == 0xA0u8 && s.byte(n - 2u64) == 0xC2u8 {
+            n -= 2u64
+        } else { break }
+    }
+    s[0u64..n].clone()
+}
+
+/// Au plus `max` lignes, équilibrées : le même nombre de lignes dans la largeur la plus
+/// étroite qui le permet. La dernière finit par « … » s'il reste du texte.
+pub fn lines(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32, max: u64) -> Vec<str> {
+    let mots = glue(s)
+    let plein = remplis(mut v, mots, font, width, max)
+    let n = plein.len()
+    if v.measure_text(plein[n - 1u64], font) > width {
+        plein[n - 1u64] = fit(mut v, plein[n - 1u64], font, width)
+        return libres(plein)
+    }
+    if n < 2u64 { return libres(plein) }
+    let (a, b): (f32, f32) = (width * 0.5, width)
+    for _k in 0..7 {
+        let mi = (a + b) / 2.0
+        let essai = remplis(mut v, mots, font, mi, 9u64)
+        let tient = essai.len() <= n
+        for l in essai { if v.measure_text(l, font) > mi { tient = false } }
+        if tient { b = mi } else { a = mi }
+    }
+    libres(remplis(mut v, mots, font, b, max))
+}
+
+fn libres(all: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in all { out.push(libre(l)) }
+    out
+}
+
+/// Les derniers mots entiers qui tiennent : ce qui est ancien sort par la gauche.
+pub fn tail(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> str {
+    let mots = glue(s)
+    let espace = v.measure_text("a a", font) - v.measure_text("aa", font)
+    let i = mots.len()
+    let x: f32 = 0.0
+    while i > 0u64 {
+        let w = v.measure_text(mots[i - 1u64], font) + (if i < mots.len() { espace } else { 0.0 })
+        if x + w > width && i < mots.len() { break }
+        x += w
+        i -= 1u64
+    }
+    libre(std.text.join(mots.slice(i, mots.len()), " "))
 }
 
 /// Au plus `max` lignes de `s`, la dernière finissant par « … » s'il reste du

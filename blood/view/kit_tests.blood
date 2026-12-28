@@ -1,0 +1,52 @@
+/// Aller à la ligne en français : ce qui ne se sépare pas, et ce qui se coupe.
+namespace flash.view.kit.tests
+
+const DUR: str = "\u{00A0}"
+
+priv fn vue() -> ui.View<flash.view.Msg> { ui.View.new<flash.view.Msg>(64u64, 600.0, 200.0) }
+
+priv fn police() -> ui.Font { flash.view.theme.ui_font(15.0, 22.0, 500u32) }
+
+/// Chaque morceau séparé par « | », l'espace dure par « _ ».
+priv fn vu(s: str) -> str { std.text.join(flash.view.kit.glue(s), "|").replace(DUR, "_") }
+
+test "names_and_quotes_stay_together" {
+    assert vu("« Envoyer » dans « Paul Mensah » : oui ?") == "«_Envoyer_»|dans|«_Paul_Mensah_»_:|oui_?"
+    assert vu("Demande à Élodie Œuvrard Koffi") == "Demande|à|Élodie_Œuvrard|Koffi"
+    assert vu("Réglages Système > Micro") == "Réglages_Système_>|Micro"
+    assert vu("Paul Mensah, Tu arrives") == "Paul_Mensah,|Tu|arrives"
+    assert vu("J'ouvre Telegram") == "J'ouvre_Telegram"
+}
+
+test "a_cut_text_closes_its_quote" {
+    let v = vue()
+    let long = "J'écris « Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. »"
+    let court = flash.view.kit.fit(mut v, long, police(), 260.0)
+    assert court.ends_with("… »") && court.starts_with("J'écris «")
+    assert v.measure_text(court, police()) <= 260.0
+    assert !court.contains(",…") && !court.contains(".…")
+    assert flash.view.kit.fit(mut v, "Un mot", police(), 260.0) == "Un mot"
+    // Un seul mot plus long que la place : coupé, jamais vide.
+    let dur = flash.view.kit.fit(mut v, std.text.repeat("é", 200u64), police(), 100.0)
+    assert dur.ends_with("…") && v.measure_text(dur, police()) <= 100.0
+}
+
+test "lines_balance_and_never_end_on_a_small_word" {
+    let v = vue()
+    let s = "« Bonjour à tous. L'inventaire est samedi à huit heures, venez avec Paul Mensah et chacun sa liste. »"
+    let all = flash.view.kit.lines(mut v, s, police(), 380.0, 3u64)
+    assert all.len() >= 2u64 && all.len() <= 3u64
+    for l in all {
+        assert v.measure_text(l, police()) <= 380.0
+        assert !l.ends_with(" à") && !l.ends_with(" et") && !l.ends_with("«")
+    }
+    let trop = flash.view.kit.lines(mut v, std.text.repeat("mot ", 200u64), police(), 200.0, 3u64)
+    assert trop.len() == 3u64 && trop[2].ends_with("…")
+}
+
+test "the_tail_keeps_the_last_whole_words" {
+    let v = vue()
+    let t = flash.view.kit.tail(mut v, "un deux trois quatre cinq six sept", police(), 80.0)
+    assert t.ends_with("sept") && !t.contains("un ") && v.measure_text(t, police()) <= 80.0
+    assert flash.view.kit.tail(mut v, "un deux", police(), 400.0) == "un deux"
+}
