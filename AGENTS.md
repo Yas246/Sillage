@@ -2,8 +2,7 @@
 
 `blood/` est l'application (Blood), `website/` la page de présentation
 (Astro, site statique, sans React). L'interface et le site parlent français, tutoient,
-et n'utilisent pas de tiret cadratin. `sillage/`, `src/` et `scripts/` sont Sillage,
-l'agent Windows de Yas246 (Rust et Tauri, et son prototype Python).
+et n'utilisent pas de tiret cadratin.
 
 `blood/` et `website/` viennent de github.com/Yas246/Flash-STT (commit 48a165b), où
 l'app s'appelait Flash STT. Leur histoire y est restée, avec l'app Rust `app/` que
@@ -13,10 +12,11 @@ certaines notes ci-dessous citent.
 
 - **Une seule app, ZeDriver, sur tous les systèmes** (Alade, 2026-12-28) : « We are
   unifying here. Sillage should not exist anymore because the one we are building should
-  be cross plateform. I mean, works accross all plateform. » Ce que Sillage savait faire
-  passe dans `blood/`, pour Mac et Windows ensemble, puis `sillage/`, `src/`, `scripts/`
-  et `tests/` sortent du dépôt. Leur dernier état reste sous une étiquette git. Une
-  fonction n'est finie que quand elle marche sur chaque système livré. Linux vient après.
+  be cross plateform. I mean, works accross all plateform. » Ce que Sillage, l'agent
+  Windows de Yas246, savait faire est passé dans `blood/`, pour Mac et Windows ensemble.
+  Son dernier état (Rust, prototype Python, voix d'essai) reste sous l'étiquette git
+  `sillage-2026-12-28`. Une fonction n'est finie que quand elle marche sur chaque
+  système livré. Linux vient après.
 - **La vidéo du site part de celle de Benson** (Alade, 2026-12-28) : « Download the video
   on Benson page and make it the basement of our. » On en garde la construction (un bureau
   filmé en entier, une petite barre qui écrit ce qu'elle entend, des ordres courts à la
@@ -29,7 +29,7 @@ certaines notes ci-dessous citent.
   qui le fait (luminosité, mode sombre, Wi-Fi, Bluetooth, mode avion, son, musique,
   fenêtres, désinstaller), puis l'app relit l'état avant de dire « fait ». Cliquer dans
   les menus comme une personne ne vient qu'après, quand le système n'offre rien de direct.
-  Pareil sur Mac et sur Windows. L'app Sillage de Yas246 en montre la version Windows.
+  Pareil sur Mac et sur Windows.
 - **On travaille dans ce dépôt, et l'app s'appelle ZeDriver** (Alade, 2026-12-28) :
   « On devrait pas travaille sur ce repos. Le repos normal est ceci
   https://github.com/Yas246/Sillage. Nous allons l'appeler zedriver. » Le nom dit que
