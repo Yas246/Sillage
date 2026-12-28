@@ -1,0 +1,853 @@
+/// Les réglages, en parties choisies à gauche (en haut quand la fenêtre est
+/// étroite) : une partie à l'écran, jamais une longue page. Chaque contrôle
+/// enregistre tout de suite.
+namespace flash.view.settings
+
+/// Largeur de la liste des parties, quand elle est à gauche.
+const LIST: f32 = 212.0
+
+priv const TABS: u64 = 7u64
+
+/// Les parties dans l'ordre : (partie, nom, nom court, pictogramme).
+fn part_at(i: u64) -> (flash.view.Tab, str, str, str) {
+    match i {
+        0 => (.Dictate, "Dicter", "Dicter", flash.view.icons.KEYBOARD)
+        1 => (.Pilot, "Piloter", "Piloter", flash.view.icons.PILOT)
+        2 => (.Text, "Texte", "Texte", flash.view.icons.PEN)
+        3 => (.Audio, "Micro et sons", "Micro", flash.view.icons.MIC)
+        4 => (.Look, "Apparence", "Apparence", flash.view.icons.PALETTE)
+        5 => (.System, "Système", "Système", flash.view.icons.SYSTEM)
+        _ => (.Help, "Aide et données", "Aide", flash.view.icons.FOLDER)
+    }
+}
+
+fn index_of(tab: flash.view.Tab) -> u64 {
+    loop (i = 0u64) {
+        if i >= TABS { break 0u64 }
+        if part_at(i).0 == tab { break i }
+        continue(i + 1u64)
+    }
+}
+
+pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let beside = l.width >= 760.0
+    // Le contenu se mesure sur la place qu'il a vraiment.
+    let inner = flash.view.kit.Look { t: l.t, width: if beside { l.width - LIST } else { l.width } }
+    flash.view.kit.frame(mut v, "settings", l, "Réglages", "") { mut v =>
+        if beside {
+            v.row("body", ui.Box { h: .Fill }) { mut v =>
+                list(mut v, s, l)
+                content(mut v, s, inner)
+            }
+        } else {
+            v.col("body", ui.Box { h: .Fill }) { mut v =>
+                tabs(mut v, s, l)
+                content(mut v, s, inner)
+            }
+        }
+    }
+}
+
+fn content(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let (_, name, _, _) = part_at(index_of(s.tab))
+    let pad = l.pad()
+    // Une clé par partie : chacune s'ouvre en haut.
+    v.scroll(name, ui.Box { h: .Fill }) { mut v =>
+        v.col("page", ui.Box { max_w: flash.view.kit.MEASURE + pad * 2.0, gap: 28.0, pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: 40.0 } }) { mut v =>
+            match s.tab {
+                .Dictate => dictate(mut v, s, l)
+                .Pilot => pilot(mut v, s, l)
+                .Text => insertion(mut v, s, l)
+                .Audio => audio(mut v, s, l)
+                .Look => look(mut v, s, l)
+                .System => system(mut v, s, l)
+                .Help => help(mut v, s, l)
+            }
+        }
+    }
+}
+
+// ---- Les parties ----
+
+fn open_at(current: u64, steps: u64) -> flash.view.Msg {
+    flash.view.Msg.OpenTab(part_at((current + steps) % TABS).0)
+}
+
+/// Les parties en colonne, alignées sur le titre de la page.
+fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let room: f32 = 10.0
+    let edge: f32 = if t.ruled() { 0.0 } else { t.edge }
+    let current = index_of(s.tab)
+    v.col("parts", ui.Box { w: .Fixed { pt: LIST - edge }, h: .Fill, gap: 2.0, pad: ui.Insets { left: l.pad() - room, top: 17.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+        for i in 0..TABS {
+            let (tab, name, _, icon) = part_at(i)
+            let on = tab == s.tab
+            let ink = if on { t.ink } else { t.muted }
+            let fill = if !on { ui.Color.clear() } else if t.ruled() { t.hover } else { t.picked(t.page) }
+            let st = v.style(ui.Style {
+                bg: .Some(fill), hover_bg: .Some(if on { fill } else { t.hovered(t.page) }), radius: t.round,
+            })
+            // La partie ouverte porte la clé « on » : le focus suit les flèches.
+            let key = if on { "on" } else { name }
+            v.row(key, ui.Box { h: .Fixed { pt: 36.0 }, style: st, gap: 10.0, align: .Center, pad: ui.Insets.xy(room, 0.0) }) { mut v =>
+                flash.view.kit.glyph(mut v, "icon", icon, 18.0, if on { t.accent } else { ink })
+                flash.view.kit.line(mut v, "name", name, if on { t.strong() } else { t.label() }, ink)
+            }
+            v.on_click(.OpenTab(tab))
+            v.on_key(.Down, ui.Mods {}, open_at(current, 1u64))
+            v.on_key(.Up, ui.Mods {}, open_at(current, TABS - 1u64))
+            v.describe_click_label(name)
+        }
+    }
+    if edge > 0.0 {
+        let line = v.style(ui.Style { bg: .Some(t.line) })
+        v.rect("divider", ui.Box { w: .Fixed { pt: edge }, h: .Fill, style: line })
+    }
+}
+
+/// Les mêmes en ligne, quand la fenêtre est étroite.
+fn tabs(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let room: f32 = 10.0
+    let current = index_of(s.tab)
+    // Sept noms doivent tenir : moins d'air quand la place manque.
+    let words: f32 = 0.0
+    for i in 0..TABS {
+        let (_, _, short, _) = part_at(i)
+        words += std.f32.ceil(v.measure_text(short, t.strong()))
+    }
+    let spare = (l.width - (l.pad() - room) * 2.0 - words - 2.0 * 6.0) / 14.0
+    let px = std.num.max<f32>(std.num.min<f32>(std.f32.floor(spare), room), 2.0)
+    v.row("parts", ui.Box { gap: 2.0, pad: ui.Insets.xy(l.pad() - px, 0.0) }) { mut v =>
+        for i in 0..TABS {
+            let (tab, name, short, _) = part_at(i)
+            let on = tab == s.tab
+            let font = if on { t.strong() } else { t.label() }
+            let w = std.f32.ceil(v.measure_text(short, font)) + 1.0
+            let st = v.style(ui.Style { hover_bg: .Some(t.hovered(t.page)) })
+            let key = if on { "on" } else { name }
+            v.col(key, ui.Box { w: .Fixed { pt: w + px * 2.0 }, style: st, gap: 7.0, pad: ui.Insets { left: px, top: 10.0, right: px, bottom: 0.0 } }) { mut v =>
+                flash.view.kit.txt(mut v, "name", short, font, if on { t.ink } else { t.muted })
+                let mark = v.style(ui.Style { bg: .Some(if on { t.accent } else { ui.Color.clear() }) })
+                v.rect("mark", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 3.0 }, style: mark })
+            }
+            v.on_click(.OpenTab(tab))
+            v.on_key(.Right, ui.Mods {}, open_at(current, 1u64))
+            v.on_key(.Left, ui.Mods {}, open_at(current, TABS - 1u64))
+            v.describe_click_label(name)
+        }
+    }
+    flash.view.kit.hline(mut v, "under", t.edge, t.line)
+}
+
+// ---- Choix ----
+
+/// Deux ou trois façons de faire la même chose : un seul réglage, donc une
+/// seule rangée, sans filet entre les choix. Les flèches changent le choix ;
+/// celui qui est pris porte la clé « on », où le focus les suit.
+fn ways(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, names: [str], descs: [str], current: u64, pick: |u64| -> flash.view.Msg) {
+    let n = names.len()
+    v.col(key, ui.Box { pad: ui.Insets.xy(0.0, 6.0) }) { mut v =>
+        for i in 0..n {
+            let on = i == current
+            way(mut v, if on { "on" } else { names[i] }, l, on, names[i], descs[i], pick(i))
+            v.on_key(.Down, ui.Mods {}, pick((current + 1u64) % n))
+            v.on_key(.Right, ui.Mods {}, pick((current + 1u64) % n))
+            v.on_key(.Up, ui.Mods {}, pick((current + n - 1u64) % n))
+            v.on_key(.Left, ui.Mods {}, pick((current + n - 1u64) % n))
+        }
+    }
+}
+
+/// Une ligne à cocher : pastille, nom, explication.
+fn way(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, on: bool, name: str, desc: str, move msg: flash.view.Msg) {
+    let t = l.t
+    let hover = t.hovered(t.surface)
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover) })
+    let text_w = l.inner() - t.inset * 2.0 - 32.0
+    v.row(key, ui.Box { style: st, gap: 14.0, align: .Center, pad: ui.Insets.xy(t.inset, 7.0) }) { mut v =>
+        let ring = if on { t.accent } else { t.muted }
+        v.canvas("mark", ui.Size { w: 18.0, h: 18.0 }) { mut c, _ =>
+            let center = ui.canvas.Pt.new(9.0, 9.0)
+            c.arc(center, 8.25, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: ring })
+            if on {
+                c.line(center, ui.canvas.Pt.new(9.01, 9.0), ui.canvas.StrokeStyle { width: 8.0, ink: ring, caps: ui.CAP_ROUND })
+            }
+        }
+        v.col("about", ui.Box { w: .Fixed { pt: text_w }, gap: 1.0 }) { mut v =>
+            flash.view.kit.para(mut v, "name", name, t.label(), t.ink, text_w)
+            if desc.len() > 0u64 { flash.view.kit.para(mut v, "desc", desc, t.small(), t.muted, text_w) }
+        }
+    }
+    v.on_click(move msg)
+    v.describe_click_label(name)
+    v.describe_radio(on)
+}
+
+fn toggle(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, name: str, desc: str, on: bool, move msg: flash.view.Msg) {
+    flash.view.kit.setting(mut v, key, l, name, desc, 36.0) { mut v =>
+        flash.view.kit.switch(mut v, "on", l, name, on, msg.clone())
+    }
+}
+
+/// Une ligne avec un bouton à droite.
+fn act(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, name: str, desc: str, label: str, kind: flash.view.kit.Kind, move msg: flash.view.Msg) {
+    let w = std.f32.ceil(flash.view.kit.button_width(mut v, l, label)) + 1.0
+    flash.view.kit.setting(mut v, key, l, name, desc, w) { mut v =>
+        flash.view.kit.button(mut v, "do", l, label, kind, msg.clone())
+    }
+}
+
+/// Une ligne avec un menu déroulant.
+fn menu(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, name: str, desc: str, label: str, width: f32, options: Vec<flash.view.kit.Opt>, current: str, pick: |str| -> flash.view.Msg) {
+    let open = flash.view.kit.is_open(s.select, key)
+    flash.view.kit.setting(mut v, key, l, name, desc, width) { mut v =>
+        flash.view.kit.select(mut v, key, l, label, options, current, width, open, pick)
+    }
+}
+
+// ---- Raccourcis ----
+
+/// Une touche de `ui` sous le nom que `flash.view.combo` attend.
+fn key_name(k: ui.KeyIn) -> Option<str> {
+    match k {
+        .Escape => Option.Some("escape")
+        .Enter => Option.Some("enter")
+        .Tab => Option.Some("tab")
+        .Space => Option.Some("space")
+        .Backspace => Option.Some("backspace")
+        .Delete => Option.Some("delete")
+        .Insert => Option.Some("insert")
+        .Home => Option.Some("home")
+        .End => Option.Some("end")
+        .PageUp => Option.Some("pageup")
+        .PageDown => Option.Some("pagedown")
+        .Left => Option.Some("left")
+        .Right => Option.Some("right")
+        .Up => Option.Some("up")
+        .Down => Option.Some("down")
+        .F { n } => Option.Some("f$n")
+        .Char { ch } => if ch > 32u32 && ch < 127u32 {
+            let bytes: Vec<u8> = []
+            bytes.push(ch.to_u8())
+            Option.Some(lower(bytes.to_str() ?? ""))
+        } else {
+            Option.None
+        }
+        .Hotkey { .. } => Option.None
+    }
+}
+
+/// En minuscules : le clavier rend la lettre déjà passée par Maj.
+fn lower(s: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        out.push(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+    }
+    out.to_str() ?? ""
+}
+
+fn pressed(key: str, mods: ui.Mods) -> ui.Reply<flash.view.Msg> {
+    ui.Reply.Send(flash.view.Msg.CaptureKey(flash.view.KeyPress {
+        key: key.clone(), ctrl: mods.ctrl, shift: mods.shift, alt: mods.opt, cmd: mods.cmd,
+    }))
+}
+
+/// Ce que la case de capture fait d'une entrée : toutes les touches sont à
+/// elle tant qu'elle a le focus.
+fn capture(e: ui.InputEvent) -> ui.Reply<flash.view.Msg> {
+    match e.kind {
+        .Key { key, repeat: _ } => match key_name(key) {
+            .Some(name) => pressed(name, e.mods)
+            .None => ui.Reply.Pass
+        }
+        .Text { text } => pressed(lower(text), e.mods)
+        _ => ui.Reply.Pass
+    }
+}
+
+/// La largeur de la case de capture.
+pub fn capture_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) -> f32 {
+    std.f32.ceil(v.measure_text("Appuie sur les touches…", l.t.label())) + 1.0 + 28.0 + 3.0
+}
+
+/// La case qui attend le nouveau raccourci. Elle porte la clé `key` du bouton
+/// « Changer » qu'elle remplace : le focus du bouton pressé lui reste, et la
+/// combinaison lui arrive sans autre clic. Aussi pour l'introduction.
+pub fn capture_box(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look) {
+    let t = l.t
+    let width = capture_width(mut v, l)
+    let st = v.style(ui.Style {
+        font: ui.Font { align: .Center, line_height: 18.0, ..t.label() }, color: .Some(t.accent),
+        bg: .Some(ui.Color.clear()), radius: 8.0, border_w: 1.5, border: .Some(t.accent), pad: ui.Insets.xy(14.0, 8.0),
+    })
+    v.button_box(key, "Appuie sur les touches…", .Fixed { pt: width }, .Fixed { pt: 34.0 }, st, .CloseSelect)
+    v.on_input({ move e: ui.InputEvent => capture(e) })
+    v.describe_click_label("Appuie sur le nouveau raccourci, Échap pour annuler")
+}
+
+/// La largeur des capuchons de `combo`.
+pub fn caps_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, combo: str) -> f32 {
+    let w: f32 = 0.0
+    let n = 0u64
+    for p in combo.split("+") {
+        w += std.num.max<f32>(v.measure_text(flash.view.kit.key_name(p), l.t.small()) + 14.0, 24.0)
+        n += 1u64
+    }
+    w + 4.0 * (if n > 0u64 { n - 1u64 } else { 0u64 }).to_f32()
+}
+
+fn caps(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, combo: str) {
+    flash.view.kit.keycaps(mut v, key, l, combo, l.t.ink, l.t.line, l.t.raised)
+}
+
+fn shortcut(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, which: flash.view.Hotkey, name: str, desc: str, combo: str) {
+    let capturing = match s.capture {
+        .Some(h) => h == which
+        .None => false
+    }
+    let width: f32 = if capturing {
+        capture_width(mut v, l)
+    } else {
+        caps_width(mut v, l, combo) + 12.0 + std.f32.ceil(flash.view.kit.button_width(mut v, l, "Changer")) + 1.0
+    }
+    flash.view.kit.setting(mut v, key, l, name, desc, width) { mut v =>
+        v.row("chord", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 34.0 }, gap: 12.0, align: .Center, justify: .End }) { mut v =>
+            if capturing {
+                capture_box(mut v, "change", l)
+            } else {
+                caps(mut v, "keys", l, combo)
+                flash.view.kit.button(mut v, "change", l, "Changer", .Neutral, .BeginCapture(which))
+            }
+        }
+    }
+}
+
+// ---- Dicter ----
+
+fn mode_at(i: u64) -> flash.core.RecordMode {
+    match i {
+        0 => .Manual
+        1 => .PushToTalk
+        _ => .Vad
+    }
+}
+
+/// « 1,5 » : une décimale, à la française.
+fn tenths(n: u32) -> str { "${n / 10u32},${n % 10u32}" }
+
+fn dictate(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let now: u64 = match s.s.record_mode {
+        .Manual => 0u64
+        .PushToTalk => 1u64
+        .Vad => 2u64
+    }
+    flash.view.kit.group(mut v, "start", l, "Commencer et finir") { mut v =>
+        shortcut(mut v, "dictate", s, l, .Dictate, "Raccourci", "", s.s.hotkey_dictate)
+        flash.view.kit.rule(mut v, "r1", l)
+        ways(mut v, "mode", l,
+            ["Deux appuis", "Touche maintenue", "Arrêt automatique"],
+            ["Un pour commencer, un pour écrire.", "Tu parles tant que tu tiens le raccourci.", "Un appui, et ça s'écrit quand tu te tais."],
+            now, { i => flash.view.Msg.Change(flash.view.Change.RecordMode(mode_at(i))) })
+        if s.s.record_mode == .Vad {
+            let silence = s.s.silence_duration_ms.to_f32() / 1000.0
+            // Le curseur va à l'inverse du seuil enregistré : à droite, une
+            // voix plus faible suffit.
+            let sensitivity = std.f32.round(55.0 - s.s.vad_threshold * 1000.0)
+            let shown = tenths((s.s.silence_duration_ms + 50u32) / 100u32)
+            flash.view.kit.rule(mut v, "r2", l)
+            flash.view.kit.setting(mut v, "silence", l, "Silence avant d'écrire", "$shown secondes", 200.0) { mut v =>
+                flash.view.kit.slider(mut v, "silence", l, "Silence avant d'écrire", silence, 0.5, 5.0, 0.1,
+                    { x => flash.view.Msg.Adjust(silence_change(x)) },
+                    { x => flash.view.Msg.Change(silence_change(x)) })
+            }
+            flash.view.kit.rule(mut v, "r3", l)
+            flash.view.kit.setting(mut v, "sensitivity", l, "Sensibilité", "Vers la droite, une voix plus basse est entendue.", 200.0) { mut v =>
+                flash.view.kit.slider(mut v, "sensitivity", l, "Sensibilité", sensitivity, 5.0, 50.0, 1.0,
+                    { x => flash.view.Msg.Adjust(threshold_change(x)) },
+                    { x => flash.view.Msg.Change(threshold_change(x)) })
+            }
+        }
+    }
+    flash.view.kit.group(mut v, "more", l, "Langue et durée") { mut v =>
+        let languages: Vec<flash.view.kit.Opt> = [
+            flash.view.kit.opt("auto", "Détecter la langue"), flash.view.kit.opt("fr", "Français"),
+            flash.view.kit.opt("en", "Anglais"), flash.view.kit.opt("es", "Espagnol"),
+            flash.view.kit.opt("de", "Allemand"), flash.view.kit.opt("it", "Italien"), flash.view.kit.opt("pt", "Portugais"),
+        ]
+        menu(mut v, "language", s, l, "Langue", "Fixer ta langue va plus vite que la détecter.", "Langue", 200.0,
+            languages, s.s.language, { id => flash.view.Msg.Change(flash.view.Change.Language(id.clone())) })
+        flash.view.kit.rule(mut v, "r1", l)
+        let lengths: Vec<flash.view.kit.Opt> = [
+            flash.view.kit.opt("60", "1 minute"), flash.view.kit.opt("120", "2 minutes"), flash.view.kit.opt("300", "5 minutes"),
+            flash.view.kit.opt("600", "10 minutes"), flash.view.kit.opt("0", "Aucune limite"),
+        ]
+        menu(mut v, "max", s, l, "Durée maximale", "Au-delà, ce que tu as dit est écrit.", "Durée maximale", 200.0,
+            lengths, "${s.s.max_recording_s}", { id => flash.view.Msg.Change(flash.view.Change.MaxRecording(number(id, 300u32))) })
+    }
+    v.col("shortcuts", ui.Box { gap: 10.0 }) { mut v =>
+        flash.view.kit.group(mut v, "keys", l, "Autres raccourcis") { mut v =>
+            let w = caps_width(mut v, l, "escape")
+            flash.view.kit.setting(mut v, "cancel", l, "Jeter la dictée en cours", "Rien n'est écrit. Échap n'est pris que pendant que tu parles.", w) { mut v =>
+                caps(mut v, "keys", l, "escape")
+            }
+            flash.view.kit.rule(mut v, "r1", l)
+            shortcut(mut v, "session", s, l, .Session, "Démarrer ou arrêter une session", "Pour transcrire longtemps, sans rien taper dans tes apps.", s.s.hotkey_session)
+            flash.view.kit.rule(mut v, "r2", l)
+            shortcut(mut v, "pause", s, l, .Pause, "Suspendre ZeDriver", "Libère la mémoire du modèle. Le même raccourci le réveille.", s.s.hotkey_pause)
+        }
+        v.col("note", ui.Box { pad: ui.Insets.xy(flash.view.kit.aside(l), 0.0) }) { mut v =>
+            flash.view.kit.note(mut v, "taken", l, "Un raccourci ne répond plus ? Une autre app l'utilise sans doute : choisis-en un autre.")
+        }
+    }
+}
+
+fn silence_change(x: f32) -> flash.view.Change {
+    flash.view.Change.SilenceMs(std.f32.round(x * 10.0).to_u32() * 100u32)
+}
+
+fn threshold_change(x: f32) -> flash.view.Change {
+    flash.view.Change.VadThreshold((55.0 - std.f32.round(x)) / 1000.0)
+}
+
+/// Les chiffres d'un identifiant de menu.
+fn number(s: str, fallback: u32) -> u32 {
+    let n = 0u32
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 { return fallback }
+        n = n * 10u32 + (b - 48u8).to_u32()
+    }
+    if s.len() == 0u64 { fallback } else { n }
+}
+
+// ---- Texte ----
+
+fn insert_at(i: u64) -> flash.core.InsertionMode {
+    match i {
+        0 => .ClipboardPaste
+        1 => .Direct
+        _ => .ClipboardOnly
+    }
+}
+
+fn insertion(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let m = s.s.insertion_mode
+    let now: u64 = match m {
+        .ClipboardPaste => 0u64
+        .Direct => 1u64
+        .ClipboardOnly => 2u64
+    }
+    flash.view.kit.group(mut v, "arrive", l, "Comment le texte arrive dans ton app") { mut v =>
+        ways(mut v, "how", l,
+            ["Collé d'un coup", "Tapé lettre par lettre", "Copié seulement"],
+            ["Copié puis collé (${if std.os.windows() { "Ctrl+V" } else { "Cmd+V" }}). Le plus rapide, même pour un long texte.", "Ton presse-papier n'est jamais touché.", "Tu le colles toi-même, où tu veux."],
+            now, { i => flash.view.Msg.Change(flash.view.Change.InsertionMode(insert_at(i))) })
+        if m == .ClipboardPaste {
+            flash.view.kit.rule(mut v, "r1", l)
+            toggle(mut v, "restore", l, "Remettre ce que tu avais copié", "Après le collage, ton presse-papier retrouve son ancien contenu.",
+                s.s.restore_clipboard, .Change(.RestoreClipboard(!s.s.restore_clipboard)))
+        }
+        let delay = s.s.insert_delay_ms
+        flash.view.kit.rule(mut v, "r2", l)
+        flash.view.kit.setting(mut v, "delay", l, "Attente avant d'écrire", "$delay ms. Augmente si le début du texte se perd.", 200.0) { mut v =>
+            flash.view.kit.slider(mut v, "delay", l, "Attente avant d'écrire", delay.to_f32(), 0.0, 500.0, 20.0,
+                { x => flash.view.Msg.Adjust(flash.view.Change.InsertDelayMs(std.f32.round(x).to_u32())) },
+                { x => flash.view.Msg.Change(flash.view.Change.InsertDelayMs(std.f32.round(x).to_u32())) })
+        }
+    }
+}
+
+// ---- Piloter ----
+
+fn brain_at(i: u64) -> str {
+    match i {
+        1 => "claude"
+        2 => "codex"
+        3 => "opencode"
+        _ => "local"
+    }
+}
+
+/// Le modèle de la machine, ou l'agent de la personne.
+fn brains(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, current: u64) {
+    ways(mut v, "brain", l,
+        ["Un modèle sur ${flash.view.YOURS}", "Claude Code", "Codex", "OpenCode"],
+        [
+            "Ton écran ne quitte pas ${flash.view.YOURS}.",
+            "Le texte à l'écran part chez le fournisseur de ton agent.",
+            "Le texte à l'écran part chez OpenAI. Compte dans l'usage de ton abonnement ChatGPT.",
+            "Le texte à l'écran part chez le fournisseur choisi dans OpenCode.",
+        ],
+        current, { i => flash.view.Msg.Change(flash.view.Change.PilotBrain(brain_at(i))) })
+}
+
+fn pilot(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let now = s.s.pilot_brain
+    let current: u64 = if now == "claude" { 1u64 } else if now == "codex" { 2u64 } else if now == "opencode" { 3u64 } else { 0u64 }
+    flash.view.kit.group(mut v, "ask", l, "Demander quelque chose") { mut v =>
+        shortcut(mut v, "record", s, l, .Record, "Raccourci", "Appuie une fois, puis parle : il écoute et enchaîne. « C'est d'accord » accepte, « stop » arrête, « c'est tout » termine.", s.s.hotkey)
+    }
+    flash.view.kit.group(mut v, "head", l, "Qui réfléchit") { mut v =>
+        if flash.view.AGENTS { brains(mut v, l, current) }
+        if current == 0u64 {
+            if flash.view.AGENTS { flash.view.kit.rule(mut v, "r1", l) }
+            if s.download_of(flash.view.catalog.PILOT_FILE) is .Some(i) {
+                v.col("getting", ui.Box { pad: ui.Insets.xy(l.t.inset, 12.0) }) { mut v =>
+                    flash.view.models.progress(mut v, "line", l, s.downloads[i], l.inner() - l.t.inset * 2.0)
+                }
+            } else if s.pilot_ready {
+                flash.view.kit.setting(mut v, "model", l, "Modèle de pilotage", "Prêt.", 18.0) { mut v =>
+                    flash.view.kit.glyph(mut v, "ok", flash.view.icons.CHECK, 18.0, l.t.accent)
+                }
+            } else {
+                act(mut v, "model", l, "Modèle de pilotage", "Qwen 3.5, 2,7 Go. Il réfléchit sur ${flash.view.YOURS}, rien n'en sort.",
+                    "Télécharger", .Neutral, .Download { repo: flash.view.catalog.PILOT_REPO, id: flash.view.catalog.PILOT_FILE })
+            }
+        }
+    }
+    flash.view.kit.group(mut v, "orders", l, "Commandes à la voix") { mut v =>
+        toggle(mut v, "short", l, "Ordres courts", "« Ouvre Notes et écris bonjour », « Clique sur Répondre », « Baisse le son » : reconnus aussi en pleine dictée, sans modèle.",
+            s.s.voice_commands, .Change(.VoiceCommands(!s.s.voice_commands)))
+    }
+    if !flash.view.AGENTS { return }
+    flash.view.kit.group(mut v, "outside", l, "Agents") { mut v =>
+        toggle(mut v, "door", l, "Laisser un agent piloter", "Un agent déjà ouvert peut voir la fenêtre devant et agir. Envoyer, payer ou supprimer attend toujours ton accord.",
+            s.s.pilot_door, .Change(.PilotDoor(!s.s.pilot_door)))
+        if s.s.pilot_door {
+            flash.view.kit.rule(mut v, "r1", l)
+            act(mut v, "claude", l, "Brancher Claude Code", "Colle cette commande dans ton terminal.", "Copier la commande", .Neutral, .CopyAgentCommand("claude"))
+            flash.view.kit.rule(mut v, "r2", l)
+            act(mut v, "codex", l, "Brancher Codex", "Pareil. Pour un autre agent, le serveur MCP est « zedriver mcp ».", "Copier la commande", .Neutral, .CopyAgentCommand("codex"))
+        }
+    }
+}
+
+// ---- Micro et sons ----
+
+fn sound_at(i: u64) -> (str, flash.view.Sound) {
+    match i {
+        0 => ("Début", .Start)
+        1 => ("Fin", .Stop)
+        2 => ("Texte prêt", .Done)
+        3 => ("Refus", .Reject)
+        4 => ("Pause", .Pause)
+        _ => ("Reprise", .Resume)
+    }
+}
+
+fn audio(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let options: Vec<flash.view.kit.Opt> = [flash.view.kit.opt("", "Celui du système")]
+    let known = s.s.audio_device.is_empty()
+    for d in s.devices {
+        if d == s.s.audio_device { known = true }
+        options.push(flash.view.kit.opt(d, d))
+    }
+    if !known {
+        let name = s.s.audio_device
+        options.push(flash.view.kit.opt(name, "$name (débranché)"))
+    }
+    let room = l.inner() - t.inset * 2.0
+    flash.view.kit.group(mut v, "input", l, "Micro") { mut v =>
+        menu(mut v, "device", s, l, "Micro utilisé", "", "Micro", 240.0, options, s.s.audio_device,
+            { id => flash.view.Msg.Change(flash.view.Change.AudioDevice(id.clone())) })
+        flash.view.kit.rule(mut v, "r1", l)
+        v.col("test", ui.Box { gap: 12.0, pad: ui.Insets.xy(t.inset, 14.0) }) { mut v =>
+            let label = if s.probing { "Arrêter" } else { "Tester le micro" }
+            let bw = std.f32.ceil(flash.view.kit.button_width(mut v, l, label)) + 1.0
+            v.row("row", ui.Box { gap: 24.0, align: .Center }) { mut v =>
+                v.col("about", ui.Box { w: .Fixed { pt: room - bw - 24.0 }, gap: 2.0 }) { mut v =>
+                    flash.view.kit.para(mut v, "a", "Essayer", t.label(), t.ink, room - bw - 24.0)
+                    flash.view.kit.para(mut v, "b", "Parle : la barre doit bouger.", t.small(), t.muted, room - bw - 24.0)
+                }
+                flash.view.kit.button(mut v, "probe", l, label, .Neutral, .ToggleProbe)
+            }
+            let level = std.num.min<f32>(std.num.max<f32>(s.probe.level, 0.0), 1.0)
+            let trough = flash.view.theme.over(t.surface, t.ink, 0.14)
+            v.canvas("meter", ui.Size { w: room, h: 6.0 }) { mut c, _ =>
+                c.line(ui.canvas.Pt.new(3.0, 3.0), ui.canvas.Pt.new(room - 3.0, 3.0), ui.canvas.StrokeStyle { width: 6.0, ink: trough, caps: ui.CAP_ROUND })
+                if room * level > 6.0 {
+                    c.line(ui.canvas.Pt.new(3.0, 3.0), ui.canvas.Pt.new(room * level - 3.0, 3.0), ui.canvas.StrokeStyle { width: 6.0, ink: t.accent, caps: ui.CAP_ROUND })
+                }
+            }
+        }
+    }
+    flash.view.kit.group(mut v, "sounds", l, "Sons") { mut v =>
+        toggle(mut v, "enabled", l, "Signaux sonores", "Quand tu commences, quand tu finis et quand le texte est prêt.",
+            s.s.sounds_enabled, .Change(.Sounds(!s.s.sounds_enabled)))
+        // Coupés, ils ne se jouent pas non plus à l'essai.
+        if s.s.sounds_enabled {
+            let volume = s.s.sound_volume
+            flash.view.kit.rule(mut v, "r1", l)
+            flash.view.kit.setting(mut v, "volume", l, "Volume", "$volume %", 200.0) { mut v =>
+                flash.view.kit.slider(mut v, "volume", l, "Volume", volume.to_f32(), 0.0, 100.0, 5.0,
+                    { x => flash.view.Msg.Adjust(flash.view.Change.Volume(std.f32.round(x).to_u32())) },
+                    { x => flash.view.Msg.Change(flash.view.Change.Volume(std.f32.round(x).to_u32())) })
+            }
+            flash.view.kit.rule(mut v, "r2", l)
+            v.col("listen", ui.Box { gap: 10.0, pad: ui.Insets.xy(t.inset, 14.0) }) { mut v =>
+                flash.view.kit.para(mut v, "label", "Écouter chaque signal", t.label(), t.ink, room)
+                chimes(mut v, l, room)
+            }
+        }
+    }
+}
+
+/// Les six sons, à la ligne quand la place manque (`ui` n'a pas de retour à la
+/// ligne pour les boîtes).
+fn chimes(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, room: f32) {
+    let starts: Vec<u64> = [0u64]
+    let x: f32 = 0.0
+    for i in 0..6u64 {
+        let (name, _) = sound_at(i)
+        let w = flash.view.kit.button_width(mut v, l, name)
+        if x > 0.0 && x + 6.0 + w > room {
+            starts.push(i)
+            x = w
+        } else {
+            x += (if x > 0.0 { 6.0 } else { 0.0 }) + w
+        }
+    }
+    starts.push(6u64)
+    v.col("all", ui.Box { gap: 6.0 }) { mut v =>
+        for r in 0..(starts.len() - 1u64) {
+            v.row_ix(r, ui.Box { gap: 6.0 }) { mut v =>
+                for i in starts[r]..starts[r + 1u64] {
+                    let (name, sound) = sound_at(i)
+                    flash.view.kit.button(mut v, name, l, name, .Neutral, .PlaySound(sound))
+                }
+            }
+        }
+    }
+}
+
+// ---- Apparence ----
+
+fn look(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    v.col("style", ui.Box { gap: 8.0 }) { mut v =>
+        v.col("group", ui.Box { pad: ui.Insets.xy(flash.view.kit.aside(l), 0.0) }) { mut v =>
+            flash.view.kit.part(mut v, "name", l, "Style de l'app")
+        }
+        flash.view.looks.picker(mut v, "looks", s, l)
+    }
+    let themes = flash.view.looks.lighting_width(mut v, l)
+    let ink = loop (i = 0u64) {
+        let all = flash.view.theme.accents()
+        if i >= all.len() { break all[0].name.clone() }
+        if all[i].id == s.s.accent { break all[i].name.clone() }
+        continue(i + 1u64)
+    }
+    let rest = if t.gutter > 0.0 { " et les curseurs." } else { ", les boutons et les curseurs." }
+    flash.view.kit.group(mut v, "colors", l, "Thème et couleur") { mut v =>
+        flash.view.kit.setting(mut v, "theme", l, "Thème", "", themes) { mut v =>
+            flash.view.looks.lighting(mut v, "theme", s, l)
+        }
+        flash.view.kit.rule(mut v, "r1", l)
+        flash.view.kit.setting(mut v, "accent", l, "Couleur", "$ink, pour ta voix$rest", 190.0) { mut v => accents(mut v, s, l) }
+    }
+    let meter: u64 = if s.s.meter_style == "bar" { 1u64 } else { 0u64 }
+    let meters = flash.view.looks.segments(mut v, l, ["Tracé", "Barre"])
+    flash.view.kit.group(mut v, "overlay", l, "Pendant que tu parles") { mut v =>
+        flash.view.kit.setting(mut v, "place", l, "Place de la bande", "Elle s'affiche par-dessus tes apps, sans prendre le clavier.", 132.0) { mut v =>
+            positions(mut v, "overlay-position", l, "Place de la bande", s.s.overlay_position, { p => flash.view.Msg.Change(flash.view.Change.OverlayPosition(p.clone())) })
+        }
+        flash.view.kit.rule(mut v, "r1", l)
+        flash.view.kit.setting(mut v, "level", l, "Niveau de ta voix", "Un tracé qui suit ta voix, ou une simple barre.", meters) { mut v =>
+            flash.view.kit.segmented(mut v, "meter-style", l, ["Tracé", "Barre"], meter, { i =>
+                flash.view.Msg.Change(flash.view.Change.MeterStyle(if i == 1u64 { "bar" } else { "wave" }))
+            })
+        }
+        flash.view.kit.rule(mut v, "r2", l)
+        toggle(mut v, "preview", l, "Aperçu du texte", "Approximatif avec Whisper. Nemotron l'affiche toujours.",
+            s.s.partial_preview, .Change(.PartialPreview(!s.s.partial_preview)))
+        flash.view.kit.rule(mut v, "r3", l)
+        flash.view.kit.setting(mut v, "clock", l, "Place du chrono de session", "Il reste visible tant qu'une session tourne.", 132.0) { mut v =>
+            positions(mut v, "pill-position", l, "Place du chrono de session", s.s.session_pill_position, { p => flash.view.Msg.Change(flash.view.Change.PillPosition(p.clone())) })
+        }
+    }
+}
+
+fn accents(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let all = flash.view.theme.accents()
+    let n = all.len()
+    let current = flash.view.theme.accent_index(s.s.accent)
+    v.row("accents", ui.Box { gap: 10.0 }) { mut v =>
+        for i in 0..n {
+            let on = i == current
+            let c = flash.view.theme.Theme.new(t.style, t.dark, all[i].id).accent
+            let ring = v.style(ui.Style { radius: 15.0, border_w: 2.0, border: .Some(if on { c } else { ui.Color.clear() }) })
+            let key = if on { "on" } else { all[i].id }
+            v.col(key, ui.Box { w: .Fixed { pt: 30.0 }, h: .Fixed { pt: 30.0 }, style: ring, align: .Center, justify: .Center }) { mut v =>
+                let dot = v.style(ui.Style { bg: .Some(c), radius: 10.0 })
+                v.rect("dot", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, style: dot })
+            }
+            v.on_click(.Change(.Accent(all[i].id.clone())))
+            v.on_key(.Right, ui.Mods {}, .Change(.Accent(all[(current + 1u64) % n].id.clone())))
+            v.on_key(.Left, ui.Mods {}, .Change(.Accent(all[(current + n - 1u64) % n].id.clone())))
+            v.describe_click_label(all[i].name)
+            v.describe_radio(on)
+        }
+    }
+}
+
+fn place_at(i: u64) -> (str, str) {
+    match i {
+        0 => ("top-left", "En haut à gauche")
+        1 => ("top-center", "En haut au centre")
+        2 => ("top-right", "En haut à droite")
+        3 => ("bottom-left", "En bas à gauche")
+        4 => ("bottom-center", "En bas au centre")
+        _ => ("bottom-right", "En bas à droite")
+    }
+}
+
+/// Un petit écran : on clique là où la bande doit apparaître.
+fn positions(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, label: str, now: str, pick: |str| -> flash.view.Msg) {
+    let t = l.t
+    let current = loop (i = 0u64) {
+        if i >= 6u64 { break 4u64 }
+        if place_at(i).0 == now { break i }
+        continue(i + 1u64)
+    }
+    let screen = v.style(ui.Style { bg: .Some(t.raised), radius: 8.0, border_w: 1.0, border: .Some(t.line) })
+    v.col(key, ui.Box { w: .Fixed { pt: 132.0 }, h: .Fixed { pt: 72.0 }, style: screen, justify: .SpaceBetween, pad: ui.Insets.all(4.0) }) { mut v =>
+        for line in 0..2u64 {
+            v.row_ix(line, ui.Box { w: .Fixed { pt: 124.0 }, justify: .SpaceBetween }) { mut v =>
+                for column in 0..3u64 {
+                    let i = line * 3u64 + column
+                    let (id, name) = place_at(i)
+                    let on = i == current
+                    let spot = v.style(ui.Style { radius: 6.0, hover_bg: .Some(t.hovered(t.raised)) })
+                    v.col_ix(column, ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 26.0 }, style: spot, align: .Center, justify: .Center }) { mut v =>
+                        let mark = v.style(ui.Style { bg: .Some(if on { t.accent } else { flash.view.theme.over(t.raised, t.muted, 0.5) }), radius: 3.5 })
+                        v.rect("mark", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 7.0 }, style: mark })
+                    }
+                    v.on_click(pick(id))
+                    v.on_key(.Right, ui.Mods {}, pick(place_at((current + 1u64) % 6u64).0))
+                    v.on_key(.Left, ui.Mods {}, pick(place_at((current + 5u64) % 6u64).0))
+                    v.on_key(.Down, ui.Mods {}, pick(place_at((current + 3u64) % 6u64).0))
+                    v.on_key(.Up, ui.Mods {}, pick(place_at((current + 3u64) % 6u64).0))
+                    v.describe_click_label(name)
+                    v.describe_radio(on)
+                }
+            }
+        }
+    }
+    v.describe_click_label(label)
+}
+
+// ---- Système ----
+
+fn system(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    flash.view.kit.group(mut v, "start", l, "Démarrage et fenêtre") { mut v =>
+        toggle(mut v, "autostart", l, "Ouvrir au démarrage", "ZeDriver est prêt dès que tu ouvres ta session.", s.autostart, .ToggleAutostart)
+        if s.autostart {
+            flash.view.kit.rule(mut v, "r1", l)
+            toggle(mut v, "minimized", l, "Démarrer sans fenêtre", "Au démarrage, il attend ${flash.view.CORNER}.",
+                s.s.start_minimized, .Change(.StartMinimized(!s.s.start_minimized)))
+        }
+        flash.view.kit.rule(mut v, "r2", l)
+        toggle(mut v, "tray", l, "Rester actif quand tu fermes la fenêtre", "Il continue ${flash.view.CORNER}, tes raccourcis marchent toujours.",
+            s.s.close_to_tray, .Change(.CloseToTray(!s.s.close_to_tray)))
+    }
+    flash.view.kit.group(mut v, "engine", l, "Calcul et mémoire") { mut v =>
+        // Un réglage venu d'un autre ordinateur reste nommé.
+        let auto = if s.s.engine_backend == "cuda" { "cuda" } else { "auto" }
+        let engines: Vec<flash.view.kit.Opt> = [flash.view.kit.opt(auto, "Automatique"), flash.view.kit.opt("cpu", "Processeur seul")]
+        menu(mut v, "engine", s, l, "Calcul", "Automatique prend la carte graphique si elle convient.", "Calcul", 200.0,
+            engines, s.s.engine_backend, { id => flash.view.Msg.Change(flash.view.Change.Engine(id.clone())) })
+        flash.view.kit.rule(mut v, "r1", l)
+        let waits: Vec<flash.view.kit.Opt> = [
+            flash.view.kit.opt("0", "Jamais"), flash.view.kit.opt("1", "Après 1 minute"), flash.view.kit.opt("5", "Après 5 minutes"),
+            flash.view.kit.opt("10", "Après 10 minutes"), flash.view.kit.opt("30", "Après 30 minutes"),
+        ]
+        menu(mut v, "unload", s, l, "Libérer la mémoire", "Le modèle se décharge s'il ne sert pas, et revient à la dictée suivante.", "Libérer la mémoire", 200.0,
+            waits, "${s.s.auto_unload_minutes}", { id => flash.view.Msg.Change(flash.view.Change.AutoUnload(number(id, 5u32))) })
+    }
+}
+
+// ---- Aide et données ----
+
+fn recordings(n: u64) -> str {
+    if n == 1u64 { "1 enregistrement" } else { "$n enregistrements" }
+}
+
+fn help(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let count = s.collect.count
+    flash.view.kit.group(mut v, "guide", l, "Aide") { mut v =>
+        act(mut v, "intro", l, "Revoir l'introduction", "L'apparence, le micro, le raccourci et un premier essai.", "Revoir", .Neutral, .Welcome(.Open))
+    }
+    flash.view.kit.group(mut v, "data", l, "Tes données") { mut v =>
+        act(mut v, "folder", l, "Dossier de ZeDriver", "Tout est transcrit et gardé sur ${flash.view.MACHINE}.", "Ouvrir le dossier", .Neutral, .OpenFolder(.Data))
+        flash.view.kit.rule(mut v, "r1", l)
+        toggle(mut v, "collect", l, "Aider à améliorer les modèles",
+            "Garde sur ${flash.view.MACHINE} l'audio et le texte de tes dictées, pour entraîner des modèles qui comprennent mieux notre accent. Rien n'est envoyé : tu exportes un zip et tu le donnes toi-même.",
+            s.s.data_collection, .Change(.DataCollection(!s.s.data_collection)))
+        if s.s.data_collection || count > 0u64 {
+            let minutes = std.f64.round(s.collect.seconds / 60.0f64).to_u64()
+            let size = flash.view.kit.bytes(s.collect.bytes)
+            let who = s.s.collect_contributor
+            let detail = if who.is_empty() { "$minutes min, $size" } else { "$minutes min, $size, identifiant anonyme $who" }
+            flash.view.kit.rule(mut v, "r2", l)
+            if count > 0u64 {
+                act(mut v, "export", l, recordings(count), detail, if s.exporting { "Export…" } else { "Exporter" }, .Neutral, .ExportCollect)
+            } else {
+                flash.view.kit.setting(mut v, "export", l, recordings(count), detail, 0.0) { mut _v => }
+            }
+        }
+    }
+    flash.view.kit.group(mut v, "trouble", l, "Si quelque chose ne marche pas") { mut v =>
+        let levels: Vec<flash.view.kit.Opt> = [
+            flash.view.kit.opt("off", "Éteint"), flash.view.kit.opt("warn", "Problèmes"),
+            flash.view.kit.opt("info", "Normal"), flash.view.kit.opt("debug", "Tout"),
+        ]
+        menu(mut v, "log", s, l, "Journal", "Ce que ZeDriver note en travaillant.", "Journal", 160.0,
+            levels, s.s.log_level, { id => flash.view.Msg.Change(flash.view.Change.LogLevel(id.clone())) })
+        if s.s.log_level != "off" {
+            flash.view.kit.rule(mut v, "r1", l)
+            log(mut v, s, l)
+            v.row("open", ui.Box { pad: ui.Insets { left: t.inset, top: 0.0, right: t.inset, bottom: 14.0 } }) { mut v =>
+                flash.view.kit.button(mut v, "logs", l, "Ouvrir le dossier du journal", .Neutral, .OpenFolder(.Logs))
+            }
+        }
+    }
+    flash.view.kit.group(mut v, "erase", l, "Effacer ou réinitialiser") { mut v =>
+        if count > 0u64 {
+            let n = recordings(count)
+            act(mut v, "collected", l, "Supprimer les enregistrements", "$n, audio et texte. Tes dictées restent dans l'historique.", "Supprimer", .Danger, .Ask(.ClearCollect))
+            flash.view.kit.rule(mut v, "r1", l)
+        }
+        act(mut v, "reset", l, "Tout remettre comme au départ", "Tes modèles et ton historique sont gardés.", "Réinitialiser", .Danger, .Ask(.Reset))
+    }
+    v.col("version", ui.Box { pad: ui.Insets.xy(flash.view.kit.aside(l), 0.0) }) { mut v =>
+        let version = flash.core.VERSION
+        flash.view.kit.note(mut v, "t", l, "ZeDriver $version. Interface Blood, moteur transcribe.cpp.")
+    }
+}
+
+/// Les dernières lignes du journal, la plus récente en bas. `ui` ne sait pas
+/// faire défiler une boîte depuis le bas : on montre la fin, le dossier a tout.
+fn log(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    // Le journal s'aligne : chasse fixe, comme dans l'app d'origine.
+    let font = ui.Font { face: ui.FACE_MONO, ..t.ui_font(11.5, 17.0, 400u32) }
+    let width = l.inner() - t.inset * 2.0
+    let from = if s.logs.len() > 8u64 { s.logs.len() - 8u64 } else { 0u64 }
+    v.col("lines", ui.Box { pad: ui.Insets { left: t.inset, top: 14.0, right: t.inset, bottom: 10.0 } }) { mut v =>
+        let box = v.style(ui.Style { bg: .Some(t.raised), radius: t.round })
+        v.col("box", ui.Box { w: .Fixed { pt: width }, style: box, pad: ui.Insets.all(12.0) }) { mut v =>
+            if s.logs.is_empty() {
+                flash.view.kit.para(mut v, "none", "Rien pour l'instant.", font, t.muted, width - 24.0)
+            }
+            for i in from..s.logs.len() {
+                v.row_ix(i, ui.Box { w: .Fixed { pt: width - 24.0 } }) { mut v => flash.view.kit.line(mut v, "t", s.logs[i], font, t.muted) }
+            }
+        }
+    }
+}

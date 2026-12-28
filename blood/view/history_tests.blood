@@ -1,0 +1,388 @@
+/// Les pages Historique, Sessions et Modèles conduites à la souris et au
+/// clavier, sans fenêtre. Le banc est ici ; les trois fichiers le partagent.
+namespace flash.view.pages.tests
+
+/// Ce que l'app ferait : l'état, les effets reçus, et l'historique « sur le
+/// disque ».
+pub struct App {
+    pub ui: flash.view.Ui
+    /// Les effets pas encore exécutés.
+    pub pending: Vec<flash.view.Effect>
+    /// Ceux que le banc n'exécute pas, pour les vérifier.
+    pub log: Vec<flash.view.Effect>
+    pub disk: Vec<flash.view.Dictation>
+}
+
+pub fn draw(a: App, mut v: ui.View<flash.view.Msg>) {
+    flash.view.shell.view(mut v, a.ui)
+}
+
+pub fn on(mut a: App, move m: flash.view.Msg, move c: ui.Cmds<flash.view.Msg>) -> ui.Cmds<flash.view.Msg> {
+    let effects = flash.view.update(mut a.ui, move m)
+    for e in effects { a.pending.push(e.clone()) }
+    c
+}
+
+/// Un message venu de l'app (pas d'un geste), puis ce qu'il demande.
+pub fn receive(mut sc: ui.Scene<flash.view.Msg>, mut a: App, move m: flash.view.Msg) {
+    let effects = flash.view.update(mut a.ui, move m)
+    for e in effects { a.pending.push(e.clone()) }
+    // Un message arrivé hors d'une entrée ne redemande pas le dessin seul.
+    sc.invalidate()
+    settle(mut sc, mut a)
+}
+
+pub fn redraw(mut sc: ui.Scene<flash.view.Msg>, a: App) {
+    let sh = ui.FakeShell {}
+    let _ = sc.step_with(a, mut sh, ui.OutlineText {}, draw)
+}
+
+pub fn send(mut sc: ui.Scene<flash.view.Msg>, mut a: App, input: ui.Input) {
+    sc.input_with(mut a, input, draw, on)
+}
+
+/// Redessine puis exécute les effets : la recherche dans l'historique, le
+/// clavier à donner, la fin à suivre.
+pub fn settle(mut sc: ui.Scene<flash.view.Msg>, mut a: App) {
+    redraw(mut sc, a)
+    let todo = std.mem.replace(mut a.pending, [])
+    for e in todo {
+        match e {
+            .Focus(key) => {
+                for input in flash.view.kit.focus_inputs(sc, key) {
+                    send(mut sc, mut a, input)
+                    if input is .Wheel { redraw(mut sc, a) }
+                }
+            }
+            .ScrollToEnd(key) => {
+                if flash.view.kit.follow_end(sc, key) is .Some(input) {
+                    send(mut sc, mut a, input)
+                    redraw(mut sc, a)
+                }
+            }
+            .LoadHistory { query, limit } => {
+                let needle = flash.core.history.normalize(query)
+                let rows: Vec<flash.view.Dictation> = []
+                for d in a.disk {
+                    if rows.len() >= limit { break }
+                    if needle.is_empty() || flash.core.history.normalize(d.entry.text).contains(needle) { rows.push(d.clone()) }
+                }
+                let _ = flash.view.update(mut a.ui, .History(move rows))
+                sc.invalidate()
+                redraw(mut sc, a)
+            }
+            .DeleteEntry(id) => {
+                a.disk.retain { d => d.entry.id != id }
+                a.log.push(e.clone())
+            }
+            .ClearHistory => {
+                a.disk = []
+                a.log.push(e.clone())
+            }
+            _ => a.log.push(e.clone())
+        }
+    }
+}
+
+pub fn start(move s: flash.view.Ui, width: f32, height: f32) -> (ui.Scene<flash.view.Msg>, App) {
+    let disk: Vec<flash.view.Dictation> = []
+    for d in s.history { disk.push(d.clone()) }
+    let a = App { ui: move s, pending: [], log: [], disk }
+    let sc = ui.Scene.open<flash.view.Msg>(8192u64, width, height)
+    sc.prefer(.Instant)
+    redraw(mut sc, a)
+    (sc, a)
+}
+
+pub fn demo(name: str) -> flash.view.Ui {
+    match flash.view.samples.scene(name, "net", "dark", "blue") {
+        .Some(state) => move state
+        // Scène inconnue : la page vide fait échouer le test.
+        .None => flash.view.Ui.new(flash.core.Settings {})
+    }
+}
+
+pub fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
+    let d = sc.slab.v.decl
+    let from = d.text_at[i].to_u64()
+    let bytes: Vec<u8> = []
+    for k in from..(from + d.text_len[i].to_u64()) { bytes.push(d.bytes[k]) }
+    bytes.to_str() ?? ""
+}
+
+/// Tout le texte de la page, dans l'ordre : un paragraphe est rendu ligne par
+/// ligne.
+pub fn page(sc: ui.Scene<flash.view.Msg>) -> str {
+    let out = ""
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] > 0u32 {
+            out = "$out ${text_of(sc, i)}"
+        }
+    }
+    out
+}
+
+pub fn shows(sc: ui.Scene<flash.view.Msg>, key: str) -> bool {
+    flash.view.kit.node_of(sc, key).is_some()
+}
+
+pub fn rect(sc: ui.Scene<flash.view.Msg>, key: str) -> ui.Rect {
+    if flash.view.kit.node_of(sc, key) is .Some(i) { return sc.slab.shown.presented[i] }
+    // commande absente
+    assert false
+    ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+}
+
+pub fn has_focus(sc: ui.Scene<flash.view.Msg>, key: str) -> bool {
+    let .Some(i) = flash.view.kit.node_of(sc, key) else { return false }
+    sc.focused() == sc.slab.v.decl.id[i]
+}
+
+pub fn click_at(mut sc: ui.Scene<flash.view.Msg>, mut a: App, x: f32, y: f32) {
+    send(mut sc, mut a, .Move { x, y })
+    send(mut sc, mut a, .Down { x, y })
+    send(mut sc, mut a, .Up { x, y })
+    settle(mut sc, mut a)
+}
+
+/// Un clic au milieu de la commande `key`.
+pub fn click(mut sc: ui.Scene<flash.view.Msg>, mut a: App, key: str) {
+    let r = rect(sc, key)
+    click_at(mut sc, mut a, r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+/// Un clic sur le texte exact `label`.
+pub fn click_text(mut sc: ui.Scene<flash.view.Msg>, mut a: App, label: str) {
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] > 0u32 && text_of(sc, i) == label {
+            let r = sc.slab.shown.presented[i]
+            click_at(mut sc, mut a, r.x + r.w / 2.0, r.y + r.h / 2.0)
+            return
+        }
+    }
+    // texte absent
+    assert false
+}
+
+pub fn press(mut sc: ui.Scene<flash.view.Msg>, mut a: App, k: ui.KeyIn) {
+    send(mut sc, mut a, .Key { key: k, mods: ui.Mods {} })
+    settle(mut sc, mut a)
+}
+
+pub fn copy_key(mut sc: ui.Scene<flash.view.Msg>, mut a: App) {
+    send(mut sc, mut a, .Key { key: ui.KeyIn.Char { ch: 99u32 }, mods: ui.Mods { cmd: true } })
+    settle(mut sc, mut a)
+}
+
+pub fn typed(mut sc: ui.Scene<flash.view.Msg>, mut a: App, words: str) {
+    send(mut sc, mut a, .Commit { text: words.clone() })
+    settle(mut sc, mut a)
+}
+
+/// Les textes passés au presse-papiers.
+pub fn copies(a: App) -> Vec<str> {
+    let out: Vec<str> = []
+    for e in a.log {
+        if e is .CopyText(t) { out.push(t.clone()) }
+    }
+    out
+}
+
+// ---- Historique : les tests de l'app d'origine ----
+
+test "arrows_read_along_when_there_is_room" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history"), 1040.0, 720.0)
+        // la plus récente est déjà ouverte
+        assert shows(sc, "words-1")
+        click(mut sc, mut a, "row-2")
+        assert has_focus(sc, "row-2")
+        press(mut sc, mut a, .Down)
+        assert a.ui.expanded == Option.Some(3i64)
+        assert shows(sc, "words-3")
+        press(mut sc, mut a, .End)
+        // les flèches passent d'un jour à l'autre
+        assert a.ui.expanded == Option.Some(6i64)
+    }
+}
+
+test "narrow_window_goes_to_the_text_and_back_to_the_same_row" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history-full"), 680.0, 520.0)
+        assert !shows(sc, "detail")
+        click(mut sc, mut a, "row-1000")
+        assert shows(sc, "detail") && !shows(sc, "list")
+        press(mut sc, mut a, .Escape)
+        assert shows(sc, "list") && a.ui.expanded.is_none()
+        for _k in 0..40u64 { press(mut sc, mut a, .Down) }
+        // les flèches n'ouvrent pas
+        assert a.ui.expanded.is_none()
+        assert has_focus(sc, "row-960")
+        press(mut sc, mut a, .Enter)
+        assert a.ui.expanded == Option.Some(960i64)
+        assert has_focus(sc, "back")
+        press(mut sc, mut a, .Space)
+        assert has_focus(sc, "row-960")
+        // la rangée quittée est à l'écran
+        let y = rect(sc, "row-960").y
+        assert y >= 80.0 && y < 470.0
+    }
+}
+
+test "search_goes_to_the_first_result_and_clears" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history-search"), 680.0, 520.0)
+        let first = a.ui.history[0u64].entry.id
+        click(mut sc, mut a, "query")
+        press(mut sc, mut a, .Down)
+        // la flèche descend dans la liste sans ouvrir
+        assert has_focus(sc, "row-$first")
+        assert a.ui.expanded.is_none()
+        click(mut sc, mut a, "query")
+        press(mut sc, mut a, .Escape)
+        assert a.ui.query == ""
+    }
+}
+
+test "double_click_on_delete_deletes_nothing" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history-open"), 1040.0, 720.0)
+        let at = rect(sc, "delete")
+        click(mut sc, mut a, "delete")
+        assert a.ui.deleting == Option.Some(3i64)
+        let keep = rect(sc, "keep")
+        let cx = at.x + at.w / 2.0
+        let cy = at.y + at.h / 2.0
+        // « Annuler » est sous la souris
+        assert keep.x <= cx && cx <= keep.x + keep.w && keep.y <= cy && cy <= keep.y + keep.h
+        click(mut sc, mut a, "row-2")
+        // la question suit sa dictée
+        assert a.ui.deleting.is_none()
+    }
+}
+
+priv fn hit(words: str, q: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for r in flash.view.history.found(words, flash.core.history.normalize(q)) { out.push(words[r.0..r.1].clone()) }
+    out
+}
+
+test "found_ignores_accents_case_and_punctuation" {
+    let words = "Ça marche : l'Œuvre du n° 4, vérifiée."
+    let a = hit(words, "ca MARCHE")
+    assert a.len() == 1u64 && a[0u64] == "Ça marche"
+    let b = hit(words, "verifiee")
+    assert b.len() == 1u64 && b[0u64] == "vérifiée"
+    assert hit(words, "introuvable").len() == 0u64
+    assert flash.view.history.found(words, "").len() == 0u64
+}
+
+/// Le nombre de signes, comme `chars().count()`.
+priv fn signs(s: str) -> u64 {
+    let n = 0u64
+    for i in 0..s.len() {
+        if s.byte(i) < 128u8 || s.byte(i) >= 192u8 { n += 1u64 }
+    }
+    n
+}
+
+test "snippet_shows_the_word_that_was_searched" {
+    let long = "bla bla\n".repeat(200u64)
+    long.push("le numéro de Kossi est là. ")
+    long.push("suite ".repeat(200u64))
+    let s = flash.view.history.snippet(long, "numero de kossi")
+    assert s.starts_with("… ") && s.ends_with("…") && s.contains("numéro de Kossi")
+    assert signs(s) < 190u64
+    assert flash.view.history.snippet("ok", "") == "ok"
+    assert !flash.view.history.snippet("é".repeat(5000u64), "e").is_empty()
+}
+
+// ---- Historique : chaque geste ----
+
+test "typing_in_the_search_filters_the_list" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history"), 1040.0, 720.0)
+        click(mut sc, mut a, "row-3")
+        click(mut sc, mut a, "query")
+        typed(mut sc, mut a, "vendredi")
+        assert a.ui.query == "vendredi"
+        assert a.ui.history.len() == 1u64
+        // le résultat est ouvert, et la dictée d'avant ne le reste pas
+        assert a.ui.expanded.is_none() && shows(sc, "words-1")
+        assert page(sc).contains("1 résultat")
+        // on ne propose pas de tout effacer en pleine recherche
+        assert !page(sc).contains("Tout effacer")
+        click(mut sc, mut a, "clear")
+        assert a.ui.query == "" && a.ui.history.len() == 6u64
+        assert page(sc).contains("6 dictées")
+    }
+}
+
+test "a_search_without_result_offers_to_clear_it" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history-none"), 1040.0, 720.0)
+        assert page(sc).contains("Aucun résultat")
+        click_text(mut sc, mut a, "Effacer la recherche")
+        assert a.ui.query == ""
+    }
+}
+
+test "copy_and_reinsert_send_the_whole_text" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history-open"), 1040.0, 720.0)
+        let words = a.ui.history[2u64].entry.text.clone()
+        click_text(mut sc, mut a, "Copier")
+        click_text(mut sc, mut a, "Réinsérer")
+        assert copies(a).len() == 1u64 && copies(a)[0u64] == words
+        let again = false
+        for e in a.log {
+            if e is .Reinsert(t) && t == words { again = true }
+        }
+        assert again
+        // l'icône de la première rangée copie sa dictée sans l'ouvrir
+        click(mut sc, mut a, "copy")
+        assert copies(a).len() == 2u64 && copies(a)[1u64] == a.ui.history[0u64].entry.text
+        assert a.ui.expanded == Option.Some(3i64)
+        // et Cmd+C sur la rangée qui a le clavier
+        click(mut sc, mut a, "row-2")
+        copy_key(mut sc, mut a)
+        assert copies(a).len() == 3u64 && copies(a)[2u64] == a.ui.history[1u64].entry.text
+    }
+}
+
+test "delete_asks_first_then_deletes" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history-open"), 1040.0, 720.0)
+        click(mut sc, mut a, "delete")
+        // « Annuler » a le clavier : Entrée n'efface rien
+        assert has_focus(sc, "keep")
+        press(mut sc, mut a, .Escape)
+        assert a.ui.deleting.is_none() && a.ui.history.len() == 6u64
+        click(mut sc, mut a, "delete")
+        click(mut sc, mut a, "yes")
+        let gone = false
+        for e in a.log {
+            if e is .DeleteEntry(id) && id == 3i64 { gone = true }
+        }
+        assert gone
+        assert !shows(sc, "row-3")
+    }
+}
+
+test "clear_asks_first_then_clears" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("history"), 1040.0, 720.0)
+        click_text(mut sc, mut a, "Tout effacer")
+        assert a.ui.confirm.is_some()
+        click(mut sc, mut a, "no")
+        assert a.ui.confirm.is_none() && a.ui.history.len() == 6u64
+        click_text(mut sc, mut a, "Tout effacer")
+        click(mut sc, mut a, "yes")
+        let cleared = false
+        for e in a.log {
+            if e is .ClearHistory { cleared = true }
+        }
+        assert cleared && a.ui.history.len() == 0u64
+        assert page(sc).contains("Aucune dictée pour l'instant")
+    }
+}

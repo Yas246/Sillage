@@ -1,0 +1,111 @@
+namespace flash.mac.host
+
+priv fn is_shortcut(combo: str, code: u32, mods: u32) -> bool {
+    match parse_shortcut(combo) {
+        .Some(s) => s.key_code == code && s.mods == mods,
+        .None => false,
+    }
+}
+
+test "les raccourcis de l'app se lisent" {
+    assert is_shortcut("shift+super+space", 49, SHIFT | CMD)
+    assert is_shortcut("ctrl+shift+p", 35, CONTROL | SHIFT)
+    assert is_shortcut("ctrl+shift+s", 1, CONTROL | SHIFT)
+    assert is_shortcut("ctrl+shift+a", 0, CONTROL | SHIFT)
+    assert is_shortcut(" Mod + KeyK ", 40, CMD)
+    assert is_shortcut("alt+digit7", 26, OPTION)
+    assert is_shortcut("cmd+/", 44, CMD)
+    assert is_shortcut("escape", 53, 0)
+    assert is_shortcut("shift+f19", 80, SHIFT)
+    assert is_shortcut("super+numpadenter", 36, CMD)
+}
+
+test "un raccourci mal formé est refusé" {
+    for bad in ["", "ctrl+", "ctrl+ctrl+a", "a+ctrl", "ctrl+a+b", "ctrl+shift", "ctrl+n'importe"] {
+        assert parse_shortcut(bad).is_none()
+    }
+}
+
+test "les événements sortent dans l'ordre" {
+    provide { flash.mac.Mac } {
+        // Sur Windows, un message réveille l'interface, pas un descripteur.
+        assert std.os.windows() || events_fd() >= 0i32
+        while next_event().is_some() {}
+        let none: Vec<u8> = []
+        let id = std.bytes.of_str("open")
+        flash.mac.Mac.event_post(1, 7, 1, none)
+        flash.mac.Mac.event_post(1, 7, 0, none)
+        flash.mac.Mac.event_post(3, 0, 0, id)
+        flash.mac.Mac.event_post(6, 1, 0, none)
+        let got: Vec<Event> = []
+        while next_event() is .Some(e) { got.push(move e) }
+        assert got.len() == 4
+        assert got[0] == Event.Hotkey { id: 7, pressed: true }
+        assert got[1] == Event.Hotkey { id: 7, pressed: false }
+        assert got[2] == Event.TrayMenu { id: "open" }
+        assert got[3] == Event.Launched { by_login: true }
+    }
+}
+
+// Un accord improbable, rendu aussitôt.
+test "un raccourci global se prend et se rend" {
+    provide { flash.mac.Mac } {
+        register_hotkey(77, "ctrl+alt+shift+super+f19")?
+        assert unregister_hotkey(77)
+        assert !unregister_hotkey(77)
+        let outcome = try register_hotkey(78, "ctrl+rien")
+        match outcome {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.why == "raccourci illisible : ctrl+rien",
+        }
+    }
+}
+
+priv fn sample_menu() -> Vec<TrayItem> {
+    let inner: Vec<TrayItem> = [TrayItem.Check { id: "mic:0", label: "Micro\tintégré", enabled: true, checked: true }]
+    [
+        TrayItem.Action { id: "open", label: "Ouvrir ZeDriver", enabled: true },
+        TrayItem.Separator,
+        TrayItem.Submenu { label: "Micro", enabled: true, items: move inner },
+        TrayItem.Action { id: "quit", label: "Quitter", enabled: false },
+    ]
+}
+
+test "le menu de l'icône est construit comme demandé" {
+    provide { flash.mac.Mac } {
+        let menu = sample_menu()
+        let lines = std.bytes.of_str(encode_menu(menu))
+        let buf: Vec<u8> = Vec.filled(2048, 0u8)
+        let n = flash.mac.Mac.tray_describe(lines, mut buf)
+        assert flash.mac.written(buf, n) == "0 Ouvrir ZeDriver 1 0 open\n0 -\n0 Micro 1 0 \n1 Micro intégré 1 1 mic:0\n0 Quitter 0 0 quit\n"
+    }
+}
+
+// L'icône est posée et retirée dans la foulée.
+test "l'icône se pose, change et se retire" {
+    provide { flash.mac.Mac } {
+        let png: Vec<u8> = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8, 0u8, 0u8, 0u8, 13u8, 73u8, 72u8, 68u8, 82u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 8u8, 6u8, 0u8, 0u8, 0u8, 31u8, 21u8, 196u8, 137u8, 0u8, 0u8, 0u8, 13u8, 73u8, 68u8, 65u8, 84u8, 120u8, 156u8, 99u8, 96u8, 96u8, 96u8, 248u8, 15u8, 0u8, 1u8, 4u8, 1u8, 0u8, 95u8, 229u8, 195u8, 75u8, 0u8, 0u8, 0u8, 0u8, 73u8, 69u8, 78u8, 68u8, 174u8, 66u8, 96u8, 130u8]
+        let menu = sample_menu()
+        tray_show(png, "ZeDriver (essai)", menu)?
+        tray_set_menu(menu)
+        tray_set_tooltip("essai")
+        tray_set_icon(png)?
+        tray_remove()
+        let junk: Vec<u8> = [1u8, 2u8, 3u8]
+        let outcome = try tray_set_icon(junk)
+        match outcome {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.why == "icône illisible",
+        }
+    }
+}
+
+// Lecture seule : les essais n'inscrivent rien au démarrage.
+test "l'état du démarrage automatique et l'apparence se lisent" {
+    provide { flash.mac.Mac } {
+        let status = login_item_status()
+        assert status != .Enabled
+        assert !autostart()
+        assert system_dark() == system_dark()
+    }
+}

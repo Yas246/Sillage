@@ -1,0 +1,124 @@
+/// Un zip écrit au fil de l'eau, un fichier en mémoire à la fois : la collecte
+/// peut peser des gigaoctets. Passe en ZIP64 quand les compteurs débordent.
+namespace flash.core.collect
+
+priv struct Member {
+    name: str
+    method: u16
+    crc: u32
+    packed: u64
+    size: u64
+    offset: u64
+}
+
+priv linear struct Zip {
+    fd: std.os.Fd
+    members: Vec<Member>
+    written: u64
+}
+
+priv const MAX32: u64 = 0xFFFF_FFFF
+/// 1er janvier 1980, comme le paquet Rust sans horloge.
+priv const DOS_DATE: u16 = 0x0021
+
+priv fn low32(n: u64) -> u32 {
+    std.num.min(n, MAX32).to_u32()
+}
+
+priv fn put(mut z: Zip, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write_all(z.fd, bytes)?
+    z.written += bytes.len()
+}
+
+/// Ajoute un fichier, compressé (deflate) ou tel quel.
+priv fn add(mut z: Zip, name: str, data: [u8], deflated: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let crc = std.hash.crc32(data)
+    let packed: Vec<u8> = if deflated { std.compress.deflate.deflate(data) } else { [] }
+    let method: u16 = if deflated { 8 } else { 0 }
+    let size: u64 = data.len()
+    let length: u64 = if deflated { packed.len() } else { size }
+    // Un membre de 4 Go ne tient pas dans ce format : aucune dictée n'en approche.
+    if size >= MAX32 || length >= MAX32 {
+        fail std.sys.IoError { kind: .Invalid, path: name.clone() }
+    }
+    let offset = z.written
+    let head = std.bytes.Bytes.new()
+    head.push_u32_le(0x04034b50)
+    head.push_u16_le(20)
+    head.push_u16_le(0)
+    head.push_u16_le(method)
+    head.push_u16_le(0)
+    head.push_u16_le(DOS_DATE)
+    head.push_u32_le(crc)
+    head.push_u32_le(length.to_u32())
+    head.push_u32_le(size.to_u32())
+    head.push_u16_le(name.len().to_u16())
+    head.push_u16_le(0)
+    head.push_str(name)
+    put(mut z, head.view_of())?
+    if deflated { put(mut z, packed.view_of())? } else { put(mut z, data)? }
+    z.members.push(Member { name: name.clone(), method, crc, packed: length, size, offset })
+}
+
+/// Écrit le répertoire central et ferme le fichier.
+priv fn finish(move z: Zip) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let Zip { fd, members, written } = move z
+    defer std.sys.Fs.close_quiet(move fd)
+    let out = std.bytes.Bytes.new()
+    for m in members {
+        let far = m.offset >= MAX32
+        out.push_u32_le(0x02014b50)
+        out.push_u16_le(0x032D)
+        out.push_u16_le(if far { 45 } else { 20 })
+        out.push_u16_le(0)
+        out.push_u16_le(m.method)
+        out.push_u16_le(0)
+        out.push_u16_le(DOS_DATE)
+        out.push_u32_le(m.crc)
+        out.push_u32_le(m.packed.to_u32())
+        out.push_u32_le(m.size.to_u32())
+        out.push_u16_le(m.name.len().to_u16())
+        out.push_u16_le(if far { 12 } else { 0 })
+        out.push_u16_le(0)
+        out.push_u16_le(0)
+        out.push_u16_le(0)
+        // Fichier ordinaire, droits 644.
+        out.push_u32_le(0x81A4_0000)
+        out.push_u32_le(low32(m.offset))
+        out.push_str(m.name)
+        if far {
+            out.push_u16_le(1)
+            out.push_u16_le(8)
+            out.push_u64_le(m.offset)
+        }
+    }
+    let count: u64 = members.len()
+    let dir_size: u64 = out.len()
+    let large = count >= 0xFFFF || written >= MAX32 || dir_size >= MAX32
+    if large {
+        out.push_u32_le(0x06064b50)
+        out.push_u64_le(44)
+        out.push_u16_le(45)
+        out.push_u16_le(45)
+        out.push_u32_le(0)
+        out.push_u32_le(0)
+        out.push_u64_le(count)
+        out.push_u64_le(count)
+        out.push_u64_le(dir_size)
+        out.push_u64_le(written)
+        out.push_u32_le(0x07064b50)
+        out.push_u32_le(0)
+        out.push_u64_le(written + dir_size)
+        out.push_u32_le(1)
+    }
+    let short_count: u16 = std.num.min(count, 0xFFFF).to_u16()
+    out.push_u32_le(0x06054b50)
+    out.push_u16_le(0)
+    out.push_u16_le(0)
+    out.push_u16_le(short_count)
+    out.push_u16_le(short_count)
+    out.push_u32_le(low32(dir_size))
+    out.push_u32_le(low32(written))
+    out.push_u16_le(0)
+    std.sys.Fs.write_all(fd, out.view_of())?
+}

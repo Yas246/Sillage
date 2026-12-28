@@ -1,0 +1,146 @@
+/// Les réglages conduits au clavier et à la souris, sans fenêtre.
+namespace flash.view.settings.tests
+
+priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) {
+    flash.view.shell.view(mut v, s)
+}
+
+priv fn on(mut s: flash.view.Ui, move m: flash.view.Msg, move c: ui.Cmds<flash.view.Msg>) -> ui.Cmds<flash.view.Msg> {
+    let _ = flash.view.update(mut s, move m)
+    c
+}
+
+priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
+    match flash.view.samples.scene(name, look, theme, "blue") {
+        .Some(state) => move state
+        // Scène inconnue : la page vide fait échouer le test.
+        .None => flash.view.Ui.new(flash.core.Settings {})
+    }
+}
+
+priv fn open(s: flash.view.Ui, width: f32, height: f32) -> ui.Scene<flash.view.Msg> {
+    let sc = ui.Scene.open<flash.view.Msg>(4096u64, width, height)
+    sc.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = sc.step_with(s, mut sh, ui.OutlineText {}, draw)
+    sc
+}
+
+priv fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
+    let d = sc.slab.v.decl
+    let from = d.text_at[i].to_u64()
+    let bytes: Vec<u8> = []
+    for k in from..(from + d.text_len[i].to_u64()) { bytes.push(d.bytes[k]) }
+    bytes.to_str() ?? ""
+}
+
+/// Redessine après un message, comme la fenêtre le ferait.
+priv fn redraw(mut sc: ui.Scene<flash.view.Msg>, s: flash.view.Ui) {
+    let sh = ui.FakeShell {}
+    let _ = sc.step_with(s, mut sh, ui.OutlineText {}, draw)
+}
+
+/// Tout le texte de la page : un paragraphe est rendu ligne par ligne.
+priv fn page(sc: ui.Scene<flash.view.Msg>) -> str {
+    let out = ""
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] > 0u32 {
+            out = "$out ${text_of(sc, i)}"
+        }
+    }
+    out
+}
+
+/// La place du premier texte qui est exactement `s`.
+priv fn find(sc: ui.Scene<flash.view.Msg>, s: str) -> ui.Rect {
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] > 0u32 && text_of(sc, i) == s { return sc.slab.shown.presented[i] }
+    }
+    // texte absent
+    assert false
+    ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+}
+
+priv fn click(mut sc: ui.Scene<flash.view.Msg>, mut s: flash.view.Ui, label: str) {
+    let r = find(sc, label)
+    let x = r.x + r.w / 2.0
+    let y = r.y + r.h / 2.0
+    sc.input_with(mut s, ui.Input.Move { x, y }, draw, on)
+    sc.input_with(mut s, ui.Input.Down { x, y }, draw, on)
+    sc.input_with(mut s, ui.Input.Up { x, y }, draw, on)
+    redraw(mut sc, s)
+}
+
+priv fn key(mut sc: ui.Scene<flash.view.Msg>, mut s: flash.view.Ui, k: ui.KeyIn, mods: ui.Mods) {
+    sc.input_with(mut s, ui.Input.Key { key: k, mods }, draw, on)
+    redraw(mut sc, s)
+}
+
+/// L'élément qui a le focus entoure-t-il ce texte ?
+priv fn holds(sc: ui.Scene<flash.view.Msg>, label: str) -> bool {
+    let .Some(f) = sc.rect_of(sc.focused()) else { return false }
+    let t = find(sc, label)
+    let x = t.x + t.w / 2.0
+    let y = t.y + t.h / 2.0
+    x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h
+}
+
+priv fn capturing(s: flash.view.Ui) -> bool {
+    match s.capture {
+        .Some(h) => h == flash.view.Hotkey.Dictate
+        .None => false
+    }
+}
+
+test "settings_parts_and_shortcut_capture_work_from_the_keyboard" {
+    let s = demo("hotkeys", "net", "light")
+    let sc = open(s, 1040.0, 720.0)
+    let none = ui.Mods {}
+    click(mut sc, mut s, "Changer")
+    assert capturing(s)
+    // La capture a le focus : la combinaison lui arrive sans autre clic.
+    key(mut sc, mut s, ui.KeyIn.F { n: 9u8 }, ui.Mods { opt: true })
+    assert s.capture is .None && s.s.hotkey_dictate == "alt+f9"
+    click(mut sc, mut s, "Changer")
+    key(mut sc, mut s, .Escape, none)
+    assert s.capture is .None && s.s.hotkey_dictate == "alt+f9"
+    // Maj seule écrirait une majuscule ; avec Cmd, c'est un vrai raccourci.
+    click(mut sc, mut s, "Changer")
+    key(mut sc, mut s, ui.KeyIn.Char { ch: 65u32 }, ui.Mods { shift: true })
+    assert capturing(s)
+    key(mut sc, mut s, ui.KeyIn.Char { ch: 106u32 }, ui.Mods { shift: true, cmd: true })
+    assert s.capture is .None && s.s.hotkey_dictate == "shift+super+j"
+    click(mut sc, mut s, "Dicter")
+    key(mut sc, mut s, .Down, none)
+    assert s.tab == .Pilot && holds(sc, "Piloter")
+    key(mut sc, mut s, .Down, none)
+    assert s.tab == .Text && holds(sc, "Texte")
+    s.s.insertion_mode = flash.core.InsertionMode.ClipboardOnly
+    sc.invalidate()
+    redraw(mut sc, s)
+    // Tab arrive sur les façons d'écrire, puis les flèches changent le choix.
+    let names = ["Collé d'un coup", "Tapé lettre par lettre", "Copié seulement"]
+    for _ in 0..12 {
+        if holds(sc, names[0]) || holds(sc, names[1]) || holds(sc, names[2]) { break }
+        key(mut sc, mut s, .Tab, none)
+    }
+    assert holds(sc, names[0]) || holds(sc, names[1]) || holds(sc, names[2])
+    key(mut sc, mut s, .Up, none)
+    assert s.s.insertion_mode == .Direct
+}
+
+/// Règle produit : avec un agent, le texte à l'écran quitte le Mac, et la
+/// page le dit à chacun.
+test "the_pilot_part_says_what_leaves_the_mac" {
+    let s = demo("pilot", "net", "dark")
+    let sc = open(s, 1040.0, 720.0)
+    let text = page(sc)
+    for line in [
+        "Le texte à l'écran part chez le fournisseur de ton agent.",
+        "Le texte à l'écran part chez le fournisseur choisi dans OpenCode.",
+    ] {
+        // Les agents ne se proposent que là où ils marchent.
+        assert text.contains(line) == flash.view.AGENTS
+    }
+    assert text.contains("Ton écran ne quitte pas ${flash.view.YOURS}.") == flash.view.AGENTS
+}

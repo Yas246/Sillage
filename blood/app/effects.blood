@@ -1,0 +1,245 @@
+/// Chaque `flash.view.Effect`, un par un. Pas de bras « tout le reste » : un
+/// effet oublié ne compile pas.
+namespace flash.app
+
+/// Le mot qui copie dans le presse-papier passe par le bureau : en essai, rien
+/// ne touche le vrai.
+priv fn App.put_clipboard(mut app: App, text: str) needs { flash.engine.Desk, std.sys.Clock } {
+    try {
+        flash.engine.Desk.copy(text)?
+    } catch { flash.mac.Failed { why } => app.tell(.Failed(why.clone())) }
+}
+
+priv fn App.open_path(app: App, path: str, reveal: bool) needs { flash.mac.Mac, std.sys.Process, std.Log } {
+    if app.safe {
+        std.Log.info("safe: open ${if reveal { "-R " } else { "" }}$path")
+        return
+    }
+    if std.os.windows() {
+        if flash.mac.Mac.open_path(std.bytes.of_str(path), if reveal { 1u32 } else { 0u32 }) == 0u32 { std.Log.warn("Windows n'a pas pu ouvrir $path") }
+        return
+    }
+    let cmd = std.sys.command("/usr/bin/open")
+    if reveal { cmd.args.push("-R") }
+    cmd.args.push(path.clone())
+    try {
+        let _ = std.sys.Process.run(cmd)?
+    } catch {
+        std.sys.Nonzero { .. } => std.Log.warn("macOS n'a pas pu ouvrir $path"),
+        std.sys.IoError { .. } => std.Log.warn("macOS n'a pas pu ouvrir $path"),
+    }
+}
+
+/// Le modèle de pilotage est-il là ?
+pub fn App.pilot_ready(mut app: App, c: flash.engine.Controller) needs { std.sys.Fs, std.sys.Clock } {
+    let ready = flash.pilot.local.model(c.shelf().dir).is_some()
+    if ready != app.ui.pilot_ready { app.tell(.PilotReady(ready)) }
+}
+
+pub fn App.load_history(mut app: App, c: flash.engine.Controller, query: str, limit: u64)
+    needs { std.sys.Fs, std.sys.Clock }
+{
+    let most: u32 = if limit > 100_000 { 100_000u32 } else { limit.to_u32() }
+    try {
+        let rows = c.history(query, most)?
+        let out: Vec<flash.view.Dictation> = []
+        for e in rows {
+            // En recherche on parcourt tout, mais la page n'en montre que 300.
+            if out.len() >= 300 { break }
+            let at = flash.core.dates.from_utc(e.created_at)
+            out.push(flash.view.Dictation { entry: e.clone(), at })
+        }
+        app.tell(.History(move out))
+    } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+}
+
+priv fn App.load_models(mut app: App, c: flash.engine.Controller) needs { std.sys.Fs, std.sys.Clock } {
+    app.tell(.Models { catalog: c.catalog(), diarize_ready: c.diarize_installed() })
+    app.pilot_ready(c)
+}
+
+/// L'ancien réglage rendu si le système refuse le nouveau.
+priv fn App.save_settings(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move old: flash.core.Settings, move new: flash.core.Settings)
+    needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.Log, flash.mac.Mac, flash.engine.Desk, flash.core.logging.Control }
+{
+    if new.data_collection && new.collect_contributor.is_empty() {
+        new.collect_contributor = flash.core.collect.new_contributor_id()
+        app.tell(.Settings(new.clone()))
+    }
+    if hotkeys_differ(old, new) {
+        if app.take_hotkeys(new) is .Some(why) {
+            let _ = app.take_hotkeys(old)
+            app.tell(.SaveRefused { old: move old, why })
+            return
+        }
+    }
+    let door = old.pilot_door != new.pilot_door
+    try {
+        c.save_settings(new)?
+    } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+    // La sécurité d'un essai : le journal reste bavard, quel que soit le réglage.
+    if app.safe { flash.core.logging.set_level(.Debug) }
+    if door { pilot.let_agents_in(new.pilot_door) }
+    if app.safe { std.Log.info("réglages enregistrés") }
+    app.place(c)
+    app.refresh_tray()
+}
+
+/// Hors essai, ce que la page demande touche au Mac ; en essai, on le note.
+priv fn App.system(app: App, what: str) -> bool needs { std.Log } {
+    if app.safe { std.Log.info("safe: $what (rien n'est fait)") }
+    !app.safe
+}
+
+pub fn App.carry_out(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move effect: flash.view.Effect)
+    needs {
+        Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Env, std.Log,
+        flash.mac.Mac, flash.engine.Desk, flash.engine.Pipe, flash.core.logging.Control,
+    }
+{
+    match move effect {
+        .SaveSettings { old, new } => app.save_settings(c, pilot, move old, move new),
+        .PauseHotkeys(paused) => app.pause_hotkeys(c, paused),
+        .SetAutostart(on) => app.set_autostart(on),
+        .Guide => app.guide_start(),
+        .EndGuide => app.guide_stop(),
+        .DragApp(path) => {
+            if app.safe { std.Log.info("safe: glisser $path") }
+            if Native.drag_file(std.bytes.of_str(GUIDE_TITLE), std.bytes.of_str(path)) == 0 {
+                std.Log.warn("le glisser n'a pas pu commencer")
+            }
+        }
+        .AskToType => if app.system("demande d'accord") { flash.mac.platform.ask_to_type() },
+        .OpenTypingSettings => if app.system("réglages de saisie") { flash.mac.platform.open_typing_settings() },
+        .OpenMicSettings => if app.system("réglages du micro") { flash.mac.platform.open_mic_settings() },
+        .LoadModels => app.load_models(c),
+        .LoadHistory { query, limit } => app.load_history(c, query, limit),
+        .LoadSessions => {
+            try {
+                app.tell(.Sessions(c.sessions()?))
+            } catch { flash.engine.Refused { why } => app.tell(.SessionsFailed(why.clone())) }
+        }
+        .ReadSession(name) => {
+            try {
+                let text = c.read_session(name)?
+                app.tell(.PastSession { name: name.clone(), text: move text })
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+        }
+        .LoadDevices => {
+            let devices: Vec<str> = if app.safe { ["Micro de test"] } else { c.microphones() }
+            app.tell(.Devices(move devices))
+        }
+        .LoadCollect => app.tell(.Collect(c.collect_stats())),
+        .LoadLogs => app.tell(.Logs(c.log_tail(200))),
+        .StartProbe => c.start_probe(),
+        .StopProbe => c.stop_probe(),
+        .RestartProbe => {
+            c.stop_probe()
+            c.start_probe()
+        }
+        .Download { repo, id } => {
+            if !app.system("téléchargement de $id") { return }
+            try {
+                c.download(repo, id)?
+                app.tell(.DownloadStarted { repo: repo.clone(), id: id.clone() })
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+        }
+        .PauseDownload => c.pause_download(),
+        .CancelDownload(id) => c.cancel_download(id),
+        .SetModel(id) => {
+            try {
+                c.set_model(id)?
+                app.tell(.Settings(c.settings()))
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+            app.refresh_tray()
+        }
+        .SearchRepos(query) => if app.system("recherche en ligne") { c.search_repos(query) },
+        .RepoFiles(repo) => if app.system("fichiers du dépôt") { c.repo_files(repo) },
+        .TranscribeFile(path) => {
+            if app.safe { std.Log.info("fichier à transcrire : $path") }
+            c.transcribe_file(path)
+        }
+        .PickAudioFile => app.pick_file(),
+        .ToggleRecording => c.toggle_recording(),
+        .CancelRecording => c.cancel_recording(),
+        .TalkOpen => {
+            let around = app.around(c, pilot)
+            let acts = app.talk.open(around)
+            app.perform(c, pilot, move acts)
+        }
+        .TalkClose => {
+            let around = app.around(c, pilot)
+            let acts = app.talk.close(around)
+            app.perform(c, pilot, move acts)
+        }
+        .TogglePause => c.toggle_pause(),
+        .SessionToggle => c.session_toggle(),
+        .CopyText(text) => app.put_clipboard(text),
+        .Reinsert(text) => {
+            // Rendre le focus à l'app précédente, puis y écrire.
+            if app.system("retour à l'app précédente") { flash.mac.host.hide_app() }
+            app.later(350, .Reinsert(move text))
+        }
+        .DeleteEntry(id) => {
+            try {
+                c.history_delete(id)?
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+            app.ui.refresh_history()
+            app.collect()
+        }
+        .ClearHistory => {
+            try {
+                c.history_clear()?
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+            app.ui.refresh_history()
+            app.collect()
+        }
+        .ClearCollect => {
+            try {
+                c.collect_clear()?
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+            app.tell(.Collect(c.collect_stats()))
+        }
+        .ExportCollect { file_name } => app.pick_export(c, file_name),
+        .OpenFolder(folder) => {
+            let path: str = match folder {
+                .Data => app.root.clone(),
+                .Logs => std.path.join(app.root, "logs"),
+                .Sessions => std.path.join(app.root, "sessions"),
+            }
+            try {
+                std.sys.Fs.make_dir_all(path)?
+            } catch { std.sys.IoError { .. } => std.Log.warn("dossier impossible à créer : $path") }
+            app.open_path(path, false)
+        }
+        .ScrollToEnd(key) => app.follow.push(move key),
+        .OpenSession(name) => {
+            try {
+                let path = c.session_path(name)?
+                app.open_path(path, false)
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+        }
+        .RevealSession(name) => {
+            try {
+                let path = c.session_path(name)?
+                app.open_path(path, true)
+            } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
+        }
+        .CopyAgentCommand(agent) => app.put_clipboard(flash.pilot.bridge.command_for(agent)),
+        .PlaySound(sound) => c.play(engine_sound(sound)),
+        .Teach(lesson) => {
+            // La leçon ne vaut que fenêtre devant.
+            let front = app.main_open && (app.safe || flash.mac.platform.in_front())
+            let asked: flash.engine.Lesson = match lesson {
+                .None => .None,
+                .Press => .Press,
+                .Rehearse => .Rehearse,
+            }
+            c.set_lesson(if front { asked } else { .None })
+            if app.safe { std.Log.debug("leçon : $asked") }
+        }
+        .LessonRefused => app.perform(c, pilot, [flash_line("Pas encore", "Finis l'introduction ou passe-la", false)]),
+        .Focus(key) => app.focus = .Some(move key),
+        .Quit => app.quit = true,
+    }
+}

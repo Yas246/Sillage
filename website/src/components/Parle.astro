@@ -1,0 +1,101 @@
+---
+// Le même trait que l'affiche : il sort de la bouche et entoure le bouton.
+import { loopPath, ringAround } from "../loops";
+import type { ComponentProps } from "astro/types";
+import Prendre from "./Prendre.astro";
+import Tete from "./Tete.astro";
+
+type Props = ComponentProps<typeof Prendre>;
+
+const hand = { turns: 1.1, grow: -0.06 };
+/** Les boucles finissent là où le trait repart : le bout de `loopPath`. */
+const wide = `M541.3 241.4C590 226 600 292 680 292C770 292 790 268 900 268${ringAround([900, 190], [262, 78], hand)}`;
+const tall = `M198.8 97.3C260 84 372 82 372 108C372 132 280 132 195 132${ringAround([195, 180], [172, 48], { ...hand, from: 0.5 })}`;
+---
+
+<div class="parle">
+  <div class="scene">
+    <svg class="grand" viewBox="0 0 1440 380" aria-hidden="true">
+      <g transform="translate(20 180) scale(1.5)"><Tete /></g>
+      <path class="trait" stroke-width="9" d="M106 250C150 250 190 254 222 254"></path>
+      <g transform="translate(200 254) scale(70)"><path class="trait" stroke-width=".129" d={loopPath([0.3, 0.75, 0.2, 0.55, 0.85], 0, 40)}></path></g>
+      <path class="trait trait--suit" pathLength="1" stroke-width="9" d={wide}></path>
+    </svg>
+    <svg class="petit" viewBox="0 0 390 260" aria-hidden="true">
+      <g transform="translate(-4 72) scale(.62)"><Tete /></g>
+      <path class="trait" stroke-width="4.4" d="M32 101C50 101 66 102 78 102"></path>
+      <g transform="translate(72 102) scale(26)"><path class="trait" stroke-width=".169" d={loopPath([0.3, 0.75, 0.2, 0.55, 0.85], 0, 40)}></path></g>
+      <path class="trait trait--suit" pathLength="1" stroke-width="4.4" d={tall}></path>
+    </svg>
+    <div class="bouton"><Prendre {...Astro.props} /></div>
+  </div>
+</div>
+
+<style>
+  .parle {
+    container-type: inline-size;
+    overflow: clip;
+    background: var(--jaune);
+  }
+
+  .scene {
+    --u: calc(100cqw / 390);
+    position: relative;
+    height: calc(260 * var(--u));
+    margin-top: 3.5rem;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .grand {
+    display: none;
+  }
+
+  .bouton {
+    position: absolute;
+    top: calc(180 * var(--u));
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .bouton :global(.prendre) {
+    min-height: max(3.25rem, calc(58 * var(--u)));
+    min-width: calc(236 * var(--u));
+    justify-content: center;
+    padding-inline: calc(30 * var(--u));
+    font-size: calc(26 * var(--u));
+  }
+
+  @media (min-width: 1000px) {
+    .scene {
+      --u: calc(100cqw / 1440);
+      height: calc(380 * var(--u));
+      margin-top: calc(90 * var(--u));
+    }
+
+    .grand {
+      display: block;
+    }
+
+    .petit {
+      display: none;
+    }
+
+    .bouton {
+      top: calc(190 * var(--u));
+      left: calc(900 * var(--u));
+    }
+
+    .bouton :global(.prendre) {
+      min-height: calc(92 * var(--u));
+      min-width: calc(400 * var(--u));
+      padding-inline: calc(48 * var(--u));
+      font-size: calc(44 * var(--u));
+    }
+  }
+</style>

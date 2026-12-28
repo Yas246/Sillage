@@ -1,0 +1,112 @@
+/// Dates lisibles. L'historique est stocké en UTC, l'affichage est local.
+namespace flash.core.dates
+
+priv const MONTHS: [str; 12] = [
+    "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+]
+priv const DAYS: [str; 7] = ["jeudi", "vendredi", "samedi", "dimanche", "lundi", "mardi", "mercredi"]
+
+/// Jours depuis 1970-01-01 (algorithme civil de Howard Hinnant).
+priv fn days(y: i32, m: u32, d: u32) -> i64 {
+    let year: i64 = if m <= 2 { y.to_i64() - 1 } else { y.to_i64() }
+    let era = std.i64.div_floor(year, 400)
+    let yoe = year - era * 400
+    let shift: i64 = if m > 2 { -3 } else { 9 }
+    let doy = (153 * (m.to_i64() + shift) + 2) / 5 + d.to_i64() - 1
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
+}
+
+priv fn number(digits: str) -> Option<u32> {
+    let n: u64 = 0
+    for i in 0..digits.len() {
+        n = n * 10 + (digits.byte(i) - '0').to_u64()
+        if n > std.u32.MAX.to_u64() { return .None }
+    }
+    .Some(n.to_u32())
+}
+
+/// Les suites de chiffres du texte.
+priv fn runs(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let run: str = ""
+    for c in s.chars() {
+        if c >= '0' && c <= '9' {
+            run.push_scalar(c)
+        } else if !run.is_empty() {
+            out.push(std.mem.take(mut run))
+        }
+    }
+    if !run.is_empty() { out.push(move run) }
+    out
+}
+
+/// « AAAA-MM-JJ HH:MM » (ou `_HH-MM-SS`) → nombres.
+pub fn parse(s: str) -> Option<flash.core.Local> {
+    let n = runs(s)
+    if n.len() < 5 { return .None }
+    let year = number(n[0])?
+    let month = number(n[1])?
+    let day = number(n[2])?
+    let hour = number(n[3])?
+    let minute = number(n[4])?
+    if month < 1 || month > 12 || day < 1 || day > 31 { return .None }
+    let second: u32 = if n.len() > 5 { number(n[5]) ?? 0 } else { 0 }
+    .Some(flash.core.Local { year: year.to_i32(), month, day, hour, minute, second })
+}
+
+/// Secondes UNIX → date et heure du fuseau de la machine (UTC s'il ne répond pas).
+pub fn utc_to_local(secs: i64) -> flash.core.Local needs { std.sys.Clock } {
+    // Au-delà, la date ne tient plus dans l'horodatage.
+    let at = std.time.Timestamp { ns: std.num.clamp(secs, -9_000_000_000, 9_000_000_000) * 1_000_000_000 }
+    let dt = try { std.time.local(at)? } catch { std.sys.IoError { .. } => std.time.utc(at) }
+    flash.core.Local {
+        year: dt.date.year,
+        month: dt.date.month.to_u32(),
+        day: dt.date.day.to_u32(),
+        hour: dt.time.hour.to_u32(),
+        minute: dt.time.minute.to_u32(),
+        second: dt.time.second.to_u32(),
+    }
+}
+
+/// Horodatage UTC de l'historique → heure locale.
+pub fn from_utc(s: str) -> Option<flash.core.Local> needs { std.sys.Clock } {
+    let .Some(t) = parse(s) else { return .None }
+    let secs = days(t.year, t.month, t.day) * 86_400 + t.hour.to_i64() * 3600 + t.minute.to_i64() * 60 + t.second.to_i64()
+    .Some(utc_to_local(secs))
+}
+
+/// Date d'une session, tirée de son nom de fichier (déjà en heure locale).
+pub fn from_session_name(name: str) -> Option<flash.core.Local> {
+    if !name.starts_with("session-") { return .None }
+    parse(name["session-".len()..name.len()])
+}
+
+pub fn day(t: flash.core.Local, today: flash.core.Local) -> str {
+    let d = days(t.year, t.month, t.day)
+    match days(today.year, today.month, today.day) - d {
+        0 => "Aujourd'hui",
+        1 => "Hier",
+        _ => if t.year == today.year { date(t) } else { "${date(t)} ${t.year}" },
+    }
+}
+
+/// « Samedi 26 décembre », comme en haut d'une page de cahier.
+pub fn date(t: flash.core.Local) -> str {
+    let index = ((days(t.year, t.month, t.day) % 7) + 7) % 7
+    let weekday: str = DAYS[index.to_u64()].clone()
+    let nth: str = if t.day == 1 { "1er" } else { "${t.day}" }
+    let month: str = MONTHS[std.num.clamp(t.month, 1, 12).to_u64() - 1].clone()
+    // Les jours de la semaine commencent tous par une lettre ASCII.
+    let label: str = std.text.upper(weekday[0..1])
+    label.push(weekday[1..weekday.len()])
+    "$label $nth $month"
+}
+
+pub fn time(t: flash.core.Local) -> str {
+    let out: str = ""
+    out.push_u64_pad_start(t.hour.to_u64(), 2, std.text.Char('0'))
+    out.push(":")
+    out.push_u64_pad_start(t.minute.to_u64(), 2, std.text.Char('0'))
+    out
+}

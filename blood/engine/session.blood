@@ -1,0 +1,338 @@
+/// Mode Session : transcription longue du micro. Le texte n'est JAMAIS tapé
+/// dans l'app au focus : il est envoyé à l'interface au fil de l'eau puis
+/// sauvegardé en .txt.
+///
+/// Découpage : l'audio s'accumule ; une tranche part en transcription dès
+/// qu'elle dépasse `MIN_CHUNK` ET que le son marque une pause, ou à
+/// `MAX_CHUNK` dans tous les cas (`flash.core.session`).
+///
+/// Diarisation (option) : l'audio complet et les segments horodatés sont
+/// gardés ; à l'arrêt, les intervenants sont identifiés sur tout l'audio et le
+/// .txt est réécrit par intervenant (`flash.core.diarize`).
+namespace flash.engine
+
+/// Diarisation demandée pour la session : modèle et backend moteur.
+pub struct DiarizeConfig {
+    pub model: str
+    pub backend: str
+}
+
+/// Ce que la session raconte à l'interface.
+@derive(Eq, Show)
+pub enum SessionEvent {
+    Running(bool)
+    Level(f32)
+    /// Texte complet depuis le début (remplace le précédent).
+    Text(str)
+    Diarizing
+    Error(str)
+    Done { text: str, path: Option<str> }
+}
+
+/// La cadence à laquelle une tranche est examinée : tous les 5 tours (250 ms).
+priv const TICKS: u64 = 5
+
+/// Le micro d'une session. Il ne garde rien : une session dure des heures.
+struct SessionCapture {
+    handle: u64
+    to16k: flash.mac.audio.Downsampler
+}
+
+fn SessionCapture.start(mic: MicSource, device: str) -> SessionCapture needs { flash.mac.Mac } fails { Refused } {
+    match mic {
+        .System => {
+            let rate: Vec<u32> = Vec.filled(1, 0u32)
+            let error: Vec<i32> = Vec.filled(2, 0i32)
+            let handle = flash.mac.Mac.audio_start(std.bytes.of_str(device), mut rate, mut error)
+            if handle != 0 { return SessionCapture { handle, to16k: flash.mac.audio.Downsampler.new(rate[0], 16000) } }
+            let code = error[1]
+            let why = match error[0] {
+                1i32 => "Aucun micro détecté",
+                2i32 => "Micro introuvable : $device",
+                3i32 => "Config micro indisponible : erreur $code",
+                4i32 => "Ouverture du flux impossible : erreur $code",
+                _ => "Démarrage du flux impossible : erreur $code",
+            }
+            fail Refused { why: why.clone() }
+        }
+        .Fake => SessionCapture { handle: flash.mac.Mac.audio_loopback(16000u32), to16k: flash.mac.audio.Downsampler.new(16000, 16000) },
+        .Broken(why) => fail Refused { why: why.clone() },
+    }
+}
+
+/// Le faux micro des essais : ce qui est sur la bande est « entendu ».
+fn SessionCapture.hear(c: SessionCapture, mic: MicSource, links: Links) needs { flash.mac.Mac } {
+    if !(mic is .Fake) { return }
+    while links.tape.try_recv() is .Ok(chunk) { flash.mac.Mac.audio_feed(c.handle, chunk.view_of(), 1u32) }
+}
+
+/// Ajoute à `out` ce qui attend, en 16 kHz ; rend le niveau le plus fort, ou
+/// -1 s'il n'y avait rien.
+fn SessionCapture.take(mut c: SessionCapture, mut out: Vec<f32>) -> f32 needs { flash.mac.Mac } {
+    let loudest: f32 = -1.0
+    while true {
+        let buf: Vec<f32> = Vec.filled(16384, 0.0f32)
+        let n = flash.mac.Mac.audio_read(c.handle, mut buf)
+        if n == 0 { break }
+        buf.truncate(n)
+        let level = flash.mac.audio.rms(buf.view_of())
+        if level > loudest { loudest = level }
+        let chunk = c.to16k.push(buf.view_of())
+        for x in chunk { out.push(x) }
+    }
+    loudest
+}
+
+/// Ferme le micro et rend le reliquat.
+fn SessionCapture.stop(mut c: SessionCapture, mut out: Vec<f32>) needs { flash.mac.Mac } {
+    flash.mac.Mac.audio_stop(c.handle)
+    let _ = c.take(mut out)
+    flash.mac.Mac.audio_close(c.handle)
+}
+
+enum SessionPhase {
+    Capturing
+    /// Micro fermé : il reste à transcrire.
+    Closing
+    Diarizing { job: u64, text: str, path: str }
+}
+
+struct SessionRun {
+    capture: SessionCapture
+    buf: Vec<f32>
+    acc: flash.core.session.Accum
+    diarize: Option<DiarizeConfig>
+    ticks: u64
+    /// La tranche en cours de transcription.
+    flight: Option<u64>
+    phase: SessionPhase
+}
+
+pub struct SessionManager {
+    priv dir: str
+    priv run: Option<SessionRun>
+}
+
+pub fn SessionManager.new(move dir: str) -> SessionManager {
+    SessionManager { dir: move dir, run: .None }
+}
+
+pub fn SessionManager.is_running(m: SessionManager) -> bool {
+    if m.run is .Some(r) { r.phase is .Capturing } else { false }
+}
+
+/// Reste-t-il quelque chose à surveiller (micro ouvert ou fin en cours) ?
+pub fn SessionManager.busy(m: SessionManager) -> bool { m.run.is_some() }
+
+priv fn SessionManager.tell(links: Links, move event: SessionEvent) needs { Pipe } {
+    links.emit(AppEvent.Session(move event))
+}
+
+pub fn SessionManager.toggle(mut m: SessionManager, mut e: DictationEngine, links: Links, device: str, move diarize: Option<DiarizeConfig>)
+    needs { Desk, flash.mac.Mac, std.sys.Fs, std.sys.Clock, std.Log, Pipe }
+    fails { Refused }
+{
+    if m.is_running() { m.stop(mut e, links) } else { m.start(mut e, links, device, move diarize)? }
+}
+
+pub fn SessionManager.start(mut m: SessionManager, mut e: DictationEngine, links: Links, device: str, move diarize: Option<DiarizeConfig>)
+    needs { Desk, flash.mac.Mac, std.Log, Pipe }
+    fails { Refused }
+{
+    if m.is_running() { return }
+    if !e.transition(links, .Session) {
+        Desk.play(.Reject)
+        fail Refused { why: "Occupé (${e.state().as_str()})" }
+    }
+    let opened: Result<SessionCapture, str> = try {
+        .Ok(SessionCapture.start(e.mic, device)?)
+    } catch {
+        Refused { why } => .Err(why.clone())
+    }
+    match opened {
+        .Ok(capture) => {
+            Desk.play(.Start)
+            m.run = .Some(SessionRun {
+                capture: SessionCapture { handle: capture.handle, to16k: capture.to16k.clone() },
+                buf: [],
+                acc: flash.core.session.Accum.new(diarize.is_some()),
+                diarize: move diarize,
+                ticks: 0,
+                flight: .None,
+                phase: .Capturing,
+            })
+            links.session_running.store(true, std.sync.Ordering.Release)
+            SessionManager.tell(links, .Running(true))
+        }
+        .Err(why) => {
+            e.force(links, .Idle, "session capture failed")
+            Desk.play(.Reject)
+            fail Refused { why: why.clone() }
+        }
+    }
+}
+
+/// Arrête la session : la dernière tranche est transcrite, puis le texte est
+/// sauvegardé (`SessionEvent.Done`). L'appelant n'attend pas.
+pub fn SessionManager.stop(mut m: SessionManager, mut e: DictationEngine, links: Links)
+    needs { Desk, flash.mac.Mac, std.sys.Fs, std.sys.Clock, std.Log, Pipe }
+{
+    let taken = std.mem.replace(mut m.run, .None)
+    let .Some(run) = taken else { return }
+    if run.phase is .Capturing {
+        Desk.play(.Stop)
+        run.capture.hear(e.mic, links)
+        run.capture.stop(mut run.buf)
+        run.phase = .Closing
+        links.session_running.store(false, std.sync.Ordering.Release)
+    }
+    m.run = .Some(move run)
+    m.advance(mut e, links)
+}
+
+/// Envoie la tranche courante au modèle.
+priv fn send_chunk(mut run: SessionRun, mut e: DictationEngine, links: Links) {
+    let chunk = std.mem.replace(mut run.buf, [])
+    let id = e.next_job()
+    e.send(links, VoiceJob.Timed { id, spec: ModelSpec.of(links.settings()), samples: move chunk })
+    run.flight = .Some(id)
+}
+
+/// Un tour (toutes les `TICK_MS`) pendant la session.
+pub fn SessionManager.tick(mut m: SessionManager, mut e: DictationEngine, links: Links) needs { flash.mac.Mac, Pipe } {
+    let taken = std.mem.replace(mut m.run, .None)
+    let .Some(run) = taken else { return }
+    if run.phase is .Capturing {
+        run.capture.hear(e.mic, links)
+        let loudest = run.capture.take(mut run.buf)
+        if loudest >= 0.0 { SessionManager.tell(links, .Level(loudest)) }
+        run.ticks += 1
+        if run.ticks % TICKS == 0 && run.flight.is_none() && flash.core.session.chunk_ready(run.buf.view_of()) {
+            send_chunk(mut run, mut e, links)
+        }
+    }
+    m.run = .Some(move run)
+}
+
+/// Après l'arrêt : dernière tranche, sauvegarde, intervenants.
+priv fn SessionManager.advance(mut m: SessionManager, mut e: DictationEngine, links: Links)
+    needs { Desk, std.sys.Fs, std.sys.Clock, std.Log, Pipe }
+{
+    let taken = std.mem.replace(mut m.run, .None)
+    let .Some(run) = taken else { return }
+    if !(run.phase is .Closing) || run.flight.is_some() {
+        m.run = .Some(move run)
+        return
+    }
+    if !run.buf.is_empty() {
+        send_chunk(mut run, mut e, links)
+        m.run = .Some(move run)
+        return
+    }
+    // Texte brut sauvegardé AVANT la diarisation : même si elle échoue ou
+    // plante, la session n'est jamais perdue.
+    let text = run.acc.text.clone()
+    let path = flash.core.session.save(m.dir, text)
+    if path is .Some(p) && !run.acc.segments.is_empty() && run.diarize is .Some(cfg) && run.acc.pcm is .Some(pcm) {
+        SessionManager.tell(links, .Diarizing)
+        let audio: Vec<f32> = Vec.with_capacity(pcm.len())
+        for s in pcm { audio.push(s.to_f32() / 32768.0) }
+        let id = e.next_job()
+        e.send(links, VoiceJob.Diarize { id, model: cfg.model.clone(), backend: cfg.backend.clone(), audio: move audio })
+        run.acc.pcm = .None
+        run.phase = .Diarizing { job: id, text: move text, path: p.clone() }
+        m.run = .Some(move run)
+        return
+    }
+    m.conclude(mut e, links, move text, move path)
+}
+
+priv fn SessionManager.conclude(mut _m: SessionManager, mut e: DictationEngine, links: Links, move text: str, move path: Option<str>)
+    needs { Desk, std.Log, Pipe }
+{
+    e.force(links, .Idle, "session ended")
+    SessionManager.tell(links, .Running(false))
+    if !text.is_empty() { Desk.play(.Done) }
+    SessionManager.tell(links, .Done { text: move text, path: move path })
+}
+
+/// Une réponse du modèle destinée à la session (`Timed`, `Diarize`).
+pub fn SessionManager.on_voice(mut m: SessionManager, mut e: DictationEngine, links: Links, move reply: VoiceReply)
+    needs { Desk, std.sys.Fs, std.sys.Clock, std.Log, Pipe }
+{
+    e.answered()
+    let taken = std.mem.replace(mut m.run, .None)
+    let .Some(run) = taken else { return }
+    match reply {
+        .Timed { id, samples, result } => {
+            if run.flight == .Some(id) {
+                run.flight = .None
+                let segments: Vec<flash.core.TimedText> = match result {
+                    .Ok(rows) => rows.clone(),
+                    .Err(why) => {
+                        std.Log.warn("session : tranche non transcrite : $why")
+                        SessionManager.tell(links, .Error("Session : $why"))
+                        []
+                    }
+                }
+                if run.acc.add(samples.view_of(), move segments) {
+                    SessionManager.tell(links, .Text(run.acc.text.clone()))
+                }
+            }
+            m.run = .Some(move run)
+            m.advance(mut e, links)
+        }
+        .Diarize { id, result } => {
+            let mine = if run.phase is .Diarizing { job, .. } { job == id } else { false }
+            if !mine {
+                m.run = .Some(move run)
+                return
+            }
+            let SessionRun { acc, phase, .. } = move run
+            let .Diarizing { text, path, .. } = phase else { return }
+            let labeled = diarize_text(links, acc.segments.view_of(), result.clone())
+            let out = text.clone()
+            if labeled is .Some(all) {
+                try {
+                    std.sys.write_text(path, all)?
+                    out = all.clone()
+                } catch { std.sys.IoError { kind, .. } => std.Log.warn("session : réécriture par intervenant impossible : ${kind.message()}") }
+            }
+            m.conclude(mut e, links, move out, .Some(path.clone()))
+        }
+        _ => m.run = .Some(move run),
+    }
+}
+
+/// Le texte par intervenant (`.None` : échec, ou personne n'a été détecté).
+fn diarize_text(links: Links, segments: [flash.core.TimedText], move result: Result<Vec<flash.core.diarize.Turn>, str>) -> Option<str>
+    needs { std.Log, Pipe }
+{
+    match result {
+        .Ok(turns) => {
+            if turns.is_empty() {
+                std.Log.info("diarisation : aucun tour de parole détecté")
+                return .None
+            }
+            let ids: Vec<i32> = []
+            for t in turns.view_of() {
+                if !ids.contains(t.speaker) { ids.push(t.speaker) }
+            }
+            std.Log.info("diarisation : ${ids.len()} intervenant(s), ${turns.len()} tours de parole")
+            .Some(flash.core.diarize.label(segments, turns.view_of()))
+        }
+        .Err(why) => {
+            std.Log.warn("diarisation impossible : $why")
+            SessionManager.tell(links, .Error("Intervenants non identifiés : $why"))
+            .None
+        }
+    }
+}
+
+/// En quittant : ferme le micro d'une session en cours.
+pub fn SessionManager.shut_down(mut m: SessionManager) needs { flash.mac.Mac } {
+    let taken = std.mem.replace(mut m.run, .None)
+    if taken is .Some(run) {
+        if run.phase is .Capturing { run.capture.stop(mut run.buf) }
+    }
+}

@@ -1,0 +1,61 @@
+/// Le pont vers `native/flash_app.m` (`flash_app_win.c` sur Windows) : ce que ni `ui` ni `flash.mac` ne font.
+/// Tout s'appelle depuis le fil principal, sauf `wake`.
+namespace flash.app
+
+pub shareable extern service Native {
+    fn wake_fd() -> i32 = "flash_app_fd"
+    fn wake() = "flash_app_wake"
+    fn drain() = "flash_app_drain"
+    // Windows seulement : zéro ailleurs.
+    fn awake() -> u32 = "flash_app_awake"
+    fn watch() -> u32 = "flash_app_watch"
+    fn gone_within(ms: u32) = "flash_app_gone_within"
+    fn next(mut text: [u8], mut len: [u32]) -> u32 = "flash_app_next"
+    fn setenv(name: std.ffi.CStr, value: std.ffi.CStr) = "flash_app_setenv"
+
+    fn hook_quit() = "flash_app_hook_quit"
+    fn hook_fade() = "flash_app_hook_fade"
+    fn fade(title: [u8], visible: u32) = "flash_app_fade"
+    fn alpha(title: [u8], percent: u32) = "flash_app_alpha"
+    fn describe(title: [u8], mut out: [f64]) -> u32 = "flash_app_describe"
+
+    fn lights(title: [u8]) = "flash_app_lights"
+    fn appearance(title: [u8], dark: u32) = "flash_app_appearance"
+    fn accept_drop(title: [u8], extensions: [u8]) = "flash_app_drop"
+    fn drag_file(title: [u8], path: [u8]) -> u32 = "flash_app_drag"
+    fn pick_file(window: [u8], extensions: [u8]) = "flash_app_pick"
+    fn save_file(window: [u8], name: [u8]) = "flash_app_save"
+    fn screen(mut out: [f64]) = "flash_app_screen"
+    fn menu(key: [u8]) = "flash_app_menu"
+    fn place(title: [u8], x: f64, y: f64) = "flash_app_place"
+}
+
+/// Ce que la façade native a à dire.
+pub enum Happened {
+    /// Cmd+Q, « Quitter » du menu ou du Dock, fermeture de session.
+    Quit
+    /// Un fichier audio passe au-dessus de la fenêtre, ou s'en va.
+    Hover(bool)
+    Dropped(str)
+    /// Choisi dans la boîte d'ouverture.
+    Picked(str)
+    /// Choisi dans la boîte d'enregistrement.
+    Saved(str)
+}
+
+pub fn happened() -> Option<Happened> needs { Native } {
+    let text: Vec<u8> = Vec.filled(4096, 0u8)
+    let len: Vec<u32> = Vec.filled(1, 0u32)
+    let kind = Native.next(mut text, mut len)
+    if kind == 0 { return .None }
+    let said = flash.mac.written(text, len[0].to_u64())
+    match kind {
+        1u32 => .Some(Happened.Quit),
+        2u32 => .Some(Happened.Hover(true)),
+        3u32 => .Some(Happened.Hover(false)),
+        4u32 => .Some(Happened.Dropped(move said)),
+        5u32 => .Some(Happened.Picked(move said)),
+        6u32 => .Some(Happened.Saved(move said)),
+        _ => .None,
+    }
+}

@@ -1,0 +1,199 @@
+/// Ce que les fils du moteur partagent : des files et quelques drapeaux. Tout
+/// l'état de la dictée, lui, n'appartient qu'au fil du moteur.
+namespace flash.engine
+
+/// Ce qui arrive au fil du moteur : les demandes de l'interface et les réponses
+/// des autres fils.
+pub enum Msg {
+    Start { ask: bool, listen: bool }
+    Stop
+    Toggle
+    /// Annule un enregistrement, rien d'autre.
+    Cancel
+    /// Échap : annule l'enregistrement, ou la transcription en cours.
+    Escape
+    TogglePause
+    Reload
+    WarmStart
+    SessionToggle
+    File { name: str, audio: Result<Vec<f32>, str> }
+    Probe(bool)
+    Progress { id: str, done: u64, total: u64 }
+    Downloaded(str)
+    Stopped { id: str, why: Stopped }
+    Apps(Vec<flash.core.command.App>)
+    Voice(VoiceReply)
+    Hands(HandReply)
+    /// Aperçu du streaming natif de la dictée `id`.
+    Preview { id: u64, text: str }
+    Quit
+}
+
+/// Ce qui agit sur les autres apps, à part : le moteur reste à l'écoute pendant
+/// qu'on tape ou qu'on ouvre.
+pub enum HandJob {
+    Insert { id: u64, text: str, stopped_ns: u64 }
+    CarryOut { id: u64, orders: Vec<flash.core.command.Order> }
+    /// Réinsérer depuis l'historique.
+    Again { text: str }
+    Quit
+}
+
+pub enum HandReply {
+    Inserted { id: u64, error: Option<str> }
+    Carried { id: u64, result: Result<(str, str), str>, orders: Vec<flash.core.command.Order> }
+}
+
+/// Le disque en marge : rien ici ne retarde une dictée.
+pub enum Chore {
+    Apps
+    Collect { dir: str, sample: flash.core.collect.Sample }
+    Decode { path: str }
+    Export { dir: str, dest: str }
+    Dump { audio: Vec<f32> }
+    Quit
+}
+
+pub enum WebJob {
+    Search { query: str }
+    Files { repo: str }
+    Quit
+}
+
+pub enum DownloadJob {
+    Get { model: flash.core.ModelInfo }
+    Quit
+}
+
+pub struct Links {
+    pub inbox: std.sync.Channel<Msg>
+    pub jobs: std.sync.Channel<VoiceJob>
+    pub hands: std.sync.Channel<HandJob>
+    pub chores: std.sync.Channel<Chore>
+    pub web: std.sync.Channel<WebJob>
+    pub downloads: std.sync.Channel<DownloadJob>
+    pub events: std.sync.Channel<AppEvent>
+    pub wake: Wake
+    /// Le faux micro des essais : ce qu'on y pose est « entendu ».
+    pub tape: std.sync.Channel<Vec<f32>>
+    /// Deux voies pour le streaming natif : celle d'une dictée annulée peut
+    /// finir de se vider pendant que la suivante commence.
+    pub feed_a: std.sync.Channel<Vec<f32>>
+    pub feed_b: std.sync.Channel<Vec<f32>>
+    pub stop_a: std.sync.Atomic<bool>
+    pub stop_b: std.sync.Atomic<bool>
+    pub streaming_slot: std.sync.Atomic<u64>
+    /// Le modèle lit moins vite qu'un aperçu ne se redemande : voir `Voice.paced`.
+    pub slow: std.sync.Atomic<bool>
+    /// Tâches de transcription abandonnées : toutes jusqu'à ce numéro.
+    pub dead_upto: std.sync.Atomic<u64>
+    pub cancel: std.sync.Atomic<bool>
+    pub pause: std.sync.Atomic<bool>
+    pub downloading: std.sync.Atomic<bool>
+    pub settings: std.sync.Mutex<flash.core.Settings>
+    pub state: std.sync.Atomic<u64>
+    pub rehearsing: std.sync.Atomic<bool>
+    pub asking: std.sync.Atomic<bool>
+    pub piloted: std.sync.Atomic<bool>
+    pub pressing: std.sync.Atomic<bool>
+    pub session_running: std.sync.Atomic<bool>
+    /// Horloge de `std.perf.now_ns`, 0 : jamais.
+    pub obeyed_at: std.sync.Atomic<u64>
+    pub phrase_began: std.sync.Atomic<u64>
+}
+
+pub fn Links.new(move settings: flash.core.Settings) -> Links needs { Pipe } {
+    Links {
+        inbox: std.sync.Channel.new(0),
+        jobs: std.sync.Channel.new(0),
+        hands: std.sync.Channel.new(0),
+        chores: std.sync.Channel.new(0),
+        web: std.sync.Channel.new(0),
+        downloads: std.sync.Channel.new(0),
+        events: std.sync.Channel.new(0),
+        wake: Wake.open(),
+        tape: std.sync.Channel.new(0),
+        feed_a: std.sync.Channel.new(0),
+        feed_b: std.sync.Channel.new(0),
+        stop_a: std.sync.Atomic.new(false),
+        stop_b: std.sync.Atomic.new(false),
+        streaming_slot: std.sync.Atomic.new(0u64),
+        slow: std.sync.Atomic.new(false),
+        dead_upto: std.sync.Atomic.new(0u64),
+        cancel: std.sync.Atomic.new(false),
+        pause: std.sync.Atomic.new(false),
+        downloading: std.sync.Atomic.new(false),
+        settings: std.sync.Mutex.new(move settings),
+        state: std.sync.Atomic.new(0u64),
+        rehearsing: std.sync.Atomic.new(false),
+        asking: std.sync.Atomic.new(false),
+        piloted: std.sync.Atomic.new(false),
+        pressing: std.sync.Atomic.new(false),
+        session_running: std.sync.Atomic.new(false),
+        obeyed_at: std.sync.Atomic.new(0u64),
+        phrase_began: std.sync.Atomic.new(0u64),
+    }
+}
+
+pub fn Links.close(move links: Links) needs { Pipe } {
+    links.wake.close()
+    let Links {
+        inbox, jobs, hands, chores, web, downloads, events, wake: _, tape, feed_a, feed_b,
+        stop_a: _, stop_b: _, streaming_slot: _, slow: _, dead_upto: _, cancel: _, pause: _, downloading: _,
+        settings, state: _, rehearsing: _, asking: _, piloted: _, pressing: _, session_running: _,
+        obeyed_at: _, phrase_began: _,
+    } = move links
+    std.sync.Channel.release(move inbox)
+    std.sync.Channel.release(move jobs)
+    std.sync.Channel.release(move hands)
+    std.sync.Channel.release(move chores)
+    std.sync.Channel.release(move web)
+    std.sync.Channel.release(move downloads)
+    std.sync.Channel.release(move events)
+    std.sync.Channel.release(move tape)
+    std.sync.Channel.release(move feed_a)
+    std.sync.Channel.release(move feed_b)
+    let _ = std.sync.Mutex.into_inner(move settings)
+}
+
+pub fn Links.settings(links: Links) -> flash.core.Settings {
+    links.settings.with { mut s => s.clone() }
+}
+
+pub fn Links.emit(links: Links, move event: AppEvent) needs { Pipe } {
+    // Fermée, plus personne ne lit : l'événement n'intéresse plus.
+    let _ = links.events.send(move event)
+    links.wake.signal()
+}
+
+pub fn Links.engine(links: Links, move event: EngineEvent) needs { Pipe } {
+    links.emit(AppEvent.Engine(move event))
+}
+
+pub fn Links.post(links: Links, move msg: Msg) {
+    let _ = links.inbox.send(move msg)
+}
+
+pub fn Links.asking(links: Links) -> bool { links.asking.load(std.sync.Ordering.Acquire) }
+
+pub fn Links.rehearsing(links: Links) -> bool { links.rehearsing.load(std.sync.Ordering.Acquire) }
+
+pub fn state_code(s: flash.core.SystemState) -> u64 {
+    match s {
+        .Idle => 0,
+        .Recording => 1,
+        .Transcribing => 2,
+        .Paused => 3,
+        .Session => 4,
+    }
+}
+
+pub fn state_of(code: u64) -> flash.core.SystemState {
+    match code {
+        1 => .Recording,
+        2 => .Transcribing,
+        3 => .Paused,
+        4 => .Session,
+        _ => .Idle,
+    }
+}

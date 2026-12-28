@@ -1,0 +1,20 @@
+// zedriver.zecreator.com (compte Cloudflare d'Alade), déployé à la main avec :
+// npm run deploy
+// L'installeur reste dans le R2 de flash-stt.bigwabi01.workers.dev.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zedriver",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "zedriver.zecreator.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./out",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/telecharger/*"]
+  },
+  "vars": { "DOWNLOADS_FROM": "https://flash-stt.bigwabi01.workers.dev" },
+  "observability": { "enabled": true }
+}

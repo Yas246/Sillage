@@ -1,0 +1,499 @@
+/// Ce que le moteur et le pilotage racontent : la bande, la conversation, puis
+/// la page. Et les gestes que la conversation demande.
+namespace flash.app
+
+pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot) -> Around needs { std.sys.Clock } {
+    Around {
+        waiting: pilot.hands.waiting(),
+        asked_at: pilot.hands.asked_at(),
+        running: pilot.running(),
+        state: c.state(),
+        obeyed: c.just_obeyed(),
+    }
+}
+
+/// La tête choisie dans les réglages.
+pub fn brain(name: str) -> flash.pilot.Brain {
+    match name {
+        "claude" => .Claude,
+        "codex" => .Codex,
+        "opencode" => .OpenCode,
+        _ => .Local,
+    }
+}
+
+/// Les touches telles qu'on les montre : « Maj + Cmd + Espace ».
+pub fn shown_keys(combo: str) -> str {
+    let out = ""
+    let parts = combo.split("+")
+    for i in 0..parts.len() {
+        if i > 0 { out.push(" + ") }
+        out.push(flash.view.kit.key_name(parts[i]))
+    }
+    out
+}
+
+pub fn engine_sound(s: flash.view.Sound) -> flash.mac.sounds.SoundKind {
+    match s {
+        .Start => .Start,
+        .Stop => .Stop,
+        .Done => .Done,
+        .Reject => .Reject,
+        .Pause => .Pause,
+        .Resume => .Resume,
+    }
+}
+
+// ---- La bande ----
+
+/// Un écran à jour, puis les places des fenêtres flottantes.
+pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
+    let seen: Vec<f64> = Vec.filled(5, 0.0f64)
+    Native.screen(mut seen)
+    if seen[3] > 0.0 {
+        app.screen = Screen { main_height: seen[0], x: seen[1], y: seen[2], w: seen[3], h: seen[4] }
+    }
+    let s = c.settings()
+    let (_, align) = flash.view.overlay.placement(s.overlay_position)
+    app.hud.align = align
+    app.hud.accent = s.accent.clone()
+    app.hud.theme = s.theme.clone()
+    app.hud.system_dark = app.dark
+    app.hud.look = flash.view.theme.Style.from_id(s.look)
+    app.hud.meter_bar = s.meter_style == "bar"
+    app.pill.accent = s.accent.clone()
+    app.pill.theme = s.theme.clone()
+    app.pill.system_dark = app.dark
+    app.pill.look = app.hud.look
+    app.guide.accent = s.accent.clone()
+    app.guide.theme = s.theme.clone()
+    app.guide.system_dark = app.dark
+    app.guide.look = app.hud.look
+    app.mark.accent = s.accent.clone()
+    app.mark.theme = s.theme.clone()
+    app.mark.system_dark = app.dark
+    app.mark.look = app.hud.look
+    app.note.accent = s.accent.clone()
+    app.note.theme = s.theme.clone()
+    app.note.system_dark = app.dark
+    app.note.look = app.hud.look
+    put(mut app.band, at_edge(app.screen, s.overlay_position, flash.view.overlay.SIZE, MARGIN, INSET))
+    put(mut app.session, at_edge(app.screen, s.session_pill_position, flash.view.overlay.PILL, MARGIN, INSET))
+    put(mut app.answer, at_edge(app.screen, "top-right", flash.view.pointer.NOTE, NOTE_MARGIN, 0.0))
+    app.dirty = true
+}
+
+pub fn App.band_in(mut app: App, c: flash.engine.Controller) needs { Native } {
+    // La bande suit l'écran de la souris, mais ne saute pas sous les yeux.
+    if !app.band.up { app.place(c) }
+    show_float(mut app.band, BAND_TITLE)
+}
+
+pub fn App.band_out(mut app: App) needs { Native, std.sys.Clock } {
+    hide_float(mut app.band, BAND_TITLE)
+}
+
+/// Un message dans la bande, retiré après `ms` si rien ne l'a remplacé.
+pub fn App.show(mut app: App, c: flash.engine.Controller, what: str, how: str, bad: bool, ms: u64)
+    needs { Native, std.sys.Clock, std.Log }
+{
+    app.notice += 1
+    let id = app.notice
+    if app.safe { std.Log.info("bande : « $what » « $how »") }
+    app.hud.notice = .Some((what.clone(), how.clone()))
+    app.hud.bad = bad
+    app.hud.calm = false
+    app.hud.done = false
+    app.hud.preview = ""
+    app.band_in(c)
+    app.later(ms, .PutAway(id))
+    app.dirty = true
+}
+
+/// Le message est lu : la bande s'en va, ou se remet à écouter.
+pub fn App.put_away(mut app: App) needs { Native, std.sys.Clock } {
+    if app.talk.on() {
+        app.hud.notice = .None
+    } else {
+        app.band_out()
+    }
+    app.dirty = true
+}
+
+/// L'état du moteur change : la bande et la pastille suivent.
+pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, st: flash.core.SystemState)
+    needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
+{
+    if st == .Recording { app.talk.mic_asked = false }
+    app.dirty = true
+    // Le moteur annonce après coup un micro que la conversation a déjà refermé.
+    let dropped = std.mem.replace(mut app.dropping, false)
+    if dropped && st == .Recording { return }
+    // En conversation, le micro se ferme et se rouvre entre deux phrases : la
+    // bande, elle, ne bouge pas.
+    if app.talk.on() && (st == .Recording || st == .Transcribing || st == .Idle) {
+        if st == .Idle {
+            let around = app.around(c, pilot)
+            let acts = app.talk.listen(around)
+            app.perform(c, pilot, move acts)
+        }
+        app.hud.talk = true
+        app.hud.state = .Recording
+        app.band_in(c)
+        return
+    }
+    app.notice += 1
+    if st == .Recording { app.hud.preview = "" }
+    app.hud.state = st
+    app.hud.notice = .None
+    app.hud.talk = false
+    // Pendant l'introduction, la page montre déjà la voix et les mots.
+    if (st == .Recording || st == .Transcribing) && !c.rehearsing() {
+        app.band_in(c)
+    } else {
+        app.band_out()
+    }
+    if st == .Session {
+        app.pill.seconds = 0
+        if !app.session.up { app.place(c) }
+        show_float(mut app.session, SESSION_TITLE)
+        app.session_from = now_ms()
+    } else {
+        hide_float(mut app.session, SESSION_TITLE)
+    }
+}
+
+// ---- La main et la note ----
+
+/// La main glisse vers ce qu'elle va toucher.
+pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
+    let from = app.pointed
+    app.pointed = .Some(to)
+    match from {
+        .None => {
+            put(mut app.hand, pointer_place(app.screen, to))
+            show_float(mut app.hand, POINTER_TITLE)
+        }
+        .Some(a) => {
+            show_float(mut app.hand, POINTER_TITLE)
+            app.later(0, .Glide { from: a, to, step: 1 })
+        }
+    }
+    app.dirty = true
+}
+
+pub fn App.glide(mut app: App, from: (f64, f64), to: (f64, f64), step: u64) needs { std.sys.Clock } {
+    // Une autre cible a pris le relais.
+    if app.pointed is .Some(now) && (now.0 != to.0 || now.1 != to.1) { return }
+    if app.pointed is .None { return }
+    let at = flash.view.pointer.glide(from, to, step.to_u32())
+    put(mut app.hand, pointer_place(app.screen, at))
+    app.dirty = true
+    let steps = flash.view.pointer.STEPS.to_u64()
+    if step < steps { app.later(flash.pilot.REACH / (steps + 1), .Glide { from, to, step: step + 1 }) }
+}
+
+pub fn App.pointer_away(mut app: App) needs { Native, std.sys.Clock } {
+    hide_float(mut app.hand, POINTER_TITLE)
+    app.pointed = .None
+}
+
+/// Range la note après `ms`, sauf si une autre est arrivée.
+pub fn App.note_away(mut app: App, ms: u64) needs { Native, std.sys.Clock } {
+    if ms == 0 {
+        hide_float(mut app.answer, NOTE_TITLE)
+    } else {
+        app.later(ms, .NoteAway(app.noted))
+    }
+}
+
+// ---- Échap ----
+
+/// Prend Échap aux autres apps le temps qu'il faut, puis le rend.
+pub fn App.capture_escape(mut app: App, on: bool) needs { flash.mac.Mac, std.Log } {
+    let want = app.talk.escape(on)
+    app.hold_escape(want)
+}
+
+pub fn App.hold_escape(mut app: App, want: bool) needs { flash.mac.Mac, std.Log } {
+    if want == app.escape_held { return }
+    app.escape_held = want
+    if app.safe {
+        std.Log.info(if want { "safe: Échap pris" } else { "safe: Échap rendu" })
+        return
+    }
+    try {
+        flash.mac.host.capture_escape(want)?
+    } catch { flash.mac.Failed { why } => std.Log.warn("Échap : $why") }
+}
+
+// ---- La conversation ----
+
+/// Fait ce que la conversation demande, dans l'ordre.
+pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move acts: Vec<Act>)
+    needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
+{
+    for a in move acts {
+        match move a {
+            .Listen => c.listen(),
+            .WatchTalk(turn) => app.later(1000, .TalkWatch(turn)),
+            .Forget => {
+                pilot.forget()
+                if !app.safe { pilot.warm(brain(c.settings().pilot_brain)) }
+            }
+            .Play(s) => c.play(engine_sound(s)),
+            .Answer(yes) => {
+                if app.safe { std.Log.info(if yes { "accord : oui" } else { "accord : non" }) }
+                pilot.hands.answer(yes)
+            }
+            .StopPilot => pilot.stop(),
+            .Start(request) => {
+                if app.safe { std.Log.info("pilote : « $request »") }
+                pilot.start(request, brain(c.settings().pilot_brain))
+            }
+            .StopRecording => c.stop(),
+            .CancelRecording => c.cancel_recording(),
+            .Closed(unannounced) => {
+                app.dropping = unannounced
+                app.talk_closed()
+            }
+            .Show { what, how, bad, ms } => app.show(c, what, how, bad, ms),
+            .Mood { calm, done } => {
+                app.hud.calm = calm
+                app.hud.done = done
+            }
+            .ClearPreview => app.hud.preview = "",
+            .Point(x, y) => app.point((x, y)),
+            .NoteAway(ms) => app.note_away(ms),
+            .Note(said) => {
+                app.noted += 1
+                app.note.said = move said
+                if !app.answer.up { app.place(c) }
+                show_float(mut app.answer, NOTE_TITLE)
+            }
+            .Escape(on) => app.capture_escape(on),
+            .Watch => app.later(500, .Watch(app.notice)),
+            .PointerAway => app.pointer_away(),
+            .LessonPress => app.tell(.LessonPress),
+            .Toggle => c.toggle_recording(),
+            .Push => {
+                c.ask(false)
+                c.start()
+            }
+        }
+    }
+    app.dirty = true
+}
+
+/// La conversation est finie : la bande, la main et la note se rangent.
+priv fn App.talk_closed(mut app: App) needs { Native, std.sys.Clock, std.Log, flash.mac.Mac } {
+    app.capture_escape(false)
+    app.notice += 1
+    app.band_out()
+    app.hud.preview = ""
+    app.pointer_away()
+    app.note_away(8000)
+    if app.safe { std.Log.info("conversation finie") }
+    app.mark("talk:closed")
+    app.tell(.TalkClosed)
+}
+
+// ---- Le moteur ----
+
+priv fn louder(held: Option<f32>, v: f32) -> Option<f32> {
+    match held {
+        .Some(h) => .Some(if h > v { h } else { v }),
+        .None => .Some(v),
+    }
+}
+
+pub fn App.on_engine(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move e: flash.engine.AppEvent)
+    needs { Native, std.sys.Clock, std.Log, std.sys.Fs, flash.mac.Mac, flash.engine.Desk }
+{
+    match move e {
+        .Engine(inner) => app.on_dictation(c, pilot, move inner),
+        .Session(inner) => app.on_session(move inner),
+        .Escape(on) => app.capture_escape(on),
+        .Probe(v) => app.tell(.ProbeLevel(v)),
+        .ProbeFailed(why) => app.tell(.ProbeFailed(move why)),
+        .ListenFailed => {
+            let around = app.around(c, pilot)
+            let acts = app.talk.mic_failed(around)
+            app.perform(c, pilot, move acts)
+        }
+        .Progress { id, done, total } => app.tell(.Progress { id: move id, done, total }),
+        .Downloaded(id) => {
+            if app.safe { std.Log.info("téléchargé : $id") }
+            app.tell(.Downloaded(move id))
+            app.pilot_ready(c)
+            app.refresh_tray()
+        }
+        .DownloadStopped { id, why } => {
+            let told: flash.view.Stopped = match move why {
+                .Paused => .Paused,
+                .Cancelled => .Cancelled,
+                .Failed(cause) => .Failed(move cause),
+            }
+            app.tell(.DownloadStopped { id: move id, why: move told })
+            app.pilot_ready(c)
+        }
+        .File { name, result } => match move result {
+            .Ok(text) => {
+                if app.safe { std.Log.info("fichier transcrit : $name : $text") }
+                app.tell(.FileDone { name: move name, text: move text })
+            }
+            .Err(why) => app.tell(.FileFailed { name: move name, why: move why }),
+        },
+        .Repos(result) => match move result {
+            .Ok(found) => app.tell(.Repos(move found)),
+            .Err(why) => app.tell(.ReposFailed(move why)),
+        },
+        .Files { repo, result } => match move result {
+            .Ok(files) => app.tell(.RepoFiles { repo: move repo, files: move files }),
+            .Err(why) => app.tell(.RepoFilesFailed { repo: move repo, why: move why }),
+        },
+        .Exported(result) => match move result {
+            .Ok(n) => app.tell(.Exported(n)),
+            .Err(why) => app.tell(.ExportFailed(move why)),
+        },
+        .Settings(s) => {
+            app.tell(.Settings(move s))
+            app.place(c)
+            app.refresh_tray()
+        }
+    }
+}
+
+priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move e: flash.engine.EngineEvent)
+    needs { Native, std.sys.Clock, std.Log, std.sys.Fs, flash.mac.Mac, flash.engine.Desk }
+{
+    match move e {
+        .Level(v) => {
+            app.level = louder(app.level, v)
+            app.tell(.Level(v))
+        }
+        .State(st) => {
+            if app.safe { std.Log.info("état : ${state_name(st)}") }
+            app.show_state(c, pilot, st)
+            app.tell(.EngineState { state: st, talking: app.talk.on() })
+            app.refresh_tray()
+        }
+        .Preview(text) => {
+            app.hud.wave.read()
+            if app.talk.on() {
+                if !flash.core.text.trim(text).is_empty() { app.talk.talk.touch() }
+                // Ce qui se fait reste lisible pendant qu'on parle.
+                if pilot.running() { return }
+                app.notice += 1
+            }
+            if app.hud.talk && !text.is_empty() { app.hud.notice = .None }
+            app.hud.preview = text.clone()
+            app.tell(.Preview(move text))
+        }
+        .Opened(name) => {
+            if app.safe { std.Log.info("ouvert : $name") }
+            if app.talk.on() { app.talk.talk.touch() }
+            app.perform(c, pilot, [flash_line(name, "s'ouvre", false)])
+            app.tell(.Opened(move name))
+        }
+        .Acted(what, how) => {
+            if app.safe { std.Log.info("fait : $what : $how") }
+            if app.talk.on() { app.talk.talk.touch() }
+            app.perform(c, pilot, [flash_line(what, how, false)])
+            app.tell(.Acted)
+        }
+        .Asked(request) => {
+            if app.safe { std.Log.info("demandé : « $request »") }
+            if app.talk.on() {
+                let began = c.phrase_began()
+                let around = app.around(c, pilot)
+                let acts = app.talk.asked(request, began, around)
+                app.perform(c, pilot, move acts)
+            }
+            app.tell(.Acted)
+        }
+        .Done(text) => {
+            if app.safe { std.Log.info("fini : « $text »") }
+            if app.talk.on() { app.hud.preview = "" }
+            app.tell(.Done(move text))
+        }
+        // On dicte depuis une autre app : la fenêtre, qui dit aussi l'erreur,
+        // est souvent fermée.
+        .Error(why) => {
+            if app.safe { std.Log.info("erreur : $why") }
+            app.perform(c, pilot, [flash_line("Problème", why, true)])
+            app.tell(.Error(move why))
+        }
+        .ModelMissing => {
+            let around = app.around(c, pilot)
+            let acts = app.talk.close(around)
+            app.perform(c, pilot, move acts)
+            app.open_main()
+            app.tell(.ModelMissing)
+        }
+        .Model => {
+            if app.safe { std.Log.info("modèle chargé") }
+            app.ui.refresh_models()
+            app.collect()
+        }
+    }
+}
+
+priv fn App.on_session(mut app: App, move e: flash.engine.SessionEvent) needs { std.sys.Clock, std.Log } {
+    match move e {
+        .Running(on) => app.tell(.SessionRunning(on)),
+        .Level(v) => {
+            app.level = louder(app.level, v)
+            app.tell(.SessionLevel(v))
+        }
+        .Text(t) => app.tell(.SessionText(move t)),
+        .Diarizing => app.tell(.SessionDiarizing),
+        .Error(why) => app.tell(.SessionError(move why)),
+        .Done { text, path } => {
+            if app.safe { std.Log.info("session finie : ${path ?? ""}") }
+            let name: Option<str> = match path {
+                .Some(p) => std.path.file_name_view_in(std.path.host_flavor(), p).map { move n => n.clone() },
+                .None => .None,
+            }
+            app.tell(.SessionDone { text: move text, name: move name, path: move path })
+        }
+    }
+}
+
+pub fn state_name(st: flash.core.SystemState) -> str {
+    match st {
+        .Idle => "idle",
+        .Recording => "recording",
+        .Transcribing => "transcribing",
+        .Paused => "paused",
+        .Session => "session",
+    }
+}
+
+// ---- Le pilotage ----
+
+pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move e: flash.pilot.PilotEvent)
+    needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
+{
+    if app.safe {
+        match e {
+            .Step(what) => std.Log.info("pilote étape : $what"),
+            .Confirm(what) => std.Log.info("pilote demande : $what"),
+            .Point(x, y) => std.Log.info("pilote pointe : $x,$y"),
+            .Done(said) => std.Log.info("pilote fini : $said"),
+            .Failed(why) => std.Log.info("pilote échec : $why"),
+        }
+    }
+    // Ce texte-là s'adresse aux agents : à la personne, on dit autre chose.
+    let event: flash.pilot.PilotEvent = match move e {
+        .Failed(why) => .Failed(if why == flash.pilot.REFUSED { "D'accord, je n'y touche pas." } else { why }),
+        .Step(what) => .Step(move what),
+        .Confirm(what) => .Confirm(move what),
+        .Point(x, y) => .Point(x, y),
+        .Done(said) => .Done(move said),
+    }
+    let keys = shown_keys(c.settings().hotkey)
+    let around = app.around(c, pilot)
+    let acts = app.talk.on_pilot(event, keys, around)
+    app.perform(c, pilot, move acts)
+}

@@ -1,0 +1,137 @@
+/// Nettoyage du texte transcrit : retire les hallucinations classiques de
+/// Whisper sur le silence/bruit (« Amara.org », « [Musique] », sous-titres…).
+namespace flash.core.postprocess
+
+priv const HALLUCINATIONS: [str; 19] = [
+    "amara.org",
+    "sous-titres",
+    "sous-titrage",
+    "sous-titre st",
+    "subtitles by",
+    "subtitle by",
+    "[musique]",
+    "(musique)",
+    "musique de fin",
+    " musique ",
+    "[applaudissements]",
+    "[rires]",
+    "bruit de porte",
+    "bruit de choc",
+    "merci d'avoir regardé",
+    "merci d'avoir regardé !",
+    "thanks for watching",
+    "please subscribe",
+    "s'abonner",
+]
+
+/// Suppression insensible à la casse. Les positions trouvées dans la version en
+/// minuscules sont ramenées au texte d'origine (« İ » change de longueur).
+priv fn remove_all(text: str, needle: str) -> str {
+    let low: str = ""
+    // Pour chaque octet de `low`, la position d'origine de son caractère.
+    let back: Vec<u64> = []
+    loop (i: u64 = 0) {
+        if i >= text.len() { break }
+        let d = std.text.decode_char(text, i)
+        low.push_char(std.text.lower_char(d.c))
+        while back.len() < low.len() { back.push(i) }
+        continue(i + d.len)
+    }
+    back.push(text.len())
+    let out: str = ""
+    let kept: u64 = 0
+    loop (from: u64 = 0) {
+        let pos: u64 = try { std.text.find_from(low, needle, from)? } catch { std.NotFound { .. } => low.len() }
+        if pos >= low.len() { break }
+        out.push(text[kept..back[pos]])
+        kept = back[pos + needle.len()]
+        continue(pos + needle.len())
+    }
+    out.push(text[kept..text.len()])
+    out
+}
+
+/// Nettoie une transcription : supprime les segments d'hallucination, les
+/// crochets/parenthèses de descriptions sonores, et les espaces multiples.
+pub fn clean(text: str) -> str {
+    let out: str = text.clone()
+    for h in HALLUCINATIONS {
+        if std.text.lower(out).contains(h) { out = remove_all(out, h) }
+    }
+    // Descriptions sonores entre crochets/parenthèses : [Musique], (bruit)…
+    let cleaned: str = ""
+    let depth: i64 = 0
+    let last_keep: u64 = 0
+    for i in 0..out.len() {
+        let b = out.byte(i)
+        if b == '[' || b == '(' {
+            if depth == 0 { cleaned.push(out[last_keep..i]) }
+            depth += 1
+        } else if b == ']' || b == ')' {
+            depth -= 1
+            if depth <= 0 {
+                depth = 0
+                last_keep = i + 1
+            }
+        }
+    }
+    cleaned.push(out[last_keep..out.len()])
+    // Espaces et ponctuation orpheline
+    let final_text = std.text.join(flash.core.text.words(cleaned), " ")
+    let start: u64 = 0
+    while start < final_text.len() {
+        let b = final_text.byte(start)
+        if b != ',' && b != '.' && b != '-' { break }
+        start += 1
+    }
+    let said = flash.core.text.trim(final_text[start..final_text.len()])
+    if only_credit(said) { "" } else { move said }
+}
+
+/// Sur le silence, Whisper écrit « Sous-titrage Société Radio-Canada » : une fois
+/// « Sous-titrage » retiré, il ne reste que la signature. Elle n'est jetée que
+/// seule : dans une phrase, c'est quelqu'un qui en parle.
+priv fn only_credit(text: str) -> bool {
+    let end = text.len()
+    while end > 0 {
+        let b = text.byte(end - 1)
+        if b != '.' && b != ' ' && b != '!' { break }
+        end -= 1
+    }
+    std.text.lower(text[0..end]) == "société radio-canada"
+}
+
+priv fn same(words: Vec<str>, a: u64, b: u64, n: u64) -> bool {
+    for k in 0..n {
+        if words[a + k] != words[b + k] { return false }
+    }
+    true
+}
+
+/// Nettoyage adapté aux PARTIELS de prévisualisation : en plus de `clean`,
+/// casse les répétitions d'hallucination (« on du on du on du test on du »,
+/// « oui oui oui oui »), un mot ou bigramme/trigramme répété 3× de suite est
+/// compressé à une occurrence. Le texte final n'utilise PAS ce filtre (une
+/// vraie répétition parlée peut être légitime).
+pub fn clean_partial(text: str) -> str {
+    let words = flash.core.text.words(clean(text))
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < words.len() {
+        for back in 0..3u64 {
+            let n = 3 - back
+            if i + 3 * n <= words.len() && same(words, i, i + n, n) && same(words, i, i + 2 * n, n) {
+                // 3 occurrences identiques consécutives -> en garder une
+                let j = i + n
+                while j + n <= words.len() && same(words, j, i, n) { j += n }
+                for k in 0..n { out.push(words[i + k].clone()) }
+                i = j
+                break
+            }
+        } else {
+            out.push(words[i].clone())
+            i += 1
+        }
+    }
+    std.text.join(out, " ")
+}

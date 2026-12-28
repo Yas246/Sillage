@@ -1,0 +1,83 @@
+---
+import { SITE } from "../site";
+---
+
+<section id="questions" class="questions pan">
+  <h2>Questions</h2>
+  <div>
+    <details>
+      <summary>Est-ce qu'elle m'écoute tout le temps&nbsp;?</summary>
+      <p>Non. Le micro s'ouvre quand tu appuies sur le raccourci et se ferme quand tu as fini. Ta voix est transcrite sur ton ordinateur.</p>
+    </details>
+    <details>
+      <summary>Mon Mac bloque l'ouverture. Que faire&nbsp;?</summary>
+      <p>
+        Ça arrive la première fois. Dans Réglages Système, ouvre «&nbsp;Confidentialité et sécurité&nbsp;», puis clique sur «&nbsp;Ouvrir quand
+        même&nbsp;».
+      </p>
+    </details>
+    <details>
+      <summary>C'est vraiment gratuit&nbsp;?</summary>
+      <p>
+        Oui, et tu n'as pas de compte à créer. Le code est public, sous licence MIT&nbsp;: <a class="lien" href={SITE.githubUrl}>tu peux le lire</a>.
+      </p>
+    </details>
+    <details>
+      <summary>Et si je veux juste dicter un texte&nbsp;?</summary>
+      <p>
+        Oui, avec un autre raccourci&nbsp;: tu parles, et tes mots s'écrivent dans l'app ouverte.
+      </p>
+    </details>
+  </div>
+</section>
+
+<style>
+  .questions {
+    padding-top: 0;
+    background: var(--blanc);
+  }
+
+  .questions > div {
+    margin-top: clamp(2rem, 4vw, 4rem);
+    border-bottom: 3px solid;
+  }
+
+  details {
+    border-top: 3px solid;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    min-height: 4.5rem;
+    padding: 1.1rem 0;
+    font: 800 clamp(1.35rem, 2.3vw, 2.4rem) / 1.15 var(--titre);
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    flex: none;
+    width: 1.1em;
+    content: "+";
+    font-size: 1.4em;
+    line-height: 0.8;
+    text-align: center;
+  }
+
+  [open] > summary::after {
+    content: "\2212";
+  }
+
+  details p {
+    max-width: 46rem;
+    padding-bottom: 2rem;
+    font-size: clamp(1.125rem, 1.35vw, 1.4rem);
+    line-height: 1.6;
+  }
+</style>

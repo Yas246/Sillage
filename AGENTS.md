@@ -1,0 +1,325 @@
+# ZeDriver, pour qui modifie le code
+
+`blood/` est l'application (Blood), `website/` la page de présentation
+(Astro, site statique, sans React). L'interface et le site parlent français, tutoient,
+et n'utilisent pas de tiret cadratin. `sillage/`, `src/` et `scripts/` sont Sillage,
+l'agent Windows de Yas246 (Rust et Tauri, et son prototype Python).
+
+`blood/` et `website/` viennent de github.com/Yas246/Flash-STT (commit 48a165b), où
+l'app s'appelait Flash STT. Leur histoire y est restée, avec l'app Rust `app/` que
+certaines notes ci-dessous citent.
+
+## Décisions
+
+- **On travaille dans ce dépôt, et l'app s'appelle ZeDriver** (Alade, 2026-12-28) :
+  « On devrait pas travaille sur ce repos. Le repos normal est ceci
+  https://github.com/Yas246/Sillage. Nous allons l'appeler zedriver. » Le nom dit que
+  l'app conduit l'ordinateur de la personne. On n'ajoute plus rien à Flash-STT.
+- **On garde le site actuel et Blood** (Alade, 2026-12-28) : « Keep the current website
+  and blooad usage plz. » La page est la même, au nom et à l'adresse près. L'app reste
+  la version Blood ; Sillage (Rust) est gardé tel quel, sous son nom.
+- **ZeDriver reprend ce que Flash STT avait** (2026-12-28) : au premier lancement, le
+  dossier « Flash STT » (modèles, réglages, historique) devient « ZeDriver »
+  (`Paths.under`). L'identifiant est `com.zecreator.zedriver` : Mac redemande donc le
+  micro et l'accord Accessibilité. Flash STT doit être quitté avant. Les noms internes
+  (`flash.*`, `flash_*`, `FLASHSTT_*`, `flashstt.db`, `flashstt.log`) ne changent pas.
+- **Le but principal est de piloter l'ordinateur à la voix** (2026-12-26), comme
+  Skydive d'OpenAI (openai.com/index/meet-skydive) : on dit ce qu'on veut, l'app
+  le fait dans les apps ouvertes. La dictée est une partie de ce but, pas le but.
+  Devant un choix, ce qui fait avancer le pilotage passe avant.
+- **Le but est de faire mieux que Skydive** (2026-12-27), pas de l'égaler : plus rapide
+  et plus sûr. Cela se mesure (temps par geste, demandes réussies, gestes faits en
+  trop) : on n'écrit nulle part « mieux que Skydive » sans un chiffre à nous.
+- **La page du site doit être simple et comprise par tous ceux qui y arrivent**
+  (2026-12-27) : on y parle à quelqu'un qui ne sait pas ce qu'est un modèle.
+  Une seule idée : la voix est un trait qui sort d'une bouche, écrit la demande,
+  entre dans l'écran et entoure ce que l'app touche. Six parties, un seul bouton,
+  un aplat de couleur par partie. La cursive n'y sert qu'à ce qu'on dit à voix
+  haute ; le reste est en Gabarito et Figtree (2026-12-27).
+- **La démonstration du site ne ment pas** : elle se dit accélérée, et « Refuser »
+  montre un message qui ne part pas. Aucun script.
+- **Le site vend, il ne liste pas les limites** (Alade, 2026-12-27) : « You oversell and
+  you will meet the expectation of the market. » Pas de score d'essai, de prérequis ni de
+  section sur ce qui manque. On dit fort ce que l'app fait ; on n'écrit pas qu'elle fait
+  ce qu'elle ne fait pas : la case Windows dit « La dictée », la case Linux « Bientôt ».
+- **Le site ne parle pas du Mac** (Alade, 2026-12-27) : « we can't mentioned Mac because
+  it's available on all system ». On y dit « ton ordi », « ton ordinateur ». Les systèmes
+  ne sont nommés qu'au téléchargement et dans la réponse sur l'ouverture bloquée.
+- **Rien de technique à faire, tout se clique** (Alade, 2026-12-27) : « They are not an
+  engineer. » Ni commande, ni Terminal, ni nom de modèle, sur le site comme dans
+  l'introduction. Ce qu'il faut installer, l'introduction l'installe.
+- **Le site montre le pilotage, pas la dictée** (2026-12-26). « Ce n'est pas une app
+  de dictée » : l'ouverture, la démonstration et l'image de partage montrent un
+  ordinateur qui obéit. La dictée n'a qu'une réponse dans les questions. Le site est en Astro.
+- **L'app passe en Blood** (2026-12-26), le langage d'Anomaly (blood-lang.org). Le
+  portage est dans `blood/`, un paquet par domaine (`core`, `mac`, `speech`, `engine`,
+  `pilot`, `view`, `app`), compilateur fixé à 0.0.24 dans `workspace.blood`. L'app Rust
+  de `app/` reste la référence du comportement tant que la version Blood n'est pas
+  validée par la personne : mêmes réglages, même historique, mêmes phrases. Blood est
+  encore en pré-alpha : on ne change de compilateur qu'exprès. Le moteur de voix reste
+  transcribe.cpp, et le peu d'Objective-C tient dans `native/`.
+  - Vérifier, depuis `blood/` : `blood check`, `blood test <paquet>`, `blood lint <paquet>`.
+    Le zip : `./bundle.sh`, qui ne laisse jamais de `.app` nu sur le disque.
+  - Essayer le programme entier sans toucher au Mac : `FLASH_SAFE=1` (faux bureau,
+    faux Mac, ni raccourci ni son), `FLASH_SAFE_HEADLESS=1` (aucune fenêtre) et
+    `FLASH_SCRIPT` (`app/script.blood`), toujours avec un `HOME` d'essai.
+  - Restent à voir pour de vrai : micro, collage, raccourcis, icône de la barre,
+    glisser l'app dans Accessibilité, pilotage des vraies apps.
+- **Mac, Windows et Linux** (Alade, 2026-12-27) : « This app should work on Mac, Window
+  and Linux ». Une seule app, la version Blood, pour les trois ; l'app Rust ne sert
+  Windows que jusque-là.
+  - Vérifié ce jour-là : `ui` ouvre des fenêtres sur les trois systèmes, et le code se
+    compile pour Linux et Windows. Il ne s'assemble pas depuis un Mac (il manque leurs
+    outils) : Linux se construit dans Docker, Windows demande une vraie machine.
+  - À refaire par système : `mac/` (micro, raccourcis, collage, frappe, lecture de
+    l'écran), `app/native`, et les bibliothèques de `speech/vendor`.
+  - Le site et le README ne promettent un système que le jour où sa version se
+    télécharge.
+  - Windows passe d'abord (Alade, 2026-12-27 : « We need windows and mac »). Même app :
+    les fonctions `flash_*` de `mac/native`, `app/native` et `engine/native` se réécrivent
+    pour Windows, sous les mêmes noms. Blood 0.0.24 et `llama-server` b12359 existent
+    déjà pour Windows. La machine d'essai est celle que GitHub prête aux projets publics.
+  - Comment l'app Windows est faite (2026-12-27). Le C est dans `blood/mac/native/win/`
+    et dans les fichiers `*_win.c`, sous les mêmes noms que le Mac ; en Blood, on choisit
+    avec `if std.os.windows()`, et toute fonction C doit exister des deux côtés.
+    - Données dans `%APPDATA%\ZeDriver`. L'ancienne app garde `com.flashstt.app` : on
+      n'y touche pas, les deux peuvent être installées.
+    - `ui` ne sait surveiller aucun descripteur sur Windows : tout réveille son fil par
+      un message (`flash_win_wake_ui`), jamais par une attente en boucle.
+    - La voix passe par Vulkan (toutes les cartes graphiques), sinon par le processeur.
+    - `zedriver.exe head …` veille sur `llama-server` et l'emporte avec l'app.
+    - Pour défaire un chemin venu du système, `std.path.…_in(std.path.host_flavor(), p)` :
+      `parent_view` et `file_name_view` ne connaissent que `/`, même sur Windows.
+    - Brancher Claude Code, Codex ou OpenCode ne s'y propose pas (`flash.view.AGENTS`) :
+      Blood n'y ouvre pas la prise dont ils ont besoin. Le modèle du PC, lui, y est.
+    - Il y reste toujours une fenêtre, cachée au besoin. Sans carte graphique, Windows
+      se fige parfois (1 fois sur 180) quand la dernière emporte le dessin : pile dans
+      `d3d10warp`. `blood/gel.ps1`, par `windows-gel.yml`, rejoue ce cas sur huit machines.
+    - Sans carte graphique, la page et la voix se disputent les processeurs : on en laisse
+      un à la page (`flash_speech_threads`). Les petits modèles vont deux fois plus vite
+      fenêtre ouverte (4,3 s à 2,3 s), Turbo allégé perd 8 % (48 s à 52 s pour un fichier).
+    - Un modèle lent sur le PC (`Links.slow` : processeur seul, ou une lecture de plus de
+      2 s) ne fait pas d'aperçu et ne lit qu'après 1,5 s de silence : une lecture commencée
+      met jusqu'à 30 s à s'arrêter, et le vrai texte attendait derrière. Pour comparer
+      deux versions : `windows-duel.yml`, tour à tour sur la même machine.
+      0.4.6 contre 0.4.7, six machines, Turbo allégé : une dictée passe de 87 s à 54 s.
+    - 0.4.5 est la première à essayer sur Windows (2026-12-27) : une version d'essai sur
+      GitHub (`--prerelease`), sans lien sur le site pour l'instant.
+      Sans carte graphique, Turbo allégé met 54 s pour 5,6 s de voix sur 4 processeurs.
+    - Une version à essayer sort de `blood/bundle.ps1`, lancé par `.github/workflows/
+      windows.yml`, qui ouvre aussi l'app et la photographie (`blood/essai.ps1`).
+- **Un accord dit quoi et où** (2026-12-27, version Blood) : « Envoyer » dans « Paul » :
+  « Bonne nuit » ? Le modèle avait écrit à Maman chez Paul, et « Cliquer sur
+  « Envoyer » ? » ne le montrait pas. Un refus arrête la demande, sans autre essai, et
+  un texte déjà dans le champ n'y est pas réécrit.
+- **Rune, pas Tauri** (2026-12-26). L'interface est native, sans webview ni
+  JavaScript. La révision de Rune est fixée dans `app/Cargo.toml`.
+- **Aucun modèle dans le binaire ni dans l'installeur** (2026-12-26). La
+  personne télécharge le sien, pour qu'on puisse en proposer plusieurs. Le
+  premier lancement montre `models::SUGGESTED`, le conseillé en tête.
+- **Le cahier d'écolier** (2026-12-26), aujourd'hui une des trois apparences. Le premier essai, sombre avec une barre
+  latérale et un accent vif, a été refusé : trop vu. Le jour, une page Seyès,
+  la marge rouge et l'encre ; la nuit, l'ardoise et la craie. La voix s'écrit en
+  boucles, puis les mots les remplacent. Pas de lueur, pas de dégradé, pas de
+  cartes empilées. TerpPilot est la référence à dépasser, pas à copier.
+- **Dans Cahier, la cursive est réservée** à ce qui est dicté, à la date et aux titres.
+  Andika sert à tout le reste. Le texte cursif repose toujours sur une ligne
+  (`theme::baseline`, et 2,916 interlignes dans `global.css`).
+- **La bande par-dessus les apps** laisse passer les clics et ne prend jamais
+  le clavier. Elle ne se déplace donc pas à la souris : six places au choix.
+- **Le texte est prêt à l'arrêt** (2026-12-26). `app/src/ahead.rs` transcrit à
+  chaque pause pendant qu'on parle ; l'arrêt ne lit que ce qui manque. Un mot dit
+  après la dernière pause fait toujours tout relire : la vitesse ne coûte jamais
+  un mot. N'ajoute pas d'attente fixe entre l'arrêt et l'insertion.
+- **Une dictée faite d'ordres agit au lieu d'écrire** (2026-12-26).
+  `app/src/command.rs` reconnaît des tournures connues (ouvrir, quitter, cliquer
+  sur un nom, touches, onglets, défilement, son, recherche), seules ou
+  enchaînées ; le moindre reste en fait du texte. Aucun modèle n'interprète
+  l'ordre. Il part après 0,6 s de silence, le temps d'ajouter « et écris… ».
+  « Écris » seul est du texte. Réglage « Piloter à la voix », activé par défaut.
+- **Agir passe par l'accord Accessibilité, pas par des images**
+  (`app/src/platform/screen.rs`) : on lit les noms à l'écran, rien n'est
+  photographié ni envoyé. Un bouton qui envoie, paie ou supprime n'est cliqué que
+  si son nom a été dit en entier. Mac seulement ; Windows ne sait qu'ouvrir.
+- **Une demande, des étapes** (2026-12-26). `app/src/pilot/` : un raccourci à part
+  (voir plus bas), on dit ce qu'on veut, l'app regarde l'écran, fait un geste,
+  regarde encore. Les mains (`Hands`) sont les mêmes pour tous et la tête se
+  choisit : un modèle sur le Mac (par défaut), Claude Code, Codex
+  ou OpenCode.
+- **Sur Mac, le raccourci principal pilote** (2026-12-26) : `Maj+Cmd+Espace`
+  parle au Mac, `Ctrl+Maj+A` dicte. L'introduction apprenait à dicter : « Can you
+  please open telegram? » s'écrivait au lieu d'ouvrir Telegram.
+- **On sait toujours où il en est** : « J'ai compris : … », des points pendant
+  qu'il fait, une coche quand c'est fini, et une phrase quand il n'a pas compris.
+  Rien n'est ignoré en silence.
+- **Le silence est coupé avant de transcrire** (`ahead::voiced`) : le micro
+  étant déjà ouvert, quatre secondes de silence faisaient répondre « ... » à Whisper.
+- **La langue reste fixée au français** : l'anglais y est bien compris, et la
+  détection automatique comprend moins bien les phrases courtes.
+- **On ouvre une conversation, pas une demande** (2026-12-26), comme Skydive.
+  Un appui, puis on parle : chaque pause finit une demande, et ce
+  qui est dit pendant qu'il travaille attend son tour. « Stop » arrête le geste,
+  « c'est tout » ou Échap ferme, et une minute sans rien ferme aussi.
+  Il se souvient des six dernières demandes, le temps de la conversation.
+- **Un petit modèle comprend d'abord, agit ensuite.** « Et à Maman aussi » est
+  réécrit en demande entière (`local::whole`) avant le pilotage : donner tout
+  l'historique au pilote ne réussissait qu'une suite sur trois.
+- **À voix haute, l'accord est « c'est d'accord », pas « oui »** (`pilot/talk.rs`,
+  2026-12-26). Mesuré : Whisper entend « Oui. » pour « hum » et « Louis »,
+  et comprend mal « je confirme ». La
+  phrase doit être exactement un accord, et le micro s'être ouvert après la question.
+  Aucun modèle n'en décide. Pendant le pilotage, aucun ordre direct ne
+  s'exécute : « entrée » passerait à côté du garde-fou.
+- **La 0.4.4 est publiée** (Alade, 2026-12-27 : « yes, publish 0.4.4 and make it the Mac
+  download »). Publier une version : `./bundle.sh`, commit, `gh release create` avec le
+  `.dmg`, puis le lien dans `site.ts` et le README, puis le site. Elle demande macOS 15.
+- **Une phrase n'est pas un ordre tant qu'on ne l'a pas décidé** (2026-12-26).
+  Le micro entend tout. Sans tri, « Non, pas ça » renvoyait le message d'avant.
+  `local::meant` tranche avant tout geste, et dans le doute ne fait rien ; un
+  agent reçoit la même consigne. Pendant qu'il travaille, seuls « ensuite, … », un
+  ordre clair (`local::plainly`) et une opération attendent leur tour ; le reste
+  n'est jamais mis en file, mais la bande dit l'avoir entendu. (2026-12-27 : la
+  calculatrice s'ouvrait, l'opération dite aussitôt était perdue sans un mot.)
+- **On mesure aussi ce qui est fait en trop**, pas seulement ce qui réussit :
+  `does_what_is_asked_and_nothing_else` (`pilot/trial.rs`), 29 cas dans un faux Mac,
+  avec le modèle local ou un vrai agent (`FLASHSTT_EVAL=local|claude|codex`). Toute
+  retouche d'une consigne ou d'un modèle repasse par là.
+- **Du plus sûr au moins sûr** (2026-12-27), pour tout ce qu'on demande au Mac :
+  1. ce qui est certain se fait sans modèle (ordres connus, opérations) ;
+  2. sinon le modèle choisit un geste entier, jamais une touche à la fois : il
+     mettait trois secondes par chiffre et s'y perdait ;
+  3. le code vérifie à l'écran avant de dire « fait », essaie un autre chemin si
+     rien n'a bougé, et sinon dit pourquoi.
+- **Une opération n'a pas besoin de modèle** (`core/sum.blood`, `pilot/pad.blood`,
+  2026-12-27). La calculatrice devant ou nommée : ses boutons, sinon le pavé
+  numérique, puis le résultat relu à l'écran. Ni devant ni nommée : la réponse seule.
+  Les touches d'une calculatrice ne sont jamais proposées une à une au modèle.
+- **Échap de l'app ne passe pas par le clavier du système** (`post_key_in`,
+  2026-12-27) : pendant le pilotage Échap est « stop », et l'app s'arrêtait
+  elle-même en l'appuyant.
+- **On voit sa main** : un curseur à lui va sur ce qu'il touche avant de le
+  toucher. Une réponse longue se pose à droite de l'écran jusqu'à la suite.
+- **Le garde-fou est dans les mains, pas dans la tête** : envoyer, payer,
+  supprimer, ou Entrée hors d'un champ de recherche, attendent l'accord de la
+  personne. « C'est d'accord » ou le raccourci accepte, Échap ou « non » refuse. Ne le déplace
+  jamais dans la consigne d'un modèle : le texte à l'écran peut le tromper.
+- **Le modèle de pilotage est Qwen 3.5 4B** : 9B n'a pas fait mieux et met presque
+  deux fois plus de temps. Il tourne dans `llama-server`, à part, car l'app a déjà
+  un ggml. Il ne choisit que parmi les apps, boutons et champs qui existent, et
+  réfléchit avant d'agir : l'ordre des clés compte.
+- **Sa réponse est tenue par une grammaire** (`local::grammar`, 2026-12-27) : un
+  JSON sur une ligne, réflexion courte. Mesuré : des réponses sans clés vont plus
+  vite mais écrivent à la mauvaise personne, et un JSON sans espace après « : » lui
+  fait couper ses mots de travers. Ne retire ni l'un ni l'autre.
+- **Trier une phrase se fait en deux fois** (`local::meant`, 2026-12-27) : un mot
+  d'abord (`QUICK`), puis, seulement sur un « non », la même question en
+  réfléchissant (`MEANT`). 64 phrases sur 64 bien triées, contre 63 avant. D'un trait
+  seulement, il ignorait 4 vrais ordres ; la consigne `MEANT` sans réflexion agissait 4
+  fois à tort.
+- **`llama-server` est livré dans l'app** (`blood/llama.sh`, `Contents/Helpers`,
+  2026-12-27), sans Homebrew. Sa version est fixée : les mesures valent pour elle.
+- **On n'écrit qu'à la personne nommée** (2026-12-27) : si « Marc » n'est nulle part
+  à l'écran, rien n'est envoyé et l'app dit qu'elle ne le trouve pas. C'est dans le
+  code (`local::recipient`), car un petit modèle choisit sinon la personne d'à côté.
+- **Reprendre la souris arrête tout** (2026-12-27), comme Skydive. Et « Non,
+  plutôt… », « Finalement… » corrigent la demande en cours (`Said.Rather`) ;
+  « Non, pas ça » tout seul ne fait toujours rien.
+- **On n'attend pas un temps fixe après un geste** (2026-12-27) : on relit l'écran
+  jusqu'à ce qu'il ait changé et ne bouge plus (`calm_screen`), 900 ms au plus.
+- **Un agent se branche par `zedriver mcp`** (`pilot/bridge.rs`). Fermé par
+  défaut (« Laisser un agent piloter »). Lancé par l'app, l'agent n'a que nos
+  outils. Avec lui, le texte à l'écran quitte le Mac : les Réglages le disent.
+- **L'apparence se choisit** (2026-12-26). Le cahier ne plaira pas à tout le
+  monde : l'introduction demande « quelle apparence ? », juste après « Commencer ». La
+  structure des pages est la même partout, professionnelle ; une apparence ne
+  change que les écritures, les couleurs, les surfaces et le dessin de la voix. `theme::Style` : Cahier (par défaut,
+  en premier), Net, Contraste.
+- **Pas de gros boutons** (2026-12-26). Le bouton principal fait 32 points de
+  haut, comme les autres commandes : c'est sa couleur qui le distingue.
+- **Net ressemble à Hex** (2026-12-26, github.com/anomalyco/hex) : fond profond,
+  page en panneau posé dessus, cartes grises, titres de partie effacés, bouton
+  principal noir ou blanc, la couleur pour les petits signaux seulement. La bande
+  y est toujours sombre et la voix y est un champ de points. En bas de la
+  navigation, sa signature : filet, version, « Quitter », « Fait avec Rune ».
+- **Un clic apporte tout** (2026-12-27) : « Commencer », sur la première page, télécharge
+  la voix puis le modèle qui agit (3,3 Go), pendant qu'on règle le reste. Avant, le second
+  se cherchait dans les Réglages. La dernière page ne dit « C'est à toi » que si l'app
+  peut agir ; fermée avant, la page Dictée garde « Terminer l'installation ».
+- **L'introduction avance par des actes** (2026-12-26) : installation, apparence, micro,
+  raccourci, autorisation, premier ordre, démarrage. Une étape finit quand
+  la chose est vraiment faite, pas quand on clique « suivant ». Réglages > Aide et
+  données permet de la revoir.
+- **La fin de l'introduction ne bouge pas** (2026-12-26). À partir de la première
+  phrase, une page neuve : la phrase et les boutons gardent leur place, une étape
+  remplace l'autre sans fondu. Pendant un essai, le micro s'arrête quand la
+  personne se tait (20 s au plus) et quand elle quitte l'étape ; la bande
+  flottante reste cachée.
+- **La version est 0.3.1** (2026-12-26), dans l'app comme sur le site. Elle
+  remplace 4.0.0 ; l'ancienne app Tauri portait 3.1.0.
+  La copie installée pour essayer porte son propre numéro : sous le même numéro que la version
+  publiée, on ne savait pas laquelle on avait devant soi. Change le numéro à chaque
+  version donnée à essayer.
+- **Sur Mac, jamais Ctrl + Espace** (2026-12-26) : inutilisable là-bas. Le
+  raccourci livré y est Maj + Cmd + Espace, et Ctrl + Maj + S pour les sessions.
+  Windows garde Ctrl + Espace.
+- **Le raccourci n'est jamais muet** (2026-12-26). L'introduction ne le retient que
+  si on la regarde ; fermée ou derrière une autre app, il dicte pour de vrai. S'il
+  ne peut pas encore servir, la bande dit pourquoi.
+- **L'accord Accessibilité se donne en glissant l'app** (2026-12-26), comme dans
+  Hex. « Autoriser » ouvre la liste du Mac ; une bande avec ZeDriver à glisser
+  suit la fenêtre Réglages Système et part quand elle se ferme ou que l'accord
+  est donné (`app/src/ui/guide.rs`). Dès macOS 27.3, la liste refuse ce geste :
+  l'app fait alors la demande habituelle.
+- **Le démarrage avec la machine se demande** (2026-12-26), à la fin de
+  l'introduction, il ne s'impose pas. Lancée par le système, l'app attend dans la
+  barre des menus sans fenêtre ; ouverte à la main, elle montre sa fenêtre.
+- **Un modèle de voix n'apparaît qu'une fois** (2026-12-26). La page Modèles ne
+  répète pas l'actif au-dessus du tableau, et le modèle de pilotage ou celui des
+  intervenants ne sont jamais proposés pour dicter (`models::writes_voice`).
+- **Rien ne part sur internet sans qu'on le demande** : la page Modèles
+  n'interroge Hugging Face qu'au clic sur « Chercher ».
+- **Les données de la v3 sont reprises** : même dossier, mêmes formats.
+- **Sur Mac, aucun dossier ne finit en `.app`** (2026-12-26). Les données étaient
+  dans `com.flashstt.app` : macOS y voyait une application, et la personne voyait
+  deux Flash STT. Le dossier s'appelle « ZeDriver », renommé au premier lancement.
+- **Un micro refusé se dit** (2026-12-27) : quand l'accord manque, macOS n'échoue pas,
+  il livre du silence. `AudioCapture.start` lit l'accord et refuse avec
+  `core.MIC_REFUSED` ; l'introduction le nomme et ouvre la bonne liste. Ne jamais
+  répondre « Je n'entends rien » à un refus.
+- **`Ui.listens()` dit seul si un micro se dessine** (2026-12-27) : l'app tenait son
+  propre état, l'introduction ouvrait le micro sans faire battre la page, et
+  personne ne passait l'étape « Micro ». Le scénario `intro begin`, `intro look`,
+  `intro listen`, `say f.wav`, `intro step` doit finir à `Step.Key` : à rejouer
+  sur l'app empaquetée après toute retouche du micro ou de l'introduction.
+- **Sessions sur Mac** : micro seulement, le son de l'ordinateur n'est pas capté.
+
+## Vérifier
+
+Une seule app installée sur le Mac : `/Applications/ZeDriver.app`. Une copie
+d'essai prend les mêmes raccourcis et a le même accord Accessibilité : elle clique
+pour de vrai. N'y dis que des demandes sans effet (« ouvre la calculatrice »), et
+ferme-la aussitôt.
+
+`FLASHSTT_PILOT_MODEL=….gguf cargo test --lib a_local_model -- --nocapture` donne
+dix demandes au modèle dans un faux Mac ; il en faut huit. À relancer après toute
+retouche de la consigne, des gestes ou du modèle.
+
+`cargo test --lib` rend chaque scène en trois apparences, trois tailles et deux thèmes. Après une
+retouche visuelle, regarde vraiment l'écran (`--snap`, voir le README) en clair,
+en sombre et en 680 x 520.
+
+`website/src/site.ts` porte les liens des fichiers réellement servis : à changer au
+moment où l'installeur change, pas avant. Le site n'a plus de
+captures : tout y est dessiné. Les icônes se refont avec `node icons.mjs`. Avant de
+pousser le site : `npm run lint`, `npm run typecheck`, `npm run build` dans `website/`.
+
+## Déployer le site
+
+L'adresse officielle est https://zedriver.zecreator.com (choix d'Alade, 28 décembre
+2026) : c'est la seule à donner, à partager et à écrire dans l'app, le README et le site.
+Elle se déploie avec `npm run deploy` dans `website/`. L'ancienne, flashstt.zecreator.com,
+est supprimée.
+
+Le bouton Windows du site donne encore l'installeur de Flash STT (la dictée). Il vit
+dans le R2 de flash-stt.bigwabi01.workers.dev, le compte de Yas246 : cette copie doit
+rester en ligne tant que le bouton y mène (`DOWNLOADS_FROM` dans `wrangler.jsonc`).

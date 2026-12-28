@@ -1,0 +1,27 @@
+namespace flash.core.logging
+
+test "lines_are_kept_up_to_the_chosen_level" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        provide { File("logs/flashstt.log", "tmp.log", .Warn) } {
+            std.Log.info("tu")
+            std.Log.warn("gardé")
+            set_level(.Info)
+            std.Log.info("maintenant")
+            set_level(.Off)
+            std.Log.error("éteint")
+        }
+        let kept = tail("logs/flashstt.log", 10)
+        assert kept.len() == 2
+        assert kept[0].ends_with("] [WARN] gardé")
+        assert kept[1].ends_with("] [INFO] maintenant")
+        assert tail("logs/flashstt.log", 1).len() == 1
+        assert tail("absent.log", 5).is_empty()
+    }
+}
+
+test "settings_values_and_line_format" {
+    assert LevelFilter.from_setting("off") == .Off
+    assert LevelFilter.from_setting("debug") == .Debug
+    assert LevelFilter.from_setting("n'importe") == .Info
+    assert line(3_723, .Error, "x") == "[01:02:03] [ERROR] x\n"
+}

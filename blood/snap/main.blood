@@ -1,0 +1,123 @@
+/// snap --scene S [--look L] [--theme T] [--accent A] [--size WxH] [--fonts DIR]
+///      --headless-render out.png --frames 3
+///
+/// `--headless-render` est lu par l'hôte de `ui` lui-même : sans lui une vraie
+/// fenêtre s'ouvrirait, alors on refuse de démarrer.
+namespace flash.snap
+
+struct Args {
+    scene: str = "home"
+    look: str = "cahier"
+    theme: str = "dark"
+    accent: str = "blue"
+    w: f32 = 1040.0
+    h: f32 = 720.0
+    fonts: str = "app/assets/fonts"
+    png: str = ""
+}
+
+fn args(list: Vec<str>) -> Args {
+    let a = Args {}
+    let i = 0u64
+    while i + 1u64 < list.len() {
+        let value = list[i + 1u64].clone()
+        match list[i] {
+            "--scene" => a.scene = move value
+            "--look" => a.look = move value
+            "--theme" => a.theme = move value
+            "--accent" => a.accent = move value
+            "--fonts" => a.fonts = move value
+            "--headless-render" => a.png = move value
+            "--size" => {
+                let (w, h): (f32, f32) = size(value, a.w, a.h)
+                a.w = w
+                a.h = h
+            }
+            _ => {}
+        }
+        i += 1u64
+    }
+    a
+}
+
+/// « 1040x720 ».
+fn size(s: str, w: f32, h: f32) -> (f32, f32) {
+    let first: u64 = 0u64
+    let second: u64 = 0u64
+    let after = false
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 120u8 {
+            after = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_u64()
+            if after { second = second * 10u64 + d } else { first = first * 10u64 + d }
+        }
+    }
+    if first == 0u64 || second == 0u64 { return (w, h) }
+    (first.to_f32(), second.to_f32())
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } {
+        let a = args(std.os.args())
+        if a.png.len() == 0u64 {
+            std.sys.Stdio.eprintln("usage : snap --scene S --look L --theme T --size WxH --headless-render out.png --frames 3")
+            return 2u8
+        }
+        if flash.view.samples.scene(a.scene, a.look, a.theme, a.accent) is .Some(state) {
+            render(move state, a.fonts, a.w, a.h)
+            return 0u8
+        }
+        // Toute la planche de la bande, un état sous l'autre.
+        if a.scene == "bande" {
+            board(a.look, a.theme, a.fonts, a.w, a.h)
+            return 0u8
+        }
+        std.sys.Stdio.eprintln("scène inconnue : ${a.scene}")
+        2u8
+    }
+}
+
+fn render(move state: flash.view.Ui, dir: str, w: f32, h: f32) needs { ui.WindowHost } {
+    let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
+    defer r.close()
+    for f in flash.view.theme.fonts() {
+        let from = if f.local { "view/fonts".clone() } else { dir.clone() }
+        r.font(f.face, "$from/${f.file}")
+    }
+    let s = state
+    let featured = false
+    while r.next(mut s, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, h) },
+        { _w, s, mut v => flash.view.shell.view(mut v, s) },
+        { mut s, move m, mut _c => { let _ = flash.view.update(mut s, move m) } }) {
+        if !featured {
+            featured = true
+            // Les chiffres de même largeur ne se règlent que fenêtre ouverte.
+            let _ = r.with_window(ui.app.MAIN) { mut sh =>
+                for f in flash.view.theme.fonts() {
+                    if f.features.len() > 0u64 { let _ = sh.font_features(f.face, f.features) }
+                }
+            }
+        }
+    }
+}
+
+fn board(look: str, theme: str, dir: str, w: f32, h: f32) needs { ui.WindowHost } {
+    let style: flash.view.theme.Style = match look {
+        "net" => .Net,
+        "contraste" => .Contraste,
+        _ => .Cahier,
+    }
+    let state = 0u64
+    let dark = theme == "dark"
+    let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
+    defer r.close()
+    for f in flash.view.theme.fonts() {
+        let from = if f.local { "view/fonts".clone() } else { dir.clone() }
+        r.font(f.face, "$from/${f.file}")
+    }
+    while r.next(mut state, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, h) },
+        { _w, _s, mut v => flash.view.overlay.board.view(mut v, style, dark, .Talk) },
+        { mut _s, move _m, mut _c => {} }) {}
+}

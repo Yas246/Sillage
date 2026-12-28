@@ -1,0 +1,10 @@
+/// L'interface : un état, une vue par page, aucune logique métier.
+Package {
+    name: "flash.view"
+    deps: [
+        Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "motion", source: .Blood }
+    ]
+}

@@ -1,0 +1,541 @@
+namespace flash.engine
+
+priv fn says(text: str) -> Factory { Factory.Fake(FakeVoice { says: text.clone() }) }
+
+priv fn quick() -> flash.core.Settings { flash.core.Settings { insert_delay_ms: 0, auto_unload_minutes: 0 } }
+
+priv fn log_at(dir: str) -> str { std.path.join(dir, "logs/flashstt.log") }
+
+test "the_old_data_folder_is_renamed_with_everything_in_it" {
+    provide { std.sys.Host } {
+        let base = std.r#test.TempDir.with_prefix("flash-dossier-")?
+        defer std.r#test.TempDir.close_quiet(move base)
+        let old = std.path.join(base.path(), OLDEST)
+        let new = std.path.join(base.path(), FOLDER)
+        std.sys.Fs.make_dir_all(std.path.join(old, "models"))?
+        std.sys.write_text(std.path.join(old, "models/a.bin"), "voix")?
+        assert moved(old, new) == new
+        assert std.sys.Fs.read_text(std.path.join(new, "models/a.bin"))? == "voix"
+        assert !std.sys.Fs.exists(old)?
+        // Déjà renommé : rien ne bouge.
+        assert moved(old, new) == new
+        assert Paths.under(base.path(), true).root == new
+        assert !FOLDER.ends_with(".app")
+    }
+}
+
+test "what_flash_stt_kept_is_taken_over_by_zedriver" {
+    provide { std.sys.Host } {
+        for mac in [true, false] {
+            let base = std.r#test.TempDir.with_prefix("flash-reprise-")?
+            defer std.r#test.TempDir.close_quiet(move base)
+            let former = std.path.join(base.path(), FORMER)
+            let oldest = std.path.join(base.path(), OLDEST)
+            std.sys.Fs.make_dir_all(std.path.join(former, "models"))?
+            std.sys.Fs.make_dir_all(oldest)?
+            std.sys.write_text(std.path.join(former, "models/a.bin"), "voix")?
+            let root = Paths.under(base.path(), mac).root
+            assert root == std.path.join(base.path(), FOLDER)
+            assert std.sys.Fs.read_text(std.path.join(root, "models/a.bin"))? == "voix"
+            assert !std.sys.Fs.exists(former)?
+            // Le plus ancien n'est jamais préféré, ni touché.
+            assert std.sys.Fs.exists(oldest)?
+        }
+    }
+}
+
+test "on_windows_the_old_rust_app_keeps_its_folder" {
+    provide { std.sys.Host } {
+        let base = std.r#test.TempDir.with_prefix("flash-rust-")?
+        defer std.r#test.TempDir.close_quiet(move base)
+        let oldest = std.path.join(base.path(), OLDEST)
+        std.sys.Fs.make_dir_all(oldest)?
+        assert Paths.under(base.path(), false).root == std.path.join(base.path(), FOLDER)
+        assert std.sys.Fs.exists(oldest)?
+    }
+}
+
+@timeout(ms: 60000)
+test "a dictation goes from the key to the text field" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), says(""), Trial {}, quick())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert press(c, mut seen)
+                speak(c, tone(16000).view_of())
+                // Le descripteur de réveil est lisible dès qu'un événement attend.
+                assert c.wake_fd() >= 0i32 && c.links.wake.wait(1000u32)
+                c.drain_wake()
+                c.stop()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                let text = done_of(seen.view_of()) ?? ""
+                assert text.starts_with("ECHO ")
+                assert written() == [text.clone()]
+                assert c.state() == .Idle
+                assert seen.contains(AppEvent.Escape(true)) && seen.contains(AppEvent.Escape(false))
+                assert seen.contains(AppEvent.Engine(EngineEvent.State(.Transcribing)))
+                let history = past(c)
+                assert history.len() == 1 && history[0].text == text
+                // Deux dictées de suite, et le bouton à bascule.
+                c.toggle_recording()
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                speak(c, tone(8000).view_of())
+                c.toggle_recording()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert written().len() == 2
+                // Réinsérer depuis l'historique.
+                c.reinsert("déjà dit")
+                c.stop()
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+                assert written().len() == 3
+                assert count_of("son Start") == 2 && count_of("son Stop") == 2 && count_of("son Done") == 2
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "silence stops the vad mode, never the manual mode" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.record_mode = .Vad
+            settings.silence_duration_ms = 400
+            let c = app(tmp.path(), says("bonjour"), Trial {}, move settings)?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert press(c, mut seen)
+                assert !c.just_obeyed()
+                // Silence seul : rien ne se ferme tant que personne n'a parlé.
+                speak(c, quiet_for(700).view_of())
+                assert c.state() == .Recording
+                speak(c, tone(8000).view_of())
+                speak(c, quiet_for(700).view_of())
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert written() == ["bonjour"]
+                assert c.just_obeyed()
+                let manual = c.settings()
+                manual.record_mode = .Manual
+                save(c, manual)
+                assert press(c, mut seen)
+                speak(c, tone(8000).view_of())
+                speak(c, quiet_for(900).view_of())
+                assert c.state() == .Recording
+                c.cancel_recording()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert written().len() == 1 // "annulé : rien n'est écrit"
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "escape cancels even during transcription" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), Factory.Fake(FakeVoice { says: "trop tard", delay_ms: 5000 }), Trial {}, quick())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert press(c, mut seen)
+                speak(c, tone(16000).view_of())
+                c.stop()
+                assert until(c, mut seen, { e => is_state(e, .Transcribing) })
+                // Pendant la lecture, un nouvel appui est refusé à voix haute.
+                c.start()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Occupé (Transcribing)")) })
+                let before = std.perf.now_ns()
+                c.escape()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert done_of(seen.view_of()) == .Some("")
+                assert std.perf.now_ns() - before < 1_000_000_000
+                assert written().is_empty()
+                assert c.state() == .Idle
+                // La suivante repart : la lecture abandonnée ne traîne pas.
+                assert press(c, mut seen)
+                speak(c, tone(1600).view_of())
+                let again = std.perf.now_ns()
+                c.escape()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert std.perf.now_ns() - again < 1_000_000_000
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "the recording cap stops and transcribes" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.max_recording_s = 1
+            let c = app(tmp.path(), says("bonjour"), Trial {}, move settings)?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert press(c, mut seen)
+                let before = std.perf.now_ns()
+                speak(c, tone(8000).view_of())
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                let ms = (std.perf.now_ns() - before) / 1_000_000
+                assert ms >= 900 && ms < 1600
+                assert written() == ["bonjour"]
+                // Ce n'est pas un arrêt « sans appui ».
+                assert !c.just_obeyed()
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "push to talk: released while the mic was opening" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.record_mode = .PushToTalk
+            let c = app(tmp.path(), says("bonjour"), Trial {}, move settings)?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                // Appui puis relâché aussitôt : les deux sont traités dans l'ordre.
+                c.start()
+                c.stop()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Aucun audio capturé")) })
+                assert c.state() == .Idle
+                // Échap est rendu aux autres apps, même quand rien n'a été capté.
+                assert seen.contains(AppEvent.Escape(true))
+                assert until(c, mut seen, { e => e == AppEvent.Escape(false) }) || seen.contains(AppEvent.Escape(false))
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "an order stops the dictation by itself" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), says("Ouvre Notes."), Trial {}, quick())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.warm_start()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
+                assert press(c, mut seen)
+                speak(c, tone(8000).view_of())
+                speak(c, quiet_for(1200).view_of())
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Opened("Notes")) })
+                assert written().is_empty()
+                assert count_of("ordres 1") == 1
+                assert c.just_obeyed()
+                assert seen.contains(AppEvent.Engine(EngineEvent.Preview("Ouvre Notes.")))
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "the model unloads after idle minutes and comes back" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.auto_unload_minutes = 2
+            let trial = Trial { tuning: Tuning { unload_check_ms: 30, minute_ms: 150 } }
+            let c = app(tmp.path(), says("bonjour"), move trial, move settings)?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.warm_start()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
+                let before = std.perf.now_ns()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
+                assert std.perf.now_ns() - before >= 250_000_000
+                assert press(c, mut seen)
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
+                speak(c, tone(8000).view_of())
+                // Jamais pendant une dictée.
+                speak(c, tone(8000).view_of())
+                c.stop()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert written() == ["bonjour"]
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "pause refuses dictations, a missing model and a dead mic speak up" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), says("bonjour"), Trial { mic: .Broken("Aucun micro détecté") }, quick())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.toggle_pause()
+                assert until(c, mut seen, { e => is_state(e, .Paused) })
+                c.start()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Occupé (Paused)")) })
+                c.session_toggle()
+                assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Error("ZeDriver est en pause.")) })
+                c.toggle_pause()
+                assert until(c, mut seen, { e => is_state(e, .Idle) })
+                c.listen()
+                assert until(c, mut seen, { e => e == AppEvent.ListenFailed })
+                assert seen.contains(AppEvent.Engine(EngineEvent.Error("Aucun micro détecté")))
+                c.session_toggle()
+                assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Error("Aucun micro détecté")) })
+                c.start_probe()
+                assert until(c, mut seen, { e => e == AppEvent.ProbeFailed("Aucun micro détecté") })
+                c.report("de l'interface")
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("de l'interface")) })
+                let absent = c.settings()
+                absent.model_name = "absent.bin"
+                save(c, absent)
+                assert !c.model_ready()
+                c.start()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.ModelMissing) })
+                c.session_toggle()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.ModelMissing) })
+                assert c.state() == .Idle
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "a conversation asks instead of writing" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.silence_duration_ms = 3000
+            let c = app(tmp.path(), says("appuie sur entrée"), Trial {}, move settings)?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.set_piloted(true)
+                let asked = std.perf.now_ns()
+                c.listen()
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                speak(c, tone(8000).view_of())
+                // Le tour se clôt à 1,1 s de silence, pas aux 3 s des réglages.
+                speak(c, quiet_for(1400).view_of())
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Asked("appuie sur entrée")) })
+                // L'ouverture du micro : après la demande, avant la parole finie.
+                assert c.phrase_began() >= asked && c.phrase_began() < asked + 500_000_000
+                assert written().is_empty()
+                assert count_of("son Start") == 0 && count_of("son Stop") == 0
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "a session is transcribed, saved and labelled by speaker" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.session_diarize = true
+            let c = app(tmp.path(), says("bonjour à tous"), Trial {}, move settings)?
+            write_bytes(std.path.join(c.paths.models(), flash.core.diarize.FILE), [1u8])
+            assert c.diarize_installed()
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.session_toggle()
+                assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Running(true)) })
+                assert c.session_running() && c.state() == .Session
+                c.start()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error("Occupé (Session)")) })
+                // Plus de 30 s d'un coup : la première tranche part sans attendre l'arrêt.
+                pour(c, 62)
+                assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Text("bonjour à tous")) })
+                speak(c, tone(8000).view_of())
+                c.session_toggle()
+                assert until(c, mut seen, { e => e is .Session(.Done { .. }) })
+                assert seen.contains(AppEvent.Session(SessionEvent.Diarizing))
+                assert seen.contains(AppEvent.Session(SessionEvent.Running(false)))
+                assert seen.contains(AppEvent.Session(SessionEvent.Text("bonjour à tous bonjour à tous")))
+                assert c.state() == .Idle && !c.session_running()
+                let listed = try c.sessions()
+                let sessions = listed.unwrap_or([])
+                assert sessions.len() == 1 && sessions[0].speakers == 1
+                let read = try c.read_session(sessions[0].name)
+                assert read.unwrap_or("").contains("Intervenant 1 : bonjour à tous")
+                let path = try c.session_path(sessions[0].name)
+                assert path.unwrap_or("").ends_with(".txt")
+                assert written().is_empty() // "une session ne tape jamais"
+                let refused = try c.session_path("../settings.json")
+                assert refused is .Err(_)
+                let gone = try c.session_path("session-1999-01-01_00-00-00.txt")
+                assert gone is .Err(_)
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "files are transcribed without writing anywhere" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let settings = quick()
+            settings.data_collection = true
+            let c = app(tmp.path(), says(""), Trial {}, move settings)?
+            let wav = std.path.join(tmp.path(), "mot.wav")
+            write_bytes(wav, flash.mac.audio.pcm16_wav(tone(16000).view_of(), 16000u32))
+            let none = std.path.join(tmp.path(), "vide.wav")
+            write_bytes(none, flash.mac.audio.pcm16_wav([], 16000u32))
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.transcribe_file(wav)
+                assert until(c, mut seen, { e => e == AppEvent.File { name: "mot.wav", result: .Ok("ECHO 16000 echantillons") } })
+                assert written().is_empty() && past(c).is_empty()
+                c.transcribe_file(none)
+                assert until(c, mut seen, { e => e is .File { result: .Err(_), .. } })
+                c.transcribe_file(std.path.join(tmp.path(), "absent.wav"))
+                assert until(c, mut seen, { e => e is .File { result: .Err(_), .. } })
+                // La collecte suit une dictée, pas un fichier.
+                assert c.collect_stats().count == 0
+                assert press(c, mut seen)
+                speak(c, tone(8000).view_of())
+                c.stop()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                let dest = std.path.join(tmp.path(), "export.zip")
+                c.collect_export(dest)
+                assert until(c, mut seen, { e => e == AppEvent.Exported(.Ok(1)) })
+                assert c.collect_stats().count == 1
+                let cleared = try c.collect_clear()
+                assert cleared is .Ok(_) && c.collect_stats().count == 0
+                let emptied = try c.history_clear()
+                assert emptied is .Ok(_) && past(c).is_empty()
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+                assert !c.log_tail(5).is_empty() || c.settings().log_level == "off"
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "a Nemotron ONNX folder is refused in French, never a crash" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let folder = std.path.join(tmp.path(), "models/nemotron-onnx")
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.write_text(std.path.join(folder, "encoder.onnx"), "x")?
+            let models = Factory.Models(Shelf.new(std.path.join(tmp.path(), "models"), ""))
+            let c = app(tmp.path(), move models, Trial {}, quick())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                let set = try c.set_model("nemotron-onnx")
+                assert set is .Ok(_)
+                let why = "Modèle illisible : $NEMOTRON_UNSUPPORTED"
+                assert until(c, mut seen, { e => e is .Engine(.Error(_)) })
+                assert seen.contains(AppEvent.Engine(EngineEvent.Error(why)))
+                assert seen.any({ e => e is .Settings(_) })
+                assert press(c, mut seen)
+                speak(c, tone(8000).view_of())
+                c.stop()
+                assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(NEMOTRON_UNSUPPORTED)) })
+                assert c.state() == .Idle
+                let writer = try c.set_model(flash.core.diarize.FILE)
+                assert writer is .Err(_)
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "the microphone test sends levels" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_app_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log_at(tmp.path()), log_at(tmp.path()), .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), says(""), Trial {}, quick())?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                c.start_probe()
+                speak(c, tone(8000).view_of())
+                assert until(c, mut seen, { e => e is .Probe(_) })
+                c.stop_probe()
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}

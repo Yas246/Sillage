@@ -1,0 +1,271 @@
+/// Catalogue de modèles (Hugging Face).
+///
+/// Le catalogue embarqué liste les modèles du repo officiel whisper.cpp ;
+/// les URL pointent vers Hugging Face (resolve/main). Le transfert lui-même est
+/// dans le paquet `mac` : ici les adresses, les réponses de l'API et les
+/// fichiers déjà là.
+namespace flash.core.models
+
+/// Aucun modèle n'est livré avec l'app : la personne choisit le sien au premier
+/// lancement. Ceux-ci sont proposés d'abord, le conseillé en tête.
+pub const SUGGESTED: [str; 4] = [
+    "ggml-large-v3-turbo-q5_0.bin",
+    "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
+    "ggml-small.bin",
+    "ggml-tiny.bin",
+]
+
+priv struct Card {
+    name: str
+    description: str
+    size_mb: u64
+}
+
+priv fn whisper(id: str, card: Card) -> flash.core.ModelInfo {
+    flash.core.ModelInfo { id: id.clone(), repo: "ggerganov/whisper.cpp", name: card.name.clone(), description: card.description.clone(), size_mb: card.size_mb, kind: "whisper" }
+}
+
+/// Un GGUF transcribe.cpp de handy-computer.
+priv fn gguf(model: str, card: Card) -> flash.core.ModelInfo {
+    flash.core.ModelInfo { id: "$model-Q8_0.gguf", repo: "handy-computer/$model-gguf", name: card.name.clone(), description: card.description.clone(), size_mb: card.size_mb, kind: "gguf" }
+}
+
+/// Ordre = ordre d'affichage dans « Recommandés » : les meilleurs d'abord.
+pub fn catalog() -> Vec<flash.core.ModelInfo> {
+    let v: Vec<flash.core.ModelInfo> = []
+    v.push(gguf("nemotron-3.5-asr-streaming-0.6b", .{ name: "Nemotron 3.5", description: "Le plus rapide : il écrit pendant que tu parles. 40 langues.", size_mb: 717 }))
+    v.push(whisper("ggml-large-v3-turbo-q5_0.bin", .{ name: "Whisper Turbo allégé", description: "Le meilleur choix pour dicter : aussi précis que Turbo, plus rapide, 1 Go de mémoire en moins.", size_mb: 574 }))
+    v.push(whisper("ggml-small.bin", .{ name: "Whisper Small", description: "Très bon en français, rapide même sans carte graphique. Le léger de référence.", size_mb: 466 }))
+    v.push(whisper("ggml-large-v3-turbo.bin", .{ name: "Whisper Turbo", description: "Qualité presque maximale, 8 fois plus rapide que Large. Carte graphique conseillée.", size_mb: 809 }))
+    v.push(whisper("ggml-large-v3.bin", .{ name: "Whisper Large", description: "La meilleure qualité Whisper. Lourd : carte graphique fortement conseillée.", size_mb: 3100 }))
+    v.push(whisper("ggml-medium.bin", .{ name: "Whisper Medium", description: "Meilleur que Small, plus lent. Pour quand le temps ne presse pas.", size_mb: 1533 }))
+    v.push(whisper("ggml-base.bin", .{ name: "Whisper Base", description: "Rapide, qualité correcte pour un usage simple. Pour un ordinateur modeste.", size_mb: 145 }))
+    v.push(whisper("ggml-tiny.bin", .{ name: "Whisper Tiny", description: "Ultra rapide, qualité basique. Pour essayer l'app en une minute.", size_mb: 78 }))
+    // Nemotron ONNX retiré du catalogue (décision 06-11) : le GGUF couvre l'usage.
+    // GGUF transcribe.cpp, détecte aussi le cache HF partagé (Handy, etc.).
+    v.push(gguf("parakeet-unified-en-0.6b", .{ name: "Parakeet", description: "Anglais seulement. Très rapide, même sans carte graphique.", size_mb: 731 }))
+    v
+}
+
+/// Le modèle qui réfléchit au pilotage. Il est ici, et pas dans
+/// `pilot::local`, parce que le reste de l'app doit le reconnaître partout.
+pub const PILOT_FILE: str = "Qwen3.5-4B-Q4_K_M.gguf"
+
+/// Ce fichier met-il la voix en texte ? Le dossier contient aussi le modèle de
+/// pilotage et celui des intervenants, qui ne doivent jamais être proposés
+/// pour dicter.
+pub fn writes_voice(id: str) -> bool {
+    id != PILOT_FILE && id != flash.core.diarize.FILE
+}
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn home_dir() -> Option<str> needs { std.sys.Env } {
+    match std.sys.Env.var("USERPROFILE") {
+        .Some(h) => .Some(h.clone()),
+        .None => std.sys.Env.var("HOME"),
+    }
+}
+
+/// Cherche `<hf_cache>/models--<org>--<name>/snapshots/*/<file>` pour un
+/// identifiant de fichier GGUF handy-computer (ex. nemotron-...-Q8_0.gguf).
+pub fn hf_cache_model(file_id: str) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    if !file_id.ends_with(".gguf") { return .None }
+    // On scanne les repos handy-computer du cache pour ce nom de fichier.
+    let .Some(home) = home_dir() else { return .None }
+    let hub = std.path.join(home, ".cache/huggingface/hub")
+    let entries = try { std.sys.Fs.list(hub)? } catch { std.sys.IoError { .. } => return .None }
+    for e in entries {
+        if !e.name.starts_with("models--handy-computer--") { continue }
+        let snapshots = std.path.join(std.path.join(hub, e.name), "snapshots")
+        let snaps = try { std.sys.Fs.list(snapshots)? } catch { std.sys.IoError { .. } => continue }
+        for snap in snaps {
+            let candidate = std.path.join(std.path.join(snapshots, snap.name), file_id)
+            if there(candidate) { return .Some(candidate) }
+        }
+    }
+    .None
+}
+
+pub fn is_installed(models_dir: str, id: str) -> bool needs { std.sys.Fs, std.sys.Env } {
+    there(std.path.join(models_dir, id)) || hf_cache_model(id).is_some()
+}
+
+/// Résout un modèle : dossier `models/` d'abord, puis le cache Hugging Face
+/// partagé (un GGUF téléchargé par une autre app, ex. Handy, est détecté
+/// automatiquement, sans copie).
+pub fn resolve_model(models_dir: str, id: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let local = std.path.join(models_dir, id)
+    if there(local) { return local }
+    if hf_cache_model(id) is .Some(cache) { return cache.clone() }
+    local
+}
+
+// ---- Adresses du téléchargement ----
+
+pub fn url_for(repo: str, file: str) -> str {
+    "https://huggingface.co/$repo/resolve/main/$file"
+}
+
+/// Le fichier en cours : un téléchargement interrompu ne laisse jamais un
+/// fichier corrompu prétendument complet.
+pub fn part_path(models_dir: str, id: str) -> str {
+    std.path.join(models_dir, "$id.part")
+}
+
+/// Reprise : un `.part` existant donne une requête `Range` (HF répond 206).
+pub fn range_header(existing: u64) -> Option<str> {
+    if existing == 0 { return .None }
+    .Some("bytes=$existing-")
+}
+
+/// Octets du `.part` gardés. Si le serveur ignore le `Range` (réponse 200
+/// pleine), on repart de zéro.
+pub fn resume_base(existing: u64, status: u32) -> u64 {
+    if existing > 0 && status == 206 { existing } else { 0 }
+}
+
+/// Taille totale attendue ; sans `Content-Length`, celle du catalogue.
+pub fn total_size(content_length: Option<u64>, base: u64, size_mb: u64) -> u64 {
+    match content_length {
+        .Some(n) => n + base,
+        .None => size_mb * 1024 * 1024,
+    }
+}
+
+priv fn urlencode(s: str) -> str {
+    let digits: str = "0123456789ABCDEF"
+    let out: str = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if std.text.is_ascii_alnum(b) || b == '-' || b == '_' || b == '.' || b == '~' {
+            out.push_scalar(b.to_u32())
+        } else {
+            out.push("%")
+            out.push_scalar(digits.byte((b / 16).to_u64()).to_u32())
+            out.push_scalar(digits.byte((b % 16).to_u64()).to_u32())
+        }
+    }
+    out
+}
+
+/// Recherche de repos sur l'API Hugging Face, SANS filtre par nom : des
+/// modèles custom ne contiennent aucun mot-clé connu. Le tri se fait sur les
+/// téléchargements ; la compatibilité est vérifiée au niveau des FICHIERS
+/// (.bin/.ggml/.gguf) quand on déplie un repo.
+pub fn search_url(query: str) -> str {
+    let q = flash.core.text.trim(query)
+    if q.is_empty() {
+        // Pas de terme : les modèles les plus téléchargés de la plateforme.
+        "https://huggingface.co/api/models?limit=25&sort=downloads&direction=-1"
+    } else {
+        "https://huggingface.co/api/models?search=${urlencode(q)}&limit=25&sort=downloads&direction=-1"
+    }
+}
+
+pub fn repo_files_url(repo: str) -> str {
+    "https://huggingface.co/api/models/$repo/tree/main"
+}
+
+/// La réponse de l'API n'est pas du JSON.
+@derive(Copy)
+pub struct BadAnswer {}
+
+priv fn parsed(json: str) -> std.json.Doc fails { BadAnswer } {
+    try { std.json.Doc.parse(json)? } catch { std.json.Bad { .. } => { fail BadAnswer {} } }
+}
+
+priv fn str_at(item: std.json.DocNode, key: str) -> Option<str> {
+    let .Some(v) = item.get(key) else { return .None }
+    v.as_str()
+}
+
+priv fn u64_at(item: std.json.DocNode, key: str) -> u64 {
+    let .Some(v) = item.get(key) else { return 0 }
+    v.as_u64() ?? 0
+}
+
+/// Réponse de `search_url`. Message d'erreur : « Réponse HF invalide ».
+pub fn parse_repos(json: str) -> Vec<flash.core.HfRepo> fails { BadAnswer } {
+    let doc = parsed(json)?
+    let root = doc.root()
+    let out: Vec<flash.core.HfRepo> = []
+    for i in 0..(if root.is_array() { root.len() } else { 0 }) {
+        let .Some(item) = root.at(i) else { continue }
+        let id: str = str_at(item, "modelId") ?? str_at(item, "id") ?? ""
+        if id.is_empty() { continue }
+        out.push(flash.core.HfRepo { repo: id, downloads: u64_at(item, "downloads"), likes: u64_at(item, "likes") })
+    }
+    out
+}
+
+/// Liste les fichiers compatibles (.bin / .ggml) d'un repo HF, du plus petit
+/// au plus gros.
+pub fn parse_files(repo: str, json: str) -> Vec<flash.core.HfFile> fails { BadAnswer } {
+    let doc = parsed(json)?
+    let root = doc.root()
+    let out: Vec<flash.core.HfFile> = []
+    for i in 0..(if root.is_array() { root.len() } else { 0 }) {
+        let .Some(item) = root.at(i) else { continue }
+        let path: str = str_at(item, "path") ?? ""
+        let low = std.text.lower(path)
+        // Formats supportés par les moteurs : whisper.cpp (.bin/.ggml)
+        // ET GGUF (transcribe.cpp, Nemotron, Parakeet, Whisper GGUF…).
+        if !(low.ends_with(".bin") || low.ends_with(".ggml") || low.ends_with(".gguf")) { continue }
+        out.push(flash.core.HfFile { file: path, size_mb: u64_at(item, "size") / (1024 * 1024), repo: repo.clone() })
+    }
+    out.sort_by({ (a: flash.core.HfFile, b: flash.core.HfFile) -> std.Ordering => a.size_mb.cmp(b.size_mb) })
+    out
+}
+
+// ---- Modèles en dossier (streaming multi-fichiers : encoder.onnx, .data...) ----
+
+pub fn dir_api_url(repo: str, id: str) -> str {
+    "https://huggingface.co/api/models/$repo/tree/main/$id"
+}
+
+pub fn dir_file_url(repo: str, id: str, name: str) -> str {
+    "https://huggingface.co/$repo/resolve/main/$id/$name"
+}
+
+@derive(Eq)
+pub struct DirFile {
+    pub name: str
+    pub size: u64
+}
+
+/// Pourquoi la liste d'un dossier est inutilisable.
+@derive(Copy, Eq, Show)
+pub enum DirError {
+    /// La réponse n'est pas du JSON (« HF: … »).
+    NotJson,
+    /// « tree invalide »
+    NotTree,
+    /// « aucun fichier dans le dossier »
+    Empty,
+}
+
+pub fn DirError.message(e: DirError) -> str {
+    match e {
+        .NotJson => "HF: réponse invalide",
+        .NotTree => "tree invalide",
+        .Empty => "aucun fichier dans le dossier",
+    }
+}
+
+/// Les fichiers à prendre, d'après la réponse de `dir_api_url`.
+pub fn parse_dir(json: str) -> Vec<DirFile> fails { DirError } {
+    let doc = try { parsed(json)? } catch { BadAnswer { .. } => { fail DirError.NotJson } }
+    let root = doc.root()
+    if !root.is_array() { fail DirError.NotTree }
+    let out: Vec<DirFile> = []
+    for i in 0..root.len() {
+        let .Some(item) = root.at(i) else { continue }
+        if (str_at(item, "type") ?? "") != "file" { continue }
+        out.push(DirFile { name: str_at(item, "path") ?? "", size: u64_at(item, "size") })
+    }
+    if out.is_empty() { fail DirError.Empty }
+    out
+}

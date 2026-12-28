@@ -1,0 +1,433 @@
+/// La conversation, les touches et ce que dit celui qui pilote : rien ici ne
+/// touche au système. On reçoit ce qui se voit à cet instant (`Around`), on
+/// rend ce qu'il faut faire (`Act`). L'app exécute, les essais vérifient.
+namespace flash.app
+
+/// Une réponse plus longue que ça ne tient pas dans la bande.
+pub const IN_BAND: u64 = 110
+/// Ce que fait celui qui pilote reste affiché au plus ce temps (ms).
+pub const WORKING_MS: u64 = 90_000
+
+/// Ce que la conversation voit du reste, au moment de décider.
+@derive(Copy)
+pub struct Around {
+    /// Une demande d'accord attend sa réponse (`hands.waiting()`).
+    pub waiting: bool = false
+    /// Depuis quand (`std.sys.Clock.now()`, en ns).
+    pub asked_at: Option<u64> = .None
+    /// Quelqu'un pilote (`pilot.running()`).
+    pub running: bool = false
+    pub state: flash.core.SystemState = .Idle
+    /// Cet appui vient d'être pris par un ordre (`just_obeyed`).
+    pub obeyed: bool = false
+}
+
+/// Ce que l'app doit faire, dans l'ordre.
+pub enum Act {
+    /// `listen()` : rouvre le micro pour la phrase suivante.
+    Listen
+    /// Le veilleur de cette conversation, toutes les secondes.
+    WatchTalk(u64)
+    /// Une nouvelle conversation ne sait rien de la précédente.
+    Forget
+    Play(flash.view.Sound)
+    Answer(bool)
+    StopPilot
+    Start(str)
+    StopRecording
+    CancelRecording
+    /// La conversation est finie : la bande, la main et la note se rangent.
+    /// Vrai : un micro demandé n'a pas encore été annoncé par le moteur.
+    Closed(bool)
+    /// Message dans la bande, pendant `ms`.
+    Show { what: str, how: str, bad: bool, ms: u64 }
+    /// En cours, fini : chacun son signe dans la bande.
+    Mood { calm: bool, done: bool }
+    ClearPreview
+    Point(f64, f64)
+    /// Ranger la note après ce délai.
+    NoteAway(u64)
+    Note(str)
+    /// Prendre ou rendre Échap (voir `Conversation.escape`).
+    Escape(bool)
+    /// Un agent extérieur ne dit pas qu'il a fini : on le voit à son silence.
+    Watch
+    PointerAway
+    // ---- dictée ----
+    /// Raccourci pressé pendant la leçon.
+    LessonPress
+    Toggle
+    /// Appuyer pour parler : `ask(false)` puis `start`.
+    Push
+}
+
+pub struct Conversation {
+    pub talk: flash.pilot.talk.Talk
+    /// Un micro demandé n'a pas encore répondu.
+    pub mic_asked: bool = false
+    /// Ce que le dernier appel a demandé pour Échap.
+    priv wanted: bool = false
+    /// Un raccourci est enfoncé : la répétition de la touche ne rouvre rien.
+    pub held: bool = false
+    /// La dictée en cours a été ouverte par un appui gardé.
+    pub pushing: bool = false
+}
+
+pub fn Conversation.new() -> Conversation {
+    Conversation { talk: flash.pilot.talk.Talk.new() }
+}
+
+pub fn Conversation.on(c: Conversation) -> bool { c.talk.on() }
+
+/// Ouvre la conversation : on écoute jusqu'à ce qu'elle soit finie.
+pub fn Conversation.open(mut c: Conversation, around: Around) -> Vec<Act> needs { std.sys.Clock } {
+    let out: Vec<Act> = [.Forget]
+    let turn = c.talk.open()
+    out.push(.Play(.Start))
+    for a in move c.listen(around) { out.push(move a) }
+    // Un micro oublié se ferme tout seul.
+    out.push(.WatchTalk(turn))
+    out
+}
+
+/// Rouvre le micro pour la phrase suivante, si la conversation dure encore.
+pub fn Conversation.listen(mut c: Conversation, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    if !c.talk.on() || around.state != .Idle { return out }
+    c.mic_asked = true
+    out.push(.Listen)
+    out
+}
+
+/// Le micro n'a pas pu s'ouvrir.
+pub fn Conversation.mic_failed(mut c: Conversation, around: Around) -> Vec<Act> {
+    c.mic_asked = false
+    c.close(around)
+}
+
+/// Ferme la conversation. Ce qui est en train de se faire s'arrête aussi.
+pub fn Conversation.close(mut c: Conversation, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    if !c.talk.close() { return out }
+    if around.running { out.push(.StopPilot) }
+    out.push(.Play(.Stop))
+    // Un micro encore en train de s'ouvrir se ferme aussi.
+    if around.state == .Recording || c.mic_asked { out.push(.CancelRecording) }
+    out.push(.Closed(c.mic_asked))
+    c.mic_asked = false
+    out
+}
+
+/// Une question vient d'être posée : on oublie ce qui se disait, et on rouvre
+/// le micro pour la réponse.
+pub fn Conversation.ask(c: Conversation, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    if c.talk.on() && (around.state == .Recording || c.mic_asked) { out.push(.CancelRecording) }
+    out
+}
+
+/// Passe à la demande suivante, si rien ne se fait.
+pub fn Conversation.next(mut c: Conversation, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    if around.running { return out }
+    if c.talk.next() is .Some(request) { out.push(.Start(request.clone())) }
+    out
+}
+
+/// Une phrase vient d'être dite. `began` : quand elle a commencé. Un accord
+/// commencé avant la question ne vaut rien.
+pub fn Conversation.heard(mut c: Conversation, text: str, began: u64, around: Around) -> (flash.pilot.talk.Said, Vec<Act>)
+    needs { std.sys.Clock }
+{
+    let out: Vec<Act> = []
+    if !c.talk.on() { return (.End, move out) }
+    let after: Option<bool> = match around.asked_at {
+        .Some(t) => .Some(began > t),
+        .None => .None,
+    }
+    let said = flash.pilot.talk.hear(text, after, around.running)
+    if said != .Nothing { c.talk.touch() }
+    match said {
+        .Yes => out.push(.Answer(true)),
+        .No => out.push(.Answer(false)),
+        .Stop => {
+            c.talk.clear()
+            out.push(.StopPilot)
+        }
+        .End => for a in move c.close(around) { out.push(move a) },
+        .Instead(request) => {
+            c.talk.clear()
+            c.talk.later(request)
+            out.push(.Answer(false))
+        }
+        .Rather(request) => {
+            // Ce qui se fait s'arrête ; sa fin lance la correction.
+            c.talk.clear()
+            c.talk.later(request)
+            out.push(.StopPilot)
+        }
+        .Ask(request) => {
+            c.talk.later(request)
+            for a in move c.next(around) { out.push(move a) }
+        }
+        .Then(request) => c.talk.later(request),
+        .Nothing => {}
+    }
+    (move said, move out)
+}
+
+/// Une demande dite au micro de la conversation (`EngineEvent.Asked`). Rien
+/// n'est jamais ignoré en silence.
+pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around: Around) -> Vec<Act>
+    needs { std.sys.Clock }
+{
+    let busy = around.running
+    let (said, out) = c.heard(request, began, around)
+    // Ce qui vient de partir se fait déjà.
+    let running = busy || out.any { a => a is .Start(_) }
+    match said {
+        // Ce qui attend son tour se dit, sinon on répète.
+        .Then(what) => {
+            out.push(.Show { what: "", how: "Ensuite : « $what »", bad: true, ms: WORKING_MS })
+            out.push(.Mood { calm: true, done: false })
+        }
+        .Rather(what) => {
+            out.push(.Show { what: "", how: "Je corrige : « $what »", bad: true, ms: WORKING_MS })
+            out.push(.Mood { calm: true, done: false })
+        }
+        // Tout de suite, avant que celui qui pilote ne démarre.
+        .Ask(what) => if running {
+            out.push(.Show { what: "", how: "J'ai compris : « $what »", bad: true, ms: WORKING_MS })
+            out.push(.Mood { calm: true, done: false })
+        }
+        .Nothing => if !busy && !around.waiting {
+            let trimmed = flash.core.text.trim(request)
+            let why = if trimmed.is_empty() {
+                "Je n'ai pas bien entendu, redis-le."
+            } else {
+                "J'ai entendu « $trimmed », je n'ai rien fait. Dis-moi quoi faire en une phrase."
+            }
+            out.push(.Show { what: "", how: move why, bad: true, ms: 4000 })
+        } else if busy && !around.waiting && flash.core.text.words(request).len() > 1 {
+            // Sans rien dire, on croirait qu'il n'a pas entendu.
+            out.push(.Show { what: "", how: "Je finis d'abord. J'ai entendu « ${flash.core.text.trim(request)} » : redis-le après.", bad: true, ms: WORKING_MS })
+            out.push(.Mood { calm: true, done: false })
+        }
+        _ => {}
+    }
+    out.push(.ClearPreview)
+    move out
+}
+
+/// Le veilleur, une fois par seconde. Faux : il n'a plus rien à veiller.
+pub fn Conversation.tick(mut c: Conversation, turn: u64, around: Around) -> (bool, Vec<Act>)
+    needs { std.sys.Clock, std.Log }
+{
+    let out: Vec<Act> = []
+    if !c.talk.is(turn) { return (false, move out) }
+    if around.running {
+        c.talk.touch()
+    } else if c.talk.quiet() {
+        std.Log.info("conversation finie : plus rien entendu")
+        for a in move c.close(around) { out.push(move a) }
+    }
+    (c.talk.is(turn), move out)
+}
+
+/// Un appui ouvre la conversation. Ensuite, il accepte ce qui est proposé,
+/// arrête ce qui se fait, ou finit la conversation.
+pub fn Conversation.pilot_key(mut c: Conversation, around: Around) -> Vec<Act> needs { std.sys.Clock } {
+    let out: Vec<Act> = []
+    if around.waiting {
+        out.push(.Answer(true))
+    } else if around.running {
+        c.talk.clear()
+        out.push(.StopPilot)
+    } else if c.talk.on() {
+        return c.close(around)
+    } else if around.state == .Recording {
+        out.push(.StopRecording)
+    } else if around.state != .Idle {
+        out.push(flash_line("Pas maintenant", "ZeDriver est en pause ou occupé", false))
+    } else if !around.obeyed {
+        return c.open(around)
+    }
+    out
+}
+
+/// Échap, en conversation : non, stop, puis fini.
+priv fn Conversation.talk_escape(mut c: Conversation, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    if around.waiting {
+        out.push(.Answer(false))
+    } else if around.running {
+        c.talk.clear()
+        out.push(.StopPilot)
+    } else {
+        return c.close(around)
+    }
+    out
+}
+
+/// Échap vient d'être pressé.
+pub fn Conversation.escape_pressed(mut c: Conversation, around: Around) -> Vec<Act> {
+    if c.talk.on() { return c.talk_escape(around) }
+    let out: Vec<Act> = []
+    if around.running {
+        // Échap refuse ce qui est proposé, sinon arrête.
+        if around.waiting { out.push(.Answer(false)) } else { out.push(.StopPilot) }
+    } else if around.state == .Recording {
+        out.push(.CancelRecording)
+    }
+    out
+}
+
+/// Note qui demande Échap, et dit s'il faut le tenir : en conversation, il
+/// reste pris du début à la fin.
+pub fn Conversation.escape(mut c: Conversation, on: bool) -> bool {
+    c.wanted = on
+    on || c.talk.on()
+}
+
+/// Message bref : 3,5 s, plus long pour lire un problème.
+pub fn flash_line(what: str, how: str, bad: bool) -> Act {
+    .Show { what: what.clone(), how: how.clone(), bad, ms: if bad { 5000 } else { 3500 } }
+}
+
+/// Un raccourci qui parle ou dicte, au moment où il change.
+pub struct Press {
+    /// Enfoncé, ou relâché.
+    pub down: bool
+    /// L'introduction en est à montrer l'appui.
+    pub pressing: bool = false
+    /// L'introduction en est à la répétition.
+    pub rehearsing: bool = false
+    pub mode: flash.core.RecordMode = .Manual
+    /// Le raccourci de pause, tel qu'on le montre.
+    pub pause_keys: str = ""
+}
+
+/// Ce que dit le raccourci principal (parler au Mac).
+pub fn Conversation.main_key(mut c: Conversation, key: Press, around: Around) -> Vec<Act>
+    needs { std.sys.Clock }
+{
+    if key.down && !key.pressing && !key.rehearsing {
+        // Une touche gardée enfoncée ne rouvre pas ce qu'elle a fermé.
+        let was = c.held
+        c.held = true
+        if !was { return c.pilot_key(around) }
+        let none: Vec<Act> = []
+        return none
+    }
+    c.dictation_key(key, around)
+}
+
+/// Ce que dit le raccourci de dictée.
+pub fn Conversation.dictation_key(mut c: Conversation, key: Press, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    if !key.down {
+        c.held = false
+        let pushing = c.pushing
+        c.pushing = false
+        if c.talk.on() { return out }
+        // Relâchée pendant l'ouverture du micro : on arrête aussitôt. Le moteur
+        // prend les deux demandes dans l'ordre.
+        if key.mode == .PushToTalk && (around.state == .Recording || pushing) { out.push(.StopRecording) }
+        return out
+    }
+    let was = c.held
+    c.held = true
+    // Répétition automatique de la touche.
+    if was && key.mode == .PushToTalk { return out }
+    // On ne dicte pas pendant une conversation : on la finit d'abord.
+    if c.talk.on() { return c.close(around) }
+    if key.pressing {
+        out.push(.LessonPress)
+    } else if around.obeyed {
+        // Cet appui a déjà servi à un ordre.
+    } else if around.state == .Paused {
+        out.push(.Play(.Reject))
+        out.push(flash_line("En pause", "${key.pause_keys} pour reprendre", false))
+    } else if key.mode != .PushToTalk {
+        out.push(.Toggle)
+    } else {
+        c.pushing = true
+        out.push(.Push)
+    }
+    out
+}
+
+/// Nombre de caractères (pas d'octets) d'un texte.
+pub fn length(text: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..text.len() {
+        if text.byte(i) < 0x80 || text.byte(i) >= 0xC0 { n += 1 }
+    }
+    n
+}
+
+/// Une réponse courte tient dans la bande ; une longue se pose à l'écran et y
+/// reste jusqu'à la demande suivante.
+priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
+    out.push(.Play(.Done))
+    if length(said) <= IN_BAND {
+        out.push(.Show { what: "", how: said.clone(), bad: true, ms: 6000 })
+        return
+    }
+    out.push(.Note(said.clone()))
+    out.push(.Show { what: "", how: "C'est fait, la réponse est en haut à droite.", bad: true, ms: 4000 })
+    if !talking { out.push(.NoteAway(20_000)) }
+}
+
+/// Ce que fait celui qui pilote se lit toujours dans la bande. `keys` : le
+/// raccourci principal, tel qu'on le montre.
+pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent, keys: str, around: Around) -> Vec<Act> {
+    let out: Vec<Act> = []
+    let calm = false
+    let done = false
+    let finished = false
+    let watched = false
+    match event {
+        .Point(x, y) => {
+            out.push(.Point(x, y))
+            return out
+        }
+        .Step(what) => {
+            out.push(.NoteAway(0))
+            out.push(.Escape(true))
+            out.push(.Show { what: "", how: what.clone(), bad: true, ms: WORKING_MS })
+            calm = true
+            watched = true
+        }
+        .Confirm(what) => {
+            out.push(.Play(.Resume))
+            for a in move c.ask(around) { out.push(move a) }
+            let how = if c.talk.on() {
+                "$what Dis « c'est d'accord », ou non."
+            } else {
+                "$what $keys : oui. Échap : non."
+            }
+            out.push(.Show { what: "", how: move how, bad: true, ms: WORKING_MS })
+            watched = true
+        }
+        .Done(said) => {
+            out.push(.Escape(false))
+            tell(said, c.talk.on(), mut out)
+            done = true
+            finished = true
+        }
+        .Failed(why) => {
+            out.push(.Escape(false))
+            out.push(.Play(.Reject))
+            out.push(.Show { what: "", how: why.clone(), bad: true, ms: 6000 })
+            finished = true
+        }
+    }
+    if watched { out.push(.Watch) }
+    out.push(.Mood { calm, done })
+    if finished {
+        out.push(.PointerAway)
+        for a in move c.next(around) { out.push(move a) }
+    }
+    out
+}

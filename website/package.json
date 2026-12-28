@@ -1,0 +1,30 @@
+{
+  "name": "zedriver-website",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "astro preview",
+    "deploy": "astro build && wrangler deploy",
+    "lint": "oxlint --type-aware",
+    "typecheck": "astro check"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/gabarito": "^6.0.0",
+    "@fontsource/playwrite-fr-moderne": "^6.0.0",
+    "astro": "^7.5.3"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/oxlint-config": "^0.1.0",
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.99.0",
+    "sharp": "^0.35.6",
+    "tsrs": "^0.25.0-ts7.1.0-beta",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,359 @@
+/// Ce que le catalogue de modèles demande au réseau : téléchargement avec
+/// progression, reprise, pause et annulation, et la recherche Hugging Face. Le
+/// catalogue lui-même est dans `flash.core`.
+namespace flash.mac.models
+
+pub const HF: str = "https://huggingface.co"
+
+@derive(Eq, Show)
+pub struct DownloadError { pub why: str }
+
+priv const CHUNK: u64 = 65536
+
+/// Une requête en cours.
+@derive(Copy)
+priv struct Request { handle: u64, status: u32, length: i64 }
+
+priv fn error_of(handle: u64) -> str needs { flash.mac.Mac } {
+    let buf: Vec<u8> = Vec.filled(512, 0u8)
+    let n = flash.mac.Mac.http_error(handle, mut buf)
+    flash.mac.written(buf, n)
+}
+
+// Ouvre et attend la réponse. Un statut d'erreur est un échec.
+priv fn open(url: str, from: u64) -> Request needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let u = std.bytes.of_str(url)
+    let handle = flash.mac.Mac.http_open(u, from)
+    if handle == 0 { fail flash.mac.Failed { why: "adresse refusée : $url" } }
+    let head: Vec<i64> = Vec.filled(2, 0i64)
+    if flash.mac.Mac.http_response(handle, mut head) == 0u32 {
+        let why = error_of(handle)
+        flash.mac.Mac.http_close(handle)
+        fail flash.mac.Failed { why: move why }
+    }
+    let status = head[0].to_u64().to_u32()
+    if status >= 400u32 {
+        flash.mac.Mac.http_close(handle)
+        fail flash.mac.Failed { why: "$url: status code $status" }
+    }
+    Request { handle, status, length: head[1] }
+}
+
+/// Une page entière en mémoire (au plus 64 Mo).
+pub fn http_get(url: str) -> Vec<u8> needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let r = open(url, 0)?
+    defer flash.mac.Mac.http_close(r.handle)
+    let all: Vec<u8> = []
+    let buf: Vec<u8> = Vec.filled(CHUNK, 0u8)
+    let idle: u64 = 0
+    while true {
+        let n = flash.mac.Mac.http_read(r.handle, mut buf, 200)
+        if n == 0i64 { break }
+        if n == -2i64 {
+            idle += 1
+            if idle > 300 { fail flash.mac.Failed { why: "le serveur ne répond plus" } }
+            continue
+        }
+        if n < 0i64 { fail flash.mac.Failed { why: error_of(r.handle) } }
+        idle = 0
+        for i in 0..n.to_u64() { all.push(buf[i]) }
+        if all.len() > 67_108_864 { fail flash.mac.Failed { why: "réponse trop grande" } }
+    }
+    all
+}
+
+priv fn failed(prefix: str, why: str) -> DownloadError { DownloadError { why: "$prefix: $why" } }
+
+// Verse la réponse dans `fd`. `done` compte les octets ; la pause et
+// l'annulation sont regardées entre deux morceaux.
+priv fn pour(
+    r: Request,
+    fd: std.os.Fd,
+    mut done: u64,
+    total: u64,
+    on_progress: (u64, u64) -> (),
+    cancel: std.sync.Atomic<bool>,
+    pause: std.sync.Atomic<bool>,
+) needs { flash.mac.Mac, std.sys.Fs } fails { DownloadError } {
+    let buf: Vec<u8> = Vec.filled(CHUNK, 0u8)
+    let idle: u64 = 0
+    while true {
+        if cancel.load(std.sync.Ordering.Relaxed) { fail DownloadError { why: "annulé" } }
+        if pause.load(std.sync.Ordering.Relaxed) {
+            pause.store(false, std.sync.Ordering.Relaxed)
+            fail DownloadError { why: "paused" }
+        }
+        let n = flash.mac.Mac.http_read(r.handle, mut buf, 100)
+        if n == 0i64 { return }
+        if n == -2i64 {
+            idle += 1
+            if idle > 600 { fail DownloadError { why: "Lecture: le serveur ne répond plus" } }
+            continue
+        }
+        if n < 0i64 { fail failed("Lecture", error_of(r.handle)) }
+        idle = 0
+        let got = n.to_u64()
+        try { std.sys.Fs.write_all(fd, buf[0..got])? } catch { std.sys.IoError { kind, path } => {
+            let why = "$kind $path"
+            fail failed("Écriture", why)
+        } }
+        done += got
+        on_progress(done, total)
+    }
+}
+
+priv fn size_of(path: str) -> u64 needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0 }
+}
+
+// Les ménages ne masquent jamais l'erreur d'origine : ils disent seulement
+// s'ils ont réussi.
+priv fn drop_file(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.remove(path)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn shut(move fd: std.os.Fd) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.close(move fd)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// Télécharge `url` dans `<dest>.part` puis renomme : un téléchargement
+/// interrompu ne laisse jamais un fichier corrompu prétendument complet. Un
+/// `.part` existant est repris (Range) ; si le serveur ignore le Range (200),
+/// on repart de zéro. La pause garde le `.part`, l'annulation l'efface.
+/// `guess` sert de total quand le serveur ne le donne pas.
+pub fn fetch(
+    url: str,
+    dest: str,
+    guess: u64,
+    on_progress: (u64, u64) -> (),
+    cancel: std.sync.Atomic<bool>,
+    pause: std.sync.Atomic<bool>,
+) needs { flash.mac.Mac, std.sys.Fs } fails { DownloadError } {
+    let part = "$dest.part"
+    let existing = size_of(part)
+    let r: Request = try { open(url, existing)? } catch { flash.mac.Failed { why } => fail failed("Requête HF", why) }
+    defer flash.mac.Mac.http_close(r.handle)
+    let resume_ok = existing > 0 && r.status == 206u32
+    let base: u64 = if resume_ok { existing } else { 0 }
+    let total: u64 = if r.length >= 0i64 { r.length.to_u64() + base } else { guess }
+    let how: std.sys.OpenHow = if resume_ok { .Append } else { .Truncate }
+    let problem = if resume_ok { "Réouverture .part" } else { "Création fichier" }
+    {
+        let fd: std.os.Fd = try { std.sys.Fs.open(part, how)? } catch { std.sys.IoError { kind, path } => {
+            let why = "$kind $path"
+            fail failed(problem, why)
+        } }
+        let outcome = try pour(r, fd, mut base, total, on_progress, cancel, pause)
+        let _ = shut(move fd)
+        if outcome is .Err(e) {
+            if e.why == "annulé" { let _ = drop_file(part) }
+            fail DownloadError { why: e.why.clone() }
+        }
+    }
+    try { std.sys.Fs.rename(part, dest)? } catch { std.sys.IoError { kind, path } => {
+        let why = "$kind $path"
+        fail failed("Finalisation", why)
+    } }
+}
+
+/// Télécharge un modèle avec progression : `on_progress(downloaded, total)`.
+/// Rend le chemin du fichier.
+pub fn download(
+    models_dir: str,
+    model: flash.core.ModelInfo,
+    on_progress: (u64, u64) -> (),
+    cancel: std.sync.Atomic<bool>,
+    pause: std.sync.Atomic<bool>,
+) -> str needs { flash.mac.Mac, std.sys.Fs } fails { DownloadError } {
+    let repo = model.repo.clone()
+    let id = model.id.clone()
+    let url = "$HF/$repo/resolve/main/$id"
+    let dest = std.path.join(models_dir, id)
+    fetch(url, dest, model.size_mb * 1024 * 1024, on_progress, cancel, pause)?
+    dest
+}
+
+// ---- Hugging Face ----
+
+priv const HEX: str = "0123456789ABCDEF"
+
+pub fn urlencode(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let plain = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' || b == '~'
+        if plain && b < 128u8 {
+            out.push_byte(b)
+        } else {
+            let high = (b >> 4).to_u64()
+            let low = (b & 15u8).to_u64()
+            out.push("%")
+            out.push(HEX[high..high + 1])
+            out.push(HEX[low..low + 1])
+        }
+    }
+    out
+}
+
+pub fn search_url(query: str) -> str {
+    let q = query.trim()
+    if q.is_empty() {
+        // Pas de terme : les modèles les plus téléchargés de la plateforme.
+        "$HF/api/models?limit=25&sort=downloads&direction=-1"
+    } else {
+        let coded = urlencode(q)
+        "$HF/api/models?search=$coded&limit=25&sort=downloads&direction=-1"
+    }
+}
+
+priv fn parsed(bytes: [u8]) -> std.json.Value fails { flash.mac.Failed } {
+    try { std.json.decode_value_bytes(bytes, 64)? } catch { std.json.Bad { .. } => fail flash.mac.Failed { why: "Réponse HF invalide" } }
+}
+
+priv fn text_field(item: std.json.Value, key: str) -> str {
+    if item.get_view(key) is .Some(v) {
+        if v.as_str() is .Some(s) { return s.clone() }
+    }
+    ""
+}
+
+priv fn number_field(item: std.json.Value, key: str) -> u64 {
+    if item.get_view(key) is .Some(v) {
+        if v.as_u64() is .Some(n) { return n }
+    }
+    0
+}
+
+/// Les repos de la réponse de recherche.
+pub fn repos_in(bytes: [u8]) -> Vec<flash.core.HfRepo> fails { flash.mac.Failed } {
+    let json = parsed(bytes)?
+    let out: Vec<flash.core.HfRepo> = []
+    for i in 0..json.len() {
+        let .Some(item) = json.at_view(i) else { continue }
+        let id = text_field(item, "modelId")
+        if id.is_empty() { id = text_field(item, "id") }
+        if id.is_empty() { continue }
+        out.push(flash.core.HfRepo { repo: move id, downloads: number_field(item, "downloads"), likes: number_field(item, "likes") })
+    }
+    out
+}
+
+/// Recherche de repos sur l'API Hugging Face, SANS filtre par nom : des modèles
+/// custom ne contiennent aucun mot-clé connu. Le tri se fait sur les
+/// téléchargements ; la compatibilité est vérifiée au niveau des FICHIERS.
+pub fn search_repos(query: str) -> Vec<flash.core.HfRepo> needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let body = try { http_get(search_url(query))? } catch { flash.mac.Failed { why } => fail flash.mac.Failed { why: "API HF: $why" } }
+    repos_in(body.view_of())?
+}
+
+/// Les fichiers compatibles d'un repo, le plus petit d'abord.
+pub fn files_in(bytes: [u8], repo: str) -> Vec<flash.core.HfFile> fails { flash.mac.Failed } {
+    let json = parsed(bytes)?
+    let out: Vec<flash.core.HfFile> = []
+    for i in 0..json.len() {
+        let .Some(item) = json.at_view(i) else { continue }
+        let path = text_field(item, "path")
+        let low = std.text.lower(path)
+        // Formats supportés par les moteurs : whisper.cpp (.bin/.ggml) ET GGUF
+        // (transcribe.cpp, Nemotron, Parakeet, Whisper GGUF…).
+        if !(low.ends_with(".bin") || low.ends_with(".ggml") || low.ends_with(".gguf")) { continue }
+        let file = flash.core.HfFile { file: move path, size_mb: number_field(item, "size") / 1048576, repo: repo.clone() }
+        // Tri stable par taille.
+        out.push(move file)
+        let at = out.len() - 1
+        while at > 0 && out[at - 1].size_mb > out[at].size_mb {
+            out.swap(at - 1, at)
+            at -= 1
+        }
+    }
+    out
+}
+
+/// Liste les fichiers compatibles (.bin / .ggml / .gguf) d'un repo HF.
+pub fn repo_files(repo: str) -> Vec<flash.core.HfFile> needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let url = "$HF/api/models/$repo/tree/main"
+    let body = try { http_get(url)? } catch { flash.mac.Failed { why } => fail flash.mac.Failed { why: "API HF: $why" } }
+    files_in(body.view_of(), repo)?
+}
+
+/// Un fichier d'un dossier du repo : son nom et sa taille.
+pub struct DirFile { pub name: str, pub size: u64 }
+
+pub fn dir_files_in(bytes: [u8]) -> Vec<DirFile> fails { DownloadError } {
+    let json: std.json.Value = try { std.json.decode_value_bytes(bytes, 64)? } catch { std.json.Bad { .. } => fail DownloadError { why: "HF: réponse illisible" } }
+    if !json.is_array() { fail DownloadError { why: "tree invalide" } }
+    let files: Vec<DirFile> = []
+    for i in 0..json.len() {
+        let .Some(item) = json.at_view(i) else { continue }
+        if text_field(item, "type") != "file" { continue }
+        files.push(DirFile { name: text_field(item, "path"), size: number_field(item, "size") })
+    }
+    if files.is_empty() { fail DownloadError { why: "aucun fichier dans le dossier" } }
+    files
+}
+
+priv fn remove_dir(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.remove_tree(path)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// Télécharge tous les fichiers d'un sous-dossier HF (modèles streaming
+/// multi-fichiers). Progression agrégée.
+pub fn download_dir(
+    models_dir: str,
+    model: flash.core.ModelInfo,
+    on_progress: (u64, u64) -> (),
+    cancel: std.sync.Atomic<bool>,
+    pause: std.sync.Atomic<bool>,
+) -> str needs { flash.mac.Mac, std.sys.Fs } fails { DownloadError } {
+    let repo = model.repo.clone()
+    let id = model.id.clone()
+    let api = "$HF/api/models/$repo/tree/main/$id"
+    let body: Vec<u8> = try { http_get(api)? } catch { flash.mac.Failed { why } => fail failed("API HF", why) }
+    let files = dir_files_in(body.view_of())?
+    let total: u64 = 0
+    for f in files { total += f.size }
+    let dest = std.path.join(models_dir, id)
+    try { std.sys.Fs.make_dir_all(dest)? } catch { std.sys.IoError { kind, path } => {
+        let why = "$kind $path"
+        fail failed("Dossier", why)
+    } }
+    let done: u64 = 0
+    for f in files {
+        // Le nom vient du serveur : il ne doit pas sortir du dossier.
+        let leaf = f.name.clone()
+        let slash = leaf.split("/")
+        if !slash.is_empty() { leaf = slash[slash.len() - 1].clone() }
+        if leaf.is_empty() || leaf == ".." || leaf == "." { continue }
+        let name = f.name.clone()
+        let url = "$HF/$repo/resolve/main/$id/$name"
+        let r: Request = try { open(url, 0)? } catch { flash.mac.Failed { why } => fail failed("HF", why) }
+        defer flash.mac.Mac.http_close(r.handle)
+        let target = std.path.join(dest, leaf)
+        let fd: std.os.Fd = try { std.sys.Fs.open(target, std.sys.OpenHow.Truncate)? } catch { std.sys.IoError { kind, path } => {
+            let why = "$kind $path"
+            fail failed("Creation", why)
+        } }
+        let count = done
+        let outcome = try pour(r, fd, mut count, total, on_progress, cancel, pause)
+        let _ = shut(move fd)
+        // La pause garde ce qui est déjà là, la reprise relance le reste.
+        if outcome is .Err(e) {
+            if e.why == "annulé" {
+                let _ = remove_dir(dest)
+                fail DownloadError { why: "annule" }
+            }
+            fail DownloadError { why: e.why.clone() }
+        }
+        done += size_of(target)
+    }
+    dest
+}

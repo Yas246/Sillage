@@ -1,0 +1,45 @@
+/// Détection de parole à l'énergie.
+namespace flash.core.vad
+
+@derive(Copy, Eq, Show)
+pub enum VadEvent { SpeechStarted, SpeechOngoing, SpeechEnded }
+
+pub struct EnergyVad {
+    priv level: f32
+    priv hangover_frames: u32
+    priv hangover_left: u32
+    priv in_speech: bool
+}
+
+/// `hangover_frames` = frames sans voix consécutives avant de déclarer la fin
+/// de parole (le moteur convertit silence_duration_ms → frames).
+pub fn EnergyVad.new(threshold: f32, hangover_frames: u32) -> EnergyVad {
+    EnergyVad { level: threshold, hangover_frames: std.num.max(hangover_frames, 1), hangover_left: 0, in_speech: false }
+}
+
+/// Seuil RMS configuré (lecture par le watcher du moteur).
+pub fn EnergyVad.threshold(v: EnergyVad) -> f32 {
+    v.level
+}
+
+pub fn EnergyVad.push_frame(mut v: EnergyVad, rms: f32) -> VadEvent {
+    if rms >= v.level {
+        v.hangover_left = v.hangover_frames
+        if !v.in_speech {
+            v.in_speech = true
+            return .SpeechStarted
+        }
+        .SpeechOngoing
+    } else if v.in_speech {
+        if v.hangover_left > 1 {
+            v.hangover_left -= 1
+            .SpeechOngoing
+        } else {
+            v.in_speech = false
+            v.hangover_left = 0
+            .SpeechEnded
+        }
+    } else {
+        .SpeechOngoing
+    }
+}

@@ -1,0 +1,55 @@
+/// Diarisation des sessions (« qui parle quand »), la partie native de
+/// diarize.rs : un modèle Sortformer / Nemotron 3 Diarization lancé une fois
+/// sur tout l'audio, pour que les numéros d'intervenants restent stables.
+/// L'attribution des textes (label, timestamp…) est de la logique pure :
+/// flash.core.diarize, dont on rend les `Turn`.
+namespace flash.speech.diarize
+
+/// « chargement : … », « session : … » ou « analyse : … ».
+pub struct DiarizeError { pub message: str }
+
+impl std.Show for DiarizeError {
+    fn show(x: Self, mut s: str) { s.push(x.message) }
+}
+
+priv fn failed(step: str, move detail: str) -> DiarizeError {
+    DiarizeError { message: "$step : $detail" }
+}
+
+/// Lance la diarisation sur tout l'audio (16 kHz mono). `backend` reprend le
+/// réglage du moteur : "auto" | "cpu" | "cuda".
+pub fn run(model_path: str, pcm: [f32], backend: str) -> Vec<flash.core.diarize.Turn> needs { flash.speech.Speech } fails { DiarizeError } {
+    let request = match backend {
+        "cpu" => flash.speech.BACKEND_CPU,
+        "cuda" => flash.speech.BACKEND_CUDA,
+        _ => flash.speech.BACKEND_AUTO,
+    }
+    let model = flash.speech.load_model(model_path, request) catch { e => fail failed("chargement", e.message) }
+    defer flash.speech.Speech.model_free(model)
+    let sp = flash.speech.DiarizeSessionParams {}
+    flash.speech.Speech.diarize_session_params_init(mut sp)
+    let out: [u64; 1] = [0]
+    let status = flash.speech.Speech.diarize_session_init(model, sp, mut out)
+    if status != flash.speech.OK {
+        fail failed("session", flash.speech.native_error("diarize session init", status))
+    }
+    let session = out[0]
+    defer flash.speech.Speech.diarize_session_free(session)
+    if pcm.len() > 2_147_483_647 {
+        fail failed("analyse", "invalid argument: length ${pcm.len()} exceeds i32::MAX")
+    }
+    let p = flash.speech.DiarizeParams {}
+    flash.speech.Speech.diarize_params_init(mut p)
+    let ran = flash.speech.Speech.diarize_run(session, pcm, pcm.len().to_i32(), p)
+    if ran != flash.speech.OK { fail failed("analyse", flash.speech.native_error("diarize run", ran)) }
+    let turns: Vec<flash.core.diarize.Turn> = []
+    for i in 0..flash.speech.Speech.diarize_n_segments(session) {
+        let row = flash.speech.SpeakerRow {}
+        flash.speech.Speech.speaker_segment_init(mut row)
+        let _ = flash.speech.Speech.diarize_get_segment(session, i, mut row)
+        if row.t1_ms > row.t0_ms && row.speaker_id > 0 {
+            turns.push(flash.core.diarize.Turn { t0_ms: row.t0_ms, t1_ms: row.t1_ms, speaker: row.speaker_id })
+        }
+    }
+    turns
+}

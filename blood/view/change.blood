@@ -1,0 +1,92 @@
+/// Un réglage à changer : ce que les vues de réglages émettent dans
+/// `Msg.Change` et `Msg.Adjust`.
+namespace flash.view
+
+@derive(Eq)
+pub enum Change {
+    RecordMode(flash.core.RecordMode)
+    InsertionMode(flash.core.InsertionMode)
+    PilotBrain(str)
+    Language(str)
+    /// Secondes, 0 = sans limite.
+    MaxRecording(u32)
+    AudioDevice(str)
+    RestoreClipboard(bool)
+    PilotDoor(bool)
+    VoiceCommands(bool)
+    Sounds(bool)
+    /// 0 à 100.
+    Volume(u32)
+    SilenceMs(u32)
+    VadThreshold(f32)
+    InsertDelayMs(u32)
+    /// « system », « light » ou « dark ».
+    Theme(str)
+    Accent(str)
+    Look(str)
+    OverlayPosition(str)
+    PillPosition(str)
+    MeterStyle(str)
+    PartialPreview(bool)
+    StartMinimized(bool)
+    CloseToTray(bool)
+    Engine(str)
+    AutoUnload(u32)
+    LogLevel(str)
+    SessionSource(str)
+    SessionDiarize(bool)
+    DataCollection(bool)
+    CollectContributor(str)
+    Hotkey(str)
+    HotkeyPause(str)
+    HotkeySession(str)
+    HotkeyDictate(str)
+    Welcomed
+    /// Tout revient au départ, sauf l'identifiant de contributeur (il suit les
+    /// fichiers collectés) et l'introduction, déjà vue.
+    Reset
+}
+
+pub fn Change.apply(c: Change, mut s: flash.core.Settings) {
+    match c {
+        .RecordMode(v) => s.record_mode = v,
+        .InsertionMode(v) => s.insertion_mode = v,
+        .PilotBrain(v) => s.pilot_brain = v.clone(),
+        .Language(v) => s.language = v.clone(),
+        .MaxRecording(v) => s.max_recording_s = v,
+        .AudioDevice(v) => s.audio_device = v.clone(),
+        .RestoreClipboard(v) => s.restore_clipboard = v,
+        .PilotDoor(v) => s.pilot_door = v,
+        .VoiceCommands(v) => s.voice_commands = v,
+        .Sounds(v) => s.sounds_enabled = v,
+        .Volume(v) => s.sound_volume = v,
+        .SilenceMs(v) => s.silence_duration_ms = v,
+        .VadThreshold(v) => s.vad_threshold = v,
+        .InsertDelayMs(v) => s.insert_delay_ms = v,
+        .Theme(v) => s.theme = v.clone(),
+        .Accent(v) => s.accent = v.clone(),
+        .Look(v) => s.look = v.clone(),
+        .OverlayPosition(v) => s.overlay_position = v.clone(),
+        .PillPosition(v) => s.session_pill_position = v.clone(),
+        .MeterStyle(v) => s.meter_style = v.clone(),
+        .PartialPreview(v) => s.partial_preview = v,
+        .StartMinimized(v) => s.start_minimized = v,
+        .CloseToTray(v) => s.close_to_tray = v,
+        .Engine(v) => s.engine_backend = v.clone(),
+        .AutoUnload(v) => s.auto_unload_minutes = v,
+        .LogLevel(v) => s.log_level = v.clone(),
+        .SessionSource(v) => s.session_source = v.clone(),
+        .SessionDiarize(v) => s.session_diarize = v,
+        .DataCollection(v) => s.data_collection = v,
+        .CollectContributor(v) => s.collect_contributor = v.clone(),
+        .Hotkey(v) => s.hotkey = v.clone(),
+        .HotkeyPause(v) => s.hotkey_pause = v.clone(),
+        .HotkeySession(v) => s.hotkey_session = v.clone(),
+        .HotkeyDictate(v) => s.hotkey_dictate = v.clone(),
+        .Welcomed => s.welcomed = true,
+        .Reset => {
+            let id = s.collect_contributor.clone()
+            s = flash.core.Settings { collect_contributor: move id, welcomed: true }
+        }
+    }
+}

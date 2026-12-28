@@ -1,0 +1,143 @@
+/// Logger minimal : fichier appdata/logs/flashstt.log + console.
+/// Niveau configurable à chaud.
+namespace flash.core.logging
+
+/// Niveau du réglage `log_level`.
+@derive(Copy, Eq, Show)
+pub enum LevelFilter { Off, Error, Warn, Info, Debug, Trace }
+
+/// 0=off 1=error 2=warn 3=info 4=debug 5=trace
+pub fn LevelFilter.number(level: LevelFilter) -> u64 {
+    match level {
+        .Off => 0,
+        .Error => 1,
+        .Warn => 2,
+        .Info => 3,
+        .Debug => 4,
+        .Trace => 5,
+    }
+}
+
+/// La valeur du réglage `log_level` ; inconnue, elle vaut `info`.
+pub fn LevelFilter.from_setting(s: str) -> LevelFilter {
+    match s {
+        "off" => .Off,
+        "error" => .Error,
+        "warn" => .Warn,
+        "debug" => .Debug,
+        _ => .Info,
+    }
+}
+
+priv fn number_of(level: std.log.Level) -> u64 {
+    match level {
+        .Error => 1,
+        .Warn => 2,
+        .Info => 3,
+        .Debug => 4,
+        .Trace => 5,
+    }
+}
+
+priv fn name_of(level: std.log.Level) -> str {
+    match level {
+        .Error => "ERROR",
+        .Warn => "WARN",
+        .Info => "INFO",
+        .Debug => "DEBUG",
+        .Trace => "TRACE",
+    }
+}
+
+/// Changer le niveau pendant que l'app tourne.
+pub shareable service Control {
+    fn set_level(level: LevelFilter);
+}
+
+pub fn set_level(level: LevelFilter) needs { Control } {
+    Control.set_level(level)
+}
+
+/// Horodatage "HH:MM:SS" (UTC, comme l'app Rust).
+priv fn clock_text(secs: u64) -> str {
+    let rem = secs % 86400
+    let out: str = ""
+    out.push_u64_pad_start(rem / 3600, 2, std.text.Char('0'))
+    out.push(":")
+    out.push_u64_pad_start((rem % 3600) / 60, 2, std.text.Char('0'))
+    out.push(":")
+    out.push_u64_pad_start(rem % 60, 2, std.text.Char('0'))
+    out
+}
+
+/// La ligne écrite pour un message.
+pub fn line(secs: u64, level: std.log.Level, msg: str) -> str {
+    "[${clock_text(secs)}] [${name_of(level)}] $msg\n"
+}
+
+priv fn level_cell(level: LevelFilter) -> std.sync.Atomic<u64> {
+    std.sync.Atomic.new<u64>(level.number())
+}
+
+priv fn append(path: str, text: str) needs { std.sys.Fs, std.sys.Stdio } {
+    // Un journal qui ne s'écrit pas ne doit rien interrompre.
+    try {
+        let fd: std.os.Fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, text)?
+    } catch {
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("zedriver: journal impossible à écrire"),
+    }
+}
+
+/// Le fichier à utiliser : `path`, ou `fallback` s'il ne s'ouvre pas.
+priv fn usable(path: str, fallback: str) -> str needs { std.sys.Fs } {
+    try {
+        let dir: str = std.path.parent(path) ?? ""
+        if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
+        let fd: std.os.Fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
+        std.sys.Fs.close_quiet(move fd)
+        path.clone()
+    } catch {
+        std.sys.IoError { .. } => fallback.clone(),
+    }
+}
+
+/// Le journal de l'app : `provide { flash.core.logging.File(path, fallback, level) }`.
+/// `fallback` (un fichier temporaire) sert quand `path` ne s'ouvre pas.
+pub layer File(path: str, fallback: str, level: LevelFilter): std.Log, Control needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    let current: std.sync.Atomic<u64> = level_cell(level)
+    let target_path: str = usable(path, fallback)
+
+    fn enabled(level: std.log.Level, _target: str) -> bool {
+        number_of(level) <= current.load(.Relaxed)
+    }
+    fn emit(level: std.log.Level, _target: str, _ctx: Option<std.log.SpanContext>, msg: str, _fields: [std.log.Field]) {
+        if number_of(level) <= current.load(.Relaxed) {
+            let secs = std.sys.Clock.wall().ns / 1_000_000_000
+            let text = line(std.num.max(secs, 0).to_u64(), level, msg)
+            try { std.sys.Stdio.write_out(std.bytes.of_str(text))? } catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln(text) }
+            append(target_path, text)
+        }
+    }
+    fn begin_span(_level: std.log.Level, _target: str, _parent: Option<std.log.SpanContext>, _name: str, _fields: [std.log.Field]) -> Option<std.log.SpanOpen> {
+        .None
+    }
+    fn end_span(move open: std.log.SpanOpen, _status: std.log.SpanStatus, _fields: [std.log.Field]) {
+        let _ = std.log.SpanOpen.into_parts(move open)
+    }
+    fn set_level(level: LevelFilter) {
+        current.store(level.number(), .Relaxed)
+    }
+}
+
+/// Dernières lignes du fichier de log (pour la visionneuse Avancé).
+pub fn tail(log_path: str, lines: u64) -> Vec<str> needs { std.sys.Fs } {
+    // Pas encore de journal, ou illisible : rien à montrer.
+    let content: str = std.sys.Fs.read_text(log_path) ?? ""
+    let all = content.lines()
+    let start = all.len().saturating_sub(lines)
+    let out: Vec<str> = []
+    for i in start..all.len() { out.push(all[i].clone()) }
+    out
+}

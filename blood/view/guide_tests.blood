@@ -1,0 +1,47 @@
+namespace flash.view.guide.tests
+
+@derive(Copy)
+priv struct App {
+    look: flash.view.theme.Style
+    dragged: u64 = 0u64
+}
+
+priv fn draw(a: App, mut v: ui.View<flash.view.Msg>) {
+    let g = flash.view.guide.Guide.new(Option.Some("/Applications/ZeDriver.app"))
+    g.look = a.look
+    flash.view.guide.view(mut v, g)
+}
+
+priv fn on(mut a: App, move m: flash.view.Msg, move c: ui.Cmds<flash.view.Msg>) -> ui.Cmds<flash.view.Msg> {
+    if m is .DragApp { a.dragged += 1u64 }
+    c
+}
+
+test "the_tile_leaves_the_window_with_the_app" {
+    let (width, height) = flash.view.guide.SIZE
+    for look in flash.view.theme.ALL {
+        let app = App { look }
+        let sc = ui.Scene.open<flash.view.Msg>(512u64, width, height)
+        sc.prefer(.Instant)
+        let sh = ui.FakeShell {}
+        let _ = sc.step_with(App { look }, mut sh, ui.OutlineText {}, draw)
+        let inside = ui.Id.root().child("window").child("guide")
+        let .Some(words) = sc.rect_of(inside.child("say").child("words")) else {
+            assert false
+            return
+        }
+        // la phrase dépasse
+        assert words.x + words.w <= width - flash.view.guide.EDGE - 12.0
+        let .Some(tile) = sc.rect_of(inside.child("tile")) else {
+            assert false
+            return
+        }
+        let x = tile.x + tile.w / 2.0
+        let y = tile.y + tile.h / 2.0
+        sc.input_with(mut app, ui.Input.Move { x, y }, draw, on)
+        sc.input_with(mut app, ui.Input.Down { x, y }, draw, on)
+        sc.input_with(mut app, ui.Input.Move { x, y: y - 20.0 }, draw, on)
+        // l'app n'a pas quitté la fenêtre
+        assert app.dragged >= 1u64
+    }
+}

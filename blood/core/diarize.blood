@@ -1,0 +1,162 @@
+/// Diarisation des sessions (« qui parle quand ») : la partie sans moteur.
+///
+/// Chaque segment de texte horodaté est attribué à l'intervenant qui parle le
+/// plus pendant ce segment.
+namespace flash.core
+
+/// Un segment de texte et ses bornes, tel que le moteur le rend.
+@derive(Eq)
+pub struct TimedText {
+    pub t0_ms: i64
+    pub t1_ms: i64
+    pub text: str
+}
+
+namespace flash.core.diarize
+
+/// Nemotron 3 Diarization quantifié Q8_0 : 100 M paramètres, jusqu'à 8
+/// intervenants, DER AMI 9,22 % (F16 : 9,21 %).
+pub const REPO: str = "handy-computer/Nemotron-3-Diarization-gguf"
+pub const FILE: str = "Nemotron-3-Diarization-Q8_0.gguf"
+pub const SIZE_MB: u64 = 109
+
+/// Anciens modèles de diarisation, remplacés : supprimés au démarrage.
+pub const LEGACY_FILES: [str; 1] = ["diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf"]
+
+/// Supprime les anciens modèles de diarisation (Sortformer 4spk, 139 Mo)
+/// devenus inutiles depuis le passage à Nemotron 3.
+pub fn remove_legacy(model_dir: str) needs { std.sys.Fs, std.Log } {
+    for f in LEGACY_FILES {
+        let p = std.path.join(model_dir, f)
+        try {
+            if std.sys.Fs.exists(p)? {
+                std.sys.Fs.remove(p)?
+                std.Log.info("diarisation : ancien modèle supprimé ($f)")
+            }
+        } catch {
+            std.sys.IoError { kind, .. } => std.Log.warn("diarisation : suppression de $f impossible : ${kind.message()}"),
+        }
+    }
+}
+
+/// Un tour de parole : intervenant `speaker` (1 à 8) de `t0_ms` à `t1_ms`.
+@derive(Copy, Eq, Show)
+pub struct Turn {
+    pub t0_ms: i64
+    pub t1_ms: i64
+    pub speaker: i32
+}
+
+/// Un segment sans recouvrement hérite du tour le plus proche s'il est à
+/// moins de 2 s (les bornes de Whisper et de Sortformer ne coïncident pas
+/// exactement) ; au-delà, il rejoint la prise de parole en cours.
+priv const NEAREST_MAX_MS: i64 = 2_000
+
+@derive(Copy)
+priv struct Total {
+    speaker: i32
+    overlap: i64
+}
+
+/// Intervenant d'un segment : celui qui parle le plus pendant [t0, t1],
+/// sinon le tour le plus proche (≤ 2 s), sinon aucun.
+pub fn speaker_of(seg: flash.core.TimedText, turns: [Turn]) -> Option<i32> {
+    let by_speaker: Vec<Total> = []
+    for t in turns {
+        let overlap = std.num.min(seg.t1_ms, t.t1_ms) - std.num.max(seg.t0_ms, t.t0_ms)
+        if overlap > 0 {
+            let found = false
+            for s in mut by_speaker {
+                if s.speaker == t.speaker {
+                    s.overlap += overlap
+                    found = true
+                }
+            }
+            if !found { by_speaker.push(Total { speaker: t.speaker, overlap }) }
+        }
+    }
+    if !by_speaker.is_empty() {
+        // À égalité, le dernier.
+        let best: u64 = 0
+        for i in 1..by_speaker.len() {
+            if by_speaker[i].overlap >= by_speaker[best].overlap { best = i }
+        }
+        return .Some(by_speaker[best].speaker)
+    }
+    let nearest: i64 = std.i64.MAX
+    let who: Option<i32> = .None
+    for t in turns {
+        let gap = if t.t1_ms <= seg.t0_ms { seg.t0_ms - t.t1_ms } else { t.t0_ms - seg.t1_ms }
+        if gap <= NEAREST_MAX_MS && gap < nearest {
+            nearest = gap
+            who = .Some(t.speaker)
+        }
+    }
+    who
+}
+
+/// Moment depuis le début de la session : « 03:12 », « 1:02:03 » au-delà
+/// d'une heure.
+pub fn timestamp(ms: i64) -> str {
+    let all = std.num.max(ms, 0).to_u64() / 1000
+    let h = all / 3600
+    let m = (all % 3600) / 60
+    let s = all % 60
+    let out: str = ""
+    if h > 0 {
+        out.push_u64(h)
+        out.push(":")
+    }
+    out.push_u64_pad_start(m, 2, std.text.Char('0'))
+    out.push(":")
+    out.push_u64_pad_start(s, 2, std.text.Char('0'))
+    out
+}
+
+/// Une prise de parole : numéro affiché (0 = inconnu), début, texte.
+priv struct Block {
+    num: u64
+    t0: i64
+    text: str
+}
+
+/// Texte par intervenant : un paragraphe « [03:12] Intervenant N : … » par
+/// prise de parole (moment où elle commence), numéros dans l'ordre
+/// d'apparition. Un segment non attribué rejoint la prise de parole en cours.
+pub fn label(segments: [flash.core.TimedText], turns: [Turn]) -> str {
+    // id du modèle -> rang d'apparition
+    let order: Vec<i32> = []
+    let blocks: Vec<Block> = []
+    for seg in segments {
+        let text = flash.core.text.trim(seg.text)
+        if text.is_empty() { continue }
+        let num: u64 = 0
+        if speaker_of(seg, turns) is .Some(s) {
+            for i in 0..order.len() {
+                if order[i] == s { num = i + 1 }
+            }
+            if num == 0 {
+                order.push(s)
+                num = order.len()
+            }
+        }
+        let joins = !blocks.is_empty() && (num == 0 || blocks[blocks.len() - 1].num == num)
+        if joins {
+            let last = blocks.len() - 1
+            blocks[last].text.push(" ")
+            blocks[last].text.push(text)
+        } else {
+            blocks.push(Block { num, t0: seg.t0_ms, text })
+        }
+    }
+    let out: str = ""
+    for b in blocks {
+        if !out.is_empty() { out.push("\n\n") }
+        out.push("[")
+        out.push(timestamp(b.t0))
+        out.push("] ")
+        if b.num != 0 { out.push("Intervenant ${b.num} : ") }
+        out.push(b.text)
+    }
+    out
+}

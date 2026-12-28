@@ -1,0 +1,233 @@
+/// Réglages : lecture et écriture du même JSON que l'app Rust (mêmes clés,
+/// mêmes valeurs, champs absents par défaut, clés inconnues ignorées).
+namespace flash.core
+
+pub fn InsertionMode.as_str(m: InsertionMode) -> str {
+    match m {
+        .Direct => "direct",
+        .ClipboardPaste => "clipboardpaste",
+        .ClipboardOnly => "clipboardonly",
+    }
+}
+
+pub fn InsertionMode.parse(s: str) -> Option<InsertionMode> {
+    let mode: InsertionMode = match s {
+        "direct" => .Direct,
+        "clipboardpaste" => .ClipboardPaste,
+        "clipboardonly" => .ClipboardOnly,
+        _ => return .None,
+    }
+    .Some(mode)
+}
+
+pub fn RecordMode.as_str(m: RecordMode) -> str {
+    match m {
+        .Vad => "vad",
+        .Manual => "manual",
+        .PushToTalk => "pushtotalk",
+    }
+}
+
+pub fn RecordMode.parse(s: str) -> Option<RecordMode> {
+    let mode: RecordMode = match s {
+        "vad" => .Vad,
+        "manual" => .Manual,
+        "pushtotalk" => .PushToTalk,
+        _ => return .None,
+    }
+    .Some(mode)
+}
+
+/// Un champ d'un type qui ne convient pas : comme serde, tout le fichier est refusé.
+@derive(Copy)
+priv struct Unreadable {}
+
+priv fn text_of(v: std.json.DocNode) -> str fails { Unreadable } {
+    if v.as_str() is .Some(s) { return s.clone() }
+    fail Unreadable {}
+}
+
+priv fn flag_of(v: std.json.DocNode) -> bool fails { Unreadable } {
+    if v.as_bool() is .Some(b) { return b }
+    fail Unreadable {}
+}
+
+/// Un entier : `1.0` ou `-1` sont refusés.
+priv fn count_of(v: std.json.DocNode) -> u32 fails { Unreadable } {
+    if v.as_u64() is .Some(n) {
+        for b in v.raw_bytes() {
+            if b == '.' || b == 'e' || b == 'E' || b == '-' { fail Unreadable {} }
+        }
+        if n <= std.u32.MAX.to_u64() { return n.to_u32() }
+    }
+    fail Unreadable {}
+}
+
+priv fn number_of(v: std.json.DocNode) -> f32 fails { Unreadable } {
+    if v.as_f64() is .Some(n) { return n.to_f32() }
+    fail Unreadable {}
+}
+
+priv fn record_of(v: std.json.DocNode) -> RecordMode fails { Unreadable } {
+    if RecordMode.parse(text_of(v)?) is .Some(m) { return m }
+    fail Unreadable {}
+}
+
+priv fn insertion_of(v: std.json.DocNode) -> InsertionMode fails { Unreadable } {
+    if InsertionMode.parse(text_of(v)?) is .Some(m) { return m }
+    fail Unreadable {}
+}
+
+priv fn fill(mut s: Settings, mut seen: Set<str>, key: str, v: std.json.DocNode) fails { Unreadable } {
+    // L'ancien nom du raccourci de dictée.
+    let name: str = if key == "hotkey_pilot" { "hotkey_dictate" } else { key.clone() }
+    match name {
+        "hotkey" => { s.hotkey = text_of(v)? }
+        "hotkey_pause" => { s.hotkey_pause = text_of(v)? }
+        "hotkey_session" => { s.hotkey_session = text_of(v)? }
+        "hotkey_dictate" => { s.hotkey_dictate = text_of(v)? }
+        "pilot_brain" => { s.pilot_brain = text_of(v)? }
+        "pilot_door" => { s.pilot_door = flag_of(v)? }
+        "session_source" => { s.session_source = text_of(v)? }
+        "session_diarize" => { s.session_diarize = flag_of(v)? }
+        "record_mode" => { s.record_mode = record_of(v)? }
+        "insertion_mode" => { s.insertion_mode = insertion_of(v)? }
+        "restore_clipboard" => { s.restore_clipboard = flag_of(v)? }
+        "sounds_enabled" => { s.sounds_enabled = flag_of(v)? }
+        "sound_volume" => { s.sound_volume = count_of(v)? }
+        "close_to_tray" => { s.close_to_tray = flag_of(v)? }
+        "overlay_position" => { s.overlay_position = text_of(v)? }
+        "session_pill_position" => { s.session_pill_position = text_of(v)? }
+        "meter_style" => { s.meter_style = text_of(v)? }
+        "start_minimized" => { s.start_minimized = flag_of(v)? }
+        "data_collection" => { s.data_collection = flag_of(v)? }
+        "collect_contributor" => { s.collect_contributor = text_of(v)? }
+        "look" => { s.look = text_of(v)? }
+        "welcomed" => { s.welcomed = flag_of(v)? }
+        "voice_commands" => { s.voice_commands = flag_of(v)? }
+        "partial_preview" => { s.partial_preview = flag_of(v)? }
+        "accent" => { s.accent = text_of(v)? }
+        "theme" => { s.theme = text_of(v)? }
+        "engine_backend" => { s.engine_backend = text_of(v)? }
+        "log_level" => { s.log_level = text_of(v)? }
+        "insert_delay_ms" => { s.insert_delay_ms = count_of(v)? }
+        "silence_duration_ms" => { s.silence_duration_ms = count_of(v)? }
+        "vad_threshold" => { s.vad_threshold = number_of(v)? }
+        "audio_device" => { s.audio_device = text_of(v)? }
+        "language" => { s.language = text_of(v)? }
+        "model_name" => { s.model_name = text_of(v)? }
+        "max_recording_s" => { s.max_recording_s = count_of(v)? }
+        "auto_unload_minutes" => { s.auto_unload_minutes = count_of(v)? }
+        _ => return,
+    }
+    // Un champ connu écrit deux fois rend le fichier illisible.
+    if !seen.insert(move name) { fail Unreadable {} }
+}
+
+priv fn read_settings(text: str) -> Settings fails { Unreadable } {
+    let doc = try { std.json.Doc.parse(text)? } catch { std.json.Bad { .. } => { fail Unreadable {} } }
+    let root = doc.root()
+    if !root.is_object() { fail Unreadable {} }
+    let s = Settings {}
+    let seen: Set<str> = Set.new()
+    let fields = root.fields()
+    while fields.next(root) is .Some(f) {
+        fill(mut s, mut seen, f.key_str(), f.value)?
+    }
+    s
+}
+
+/// `None` : ce n'est pas un fichier de réglages lisible.
+pub fn Settings.from_json(text: str) -> Option<Settings> {
+    try { .Some(read_settings(text)?) } catch { Unreadable { .. } => .None }
+}
+
+priv fn open_key(mut out: std.bytes.Bytes, key: str) {
+    if out.len() > 1 { out.push_str(",") }
+    out.push_str("\n  ")
+    std.json.push_str(mut out, key)
+    out.push_str(": ")
+}
+
+priv fn put_str(mut out: std.bytes.Bytes, key: str, value: str) {
+    open_key(mut out, key)
+    std.json.push_str(mut out, value)
+}
+
+priv fn put_bool(mut out: std.bytes.Bytes, key: str, value: bool) {
+    open_key(mut out, key)
+    out.push_str(if value { "true" } else { "false" })
+}
+
+priv fn put_u32(mut out: std.bytes.Bytes, key: str, value: u32) {
+    open_key(mut out, key)
+    out.push_u64(value.to_u64())
+}
+
+/// Même mise en page que `serde_json::to_string_pretty`.
+pub fn Settings.to_json(s: Settings) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{")
+    put_str(mut out, "hotkey", s.hotkey)
+    put_str(mut out, "hotkey_pause", s.hotkey_pause)
+    put_str(mut out, "hotkey_session", s.hotkey_session)
+    put_str(mut out, "hotkey_dictate", s.hotkey_dictate)
+    put_str(mut out, "pilot_brain", s.pilot_brain)
+    put_bool(mut out, "pilot_door", s.pilot_door)
+    put_str(mut out, "session_source", s.session_source)
+    put_bool(mut out, "session_diarize", s.session_diarize)
+    put_str(mut out, "record_mode", s.record_mode.as_str())
+    put_str(mut out, "insertion_mode", s.insertion_mode.as_str())
+    put_bool(mut out, "restore_clipboard", s.restore_clipboard)
+    put_bool(mut out, "sounds_enabled", s.sounds_enabled)
+    put_u32(mut out, "sound_volume", s.sound_volume)
+    put_bool(mut out, "close_to_tray", s.close_to_tray)
+    put_str(mut out, "overlay_position", s.overlay_position)
+    put_str(mut out, "session_pill_position", s.session_pill_position)
+    put_str(mut out, "meter_style", s.meter_style)
+    put_bool(mut out, "start_minimized", s.start_minimized)
+    put_bool(mut out, "data_collection", s.data_collection)
+    put_str(mut out, "collect_contributor", s.collect_contributor)
+    put_str(mut out, "look", s.look)
+    put_bool(mut out, "welcomed", s.welcomed)
+    put_bool(mut out, "voice_commands", s.voice_commands)
+    put_bool(mut out, "partial_preview", s.partial_preview)
+    put_str(mut out, "accent", s.accent)
+    put_str(mut out, "theme", s.theme)
+    put_str(mut out, "engine_backend", s.engine_backend)
+    put_str(mut out, "log_level", s.log_level)
+    put_u32(mut out, "insert_delay_ms", s.insert_delay_ms)
+    put_u32(mut out, "silence_duration_ms", s.silence_duration_ms)
+    open_key(mut out, "vad_threshold")
+    let threshold: str = ""
+    std.text.push_f32_shortest(mut threshold, s.vad_threshold)
+    out.push_str(threshold)
+    put_str(mut out, "audio_device", s.audio_device)
+    put_str(mut out, "language", s.language)
+    put_str(mut out, "model_name", s.model_name)
+    put_u32(mut out, "max_recording_s", s.max_recording_s)
+    put_u32(mut out, "auto_unload_minutes", s.auto_unload_minutes)
+    out.push_str("\n}")
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn read_file(path: str) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_text(path)?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => .None,
+    }
+}
+
+/// Fichier absent ou abîmé : les valeurs livrées.
+pub fn Settings.load(path: str) -> Settings needs { std.sys.Fs, std.Log } {
+    if read_file(path) is .Some(raw) {
+        if Settings.from_json(raw) is .Some(s) { return s.clone() }
+    }
+    std.Log.warn("Settings load failed ($path), using defaults")
+    Settings {}
+}
+
+pub fn Settings.save(path: str, s: Settings) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir: str = std.path.parent(path) ?? ""
+    if !dir.is_empty() { std.sys.Fs.make_dir_all(dir)? }
+    std.sys.write_text(path, s.to_json())?
+}

@@ -1,0 +1,31 @@
+---
+import { SITE } from "../site";
+import Parle from "./Parle.astro";
+---
+
+<footer>
+  <Parle />
+  <p>
+    <span>ZeDriver, logiciel libre sous licence MIT.</span>
+    <a href={SITE.githubUrl}>Code source</a>
+  </p>
+</footer>
+
+<style>
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.5rem var(--bord) 2rem;
+    font-size: 1rem;
+  }
+
+  p a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 700;
+  }
+</style>

@@ -1,0 +1,88 @@
+/// La main de celui qui pilote : un curseur à lui, qui va vers ce qu'il touche
+/// avant de le toucher, et une note pour une réponse trop longue pour la bande.
+/// Comme la bande, ils laissent passer les clics.
+///
+/// L'app ouvre deux fenêtres `OverlayHud { ignores_mouse: true }` : `pointer`
+/// (`SIZE`) qu'elle déplace avec `glide` et `origin`, et `note` (`NOTE`) posée
+/// en haut à droite.
+namespace flash.view.pointer
+
+pub const SIZE: (f32, f32) = (52.0, 52.0)
+/// La pointe du curseur dans sa petite fenêtre.
+pub const TIP: (f32, f32) = (14.0, 13.0)
+pub const NOTE: (f32, f32) = (396.0, 320.0)
+pub const EDGE: f32 = 18.0
+/// Les pas du trajet, répartis sur `flash.pilot` « REACH ».
+pub const STEPS: u32 = 12
+
+pub struct Mark {
+    pub accent: str = "blue"
+    pub theme: str = "system"
+    pub system_dark: bool = true
+    pub look: flash.view.theme.Style = flash.view.theme.Style.Cahier
+    pub said: str = ""
+}
+
+pub fn Mark.new() -> Mark {
+    Mark {}
+}
+
+pub fn Mark.palette(s: Mark) -> flash.view.theme.Theme {
+    flash.view.theme.Theme.new(s.look, flash.view.theme.is_dark(s.theme, s.system_dark), s.accent)
+}
+
+/// Où est la pointe au pas `step` (de 0 à `STEPS`) : elle part vite et se pose
+/// doucement.
+pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
+    let (fx, fy) = from
+    let (tx, ty) = to
+    let left = 1.0f64 - std.num.min<u32>(step, STEPS).to_f64() / STEPS.to_f64()
+    let t = 1.0f64 - left * left * left
+    (fx + (tx - fx) * t, fy + (ty - fy) * t)
+}
+
+/// Le coin haut gauche de la fenêtre pour que la pointe soit en `at`.
+pub fn origin(at: (f64, f64)) -> (f32, f32) {
+    let (x, y) = at
+    (x.to_f32() - TIP.0, y.to_f32() - TIP.1)
+}
+
+/// La fenêtre du curseur.
+pub fn pointer(mut v: ui.View<flash.view.Msg>, s: Mark) {
+    hand(mut v, "pointer", s.palette())
+}
+
+/// Le curseur, dans une boîte de `SIZE`. Le fond et le trait tranchent
+/// l'un avec l'autre : il se voit sur tout.
+pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme) {
+    v.col(key, ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 }, pad: ui.Insets { left: TIP.0 - 6.0, top: TIP.1 - 5.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(t.accent), radius: 16.0, border_w: 2.0, border: .Some(ui.Color.from_rgb(0xFFFFFFu32, 1.0)),
+            shadow_blur: 8.0, shadow_dy: 2.0, shadow_alpha: 0.35,
+        })
+        v.col("dot", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, style: st, align: .Center, justify: .Center }) { mut v =>
+            flash.view.kit.glyph(mut v, "glyph", flash.view.icons.PILOT, 20.0, t.on_accent)
+        }
+    }
+}
+
+/// La fenêtre de la note.
+pub fn note(mut v: ui.View<flash.view.Msg>, s: Mark) {
+    page(mut v, "page", s.palette(), s.said)
+}
+
+/// La note : au plus dix lignes, dans la largeur de `NOTE`.
+pub fn page(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, said: str) {
+    let width = NOTE.0 - EDGE * 2.0
+    v.col(key, ui.Box { w: .Fixed { pt: NOTE.0 }, pad: ui.Insets.all(EDGE) }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(t.surface), radius: std.num.max<f32>(t.radius, 3.0),
+            border_w: std.num.max<f32>(t.edge, 1.0), border: .Some(t.line),
+            shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
+        })
+        v.col("note", ui.Box { w: .Fixed { pt: width }, style: st, pad: ui.Insets.xy(18.0, 15.0) }) { mut v =>
+            flash.view.kit.clamp(mut v, "said", said, t.label(), t.ink, width - 36.0, 10u64)
+        }
+        v.describe_live_polite()
+    }
+}

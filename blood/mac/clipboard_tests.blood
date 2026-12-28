@@ -1,0 +1,21 @@
+namespace flash.mac.clipboard
+
+// Un presse-papier à nous : celui de la personne n'est jamais touché.
+test "copier et relire sur un presse-papier privé" {
+    provide { flash.mac.Mac } {
+        let board = "flash.essai.presse-papier"
+        copy_to(board, "Été 🎉\nligne 2")?
+        let back = get_from(board)?
+        assert back == "Été 🎉\nligne 2"
+        copy_to(board, "")?
+        let empty = get_from(board)?
+        assert empty == ""
+        release(board)
+        let outcome = try get_from(board)
+        match outcome {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.why == "Presse-papier: pas de texte",
+        }
+        release(board)
+    }
+}

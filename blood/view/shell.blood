@@ -1,0 +1,311 @@
+/// Cadre de la fenêtre : navigation, page courante, messages.
+namespace flash.view.shell
+
+const WIDE: f32 = 224.0
+const SLIM: f32 = 80.0
+/// La barre de titre du Mac est transparente : les boutons rouges, jaunes et
+/// verts flottent sur la navigation.
+const TOP: f32 = 44.0
+
+struct Entry {
+    page: flash.view.Page
+    name: str
+    icon: str
+}
+
+fn pages() -> [Entry; 5] {
+    [
+        Entry { page: .Home, name: "Dictée", icon: flash.view.icons.HOME },
+        Entry { page: .History, name: "Historique", icon: flash.view.icons.HISTORY },
+        Entry { page: .Sessions, name: "Sessions", icon: flash.view.icons.SESSIONS },
+        Entry { page: .Models, name: "Modèles", icon: flash.view.icons.MODELS },
+        Entry { page: .Settings, name: "Réglages", icon: flash.view.icons.SETTINGS },
+    ]
+}
+
+/// Le thème que les réglages demandent.
+pub fn theme(s: flash.view.Ui) -> flash.view.theme.Theme {
+    flash.view.theme.Theme.new(flash.view.theme.Style.from_id(s.s.look), s.dark(), s.s.accent)
+}
+
+/// Toute la fenêtre.
+pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui) {
+    let t = theme(s)
+    let window = v.width()
+    let height = v.height()
+    let slim = window < 860.0
+    let nav: f32 = if slim { SLIM } else { WIDE }
+    let l = flash.view.kit.Look { t, width: window - nav - t.gutter }
+    let back = v.style(ui.Style { bg: .Some(if t.gutter > 0.0 { t.rail } else { t.page }) })
+    v.stack("app", ui.Box { h: .Fill, style: back }) { mut v =>
+        if s.welcome.is_some() {
+            flash.view.welcome.view(mut v, s, l, height)
+            if t.ruled() { margin(mut v, t, nav) }
+            if s.toast is .Some(m) { toast(mut v, l, m, window) }
+            return
+        }
+        // Un clic à côté d'un menu ouvert le referme ; déclaré avant la page,
+        // il passe dessous le menu.
+        if s.select.is_some() {
+            let veil = v.style(ui.Style { overlay: true })
+            v.col("veil", ui.Box { h: .Fill, style: veil }) { mut _v => }
+            v.on_click(.CloseSelect)
+            v.on_key(.Escape, ui.Mods {}, .CloseSelect)
+        }
+        v.row("frame", ui.Box { h: .Fill }) { mut v =>
+            sidebar(mut v, s, l, nav, slim)
+            sheet(mut v, s, l)
+        }
+        if s.confirm is .Some(c) { confirm(mut v, l, c) }
+        if s.toast is .Some(m) { toast(mut v, l, m, window) }
+    }
+}
+
+/// Le trait rouge du cahier, à la limite de la navigation.
+pub fn margin(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, nav: f32) {
+    v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: nav - 1.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(ui.Style { bg: .Some(t.margin) })
+        v.rect("line", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fill, style: st })
+    }
+}
+
+fn page(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    match s.page {
+        .Home => flash.view.home.view(mut v, s, l)
+        .History => flash.view.history.view(mut v, s, l)
+        .Sessions => flash.view.sessions.view(mut v, s, l)
+        .Models => flash.view.models.view(mut v, s, l)
+        .Settings => flash.view.settings.view(mut v, s, l)
+    }
+}
+
+/// La page : jusqu'aux bords de la fenêtre, ou en panneau sur le fond.
+fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    if t.gutter == 0.0 {
+        v.col("content", ui.Box { h: .Fill }) { mut v => page(mut v, s, l) }
+        return
+    }
+    v.col("sheet", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: t.gutter, right: t.gutter, bottom: t.gutter } }) { mut v =>
+        let st = v.style(ui.Style { bg: .Some(t.page), radius: t.radius + 2.0, border_w: t.edge, border: .Some(t.line), clip_children: true })
+        v.col("content", ui.Box { h: .Fill, style: st }) { mut v => page(mut v, s, l) }
+    }
+}
+
+/// La navigation : le nom, les pages, puis le modèle et l'état. Dans le
+/// cahier c'est la marge, séparée par le trait rouge.
+fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, w: f32, slim: bool) {
+    let t = l.t
+    let rail = v.style(ui.Style { bg: .Some(t.rail) })
+    v.stack("nav", ui.Box { w: .Fixed { pt: w }, h: .Fill }) { mut v =>
+        v.col("column", ui.Box { h: .Fill, style: rail, gap: 2.0, pad: ui.Insets { left: 0.0, top: TOP, right: 0.0, bottom: 12.0 } }) { mut v =>
+            if !slim {
+                v.col("brand", ui.Box { pad: ui.Insets { left: 23.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
+                    v.row("name", ui.Box { h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
+                        if t.ruled() {
+                            flash.view.kit.txt(mut v, "t", "ZeDriver", t.hand(18.0, 44.0), t.accent)
+                        } else {
+                            flash.view.kit.txt(mut v, "t", "ZeDriver", t.strong(), t.ink)
+                        }
+                    }
+                }
+            }
+            let entries = pages()
+            for i in 0..5u64 {
+                v.col_ix(i, ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                    item(mut v, s, l, entries[i].page, entries[i].name, entries[i].icon, w - 24.0, slim)
+                }
+            }
+            v.spacer("push", .Fill, .Fill)
+            v.col("status", ui.Box { pad: ui.Insets.xy(12.0, 0.0) }) { mut v => status(mut v, s, l, w - 24.0, slim) }
+            if !slim { signature(mut v, l, w) }
+        }
+        if t.gutter == 0.0 {
+            let wide: f32 = if t.ruled() { 2.0 } else { t.edge }
+            let at = w - if t.ruled() { 1.0 } else { t.edge }
+            let st = v.style(ui.Style { bg: .Some(if t.ruled() { t.margin } else { t.line }) })
+            v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: at, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                v.rect("line", ui.Box { w: .Fixed { pt: wide }, h: .Fill, style: st })
+            }
+        }
+    }
+}
+
+fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, page: flash.view.Page, name: str, icon: str, width: f32, slim: bool) {
+    let t = l.t
+    let on = s.page == page
+    let ink = if on { t.ink } else { t.muted }
+    let hover = t.hovered(t.rail)
+    let fill = if on && !t.ruled() { t.picked(t.rail) } else { ui.Color.clear() }
+    let hover = if on && !t.ruled() { fill } else { hover }
+    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round })
+    v.stack(name, ui.Box { h: .Fixed { pt: 36.0 } }) { mut v =>
+        v.row("row", ui.Box { h: .Fixed { pt: 36.0 }, style: st, gap: 11.0, align: .Center, justify: if slim { .Center } else { .Start }, pad: ui.Insets.xy(if slim { 0.0 } else { 11.0 }, 0.0) }) { mut v =>
+            flash.view.kit.glyph(mut v, "icon", icon, 19.0, if on { t.accent } else { ink })
+            if !slim {
+                flash.view.kit.txt(mut v, "name", name, if on { t.strong() } else { t.label() }, ink)
+            }
+        }
+        v.on_click(.Go(page))
+        v.describe_click_label(name)
+        if on && t.ruled() {
+            // Le tiret de la marge, à cheval sur le trait rouge.
+            v.canvas("mark", ui.Size { w: width + 24.0, h: 36.0 }) { mut c, _ =>
+                c.line(ui.canvas.Pt.new(width + 4.5, 18.0), ui.canvas.Pt.new(width + 19.5, 18.0),
+                    ui.canvas.StrokeStyle { width: 3.0, ink: t.accent, caps: ui.CAP_ROUND })
+            }
+        }
+    }
+}
+
+/// La signature de Net, en bas de la navigation : un filet, la version, quitter,
+/// et avec quoi l'app est faite. `w` : largeur de la navigation.
+pub fn signature(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, w: f32) {
+    let t = l.t
+    if !(t.gutter > 0.0) { return }
+    let hover = t.hovered(t.rail)
+    v.col("signature", ui.Box { w: .Fixed { pt: w }, pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        flash.view.kit.hline(mut v, "rule", t.edge, t.line)
+        v.col("in", ui.Box { pad: ui.Insets { left: 23.0, top: 9.0 - t.edge, right: 17.0, bottom: 0.0 } }) { mut v =>
+            v.row("top", ui.Box { align: .Center }) { mut v =>
+                flash.view.kit.txt(mut v, "version", "v${flash.core.VERSION}", t.small(), t.muted)
+                v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+                let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round })
+                v.row("quit", ui.Box { w: .Hug, style: st, pad: ui.Insets.xy(6.0, 3.0) }) { mut v =>
+                    flash.view.kit.txt(mut v, "t", "Quitter", t.small(), t.muted)
+                }
+                v.on_click(.Quit)
+                v.describe_click_label("Quitter ZeDriver")
+            }
+            v.row("made", ui.Box { gap: 4.0, pad: ui.Insets { left: 0.0, top: 3.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                flash.view.kit.txt(mut v, "with", "Fait avec", t.small(), t.muted)
+                let font = t.small()
+                let face = if t.ruled() { flash.view.theme.FACE_ANDIKA_BOLD } else { flash.view.theme.FACE_INTER_SEMIBOLD }
+                flash.view.kit.txt(mut v, "blood", "Blood", ui.Font { face, ..font }, t.muted)
+            }
+        }
+    }
+}
+
+/// État du système, toujours visible, avec le modèle actif et le bouton pour
+/// suspendre.
+fn status(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32, slim: bool) {
+    let t = l.t
+    let (name, color): (str, ui.Color) = match s.state {
+        .Recording => ("Écoute", t.accent)
+        .Transcribing => ("Écrit", t.accent)
+        .Session => ("Session", t.accent)
+        .Paused => ("En pause", t.muted)
+        .Idle => if !s.model_ready() { ("Sans modèle", t.danger) } else { ("Prêt", t.accent) }
+    }
+    let paused = s.state is .Paused
+    let action = if paused { "Réactiver" } else { "Suspendre" }
+    if slim {
+        let hover = t.hovered(t.rail)
+        let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round })
+        v.row("state", ui.Box { h: .Fixed { pt: 38.0 }, style: st, align: .Center, justify: .Center }) { mut v =>
+            dot(mut v, color, paused)
+        }
+        v.on_click(.TogglePause)
+        v.describe_click_label("$name. $action")
+        return
+    }
+    let ready = s.model_ready()
+    let model = if ready { s.model_name(s.s.model_name) } else { "Aucun modèle" }
+    let lines = width - 11.0 - 2.0 - 8.0 - 10.0 - if ready { 42.0 } else { 0.0 }
+    v.row("state", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets { left: 11.0, top: 8.0, right: 2.0, bottom: 8.0 } }) { mut v =>
+        dot(mut v, color, paused)
+        v.col("lines", ui.Box { w: .Fixed { pt: lines } }) { mut v =>
+            flash.view.kit.line(mut v, "name", name, t.label(), t.ink)
+            v.describe_live_polite()
+            flash.view.kit.line(mut v, "model", model, t.small(), t.muted)
+        }
+        if ready {
+            flash.view.kit.icon_button(mut v, "suspend", l, if paused { flash.view.icons.PLAY } else { flash.view.icons.PAUSE }, action, .TogglePause)
+        }
+    }
+}
+
+fn dot(mut v: ui.View<flash.view.Msg>, color: ui.Color, hollow: bool) {
+    v.canvas("dot", ui.Size { w: 8.0, h: 8.0 }) { mut c, _ =>
+        let center = ui.canvas.Pt.new(4.0, 4.0)
+        if hollow {
+            c.arc(center, 3.25, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: color })
+        } else {
+            c.line(center, ui.canvas.Pt.new(4.01, 4.0), ui.canvas.StrokeStyle { width: 8.0, ink: color, caps: ui.CAP_ROUND })
+        }
+    }
+}
+
+/// Le message passager, en bas au milieu.
+pub fn toast(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.view.Toast, window: f32) {
+    let t = l.t
+    let extra: f32 = if m.bad { 34.0 } else { 0.0 }
+    let most = std.num.min<f32>(window - 32.0, 560.0) - 36.0 - 13.0 - extra
+    let words = std.num.min<f32>(v.measure_text(m.text, t.body()) + 1.0, most)
+    let area = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.col("toast-area", ui.Box { h: .Fill, style: area, align: .Center, justify: .End, pad: ui.Insets { left: 16.0, top: 0.0, right: 16.0, bottom: 24.0 } }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(t.ink), radius: t.radius, overlay: true,
+            shadow_blur: 16.0, shadow_dy: 4.0, shadow_alpha: 0.25,
+        })
+        v.row("toast", ui.Box { w: .Hug, style: st, gap: 10.0, align: .Center, pad: ui.Insets.xy(18.0, 12.0) }) { mut v =>
+            let mark = v.style(ui.Style { bg: .Some(if m.bad { t.margin } else { t.page }), radius: 1.5, overlay: true, blocks_input: false })
+            v.rect("mark", ui.Box { w: .Fixed { pt: 3.0 }, h: .Fixed { pt: 18.0 }, style: mark })
+            let text = v.style(ui.Style { font: t.body(), color: .Some(t.page), overlay: true, blocks_input: false })
+            v.col("message", ui.Box { w: .Fixed { pt: words } }) { mut v => flash.view.kit.wrapped(mut v, "t", m.text, t.body(), text, words) }
+            v.describe_live_polite()
+            if m.bad {
+                let close = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(t.page.with_alpha(0.15)), radius: 6.0, overlay: true })
+                v.col("close", ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, style: close, align: .Center, justify: .Center }) { mut v =>
+                    flash.view.kit.glyph(mut v, "g", flash.view.icons.CLOSE, 16.0, t.page)
+                }
+                v.on_click(.CloseToast)
+                v.describe_click_label("Fermer")
+            }
+        }
+    }
+}
+
+/// La question posée avant une action irréversible.
+fn confirm(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, c: flash.view.Confirm) {
+    let t = l.t
+    let (name, body, action): (str, str, str) = match c {
+        .ClearHistory => ("Effacer tout l'historique ?", "Toutes tes dictées enregistrées seront supprimées. C'est définitif.", "Tout effacer")
+        .ClearCollect => ("Supprimer les enregistrements ?", "L'audio et les textes collectés seront supprimés. C'est définitif.", "Tout supprimer")
+        .Reset => ("Réinitialiser les réglages ?", "Tous les réglages reviennent à leur valeur de départ. Tes modèles et ton historique sont gardés.", "Réinitialiser")
+    }
+    // Un noir se mélange pareil en clair et en sombre : la formule « claire ».
+    let black = ui.Color.from_rgb(0x000000u32, flash.view.theme.linear_alpha(if t.dark { 0.55 } else { 0.35 }, false))
+    let veil = v.style(ui.Style { bg: .Some(black), overlay: true })
+    v.col("confirm-veil", ui.Box { h: .Fill, style: veil }) { mut _v => }
+    v.on_click(.ConfirmNo)
+    v.col("confirm", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(t.page), radius: t.radius, border_w: 1.0, border: .Some(t.line), overlay: true,
+            shadow_blur: 48.0, shadow_dy: 16.0, shadow_alpha: 0.3,
+        })
+        v.col("dialog", ui.Box { w: .Fixed { pt: 400.0 }, style: st, gap: 8.0, pad: ui.Insets.all(25.0) }) { mut v =>
+            let title = if t.ruled() { t.hand(19.0, 40.0) } else { t.heading() }
+            let title_st = v.style(ui.Style { font: title, color: .Some(t.ink), overlay: true, blocks_input: false })
+            flash.view.kit.wrapped(mut v, "title", name, title, title_st, 350.0)
+            let body_st = v.style(ui.Style { font: t.body(), color: .Some(t.muted), overlay: true, blocks_input: false })
+            flash.view.kit.wrapped(mut v, "body", body, t.body(), body_st, 350.0)
+            v.row("buttons", ui.Box { gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let font = ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, 500u32) }
+                let ghost = v.style(ui.Style {
+                    font, color: .Some(t.ink), bg: .Some(t.page), hover_bg: .Some(t.hovered(t.page)), pressed_bg: .Some(t.hovered(t.page)),
+                    radius: 6.0, pad: ui.Insets.xy(12.0, 0.0), overlay: true,
+                })
+                v.button_box("no", "Annuler", .Hug, .Fixed { pt: 24.0 }, ghost, .ConfirmNo)
+                v.on_key(.Escape, ui.Mods {}, .ConfirmNo)
+                let danger = v.style(ui.Style {
+                    font, color: .Some(t.danger), bg: .Some(t.neutral), hover_bg: .Some(t.hovered(t.neutral)), pressed_bg: .Some(t.hovered(t.neutral)),
+                    radius: 6.0, pad: ui.Insets.xy(12.0, 0.0), border_w: 1.0, border: .Some(t.ring), overlay: true,
+                })
+                v.button_box("yes", action, .Hug, .Fixed { pt: 24.0 }, danger, .ConfirmYes)
+                v.on_key(.Escape, ui.Mods {}, .ConfirmNo)
+            }
+        }
+    }
+}

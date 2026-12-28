@@ -1,0 +1,135 @@
+namespace flash.view.overlay.tests
+
+priv fn draw(h: flash.view.overlay.Hud, mut v: ui.View<flash.view.Msg>) {
+    flash.view.overlay.hud(mut v, h)
+}
+
+priv fn drawn(h: flash.view.overlay.Hud) -> ui.Scene<flash.view.Msg> {
+    let (w, hh) = flash.view.overlay.SIZE
+    let sc = ui.Scene.open<flash.view.Msg>(4096u64, w, hh)
+    sc.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = sc.step_with(h, mut sh, ui.OutlineText {}, draw)
+    sc
+}
+
+priv fn strip() -> ui.Id {
+    ui.Id.root().child("hud").child("overlay")
+}
+
+priv fn rect(sc: ui.Scene<flash.view.Msg>, id: ui.Id) -> ui.Rect {
+    match sc.rect_of(id) {
+        .Some(r) => r
+        .None => {
+            // élément absent
+            assert false
+            ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        }
+    }
+}
+
+priv fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
+    let d = sc.slab.v.decl
+    let from = d.text_at[i].to_u64()
+    let bytes: Vec<u8> = []
+    for k in from..(from + d.text_len[i].to_u64()) { bytes.push(d.bytes[k]) }
+    bytes.to_str() ?? ""
+}
+
+priv fn texts(sc: ui.Scene<flash.view.Msg>) -> str {
+    let out: Vec<str> = []
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] > 0u32 { out.push(text_of(sc, i)) }
+    }
+    let all = ""
+    for t in out { all = "$all|$t" }
+    all
+}
+
+/// L'état de la planche qui porte ce nom.
+priv fn named(name: str, look: flash.view.theme.Style) -> flash.view.overlay.Hud {
+    let all = flash.view.overlay.board.states(look)
+    for i in 0..all.len() {
+        if all[i].name == name {
+            let n = all.remove(i) ?? break
+            return n.hud
+        }
+    }
+    // état absent
+    assert false
+    flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
+}
+
+/// Un état de la planche contre les bords de sa fenêtre.
+priv fn holds(name: str, h: flash.view.overlay.Hud) {
+    let edge = flash.view.overlay.EDGE
+    let (width, height) = flash.view.overlay.SIZE
+    // Des mots dictés, ou un problème à comprendre.
+    let has_words = h.bad || (h.notice is .None && !h.preview.is_empty())
+    let sc = drawn(h)
+    let r = rect(sc, strip())
+    // la bande sort de sa fenêtre
+    assert r.x >= edge - 0.5 && r.x + r.w <= width - edge + 0.5
+    // l'ombre est coupée
+    assert r.y >= 14.0 && r.y + r.h <= height - 14.0
+    // large seulement pour lire
+    assert has_words == (std.f32.abs(r.w - flash.view.overlay.FULL) < 1.0)
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] == 0u32 { continue }
+        let t = sc.slab.shown.presented[i]
+        // Seuls les vieux mots sortent, par la gauche.
+        assert t.x + t.w <= r.x + r.w + 0.01 && (name == "long" || t.x > r.x)
+    }
+}
+
+/// Ce que dit la bande Net dans cet état.
+priv fn said(name: str) -> str {
+    let h = named(name, .Net)
+    texts(drawn(h))
+}
+
+/// La place de la voix, la bande calée à gauche.
+priv fn voice_of(name: str) -> (f32, f32, f32, f32) {
+    let h = named(name, .Net)
+    h.align = ui.Align.Start
+    let r = rect(drawn(h), strip().child("content").child("cell").child("voice"))
+    (r.x, r.y, r.w, r.h)
+}
+
+test "nothing_leaves_the_band_in_any_state" {
+    for look in flash.view.theme.ALL {
+        for n in flash.view.overlay.board.states(look) { holds(n.name, n.hud) }
+        for n in flash.view.overlay.board.talk(look) { holds(n.name, n.hud) }
+    }
+}
+
+test "each_state_says_its_own_thing" {
+    let silence = said("silence")
+    assert silence.contains("Je t'écoute.") && silence.contains("pour jeter")
+    // les mots prennent la place
+    assert !said("mots").contains("pour jeter")
+    let writing = said("écrit")
+    // trop tard pour jeter
+    assert writing.contains("J'écris…") && !writing.contains("pour jeter")
+    let pause = said("pause")
+    assert pause.contains("En pause") && pause.contains("Ctrl + Maj + P pour reprendre")
+    // Pendant qu'elle s'efface, elle n'annonce pas « Prêt ».
+    let gone = texts(drawn(flash.view.overlay.Hud.new(flash.view.stage.Wave.new())))
+    assert !gone.contains("Prêt")
+}
+
+test "the_voice_keeps_its_place_when_words_come" {
+    assert voice_of("silence") == voice_of("mots")
+    assert voice_of("mots") == voice_of("long")
+}
+
+test "positions_and_clock" {
+    let (edge, align) = flash.view.overlay.placement("top-left")
+    assert edge == .Top && align is .Start
+    let (edge, align) = flash.view.overlay.placement("bottom-right")
+    assert edge == .Bottom && align is .End
+    let (edge, align) = flash.view.overlay.placement("??")
+    assert edge == .Bottom && align is .Center
+    assert flash.view.overlay.clock(65u64) == "01:05"
+    assert flash.view.overlay.clock(3725u64) == "1:02:05"
+}

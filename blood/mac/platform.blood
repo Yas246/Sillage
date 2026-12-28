@@ -1,0 +1,452 @@
+/// Tout ce qui dépend du système : frappe simulée, collage, sons, heure
+/// locale. Le reste de l'app ne connaît que ces fonctions.
+namespace flash.mac.platform
+
+/// Le son du PC (ce qui sort des haut-parleurs) peut-il être capté ?
+pub const PC_SOUND: bool = false
+
+/// Message affiché quand le système refuse la frappe simulée.
+/// Windows ne demande aucun accord : ce message n'y paraît que si l'app devant
+/// refuse la frappe.
+pub const TYPING_BLOCKED: str = if std.os.windows() {
+    "Texte copié. Colle-le avec Ctrl + V : l'app devant ne laisse pas écrire dedans."
+} else {
+    "Texte copié. Pour qu'il s'écrive tout seul, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité."
+}
+
+/// `kCGEventFlagMaskCommand`.
+pub const COMMAND: u64 = 1_048_576
+/// `kVK_ANSI_V`.
+pub const KEY_V: u32 = 9
+
+priv const SYSTEM_APPS: str = "/System/Applications"
+
+// ---- Heure ----
+
+pub fn utc_to_local(secs: i64) -> flash.core.Local needs { flash.mac.Mac } {
+    let tm: Vec<i32> = Vec.filled(6, 0i32)
+    flash.mac.Mac.local_time(secs, mut tm)
+    flash.core.Local {
+        year: tm[0],
+        month: tm[1].to_u32(),
+        day: tm[2].to_u32(),
+        hour: tm[3].to_u32(),
+        minute: tm[4].to_u32(),
+        second: tm[5].to_u32(),
+    }
+}
+
+pub fn local_now() -> flash.core.Local needs { flash.mac.Mac } {
+    utc_to_local(flash.mac.Mac.now_secs())
+}
+
+/// Joue un WAV PCM16 mono. Rend la main aussitôt : la lecture continue seule.
+pub fn play_wav(wav: [u8]) needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    if flash.mac.Mac.play_wav(wav) == 0u32 { fail flash.mac.Failed { why: "aucune sortie audio" } }
+}
+
+// ---- Une seule instance ----
+
+/// Faux si une autre copie tourne déjà : elle est prévenue (événement
+/// `SecondLaunch`), et celle-ci doit s'arrêter. Lancée depuis son paquet,
+/// l'app n'a rien à faire : macOS n'en démarre pas deux.
+pub fn first_instance(id: str) -> bool needs { flash.mac.Mac, std.sys.Env } {
+    if app_bundle().is_some() { return true }
+    claim_instance(id, temp_dir())
+}
+
+/// Le programme qui tourne ; vide si le système ne le dit pas.
+pub fn program_path() -> str needs { flash.mac.Mac } {
+    let buf: Vec<u8> = Vec.filled(8192, 0u8)
+    let n = flash.mac.Mac.executable(mut buf)
+    flash.mac.written(buf, n)
+}
+
+/// Le dossier des fichiers de passage.
+pub fn temp_dir() -> str needs { std.sys.Env } {
+    if std.os.windows() { std.sys.Env.var("TEMP") ?? "." } else { std.sys.Env.var("TMPDIR") ?? "/tmp/" }
+}
+
+/// La partie vérifiable de `first_instance` : le verrou est dans `dir`.
+pub fn claim_instance(id: str, dir: str) -> bool needs { flash.mac.Mac } {
+    let lock = std.path.join(dir, "flash-instance-$id.lock")
+    let name = "flash.instance.$id"
+    let l = std.bytes.of_str(lock)
+    let n = std.bytes.of_str(name)
+    flash.mac.Mac.instance_claim(l, n) == 1u32
+}
+
+/// Appelle à prévenir d'un second lancement : il arrive ensuite dans
+/// `flash.mac.host.next_event`. À appeler une fois l'interface ouverte.
+pub fn on_second_launch() needs { flash.mac.Mac } {
+    flash.mac.Mac.watch_reopen()
+}
+
+// ---- Accord ----
+
+/// Le système laisse-t-il l'app écrire dans les autres ?
+pub fn can_type() -> bool needs { flash.mac.Mac } { flash.mac.Mac.can_type() == 1u32 }
+
+/// Demande cet accord : le système inscrit l'app dans sa liste et l'explique.
+/// Sans cette demande, l'app n'apparaît pas dans la liste Accessibilité.
+pub fn ask_to_type() needs { flash.mac.Mac } { flash.mac.Mac.ask_to_type() }
+
+/// ZeDriver est l'app qu'on regarde.
+pub fn in_front() -> bool needs { flash.mac.Mac } { flash.mac.Mac.in_front() == 1u32 }
+
+/// La fenêtre des réglages système, vue depuis la bande qui la suit.
+@derive(Copy)
+pub enum Settings {
+    Closed,
+    /// Ouverte, mais une autre fenêtre est devant.
+    Behind,
+    /// Devant : gauche, haut, largeur, hauteur, en points de l'écran.
+    Front([f64; 4]),
+}
+
+impl std.Eq for Settings {
+    fn eq(a: Settings, b: Settings) -> bool {
+        match (a, b) {
+            (.Closed, .Closed) | (.Behind, .Behind) => true,
+            (.Front(x), .Front(y)) => x[0] == y[0] && x[1] == y[1] && x[2] == y[2] && x[3] == y[3],
+            _ => false,
+        }
+    }
+}
+
+/// La fenêtre Réglages Système, si c'est elle qu'on regarde.
+pub fn settings_window() -> Settings needs { flash.mac.Mac } {
+    let r: Vec<f64> = Vec.filled(4, 0.0f64)
+    match flash.mac.Mac.settings_window(mut r) {
+        1u32 => .Behind,
+        2u32 => .Front([r[0], r[1], r[2], r[3]]),
+        _ => .Closed,
+    }
+}
+
+/// Où est la souris de la personne.
+pub fn mouse_at() -> Option<(f64, f64)> needs { flash.mac.Mac } {
+    let at: Vec<f64> = Vec.filled(2, 0.0f64)
+    if flash.mac.Mac.mouse_at(mut at) == 0u32 { return .None }
+    .Some((at[0], at[1]))
+}
+
+pub fn mouse_down() -> bool needs { flash.mac.Mac } { flash.mac.Mac.mouse_down() == 1u32 }
+
+// ---- L'app à glisser dans la liste Accessibilité ----
+
+/// Le `.app` qui contient cet exécutable.
+pub fn bundle_of(exe: str) -> Option<str> {
+    let parts = exe.split("/")
+    let end = parts.len()
+    while end > 0 {
+        let part = parts[end - 1].clone()
+        if part.len() > 4 && part.ends_with(".app") {
+            let kept: Vec<str> = []
+            for i in 0..end { kept.push(parts[i].clone()) }
+            return .Some(std.text.join(kept, "/"))
+        }
+        end -= 1
+    }
+    .None
+}
+
+/// Le `.app` qui tourne. `.None` hors d'un paquet (`blood run`).
+pub fn app_bundle() -> Option<str> needs { flash.mac.Mac } {
+    let buf: Vec<u8> = Vec.filled(4096, 0u8)
+    let n = flash.mac.Mac.executable(mut buf)
+    bundle_of(flash.mac.written(buf, n))
+}
+
+/// macOS 27.3 a remplacé cette liste par une autre, qui refuse ce qu'on y
+/// lâche : là, c'est la demande du système qui sert.
+pub fn drops_before(major: u32, minor: u32) -> bool { major < 27 || (major == 27 && minor < 3) }
+
+pub fn takes_drop() -> bool needs { flash.mac.Mac } {
+    let v: Vec<u32> = Vec.filled(2, 0u32)
+    flash.mac.Mac.os_version(mut v) == 1u32 && drops_before(v[0], v[1])
+}
+
+/// L'app à glisser dans la liste des autorisations, là où ce geste existe.
+pub fn app_to_drag() -> Option<str> needs { flash.mac.Mac } {
+    if takes_drop() { app_bundle() } else { .None }
+}
+
+/// Retire l'accord d'une ancienne version : après une mise à jour, la liste
+/// montre ZeDriver allumé alors que macOS le refuse. N'est appelé que quand
+/// l'accord manque, et ne touche que cette app.
+pub fn forget_old_grant() needs { flash.mac.Mac, std.sys.Process } {
+    let buf: Vec<u8> = Vec.filled(512, 0u8)
+    let n = flash.mac.Mac.bundle_id(mut buf)
+    let id = flash.mac.written(buf, n)
+    if id.is_empty() { return }
+    let cmd = std.sys.command("/usr/bin/tccutil")
+    cmd.args.push("reset")
+    cmd.args.push("Accessibility")
+    cmd.args.push(move id)
+    // Un échec laisse seulement l'ancien accord affiché : rien à faire de plus.
+    let _ = finished(cmd)
+}
+
+priv fn finished(cmd: std.sys.Command) -> bool needs { std.sys.Process } {
+    try {
+        let _ = std.sys.Process.run(cmd)?
+        true
+    } catch { std.sys.IoError { .. } | std.sys.Nonzero { .. } => false }
+}
+
+priv fn open_page(url: str) needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/open")
+    cmd.args.push(url.clone())
+    let _ = finished(cmd)
+}
+
+/// Ouvre la page des réglages système qui donne accès au micro.
+pub fn open_mic_settings() needs { flash.mac.Mac, std.sys.Process } {
+    if std.os.windows() {
+        let _ = flash.mac.Mac.open_path(std.bytes.of_str("ms-settings:privacy-microphone"), 0u32)
+        return
+    }
+    open_page("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+}
+
+/// Ouvre la page des réglages système qui donne cet accord.
+pub fn open_typing_settings() needs { std.sys.Process } {
+    open_page("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+}
+
+// ---- Les apps installées ----
+
+priv fn entries(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    // Un dossier qui n'existe pas n'a simplement rien à montrer.
+    try {
+        let found: Vec<str> = []
+        for entry in std.sys.Fs.list(dir)? { found.push(std.path.join(dir, entry.name)) }
+        found
+    } catch { std.sys.IoError { .. } => Vec.new() }
+}
+
+priv fn leaf(path: str) -> str {
+    let parts = path.split("/")
+    if parts.is_empty() { "" } else { parts[parts.len() - 1].clone() }
+}
+
+/// « Notes » pour `/Applications/Notes.app`, rien si ce n'est pas une app.
+pub fn app_name(path: str) -> Option<str> {
+    let file = leaf(path)
+    if file.len() > 4 && file.ends_with(".app") { .Some(file[0..file.len() - 4].clone()) } else { .None }
+}
+
+// Les apps d'Apple ont un nom français, rangé à part : Calculatrice, Plans.
+priv fn french_name(path: str) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/plutil")
+    cmd.args.push("-extract")
+    cmd.args.push("fr.CFBundleDisplayName")
+    cmd.args.push("raw")
+    cmd.args.push(std.path.join(path, "Contents/Resources/InfoPlist.loctable"))
+    try {
+        let out = std.sys.Process.run(cmd)?
+        Option<str>.Some(out.stdout.trim().clone())
+    } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => .None
+    }
+}
+
+priv fn app_at(path: str, name: str) -> flash.core.command.App needs { std.sys.Process } {
+    let others: Vec<str> = []
+    if name == "System Settings" {
+        others.push("Réglages")
+        others.push("Réglages Système")
+        others.push("Paramètres")
+    } else if path.starts_with(SYSTEM_APPS) {
+        if french_name(path) is .Some(french) { others.push(french.clone()) }
+    }
+    flash.core.command.App.new(name, others, path)
+}
+
+/// Les apps de ces dossiers, un niveau de sous-dossier compris.
+pub fn apps_in(dirs: [str]) -> Vec<flash.core.command.App> needs { std.sys.Fs, std.sys.Process } {
+    let found: Vec<flash.core.command.App> = []
+    for dir in dirs {
+        for path in entries(dir) {
+            if app_name(path) is .Some(name) {
+                found.push(app_at(path, name))
+            } else {
+                for inner in entries(path) {
+                    if app_name(inner) is .Some(name) { found.push(app_at(inner, name)) }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Les apps installées. Assez rapide pour être refait souvent (≈ 0,1 s).
+/// `home` : le dossier personnel, pour ses `Applications` (vide : aucun).
+pub fn list_apps(home: str) -> Vec<flash.core.command.App> needs { flash.mac.Mac, std.sys.Fs, std.sys.Process } {
+    if std.os.windows() { return start_menu() }
+    let none: Vec<str> = []
+    let found: Vec<flash.core.command.App> = [flash.core.command.App.new("Finder", none, "/System/Library/CoreServices/Finder.app")]
+    let dirs: Vec<str> = ["/Applications", SYSTEM_APPS]
+    if !home.is_empty() { dirs.push(std.path.join(home, "Applications")) }
+    for app in apps_in(dirs) { found.push(app.clone()) }
+    found
+}
+
+/// Le menu Démarrer : le nom montré par Windows, et l'identifiant qui l'ouvre.
+priv fn start_menu() -> Vec<flash.core.command.App> needs { flash.mac.Mac } {
+    let buf: Vec<u8> = Vec.filled(262_144, 0u8)
+    let n = flash.mac.Mac.apps_list(mut buf)
+    listed_apps(flash.mac.written(buf, n))
+}
+
+/// Une ligne « nom, tabulation, identifiant » par app.
+pub fn listed_apps(text: str) -> Vec<flash.core.command.App> {
+    let found: Vec<flash.core.command.App> = []
+    for line in text.lines() {
+        let parts = line.split("\t")
+        if parts.len() != 2 || parts[0].is_empty() || !is_an_app(parts[0], parts[1]) { continue }
+        let others: Vec<str> = []
+        // Le nom d'origine, que beaucoup disent encore.
+        if parts[1].starts_with("windows.immersivecontrolpanel") { others.push("Réglages") }
+        if parts[1] == "Microsoft.Windows.Explorer" { others.push("Explorateur") }
+        found.push(flash.core.command.App.new(parts[0], others, parts[1]))
+    }
+    found
+}
+
+/// Le menu Démarrer contient aussi des notices, des sites et des
+/// désinstalleurs : on ne les ouvre pas à la voix.
+priv fn is_an_app(name: str, target: str) -> bool {
+    let low = std.text.lower(name)
+    let place = std.text.lower(target)
+    if place.starts_with("http") { return false }
+    for end in [".url", ".txt", ".chm", ".html", ".htm", ".pdf", ".rtf"] {
+        if place.ends_with(end) { return false }
+    }
+    !low.starts_with("uninstall") && !low.starts_with("désinstaller")
+}
+
+pub fn open_app(target: str) needs { flash.mac.Mac, std.sys.Process } fails { flash.mac.Failed } {
+    if std.os.windows() {
+        if flash.mac.Mac.open_target(std.bytes.of_str(target)) == 0u32 { fail flash.mac.Failed { why: "Windows n'a pas pu ouvrir cette app" } }
+        return
+    }
+    let cmd = std.sys.command("/usr/bin/open")
+    cmd.args.push(target.clone())
+    try {
+        let _ = std.sys.Process.run(cmd)?
+    } catch {
+        std.sys.Nonzero { .. } => fail flash.mac.Failed { why: "macOS n'a pas pu ouvrir $target" },
+        std.sys.IoError { .. } => fail flash.mac.Failed { why: "macOS n'a pas pu ouvrir $target" },
+    }
+}
+
+// ---- Exécuter des ordres ----
+
+/// Exécute ces ordres l'un après l'autre et s'arrête au premier qui échoue.
+/// Rend ce que le dernier a fait.
+pub fn carry_out(all: [flash.core.command.Order]) -> (str, str)
+    needs { flash.mac.Mac, std.sys.Process }
+    fails { flash.mac.Failed }
+{
+    let needs_access = false
+    for order in all {
+        if order.needs_access() { needs_access = true }
+    }
+    if needs_access && !can_type() {
+        fail flash.mac.Failed { why: "Pour agir dans tes apps, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité." }
+    }
+    let what = ""
+    let how = ""
+    for i in 0..all.len() {
+        let (w, h) = all[i].told()
+        what = w.clone()
+        how = h.clone()
+        match all[i] {
+            .Open(app) => {
+                open_app(app.target)?
+                if i + 1 < all.len() { flash.mac.screen.wait_for(app)? }
+            }
+            .Quit(app) => flash.mac.screen.quit(app)?,
+            .Click(name) => { what = flash.mac.screen.click(name)? }
+            .Write(text) => insert_direct(text)?,
+            .Press(key) => flash.mac.screen.press(key)?,
+            .Shortcut(shortcut) => flash.mac.screen.shortcut(shortcut)?,
+            .Volume(change) => flash.mac.screen.volume(change)?,
+            .Search(url, _) => flash.mac.screen.browse(url)?,
+        }
+        if i + 1 < all.len() {
+            // Le temps que l'app réagisse avant la suite.
+            flash.mac.Mac.sleep_ms(300)
+        }
+    }
+    (move what, move how)
+}
+
+// ---- Frappe et collage ----
+
+/// Envoie une touche enfoncée ou relâchée, avec ces modificateurs et ce texte.
+/// Les modificateurs sont toujours fixés : sinon l'événement hérite des touches
+/// encore enfoncées du raccourci (Ctrl, Maj).
+pub fn post(key: u32, down: bool, flags: u64, text: [u16]) needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let pressed: u32 = if down { 1u32 } else { 0u32 }
+    if flash.mac.Mac.post_key(key, pressed, flags, text) == 0u32 {
+        fail flash.mac.Failed { why: if std.os.windows() { "Windows a refusé la frappe dans cette app" } else { "macOS a refusé l'événement clavier" } }
+    }
+}
+
+/// Colle le presse-papier dans l'app au focus (Cmd+V, Ctrl+V sur Windows).
+pub fn paste_clipboard() needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let none: Vec<u16> = []
+    post(KEY_V, true, COMMAND, none)?
+    flash.mac.Mac.sleep_ms(20)
+    post(KEY_V, false, COMMAND, none)?
+}
+
+pub fn to_utf16_units(text: str) -> Vec<u16> {
+    let units: Vec<u16> = []
+    for c in text.chars() {
+        if c < 0x10000u32 {
+            units.push(c.to_u16())
+        } else {
+            let v = c - 0x10000u32
+            units.push((0xD800u32 + (v >> 10)).to_u16())
+            units.push((0xDC00u32 + (v & 0x3FFu32)).to_u16())
+        }
+    }
+    units
+}
+
+/// Coupe en caractères entiers : une paire de substitution (emoji) doit
+/// partir dans un seul événement, sinon elle arrive illisible.
+pub fn whole_chars(units: [u16]) -> Vec<Vec<u16>> {
+    let out: Vec<Vec<u16>> = []
+    for u in units {
+        let low = u >= 0xDC00u16 && u < 0xE000u16
+        let joins = low && !out.is_empty() && {
+            let last = out.len() - 1
+            out[last].len() == 1 && out[last][0] >= 0xD800u16 && out[last][0] < 0xDC00u16
+        }
+        if joins {
+            let last = out.len() - 1
+            out[last].push(u)
+        } else {
+            let group: Vec<u16> = [u]
+            out.push(move group)
+        }
+    }
+    out
+}
+
+/// Tape le texte au clavier, unité UTF-16 par unité (accents et emoji inclus),
+/// sans jamais toucher au presse-papier.
+pub fn insert_direct(text: str) needs { flash.mac.Mac } fails { flash.mac.Failed } {
+    let groups = whole_chars(to_utf16_units(text))
+    for i in 0..groups.len() {
+        post(0, true, 0, groups[i])?
+        post(0, false, 0, groups[i])?
+        // Respiration régulière : laisse les apps à l'autocomplétion traiter le flux.
+        if i % 16 == 15 { flash.mac.Mac.sleep_ms(8) }
+    }
+}

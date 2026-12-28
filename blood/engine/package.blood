@@ -1,0 +1,15 @@
+/// Dictée, sessions, téléchargements : l'orchestration, sans interface.
+Package {
+    name: "flash.engine"
+    deps: [
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+        Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "flash.mac", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "flash.speech", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+    ]
+    ffi: Ffi {
+        symbols: ["flash_engine_*"]
+        macos: Link { c_sources: ["native/flash_engine_wake.c"] }
+        windows: Link { c_sources: ["native/flash_engine_wake_win.c"], c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DUNICODE", "-D_UNICODE"], libs: ["user32"] }
+    }
+}

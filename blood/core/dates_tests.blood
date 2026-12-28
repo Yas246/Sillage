@@ -1,0 +1,40 @@
+namespace flash.core.dates
+
+priv fn at(s: str) -> flash.core.Local {
+    parse(s).unwrap_or(flash.core.Local { year: 0, month: 1, day: 1, hour: 0, minute: 0, second: 0 })
+}
+
+test "day_names_match_the_calendar" {
+    provide { std.sys.Clock.Fixed } {
+        let today = at("2026-12-26 10:00")
+        std.test.assert_eq("aujourd'hui", day(at("2026-12-26 09:00"), today), "Aujourd'hui")
+        std.test.assert_eq("hier", day(at("2026-12-25 23:59"), today), "Hier")
+        std.test.assert_eq("semaine", day(at("2026-12-21 08:00"), today), "Lundi 21 décembre")
+        std.test.assert_eq("année passée", day(at("2025-05-01 08:00"), today), "Jeudi 1er mai 2025")
+        let .Some(s) = from_session_name("session-2026-12-21_14-05-09.txt") else {
+            std.test.fail_msg("nom refusé")
+            return
+        }
+        assert s.hour == 14 && s.minute == 5 && s.second == 9
+        assert from_utc("n'importe quoi").is_none()
+    }
+}
+
+/// Une heure d'avance sur UTC, comme à Cotonou.
+priv layer Cotonou: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { 3600 }
+    fn sleep(_d: std.time.Duration) {}
+}
+
+test "history_times_are_shown_in_local_time" {
+    provide { Cotonou } {
+        let .Some(t) = from_utc("2026-12-31 23:30") else {
+            std.test.fail_msg("date refusée")
+            return
+        }
+        assert t.year == 2027 && t.month == 1 && t.day == 1 && t.hour == 0 && t.minute == 30
+        assert time(t) == "00:30"
+    }
+}

@@ -1,0 +1,822 @@
+/// Les pièces communes à toutes les pages. Une page se compose avec `page` ou
+/// `framed`, des `section` et des `group` de `setting` ; les commandes émettent
+/// des `Msg`, jamais d'action directe.
+namespace flash.view.kit
+
+/// Largeur maximale du contenu d'une page.
+pub const MEASURE: f32 = 880.0
+
+/// Ce qu'il faut pour dessiner : le thème et la largeur offerte à la page
+/// (fenêtre moins navigation moins marge de la feuille).
+@derive(Copy)
+pub struct Look {
+    pub t: flash.view.theme.Theme
+    pub width: f32
+}
+
+/// Marge à gauche et à droite du contenu.
+pub fn Look.pad(l: Look) -> f32 { if l.width < 700.0 { 24.0 } else { 32.0 } }
+
+/// La largeur du contenu dans une page (`page`, `framed`).
+pub fn Look.inner(l: Look) -> f32 {
+    std.num.min<f32>(l.width - l.pad() * 2.0, MEASURE)
+}
+
+/// L'identité d'une commande posée à la racine. Une commande imbriquée a une
+/// identité qui dépend de sa place : pour `Effect.Focus`, voir `focus_inputs`.
+pub fn focus_id(key: str) -> ui.Id { ui.key(key) }
+
+/// La place, dans la dernière image, du nœud nommé `key`, où qu'il soit.
+pub fn node_of(sc: ui.Scene<flash.view.Msg>, key: str) -> Option<u64> {
+    let d = sc.slab.v.decl
+    for i in 0..d.len() {
+        let parent = d.parent[i]
+        if parent == ui.NO_NODE { continue }
+        if d.id[i] == d.id[parent.to_u64()].child(key) { return Option.Some(i) }
+    }
+    Option.None
+}
+
+/// Ce que l'app donne à la scène pour exécuter `Effect.Focus(key)`, une fois la
+/// page redessinée : de quoi amener la commande à l'écran (`ui` ne le fait pas
+/// tout seul), puis le clavier. À envoyer une par une, en redessinant entre les
+/// deux. Vide si rien ne porte ce nom.
+pub fn focus_inputs(sc: ui.Scene<flash.view.Msg>, key: str) -> Vec<ui.Input> {
+    let out: Vec<ui.Input> = []
+    let .Some(node) = node_of(sc, key) else { return out }
+    let at = sc.slab.shown.presented[node]
+    let parent = sc.slab.v.decl.parent[node]
+    while parent != ui.NO_NODE {
+        let p = parent.to_u64()
+        if sc.slab.v.decl.kind[p] is .Scroll {
+            let view = sc.slab.shown.presented[p]
+            // Un peu d'air : l'en-tête du jour reste lisible au-dessus.
+            let dy: f32 = if at.y < view.y {
+                at.y - view.y - 32.0
+            } else if at.y + at.h > view.y + view.h {
+                at.y + at.h - view.y - view.h + 8.0
+            } else {
+                0.0
+            }
+            if dy != 0.0 {
+                out.push(ui.Input.Wheel { x: view.x + view.w / 2.0, y: view.y + view.h / 2.0, dy, precise: true })
+            }
+            break
+        }
+        parent = sc.slab.v.decl.parent[p]
+    }
+    // Le clavier après le défilement : `ui` le refuse à une commande hors de vue.
+    out.push(ui.Input.Focus { id: sc.slab.v.decl.id[node] })
+    out
+}
+
+// ---------------------------------------------------------------- textes
+
+/// Une ligne de texte, haute de `font.line_height` points. La cursive monte
+/// haut et descend bas (2,157 fois son corps), et `ui` coupe un texte aux bords
+/// de sa boîte : la sienne est plus haute que sa ligne (2,18 fois le corps, sous
+/// les 2,2 où `ui` passe à la ligne) et centrée sur elle. La ligne de base ne
+/// bouge pas (`Theme.baseline`) et les jambages du j, du p, du g restent entiers.
+pub fn leaf(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, st: ui.StyleId, w: ui.Sizing) {
+    // À 2,2 fois le corps, `ui` prend la boîte pour un paragraphe et pose le
+    // texte en haut : une ligne aussi haute se centre comme la cursive.
+    if font.face != flash.view.theme.FACE_CURSIVE && font.line_height < font.size_pt * 2.2 {
+        v.text_box(key, s, w, .Fixed { pt: font.line_height }, st)
+        return
+    }
+    v.col(key, ui.Box { w, h: .Fixed { pt: font.line_height }, justify: .Center }) { mut v =>
+        v.text_box("t", s, w, .Fixed { pt: font.size_pt * 2.18 }, st)
+    }
+}
+
+/// Un texte à sa taille naturelle.
+pub fn txt(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color) {
+    let st = v.style(ui.Style { font, color: .Some(color) })
+    if font.face == flash.view.theme.FACE_CURSIVE {
+        leaf(mut v, key, s, font, st, .Hug)
+    } else {
+        v.text(key, s, st)
+    }
+}
+
+/// Une seule ligne sur toute la largeur, coupée par « … » si elle dépasse.
+pub fn line(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color) {
+    let st = v.style(ui.Style { font, color: .Some(color) })
+    leaf(mut v, key, s, font, st, .Fill)
+}
+
+/// Des lignes de `font.line_height` points, coupées à `width`, avec le style
+/// `st`. L'hôte Mac de `ui` ignore l'interligne d'un texte qui passe à la ligne
+/// tout seul : on coupe nous-mêmes. Pour un calque (`overlay`), `st` doit l'être.
+pub fn wrapped(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, st: ui.StyleId, width: f32) {
+    let all = lines_of(mut v, s, font, width)
+    v.col(key, ui.Box { max_w: width }) { mut v =>
+        for i in 0..all.len() {
+            v.row_ix(i, ui.Box {}) { mut v => leaf(mut v, "t", all[i], font, st, .Fill) }
+        }
+    }
+}
+
+/// Un paragraphe qui va à la ligne. `width` est la largeur réellement
+/// disponible (pas un simple maximum), sinon les lignes sont coupées par « … ».
+pub fn para(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color, width: f32) {
+    let st = v.style(ui.Style { font, color: .Some(color) })
+    wrapped(mut v, key, s, font, st, width)
+}
+
+/// Un paragraphe centré, large de `width`.
+pub fn para_center(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color, width: f32) {
+    let font = ui.Font { align: .Center, ..font }
+    let st = v.style(ui.Style { font, color: .Some(color) })
+    v.col(key, ui.Box { w: .Fixed { pt: width } }) { mut v => wrapped(mut v, "t", s, font, st, width) }
+}
+
+pub fn note(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str) {
+    para(mut v, key, s, l.t.small(), l.t.muted, std.num.min<f32>(620.0, l.inner()))
+}
+
+/// Filet horizontal d'épaisseur `h`.
+pub fn hline(mut v: ui.View<flash.view.Msg>, key: str, h: f32, color: ui.Color) {
+    let st = v.style(ui.Style { bg: .Some(color) })
+    v.rect(key, ui.Box { h: .Fixed { pt: h }, style: st })
+}
+
+/// Le séparateur léger entre deux lignes d'un `group` ou d'une liste.
+pub fn rule(mut v: ui.View<flash.view.Msg>, key: str, l: Look) {
+    hline(mut v, key, std.num.min<f32>(l.t.edge, 1.0), l.t.line)
+}
+
+pub fn glyph(mut v: ui.View<flash.view.Msg>, key: str, icon: str, size: f32, color: ui.Color) {
+    flash.view.icons.icon(mut v, key, icon, size, color)
+}
+
+/// Coupe `s` en lignes d'au plus `width` points (les retours à la ligne sont
+/// gardés). Un mot trop long est laissé seul sur sa ligne.
+pub fn lines_of(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    let space = v.measure_text("a a", font) - v.measure_text("aa", font)
+    for paragraph in s.split("\n") {
+        let row = ""
+        let x: f32 = 0.0
+        for word in paragraph.split(" ") {
+            if word.len() == 0u64 { continue }
+            let w = v.measure_text(word, font)
+            if row.len() == 0u64 {
+                row = word.clone()
+                x = w
+            } else if x + space + w <= width {
+                row = "$row $word"
+                x += space + w
+            } else {
+                out.push(move row)
+                row = word.clone()
+                x = w
+            }
+        }
+        out.push(move row)
+    }
+    out
+}
+
+/// Au plus `max` lignes de `s`, la dernière finissant par « … » s'il reste du
+/// texte (le paquet `ui` n'a pas de `max_lines`).
+pub fn clamp(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color, width: f32, max: u64) {
+    let all = lines_of(mut v, s, font, width)
+    let shown = std.num.min<u64>(all.len(), max)
+    let st = v.style(ui.Style { font, color: .Some(color) })
+    v.col(key, ui.Box { w: .Fixed { pt: width } }) { mut v =>
+        for i in 0..shown {
+            v.row_ix(i, ui.Box {}) { mut v =>
+                if i + 1u64 == shown && all.len() > shown {
+                    // La coupure porte les « … » et tient dans la largeur.
+                    let cut = "${all[i]}…"
+                    leaf(mut v, "t", cut, font, st, .Fixed { pt: width })
+                } else {
+                    leaf(mut v, "t", all[i], font, st, .Fixed { pt: width })
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- pages
+
+/// Une page qui défile.
+pub fn page(mut v: ui.View<flash.view.Msg>, key: str, l: Look, body: |mut ui.View<flash.view.Msg>| -> ()) {
+    let pad = l.pad()
+    v.scroll(key, ui.Box { h: .Fill }) { mut v =>
+        v.col("content", ui.Box { max_w: MEASURE + 2.0 * pad, gap: 28.0, pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: 40.0 } }) { mut v =>
+            body(mut v)
+        }
+    }
+}
+
+/// Le titre d'une page : dans le cahier, en cursive et souligné au stylo rouge.
+pub fn title(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str) {
+    let t = l.t
+    let font = t.title()
+    if !t.ruled() {
+        txt(mut v, key, s, font, t.ink)
+        return
+    }
+    let width = v.measure_text(s, font)
+    let height = font.line_height - 1.0
+    v.stack(key, ui.Box { w: .Fixed { pt: width + 2.0 }, h: .Fixed { pt: height } }) { mut v =>
+        txt(mut v, "name", s, font, t.ink)
+        v.col("under", ui.Box { pad: ui.Insets { left: 0.0, top: height - 2.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            hline(mut v, "line", 2.0, t.margin)
+        }
+    }
+}
+
+/// L'en-tête d'une page : titre, sous-titre, commandes à droite, filet dessous.
+/// `actions` dessine dans une rangée (écart 8) ; laisser vide s'il n'y en a pas.
+/// `actions_w` : leur largeur (0 sans commandes), pour que le titre leur laisse
+/// la place. `measure` : largeur du contenu, les commandes restent à son bord.
+pub fn header(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub: str, measure: f32, actions_w: f32, actions: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    let pad = l.pad()
+    let width = std.num.min<f32>(l.width - 2.0 * pad, measure)
+    let name_w = width - if actions_w > 0.0 { actions_w + 20.0 } else { 0.0 }
+    v.col(key, ui.Box {}) { mut v =>
+        v.col("pad", ui.Box { pad: ui.Insets { left: pad, top: 24.0, right: pad, bottom: if t.ruled() { 16.0 } else { 16.0 - t.edge } } }) { mut v =>
+            v.row("head", ui.Box { gap: 20.0, align: .Center, w: .Fixed { pt: width } }) { mut v =>
+                v.col("name", ui.Box { w: .Fixed { pt: name_w }, gap: if t.ruled() { 8.0 } else { 2.0 } }) { mut v =>
+                    title(mut v, "title", l, name)
+                    if sub.len() > 0u64 { para(mut v, "sub", sub, t.small(), t.muted, std.num.min<f32>(620.0, name_w)) }
+                }
+                if actions_w > 0.0 {
+                    v.row("actions", ui.Box { w: .Fixed { pt: actions_w }, gap: 8.0, align: .Center, justify: .End }) { mut v => actions(mut v) }
+                }
+            }
+        }
+        if !t.ruled() { hline(mut v, "rule", t.edge, t.line) }
+    }
+}
+
+/// Un en-tête fixe et le corps dessous (le corps gère son propre défilement).
+pub fn framed(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub: str, measure: f32, actions_w: f32, actions: |mut ui.View<flash.view.Msg>| -> (), body: |mut ui.View<flash.view.Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Fill }) { mut v =>
+        header(mut v, "bar", l, name, sub, measure, actions_w, actions)
+        v.col("body", ui.Box { h: .Fill }) { mut v => body(mut v) }
+    }
+}
+
+/// Un en-tête sans commandes et le corps.
+pub fn frame(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub: str, body: |mut ui.View<flash.view.Msg>| -> ()) {
+    framed(mut v, key, l, name, sub, l.width, 0.0, { mut _v => }, body)
+}
+
+/// La largeur d'un bouton de taille courante portant `label`.
+pub fn button_width(mut v: ui.View<flash.view.Msg>, l: Look, label: str) -> f32 {
+    v.measure_text(label, l.t.ui_font(13.0, 18.0, 500u32)) + 24.0
+}
+
+/// Assez large pour la liste et le détail côte à côte ?
+pub fn is_wide(l: Look) -> bool { l.width >= 760.0 }
+
+/// La largeur de la liste de `split` quand les deux colonnes sont là.
+pub fn split_side(l: Look) -> f32 { std.num.min<f32>(std.num.max<f32>(l.width * 0.42, 280.0), 400.0) }
+
+/// Liste et détail. Fenêtre large : côte à côte ; étroite : le détail prend la
+/// place de la liste quand il y en a un (`has_detail`).
+pub fn split(mut v: ui.View<flash.view.Msg>, key: str, l: Look, has_detail: bool, list: |mut ui.View<flash.view.Msg>| -> (), detail: |mut ui.View<flash.view.Msg>| -> ()) {
+    let side = split_side(l)
+    let wide = is_wide(l)
+    let t = l.t
+    v.row(key, ui.Box { h: .Fill }) { mut v =>
+        if wide {
+            v.col("list", ui.Box { w: .Fixed { pt: side }, h: .Fill }) { mut v => list(mut v) }
+            let st = v.style(ui.Style { bg: .Some(t.line) })
+            v.rect("divider", ui.Box { w: .Fixed { pt: t.edge }, h: .Fill, style: st })
+            v.col("detail", ui.Box { h: .Fill }) { mut v => if has_detail { detail(mut v) } }
+        } else if has_detail {
+            v.col("detail", ui.Box { h: .Fill }) { mut v => detail(mut v) }
+        } else {
+            v.col("list", ui.Box { h: .Fill }) { mut v => list(mut v) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- panneaux
+
+/// Un panneau cerné ; dans le cahier, seulement deux lignes dessus et dessous.
+pub fn panel(mut v: ui.View<flash.view.Msg>, key: str, l: Look, body: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    if t.ruled() {
+        v.col(key, ui.Box {}) { mut v =>
+            hline(mut v, "top", 1.0, t.line)
+            v.col("in", ui.Box {}) { mut v => body(mut v) }
+            hline(mut v, "bottom", 1.0, t.line)
+        }
+    } else {
+        boxed(mut v, key, l, t.line, body)
+    }
+}
+
+/// La boîte d'un panneau hors du cahier (aussi la carte de la page Dictée).
+pub fn boxed(mut v: ui.View<flash.view.Msg>, key: str, l: Look, border: ui.Color, body: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    let st = v.style(ui.Style {
+        bg: .Some(t.surface), radius: t.radius, border_w: t.edge, border: .Some(border), clip_children: true,
+    })
+    v.col(key, ui.Box { style: st }) { mut v => body(mut v) }
+}
+
+/// Le nom d'une partie de page.
+pub fn part(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str) {
+    let t = l.t
+    let color = if t.gutter > 0.0 { t.muted } else { t.ink }
+    txt(mut v, key, s, if t.gutter > 0.0 { t.label() } else { t.heading() }, color)
+}
+
+/// Décalage des noms de partie par rapport aux panneaux.
+pub fn aside(l: Look) -> f32 { if l.t.gutter > 0.0 { l.t.inset } else { 0.0 } }
+
+/// Nom, sous-titre, action à droite, puis le corps.
+pub fn section(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, sub: str, action: |mut ui.View<flash.view.Msg>| -> (), body: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    let side = aside(l)
+    v.col(key, ui.Box { gap: 10.0 }) { mut v =>
+        v.row("head", ui.Box { gap: 16.0, align: .Center, min_h: 28.0 }) { mut v =>
+            v.col("name", ui.Box { gap: 2.0, pad: ui.Insets { left: side, top: 0.0, right: side, bottom: 0.0 } }) { mut v =>
+                part(mut v, "part", l, name)
+                // L'action d'une partie est un petit bouton : on lui garde 140 points.
+                if sub.len() > 0u64 { para(mut v, "sub", sub, t.small(), t.muted, std.num.min<f32>(620.0, l.inner() - side * 2.0 - 140.0)) }
+            }
+            v.row("action", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v => action(mut v) }
+        }
+        v.col("body", ui.Box {}) { mut v => body(mut v) }
+    }
+}
+
+/// Des lignes de réglage dans un panneau ; `rule` entre deux lignes.
+pub fn group(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, rows: |mut ui.View<flash.view.Msg>| -> ()) {
+    let side = aside(l)
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        if name.len() > 0u64 {
+            v.col("part", ui.Box { pad: ui.Insets { left: side, top: 0.0, right: side, bottom: 0.0 } }) { mut v => part(mut v, "name", l, name) }
+        }
+        panel(mut v, "panel", l, rows)
+    }
+}
+
+/// Une ligne de réglage : nom et explication à gauche, commande à droite.
+/// `control_w` : la largeur de la commande (36 pour un interrupteur, 200 pour
+/// une liste ou un curseur), pour que le texte passe à la ligne avant elle.
+pub fn setting(mut v: ui.View<flash.view.Msg>, key: str, l: Look, name: str, desc: str, control_w: f32, control: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    let text_w = l.inner() - t.inset * 2.0 - if control_w > 0.0 { control_w + 24.0 } else { 0.0 }
+    v.row(key, ui.Box { gap: 24.0, align: .Center, pad: ui.Insets.xy(t.inset, 14.0) }) { mut v =>
+        v.col("about", ui.Box { w: .Fixed { pt: text_w }, gap: 2.0 }) { mut v =>
+            para(mut v, "label", name, t.label(), t.ink, text_w)
+            if desc.len() > 0u64 { para(mut v, "desc", desc, t.small(), t.muted, std.num.min<f32>(520.0, text_w)) }
+        }
+        if control_w > 0.0 {
+            v.row("control", ui.Box { w: .Fixed { pt: control_w }, align: .Center, justify: .End }) { mut v => control(mut v) }
+        }
+    }
+}
+
+/// Une ligne qui ne dit qu'une chose (« rien ici »).
+pub fn empty(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str) {
+    let t = l.t
+    v.col(key, ui.Box { pad: ui.Insets.xy(t.inset, 26.0) }) { mut v => para(mut v, "t", s, t.body(), t.muted, l.inner() - t.inset * 2.0) }
+}
+
+/// Une page ou un panneau vide : pictogramme, titre, explication, action.
+pub fn blank(mut v: ui.View<flash.view.Msg>, key: str, l: Look, icon: str, name: str, body: str, action: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    let width = std.num.min<f32>(l.inner(), 380.0)
+    v.col(key, ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.xy(24.0, 40.0) }) { mut v =>
+        v.col("icon", ui.Box { w: .Hug, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 6.0 } }) { mut v => glyph(mut v, "g", icon, 26.0, t.muted) }
+        para_center(mut v, "title", name, t.strong(), t.ink, width)
+        para_center(mut v, "body", body, t.small(), t.muted, width)
+        v.col("do", ui.Box { w: .Hug, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v => action(mut v) }
+    }
+}
+
+/// Une étiquette : forte (à l'encre de l'accent) ou discrète.
+pub fn badge(mut v: ui.View<flash.view.Msg>, key: str, l: Look, s: str, strong: bool) {
+    let t = l.t
+    let (fill, ink) = if strong {
+        (flash.view.theme.over(t.surface, t.accent, 0.14), t.accent)
+    } else if t.ruled() {
+        (t.hover, t.ink)
+    } else {
+        (flash.view.theme.over(t.surface, t.ink, 0.08), t.ink)
+    }
+    let st = v.style(ui.Style { bg: .Some(fill), radius: t.round })
+    v.row(key, ui.Box { w: .Hug, style: st, pad: ui.Insets.xy(7.0, 1.0) }) { mut v => txt(mut v, "t", s, t.small(), ink) }
+}
+
+// ---------------------------------------------------------------- commandes
+
+/// Les variantes des boutons.
+@derive(Copy, Eq)
+pub enum Kind {
+    Neutral
+    Ghost
+    GhostMuted
+    Danger
+    Outline
+    /// Neutre sur le fond relevé (« Utiliser »).
+    Raised
+    /// Fantôme cerné d'un filet (« Télécharger »).
+    Line
+}
+
+/// Les tailles : 24, 28 (historique) et 36 points. `Flush` est la courante sans
+/// marge de côté : un bouton discret qui s'aligne sur un bord.
+@derive(Copy, Eq)
+pub enum Size { Regular, Large, ExtraLarge, Flush }
+
+/// Un bouton ; `key` est aussi son identité de focus.
+pub fn button(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, kind: Kind, move msg: flash.view.Msg) {
+    button_sized(mut v, key, l, label, kind, Size.Regular, move msg)
+}
+
+pub fn button_sized(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, kind: Kind, size: Size, move msg: flash.view.Msg) {
+    let t = l.t
+    let (height, px, radius): (f32, f32, f32) = match size {
+        .Regular => (24.0, 12.0, 6.0)
+        .Large => (28.0, 14.0, 6.0)
+        .ExtraLarge => (36.0, 18.0, 10.0)
+        .Flush => (24.0, 0.0, 6.0)
+    }
+    let weight = if kind == Kind.GhostMuted { 400u32 } else { 500u32 }
+    let font = ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, weight) }
+    let filled = kind == Kind.Neutral || kind == Kind.Danger || kind == Kind.Raised
+    let ink = match kind {
+        .Danger => t.danger
+        .GhostMuted => t.faint
+        _ => t.ink
+    }
+    let fill = if kind == Kind.Raised { t.raised } else { t.neutral }
+    let bg = if filled { fill } else { ui.Color.clear() }
+    let base = if filled { fill } else { t.page }
+    let hover = flash.view.theme.over(base, t.ink, if t.dark { 0.06 } else { 0.05 })
+    let pressed = flash.view.theme.over(base, t.ink, if t.dark { 0.10 } else { 0.08 })
+    let (border_w, border): (f32, ui.Color) = if filled {
+        (1.0, t.ring)
+    } else if kind == Kind.Outline {
+        (1.0, t.ring_muted)
+    } else if kind == Kind.Line {
+        (1.0, t.line)
+    } else {
+        (0.0, ui.Color.clear())
+    }
+    let st = v.style(ui.Style {
+        font, color: .Some(ink), bg: .Some(bg), hover_bg: .Some(hover), pressed_bg: .Some(pressed),
+        radius, border_w, border: .Some(border),
+        // Un bouton plus haut que 2,2 fois son corps passe à la ligne : les
+        // marges hautes et basses gardent le libellé sur une seule, centrée.
+        pad: ui.Insets.xy(px, (height - 18.0) / 2.0),
+        shadow_blur: if filled { 1.5 } else { 0.0 }, shadow_dy: if filled { 1.0 } else { 0.0 },
+        shadow_alpha: if !filled { 0.0 } else if t.dark { 0.30 } else { 0.12 },
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: height }, st, move msg)
+}
+
+/// Le geste principal d'une page : un bouton plein, à l'encre. Il se remarque
+/// par sa couleur, pas par sa taille.
+pub fn ink_button(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, move msg: flash.view.Msg) {
+    let t = l.t
+    let hover = if t.gutter > 0.0 {
+        flash.view.theme.over(t.primary, t.on_primary, 0.14)
+    } else {
+        flash.view.theme.over(t.primary, t.ink, 0.18)
+    }
+    let st = v.style(ui.Style {
+        font: ui.Font { align: .Center, line_height: 18.0, ..t.strong() }, color: .Some(t.on_primary), bg: .Some(t.primary),
+        hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round, pad: ui.Insets.xy(14.0, 7.0),
+    })
+    v.button_box(key, label, .Hug, .Fixed { pt: 32.0 }, st, move msg)
+}
+
+/// Ce que les touches font dans un champ de recherche, et la croix qui le vide.
+pub struct SearchKeys {
+    pub enter: Option<flash.view.Msg> = Option.None
+    pub down: Option<flash.view.Msg> = Option.None
+    pub escape: Option<flash.view.Msg> = Option.None
+    pub clear: Option<flash.view.Msg> = Option.None
+}
+
+/// Un champ de recherche de `width` sur 36 points (32 si `small`) : loupe,
+/// exemple tant qu'il est vide (`ui` en fait aussi le nom du champ), et la croix
+/// si `keys.clear` est donné.
+pub fn search_field(mut v: ui.View<flash.view.Msg>, key: str, l: Look, hint: str, value: str, width: f32, small: bool, move keys: SearchKeys, send: |move str| -> flash.view.Msg) {
+    let t = l.t
+    let height: f32 = if small { 32.0 } else { 36.0 }
+    let font = t.body()
+    let right: f32 = if keys.clear.is_some() { 36.0 } else { 10.0 }
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height } }) { mut v =>
+        let st = v.style(ui.Style {
+            font, color: .Some(if value.len() == 0u64 { flash.view.theme.over(t.page, t.faint, 0.72) } else { t.ink }),
+            bg: .Some(t.page), radius: 6.0, border_w: t.edge, border: .Some(t.line),
+            pad: ui.Insets { left: 30.0, top: (height - font.line_height) / 2.0, right, bottom: (height - font.line_height) / 2.0 },
+        })
+        v.field("field", hint, value, ui.FieldSpec { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: st }, send)
+        if keys.enter is .Some(m) { v.on_key(.Enter, ui.Mods {}, m.clone()) }
+        if keys.down is .Some(m) { v.on_key(.Down, ui.Mods {}, m.clone()) }
+        if keys.escape is .Some(m) { v.on_key(.Escape, ui.Mods {}, m.clone()) }
+        v.col("loupe", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: height }, align: .Center, justify: .Center }) { mut v =>
+            glyph(mut v, "g", flash.view.icons.SEARCH, 16.0, t.muted)
+        }
+        if value.len() > 0u64 && keys.clear is .Some(m) {
+            v.row("end", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, align: .Center, justify: .End }) { mut v =>
+                icon_button(mut v, "clear", l, flash.view.icons.CLOSE, "Effacer la recherche", m.clone())
+            }
+        }
+    }
+}
+
+/// Pour `Effect.ScrollToEnd(key)`, une fois la page redessinée : la molette qui
+/// amène à la fin, si on n'en était pas loin (sinon on est en train de relire).
+pub fn follow_end(sc: ui.Scene<flash.view.Msg>, key: str) -> Option<ui.Input> {
+    let .Some(node) = node_of(sc, key) else { return Option.None }
+    let d = sc.slab.v.decl
+    let view = sc.slab.shown.presented[node]
+    let end = view.y
+    for i in 0..d.len() {
+        if d.parent[i] != ui.NO_NODE && d.parent[i].to_u64() == node {
+            let r = sc.slab.shown.presented[i]
+            end = std.num.max<f32>(end, r.y + r.h)
+        }
+    }
+    let dy = end - view.y - view.h
+    if dy <= 0.5 || dy > 240.0 { return Option.None }
+    Option.Some(ui.Input.Wheel { x: view.x + view.w / 2.0, y: view.y + view.h / 2.0, dy, precise: true })
+}
+
+/// Un bouton carré de 32 points qui ne montre qu'un pictogramme.
+pub fn icon_button(mut v: ui.View<flash.view.Msg>, key: str, l: Look, icon: str, help: str, move msg: flash.view.Msg) {
+    let t = l.t
+    let hover = t.hovered(t.page)
+    let st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round,
+    })
+    v.col(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, style: st, align: .Center, justify: .Center }) { mut v =>
+        glyph(mut v, "g", icon, 18.0, t.muted)
+    }
+    v.on_click(move msg)
+    v.describe_click_label(help)
+}
+
+/// Un interrupteur (36 × 16).
+pub fn switch(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, on: bool, move msg: flash.view.Msg) {
+    let t = l.t
+    let fill = if on { t.accent } else { t.track_off }
+    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(fill), pressed_bg: .Some(fill), radius: 8.0 })
+    v.stack(key, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 16.0 } }) { mut v =>
+        v.button_box("track", "", .Fixed { pt: 36.0 }, .Fixed { pt: 16.0 }, st, move msg)
+        v.describe_click_label(label)
+        v.describe_switch(on)
+        let knob = if on { t.knob_on } else { t.knob }
+        v.canvas("knob", ui.Size { w: 36.0, h: 16.0 }) { mut c, _ =>
+            // Une pastille allongée de 21 × 14.
+            let x: f32 = if on { 36.0 - 1.0 - 21.0 } else { 1.0 }
+            c.line(ui.canvas.Pt.new(x + 7.0, 8.0), ui.canvas.Pt.new(x + 14.0, 8.0),
+                ui.canvas.StrokeStyle { width: 14.0, ink: knob, caps: ui.CAP_ROUND })
+        }
+    }
+}
+
+/// Une entrée d'un menu déroulant.
+pub struct Opt {
+    pub id: str
+    pub label: str
+}
+
+pub fn opt(id: str, label: str) -> Opt { Opt { id: id.clone(), label: label.clone() } }
+
+/// Ce menu est-il ouvert ? (`s.select`)
+pub fn is_open(select: Option<str>, key: str) -> bool {
+    select is .Some(k) && k == key
+}
+
+/// Un menu déroulant de `width` points. `pick(id)` rend le message du choix ;
+/// `Msg.Change`, `Msg.SetModel` et `Msg.PickModel` referment le menu.
+pub fn select(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, options: Vec<Opt>, current: str, width: f32, open: bool, pick: |str| -> flash.view.Msg) {
+    let t = l.t
+    let font = t.ui_font(13.0, 16.0, 400u32)
+    let shown = loop (i = 0u64) {
+        if i >= options.len() { break current.clone() }
+        if options[i].id == current { break options[i].label.clone() }
+        continue(i + 1u64)
+    }
+    let hover = t.hovered(t.page)
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 28.0 } }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(if open { hover } else { t.page }), hover_bg: .Some(hover), pressed_bg: .Some(hover),
+            radius: 6.0, border_w: 1.0, border: .Some(t.ring), pad: ui.Insets { left: 8.0, top: 0.0, right: 6.0, bottom: 0.0 },
+            shadow_blur: 1.5, shadow_dy: 1.0, shadow_alpha: if t.dark { 0.30 } else { 0.12 },
+        })
+        v.row("field", ui.Box { h: .Fixed { pt: 28.0 }, style: st, gap: 8.0, align: .Center }) { mut v =>
+            v.col("value", ui.Box {}) { mut v => line(mut v, "t", shown, font, t.ink) }
+            v.col("chevron", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center }) { mut v =>
+                glyph(mut v, "g", flash.view.icons.DOWN, 14.0, t.muted)
+            }
+        }
+        v.on_click(.ToggleSelect(key.clone()))
+        v.describe_click_label(label)
+        if open {
+            menu(mut v, "menu", l, options, current, width, pick)
+        }
+    }
+}
+
+fn menu(mut v: ui.View<flash.view.Msg>, key: str, l: Look, options: Vec<Opt>, current: str, width: f32, pick: |str| -> flash.view.Msg) {
+    let t = l.t
+    let font = t.ui_font(13.0, 16.0, 400u32)
+    let fill = if t.dark { t.groove } else { t.page }
+    v.col(key, ui.Box { w: .Fixed { pt: width }, pad: ui.Insets { left: 0.0, top: 32.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(fill), radius: 6.0, border_w: 1.0, border: .Some(t.ring), overlay: true, blocks_input: false,
+            shadow_blur: 8.0, shadow_dy: 4.0, shadow_alpha: if t.dark { 0.30 } else { 0.12 },
+        })
+        v.col("list", ui.Box { style: st, pad: ui.Insets.all(4.0), gap: 2.0 }) { mut v =>
+            let hover = t.hovered(fill)
+            let row = v.style(ui.Style {
+                bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: 4.0, overlay: true, blocks_input: false,
+            })
+            for i in 0..options.len() {
+                v.row_ix(i, ui.Box { h: .Fixed { pt: 28.0 }, style: row, gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                    v.col("name", ui.Box {}) { mut v => line(mut v, "t", options[i].label, font, t.ink) }
+                    if options[i].id == current { glyph(mut v, "on", flash.view.icons.CHECK, 14.0, t.ink) }
+                }
+                v.on_click(pick(options[i].id))
+            }
+        }
+    }
+}
+
+/// Une ligne à cocher parmi plusieurs : pastille, nom, explication.
+pub fn choice(mut v: ui.View<flash.view.Msg>, key: str, l: Look, on: bool, name: str, desc: str, move msg: flash.view.Msg) {
+    let t = l.t
+    let hover = t.hovered(t.surface)
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(hover), pressed_bg: .Some(hover) })
+    v.row(key, ui.Box { style: st, gap: 14.0, align: .Center, pad: ui.Insets.xy(t.inset, 12.0) }) { mut v =>
+        v.canvas("mark", ui.Size { w: 18.0, h: 18.0 }) { mut c, _ =>
+            let center = ui.canvas.Pt.new(9.0, 9.0)
+            let ring = if on { t.accent } else { t.muted }
+            c.arc(center, 8.25, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: ring })
+            if on {
+                c.line(center, ui.canvas.Pt.new(9.01, 9.0), ui.canvas.StrokeStyle { width: 8.0, ink: t.accent, caps: ui.CAP_ROUND })
+            }
+        }
+        let text_w = l.inner() - t.inset * 2.0 - 32.0
+        v.col("about", ui.Box { gap: 1.0 }) { mut v =>
+            para(mut v, "name", name, t.label(), t.ink, text_w)
+            if desc.len() > 0u64 { para(mut v, "desc", desc, t.small(), t.muted, text_w) }
+        }
+    }
+    v.on_click(move msg)
+}
+
+/// La largeur d'une case de `segmented` : toutes pareilles, à la mesure du mot
+/// le plus long, comme dans l'app d'origine.
+pub fn segment_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, labels: [str]) -> f32 {
+    let font = t.ui_font(13.0, 18.0, 500u32)
+    let w: f32 = 0.0
+    for i in 0..labels.len() { w = std.num.max<f32>(w, std.f32.ceil(v.measure_text(labels[i], font)) + 24.0) }
+    w
+}
+
+/// Le choix d'un parmi quelques mots, côte à côte.
+pub fn segmented(mut v: ui.View<flash.view.Msg>, key: str, l: Look, labels: [str], current: u64, pick: |u64| -> flash.view.Msg) {
+    let t = l.t
+    let font = ui.Font { align: .Center, ..t.ui_font(13.0, 18.0, 500u32) }
+    let st = v.style(ui.Style { bg: .Some(t.groove), radius: 6.0, border_w: 0.5, border: .Some(t.ring) })
+    let width = segment_width(mut v, t, labels)
+    let chosen = flash.view.theme.over(t.page, t.ink, 0.28)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, style: st }) { mut v =>
+        for i in 0..labels.len() {
+            let on = i == current
+            let cell = v.style(ui.Style {
+                font, color: .Some(if on { t.ink } else { t.faint }), radius: 6.0,
+                bg: .Some(if on { t.page } else { t.groove }), hover_bg: .Some(if on { t.page } else { t.hovered(t.groove) }),
+                border_w: if on { 0.5 } else { 0.0 }, border: .Some(chosen), pad: ui.Insets.xy(12.0, 5.0),
+            })
+            v.row_ix(i, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 } }) { mut v =>
+                v.button_box("b", labels[i], .Fixed { pt: width }, .Fixed { pt: 28.0 }, cell, pick(i))
+            }
+        }
+    }
+}
+
+/// Un curseur de 200 points. `live(x)` pendant le glissement (`Msg.Adjust`),
+/// `commit(x)` au relâché (`Msg.Change`).
+pub fn slider(mut v: ui.View<flash.view.Msg>, key: str, l: Look, label: str, value: f32, lo: f32, hi: f32, step: f32, live: |f32| -> flash.view.Msg, commit: |f32| -> flash.view.Msg) {
+    let t = l.t
+    let width: f32 = 200.0
+    let knob: f32 = 18.0
+    let ratio = std.num.min<f32>(std.num.max<f32>((value - lo) / (hi - lo), 0.0), 1.0)
+    v.col(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 } }) { mut v =>
+        v.canvas("track", ui.Size { w: width, h: 24.0 }) { mut c, _ =>
+            let at = knob / 2.0 + (width - knob) * ratio
+            let y: f32 = 12.0
+            c.line(ui.canvas.Pt.new(2.0, y), ui.canvas.Pt.new(width - 2.0, y), ui.canvas.StrokeStyle { width: 4.0, ink: t.track, caps: ui.CAP_ROUND })
+            c.line(ui.canvas.Pt.new(2.0, y), ui.canvas.Pt.new(std.num.max<f32>(at, 2.01), y), ui.canvas.StrokeStyle { width: 4.0, ink: t.accent, caps: ui.CAP_ROUND })
+            c.line(ui.canvas.Pt.new(at, y), ui.canvas.Pt.new(at + 0.01, y), ui.canvas.StrokeStyle { width: knob, ink: t.ring, caps: ui.CAP_ROUND })
+            c.line(ui.canvas.Pt.new(at, y), ui.canvas.Pt.new(at + 0.01, y), ui.canvas.StrokeStyle { width: knob - 2.0, ink: t.knob, caps: ui.CAP_ROUND })
+        }
+    }
+    v.on_drag({ ev: ui.DragEvent =>
+        let span = ev.rect.w - knob
+        let r = std.num.min<f32>(std.num.max<f32>((ev.x - ev.rect.x - knob / 2.0) / span, 0.0), 1.0)
+        let next = std.num.min<f32>(lo + std.f32.round(r * (hi - lo) / step) * step, hi)
+        match ev.kind {
+            .Cancel => Option.None
+            .End => Option.Some(commit(next))
+            _ => Option.Some(live(next))
+        }
+    })
+    v.describe_click_label(label)
+}
+
+/// Une barre de progression ; sans valeur, un segment fixe au milieu.
+pub fn progress(mut v: ui.View<flash.view.Msg>, key: str, l: Look, ratio: Option<f32>, width: f32, height: f32, color: ui.Color) {
+    let t = l.t
+    let (from, to): (f32, f32) = match ratio {
+        .Some(r) => (0.0, std.num.min<f32>(std.num.max<f32>(r, 0.0), 1.0))
+        .None => (0.3, 0.7)
+    }
+    v.canvas(key, ui.Size { w: width, h: height }) { mut c, _ =>
+        let y = height / 2.0
+        let cap = height / 2.0
+        c.line(ui.canvas.Pt.new(cap, y), ui.canvas.Pt.new(width - cap, y), ui.canvas.StrokeStyle { width: height, ink: t.track, caps: ui.CAP_ROUND })
+        if to > from {
+            let a = cap + (width - height) * from
+            let b = cap + (width - height) * to
+            c.line(ui.canvas.Pt.new(a, y), ui.canvas.Pt.new(std.num.max<f32>(b, a + 0.01), y), ui.canvas.StrokeStyle { width: height, ink: color, caps: ui.CAP_ROUND })
+        }
+    }
+}
+
+/// Le nom imprimé sur la touche.
+pub fn key_name(part: str) -> str {
+    match part {
+        "ctrl" => "Ctrl"
+        "shift" => "Maj"
+        "alt" => if std.os.windows() { "Alt" } else { "Option" }
+        "super" => if std.os.windows() { "Win" } else { "Cmd" }
+        "space" => "Espace"
+        "escape" => "Échap"
+        "enter" => "Entrée"
+        "delete" => "Suppr"
+        "backspace" => "Retour"
+        "up" => "Haut"
+        "down" => "Bas"
+        "left" => "Gauche"
+        "right" => "Droite"
+        _ => upper(part)
+    }
+}
+
+fn upper(s: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        out.push(if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b })
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Une touche par capuchon, avec les noms imprimés sur le clavier.
+pub fn keycaps(mut v: ui.View<flash.view.Msg>, key: str, l: Look, combo: str, ink: ui.Color, line_color: ui.Color, fill: ui.Color) {
+    let t = l.t
+    let font = t.small()
+    v.row(key, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        let cap = v.style(ui.Style { bg: .Some(fill), radius: 5.0, border_w: 1.0, border: .Some(line_color) })
+        let under = v.style(ui.Style { bg: .Some(line_color), radius: 5.0 })
+        let parts: Vec<str> = []
+        for p in combo.split("+") { parts.push(key_name(p)) }
+        for i in 0..parts.len() {
+            let width = std.num.max<f32>(v.measure_text(parts[i], font) + 14.0, 24.0)
+            v.stack_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 25.5 } }) { mut v =>
+                // L'ombre franche sous la touche.
+                v.col("drop", ui.Box { pad: ui.Insets { left: 0.0, top: 1.5, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.rect("shade", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, style: under })
+                }
+                v.col("cap", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 }, style: cap, align: .Center, justify: .Center }) { mut v =>
+                    txt(mut v, "name", parts[i], font, ink)
+                }
+            }
+        }
+    }
+}
+
+/// « 574 Mo », « 1,5 Go ».
+/// « 07 ».
+pub fn two(n: u32) -> str {
+    if n < 10u32 { "0$n" } else { "$n" }
+}
+
+pub fn megabytes(mb: u64) -> str {
+    if mb < 1000u64 { return "$mb Mo" }
+    let tenths = (mb + 50u64) / 100u64
+    "${tenths / 10u64},${tenths % 10u64} Go"
+}
+
+pub fn bytes(b: u64) -> str { megabytes(b / 1_000_000u64) }

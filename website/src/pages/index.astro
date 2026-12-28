@@ -1,0 +1,23 @@
+---
+import Accord from "../components/Accord.astro";
+import Affiche from "../components/Affiche.astro";
+import Chez from "../components/Chez.astro";
+import Exemples from "../components/Exemples.astro";
+import Fin from "../components/Fin.astro";
+import Installer from "../components/Installer.astro";
+import Questions from "../components/Questions.astro";
+import Page from "../layouts/Page.astro";
+---
+
+<Page title="ZeDriver : dis-le, ton ordi le fait">
+  <a class="saut" href="#contenu">Aller au contenu</a>
+  <main id="contenu">
+    <Affiche />
+    <Exemples />
+    <Accord />
+    <Chez />
+    <Installer />
+    <Questions />
+  </main>
+  <Fin />
+</Page>

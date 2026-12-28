@@ -1,0 +1,72 @@
+/// Les vraies mains sur un vrai Windows : menu Démarrer, frappe, lecture de
+/// l'écran, copie. Prend le clavier et la souris : seulement sur la machine prêtée
+/// par GitHub, avec `FLASH_VRAIES_MAINS=1`. Un seul essai : deux se disputeraient
+/// la fenêtre de devant.
+namespace flash.mac.windows
+
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
+
+priv fn allowed() -> bool needs { std.sys.Env } {
+    std.os.windows() && std.sys.Env.var("FLASH_VRAIES_MAINS") == .Some("1")
+}
+
+/// Ouvre l'app demandée et attend qu'elle soit devant.
+priv fn opened(order: str, apps: [flash.core.command.App]) -> Option<flash.core.command.App> needs { flash.mac.Mac, std.sys.Process, std.sys.Stdio } fails { flash.mac.Failed } {
+    let .Some(app) = flash.core.command.find(order, apps) else {
+        say("rien pour « $order »")
+        return .None
+    }
+    say("ouvre ${app.name} (${app.target})")
+    flash.mac.platform.open_app(app.target)?
+    flash.mac.screen.wait_for(app)?
+    .Some(app.clone())
+}
+
+/// Tout ce qui se lit à l'écran, une ligne par élément.
+priv fn look() -> str needs { flash.mac.Mac, std.sys.Stdio } {
+    let (pid, path) = flash.mac.screen.front() ?? (0i32, "")
+    let from = flash.mac.Mac.monotonic_ms()
+    let seen = flash.mac.screen.read(pid, path)
+    say("devant : $path, « ${seen.title} », ${seen.items.len()} éléments, ${seen.lines.len()} lignes, lu en ${flash.mac.Mac.monotonic_ms() - from} ms")
+    let out: str = ""
+    for line in seen.lines {
+        let one = match line {
+            .Text(t) => "texte « $t »",
+            .Item(i) => "${seen.items[i].kind} « ${seen.items[i].label} » = ${seen.items[i].value}",
+        }
+        say("  $one")
+        out.push(one)
+        out.push("\n")
+    }
+    out
+}
+
+test "Windows : ouvrir, écrire, relire, copier, coller, fermer" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        if !allowed() { return }
+        let apps = flash.mac.platform.list_apps("")
+        say("${apps.len()} apps")
+        assert apps.len() > 3
+        let pad = opened("ouvre notepad", apps)?
+        assert pad.is_some()
+        flash.mac.platform.insert_direct("Un été 😀\nDeux")?
+        flash.mac.Mac.sleep_ms(600)
+        assert look().contains("été")
+        flash.mac.screen.shortcut(.SelectAll)?
+        flash.mac.screen.shortcut(.Copy)?
+        flash.mac.Mac.sleep_ms(300)
+        let copied = flash.mac.clipboard.get()?
+        say("copié : $copied")
+        assert copied.contains("Un été 😀") && copied.contains("Deux")
+        flash.mac.clipboard.copy("collé")?
+        flash.mac.platform.paste_clipboard()?
+        flash.mac.Mac.sleep_ms(400)
+        assert look().contains("collé")
+        // Faite comme la Calculatrice de Windows 11, qui manque ici.
+        if opened("ouvre settings", apps)? is .Some(app) {
+            flash.mac.Mac.sleep_ms(1500)
+            assert look().contains("System")
+            flash.mac.screen.quit(app)?
+        }
+    }
+}

@@ -1,0 +1,122 @@
+/// Le pont vers le système : macOS, et Windows sous les mêmes noms. Tout passe
+/// par `flash.mac.Mac` : à fournir une fois, `provide { flash.mac.Mac } { ... }`.
+/// Le C est dans `native/` (`native/win/` pour Windows), les décisions restent en
+/// Blood.
+namespace flash.mac
+
+/// Ce que le système a refusé, en une phrase pour la personne.
+@derive(Eq, Show)
+pub struct Failed { pub why: str }
+
+pub shareable extern service Mac {
+    // ---- Temps ----
+    fn now_secs() -> i64 = "flash_now_secs"
+    fn monotonic_ms() -> u64 = "flash_monotonic_ms"
+    fn sleep_ms(ms: u64) = "flash_sleep_ms"
+    fn local_time(secs: i64, mut out: [i32]) = "flash_local_time"
+
+    // ---- Accord, fenêtres, système ----
+    fn can_type() -> u32 = "flash_can_type"
+    fn ask_to_type() = "flash_ask_to_type"
+    fn in_front() -> u32 = "flash_in_front"
+    fn mouse_down() -> u32 = "flash_mouse_down"
+    fn settings_window(mut rect: [f64]) -> u32 = "flash_settings_window"
+    fn os_version(mut out: [u32]) -> u32 = "flash_os_version"
+    fn executable(mut out: [u8]) -> u64 = "flash_executable"
+    fn bundle_id(mut out: [u8]) -> u64 = "flash_bundle_id"
+
+    // ---- Clavier et souris ----
+    fn post_key(key: u32, down: u32, flags: u64, text: [u16]) -> u32 = "flash_post_key"
+    fn post_key_in(pid: i32, key: u32, down: u32, flags: u64) -> u32 = "flash_post_key_in"
+    fn click_at(x: f64, y: f64) -> u32 = "flash_click_at"
+    fn key_for(letter: u32) -> i32 = "flash_key_for"
+    fn mouse_at(mut out: [f64]) -> u32 = "flash_mouse_at"
+    fn double_click_at(x: f64, y: f64) -> u32 = "flash_double_click_at"
+    fn drag(x: f64, y: f64, to_x: f64, to_y: f64) -> u32 = "flash_drag"
+    fn scroll(x: f64, y: f64, lines: i32) -> u32 = "flash_scroll"
+
+    // ---- Apps ----
+    fn front_app(mut path: [u8], mut len: [u64]) -> i32 = "flash_front_app"
+    fn quit_app(path: [u8]) -> u32 = "flash_quit_app"
+    // Sur Mac, ces quatre-là passent par `open` et `osascript` : rendent zéro.
+    fn apps_list(mut out: [u8]) -> u64 = "flash_apps_list"
+    fn open_target(target: [u8]) -> u32 = "flash_open_target"
+    fn open_path(path: [u8], reveal: u32) -> u32 = "flash_open_path"
+    fn change_volume(change: i32) -> u32 = "flash_change_volume"
+
+    // ---- Accessibilité ----
+    fn ax_app(pid: i32) -> u64 = "flash_ax_app"
+    fn ax_get(element: u64, name: [u8]) -> u64 = "flash_ax_get"
+    fn ax_free(element: u64) = "flash_ax_free"
+    fn ax_epoch() = "flash_ax_epoch"
+    fn ax_live() -> u64 = "flash_ax_live"
+    fn ax_string(element: u64, name: [u8], mut out: [u8]) -> i64 = "flash_ax_string"
+    fn ax_children(element: u64, name: [u8], mut out: [u64]) -> u64 = "flash_ax_children"
+    fn ax_frame(element: u64, mut out: [f64]) -> u32 = "flash_ax_frame"
+    fn ax_press(element: u64, action: [u8]) -> u32 = "flash_ax_press"
+    fn ax_turn_on(element: u64, name: [u8]) -> u32 = "flash_ax_turn_on"
+    fn ax_node(element: u64, mut text: [u8], mut lengths: [i64], mut frame: [f64], mut kids: [u64]) -> i64 = "flash_ax_node"
+
+    // ---- Presse-papier ----
+    fn pasteboard_write(board: [u8], text: [u8]) -> u32 = "flash_pasteboard_write"
+    fn pasteboard_read(board: [u8], mut out: [u8]) -> i64 = "flash_pasteboard_read"
+    fn pasteboard_release(board: [u8]) = "flash_pasteboard_release"
+
+    // ---- Micro ----
+    fn mic_permission() -> u32 = "flash_mic_permission"
+    fn input_devices(mut out: [u8]) -> u64 = "flash_input_devices"
+    fn default_input(mut out: [u8]) -> u64 = "flash_default_input"
+    fn audio_start(name: [u8], mut rate: [u32], mut error: [i32]) -> u64 = "flash_audio_start"
+    fn audio_loopback(rate: u32) -> u64 = "flash_audio_loopback"
+    fn audio_feed(handle: u64, samples: [f32], channels: u32) = "flash_audio_feed"
+    fn audio_read(handle: u64, mut out: [f32]) -> u64 = "flash_audio_read"
+    fn audio_wait(handle: u64, timeout_ms: u64) -> u32 = "flash_audio_wait"
+    fn audio_fd(handle: u64) -> i32 = "flash_audio_fd"
+    fn audio_dropped(handle: u64) -> u64 = "flash_audio_dropped"
+    fn audio_stop(handle: u64) = "flash_audio_stop"
+    fn audio_close(handle: u64) = "flash_audio_close"
+
+    // ---- Sons ----
+    fn play_wav(wav: [u8]) -> u32 = "flash_play_wav"
+    fn sound_set(enabled: u32, volume: u32) = "flash_sound_set"
+    fn sound_get() -> u32 = "flash_sound_get"
+
+    // ---- Événements, raccourcis, barre des menus ----
+    fn events_fd() -> i32 = "flash_events_fd"
+    fn event_next(mut head: [u32], mut text: [u8]) -> i64 = "flash_event_next"
+    fn event_post(kind: u32, a: u32, b: u32, text: [u8]) = "flash_event_post"
+    fn hotkey_register(id: u32, key_code: u32, mods: u32) -> i32 = "flash_hotkey_register"
+    fn hotkey_unregister(id: u32) -> u32 = "flash_hotkey_unregister"
+    fn tray_show(png: [u8], tooltip: [u8], menu: [u8]) -> u32 = "flash_tray_show"
+    fn tray_set_menu(menu: [u8]) = "flash_tray_set_menu"
+    fn tray_set_icon(png: [u8]) -> u32 = "flash_tray_set_icon"
+    fn tray_set_tooltip(text: [u8]) = "flash_tray_set_tooltip"
+    fn tray_remove() = "flash_tray_remove"
+    fn tray_describe(menu: [u8], mut out: [u8]) -> u64 = "flash_tray_describe"
+    fn login_status() -> u32 = "flash_login_status"
+    fn login_register(on: u32, mut error: [u8]) -> u64 = "flash_login_register"
+    fn login_open_settings() = "flash_login_open_settings"
+    fn watch_launch() = "flash_watch_launch"
+    fn watch_reopen() = "flash_watch_reopen"
+    fn watch_appearance() = "flash_watch_appearance"
+    fn system_dark() -> u32 = "flash_system_dark"
+    fn instance_claim(lock: [u8], name: [u8]) -> u32 = "flash_instance_claim"
+    fn instance_release() = "flash_instance_release"
+    fn set_dock_visible(visible: u32) = "flash_set_dock_visible"
+    fn hide_app() = "flash_hide_app"
+    fn activate_app() = "flash_activate_app"
+
+    // ---- HTTPS ----
+    fn http_open(url: [u8], from: u64) -> u64 = "flash_http_open"
+    fn http_response(handle: u64, mut head: [i64]) -> u32 = "flash_http_response"
+    fn http_read(handle: u64, mut out: [u8], timeout_ms: u64) -> i64 = "flash_http_read"
+    fn http_error(handle: u64, mut out: [u8]) -> u64 = "flash_http_error"
+    fn http_close(handle: u64) = "flash_http_close"
+}
+
+/// Le texte écrit par le C au début de `buffer`. Des octets qui ne sont pas de
+/// l'UTF-8 sont remplacés.
+pub fn written(buffer: [u8], length: u64) -> str {
+    let n = std.num.min(length, buffer.len())
+    std.text.from_utf8_lossy(buffer[0..n])
+}

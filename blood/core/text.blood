@@ -1,0 +1,53 @@
+/// `trim` et `split_whitespace` de Rust comprennent les espaces Unicode (dont
+/// l'insécable du français) ; ceux de Blood s'arrêtent à l'ASCII.
+namespace flash.core.text
+
+pub fn is_space(c: u32) -> bool {
+    std.text.is_whitespace(std.text.Char(c))
+}
+
+pub fn trim(s: str) -> str {
+    let from: u64 = s.len()
+    let to: u64 = 0
+    loop (i: u64 = 0) {
+        if i >= s.len() { break }
+        let d = std.text.decode_char(s, i)
+        if !std.text.is_whitespace(d.c) {
+            if i < from { from = i }
+            to = i + d.len
+        }
+        continue(i + d.len)
+    }
+    if from >= to { "" } else { s[from..to].clone() }
+}
+
+pub fn words(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let word: str = ""
+    for c in s.chars() {
+        if is_space(c) {
+            if !word.is_empty() { out.push(std.mem.take(mut word)) }
+        } else {
+            word.push_scalar(c)
+        }
+    }
+    if !word.is_empty() { out.push(move word) }
+    out
+}
+
+/// Nombre de caractères.
+pub fn count(s: str) -> u64 {
+    let n: u64 = 0
+    for _ in s.chars() { n += 1 }
+    n
+}
+
+/// Les `n` premiers caractères.
+pub fn take(s: str, n: u64) -> str {
+    let left = n
+    loop (i: u64 = 0) {
+        if i >= s.len() || left == 0 { break s[0..i].clone() }
+        left -= 1
+        continue(i + std.text.decode_char(s, i).len)
+    }
+}

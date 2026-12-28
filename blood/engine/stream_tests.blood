@@ -1,0 +1,141 @@
+/// Le streaming natif, chemin de l'app sans micro ni saisie. Les quatre tests
+/// Rust demandent le GGUF Nemotron, absent de ce Mac : ici le modèle est faux
+/// (il rend le nombre d'échantillons reçus), le chemin est le vrai.
+namespace flash.engine
+
+priv fn streaming() -> Factory { Factory.Fake(FakeVoice { streaming: true }) }
+
+priv fn heard(text: str) -> u64 {
+    // « ECHO n echantillons ».
+    let n: u64 = 0
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b >= '0' && b <= '9' { n = n * 10 + (b - '0').to_u64() }
+    }
+    n
+}
+
+priv fn final_of(seen: [AppEvent]) -> str {
+    let last = ""
+    for e in seen {
+        if e is .Engine(.Done(text)) { last = text.clone() }
+    }
+    last
+}
+
+priv fn previews_of(seen: [AppEvent]) -> u64 {
+    let n: u64 = 0
+    for e in seen {
+        if e is .Engine(.Preview(_)) { n += 1 }
+    }
+    n
+}
+
+priv fn warm(c: Controller, mut seen: Vec<AppEvent>) -> bool {
+    c.warm_start()
+    until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
+}
+
+@timeout(ms: 60000)
+test "native_stream_dictation_at_mic_cadence" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_stream_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let log = std.path.join(tmp.path(), "logs/flashstt.log")
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), streaming(), Trial {}, flash.core.Settings { insert_delay_ms: 0 })?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert warm(c, mut seen)
+                assert press(c, mut seen)
+                speak(c, tone(16000).view_of())
+                // La prévisualisation part pendant la dictée.
+                assert until(c, mut seen, { e => e is .Engine(.Preview(_)) })
+                assert c.state() == .Recording
+                c.stop()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert previews_of(seen.view_of()) >= 3
+                assert heard(final_of(seen.view_of())) >= 16000
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "native_stream_falls_back_to_batch_when_stream_missed_audio" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_stream_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), streaming(), .Fake)
+        let settings = flash.core.Settings { insert_delay_ms: 0 }
+        rig.engine.reload_model(rig.links, true)
+        rig.pump()
+        let run = rig.engine.begin_native_stream(rig.links, settings)
+        assert run.is_some() // le modèle doit streamer
+        if run is .Some(s) {
+            // Seule la première moitié part au stream ; l'audio complet de la
+            // dictée est pourtant disponible pour le repli.
+            stream_feed(rig.links, s.slot, tone(8000))
+            stream_stop(rig.links, s.slot)
+            rig.engine.force(rig.links, .Transcribing, "test")
+            rig.engine.pending = .Some(Pending {
+                audio: tone(16000),
+                ahead: flash.core.ahead.Ahead.new(),
+                limit: 0.0,
+                phase: .Stream { job: s.id, since_ns: std.perf.now_ns() },
+                after: 0,
+            })
+        }
+        rig.pump()
+        // Le repli couvre toute la dictée.
+        assert written() == ["ECHO 16000 echantillons"]
+        rig.close()
+    }
+}
+
+@timeout(ms: 60000)
+test "native_stream_two_dictations_on_one_engine and restart_right_after_cancel" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_stream_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let log = std.path.join(tmp.path(), "logs/flashstt.log")
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), streaming(), Trial {}, flash.core.Settings { insert_delay_ms: 0 })?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert warm(c, mut seen)
+                for round in 1..3 {
+                    seen = []
+                    assert press(c, mut seen)
+                    speak(c, tone(4800 * round).view_of())
+                    c.stop()
+                    assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                    let n = heard(final_of(seen.view_of()))
+                    assert n >= 4800 * round && n < 4800 * round + 1600
+                }
+                // Annulée (Échap) puis relancée aussitôt : la suivante a son stream.
+                seen = []
+                assert press(c, mut seen)
+                speak(c, tone(3200).view_of())
+                c.escape()
+                c.start()
+                assert until(c, mut seen, { e => is_state(e, .Recording) })
+                speak(c, tone(6400).view_of())
+                c.stop()
+                assert until(c, mut seen, { e => if e is .Engine(.Done(text)) { !text.is_empty() } else { false } })
+                let n = heard(final_of(seen.view_of()))
+                assert n >= 6400 && n < 8000
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}

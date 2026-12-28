@@ -1,0 +1,203 @@
+namespace flash.mac.audio
+
+priv fn ramp(n: u64) -> Vec<f32> {
+    let v: Vec<f32> = []
+    for i in 0..n { v.push(i.to_f32()) }
+    v
+}
+
+priv fn absf(x: f32) -> f32 { if x < 0.0f32 { 0.0f32 - x } else { x } }
+
+priv fn near_len(a: u64, b: u64) -> bool { a + 1 >= b && b + 1 >= a }
+
+test "downsample 48k to 16k keeps length ratio" {
+    let input = ramp(4800)
+    let out = downsample_linear(input, 48000, 16000)
+    assert out.len() == 1600
+}
+
+test "downsample preserves amplitude range" {
+    let input: Vec<f32> = []
+    for i in 0..48000u64 { input.push(std.f32.sin(i.to_f32() / 100.0f32)) }
+    let out = downsample_linear(input, 48000, 16000)
+    let max: f32 = -3.4e38
+    for s in out { if s > max { max = s } }
+    assert max <= 1.0f32 && max > 0.9f32
+}
+
+test "downsample same rate is noop" {
+    let input: Vec<f32> = Vec.filled(1000, 0.5f32)
+    let out = downsample_linear(input, 16000, 16000)
+    assert out.len() == 1000
+}
+
+// Le rééchantillonnage par chunks doit être identique à celui du buffer
+// entier : aucune discontinuité aux frontières, quelle que soit la taille des
+// chunks (le rappel audio ne garantit pas une taille fixe).
+test "downsampler by chunks matches whole buffer" {
+    let cases: Vec<(u32, u64)> = [(48000u32, 480u64), (48000u32, 173u64), (44100u32, 441u64), (44100u32, 97u64), (32000u32, 640u64)]
+    for c in cases {
+        let (rate, chunk) = c
+        let n: u64 = rate.to_u64() / 2 // une demi-seconde de 440 Hz
+        let signal: Vec<f32> = []
+        for i in 0..n { signal.push(std.f32.sin(i.to_f32() * 440.0f32 * std.f32.TAU / rate.to_f32())) }
+        let reference = downsample_linear(signal, rate, 16000)
+        let ds = Downsampler.new(rate, 16000)
+        let got: Vec<f32> = []
+        let at: u64 = 0
+        while at < signal.len() {
+            let end = std.num.min(at + chunk, signal.len())
+            for s in ds.push(signal[at..end]) { got.push(s) }
+            at = end
+        }
+        assert near_len(got.len(), reference.len())
+        for i in 0..std.num.min(got.len(), reference.len()) {
+            assert absf(got[i] - reference[i]) < 2e-3f32
+        }
+    }
+}
+
+test "downsampler accepts chunks shorter than the ratio" {
+    let ds = Downsampler.new(48000, 16000) // garde 3 échantillons
+    let signal: Vec<f32> = []
+    for i in 0..900u64 { signal.push(std.f32.sin(i.to_f32() / 7.0f32)) }
+    let got: Vec<f32> = []
+    let at: u64 = 0
+    while at < signal.len() {
+        for s in ds.push(signal[at..at + 2]) { got.push(s) }
+        at += 2
+    }
+    let reference = downsample_linear(signal, 48000, 16000)
+    assert near_len(got.len(), reference.len())
+    for i in 0..std.num.min(got.len(), reference.len()) {
+        assert absf(got[i] - reference[i]) < 2e-3f32
+    }
+    let none: Vec<f32> = []
+    assert ds.push(none).is_empty()
+}
+
+// Le WAV de diagnostic doit être du PCM 16 bits lisible (une première version
+// y écrivait des flottants bruts : le fichier était illisible). L'app Rust le
+// relisait avec `hound` ; ici l'en-tête est vérifié champ par champ.
+test "pcm16 wav is readable with matching samples" {
+    let samples: Vec<f32> = [0.0f32, 0.5f32, -0.5f32, 1.0f32, -1.0f32, 0.25f32]
+    let bytes = pcm16_wav(samples, 16000)
+    assert bytes.len() == 44 + 12
+    let b = bytes.view_of()
+    assert std.bytes.starts_with(b, std.bytes.of_str("RIFF").view_of())
+    assert le32(b, 4) == 48
+    assert le32(b, 24) == 16000 // taux
+    assert le16(b, 20) == 1 // PCM
+    assert le16(b, 22) == 1 // mono
+    assert le16(b, 34) == 16 // bits
+    assert le32(b, 40) == 12
+    let want: Vec<i16> = [0i16, 16383i16, -16383i16, 32767i16, -32767i16, 8191i16]
+    for i in 0..want.len() {
+        assert le16(b, 44 + i * 2).to_u16().to_i16() == want[i]
+    }
+}
+
+priv fn le16(b: [u8], at: u64) -> u32 { b[at].to_u32() | (b[at + 1].to_u32() << 8) }
+
+priv fn le32(b: [u8], at: u64) -> u32 { le16(b, at) | (le16(b, at + 2) << 16) }
+
+test "la capture rend des tranches a 16 kHz et tout le son a l'arret" {
+    provide { flash.mac.Mac } {
+        let c = AudioCapture.loopback(48000)
+        assert c.next().is_none()
+        assert !c.wait(1)
+        // Stéréo : les deux canaux sont moyennés.
+        let stereo: Vec<f32> = []
+        for _ in 0..512u64 {
+            stereo.push(0.8f32)
+            stereo.push(0.4f32)
+        }
+        for _ in 0..3 { c.feed(stereo, 2) }
+        assert c.wait(1000)
+        let chunks = c.drain()
+        assert chunks.len() == 3
+        assert absf(chunks[0].rms - 0.6f32) < 1e-6f32
+        assert chunks[0].samples.len() == 171 && absf(chunks[0].samples[0] - 0.6f32) < 1e-6f32
+        assert c.next().is_none() && c.dropped() == 0
+        c.feed(stereo, 2)
+        let all = c.stop()
+        assert all.len() == 2048 / 3
+        assert absf(all[0] - 0.6f32) < 1e-6f32
+    }
+}
+
+test "le tampon plein compte ce qu'il perd au lieu d'ecraser" {
+    provide { flash.mac.Mac } {
+        let c = AudioCapture.loopback(16000)
+        let block: Vec<f32> = Vec.filled(512 * 4096, 0.1f32)
+        c.feed(block, 1)
+        // Le tampon tient 2^21 échantillons.
+        c.feed(block, 1)
+        assert c.dropped() == 2097152
+        c.cancel()
+    }
+}
+
+// Le 2026-12-27 : accord retiré dans les Réglages, macOS livrait du silence et
+// l'app répétait « Je n'entends rien ».
+test "un micro refusé n'est pas un micro muet" {
+    assert MicPermission.Denied.refused() && MicPermission.Restricted.refused()
+    // Pas encore demandé : ouvrir le micro pose la question.
+    assert !MicPermission.NotDetermined.refused() && !MicPermission.Authorized.refused()
+}
+
+test "les micros se listent sans rien demander" {
+    provide { flash.mac.Mac } {
+        let _ = mic_permission()
+        let names = input_devices()
+        if default_input() is .Some(name) {
+            assert names.contains(name)
+        }
+        let missing = try AudioCapture.start("aucun micro de ce nom")
+        match missing {
+            .Ok(c) => {
+                c.cancel()
+                assert false
+            }
+            .Err(e) => assert e.why == "Micro introuvable: aucun micro de ce nom",
+        }
+    }
+}
+
+// Régression : les chunks DOIVENT être à 16 kHz. Le streaming natif et la
+// prévisualisation les consomment tels quels. Skippé sans accord pour le micro :
+// les essais ne le demandent jamais.
+test "capture callback chunks are 16k" {
+    provide { flash.mac.Mac, std.sys.Host } {
+        assert chunks_are_16k()
+    }
+}
+
+priv fn chunks_are_16k() -> bool needs { flash.mac.Mac, std.sys.Stdio } {
+    if mic_permission() != .Authorized {
+        std.sys.Stdio.eprintln("pas d'accord pour le micro : skippé")
+        return true
+    }
+    let started = try AudioCapture.start("")
+    match started {
+        .Err(e) => {
+            let why = e.why.clone()
+            std.sys.Stdio.eprintln("pas de micro ($why) : skippé")
+            true
+        }
+        .Ok(capture) => {
+            let start = flash.mac.Mac.monotonic_ms()
+            let n: u64 = 0
+            while flash.mac.Mac.monotonic_ms() - start < 1500 {
+                let _ = capture.wait(100)
+                for chunk in capture.drain() { n += chunk.samples.len() }
+            }
+            let elapsed = (flash.mac.Mac.monotonic_ms() - start).to_f64() / 1000.0f64
+            capture.cancel()
+            let rate = n.to_f64() / elapsed
+            let whole = rate.to_u64()
+            std.sys.Stdio.eprintln("callback: $n échantillons = $whole échantillons/s")
+            rate >= 15000.0f64 && rate <= 17000.0f64
+        }
+    }
+}

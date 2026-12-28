@@ -1,0 +1,82 @@
+/// Les six places des fenêtres flottantes, et ce que le programme dit de
+/// lui-même : icône, menu, raccourcis, dossiers.
+namespace flash.app
+
+fn screen() -> Screen { Screen { main_height: 900.0, x: 0.0, y: 0.0, w: 1440.0, h: 900.0, down: false } }
+
+/// Un écran de Windows, où une barre des tâches prend 48 points en bas.
+fn screen_down() -> Screen { Screen { main_height: 900.0, x: 0.0, y: 0.0, w: 1440.0, h: 852.0, down: true } }
+
+test "the_band_has_six_places" {
+    let size: (f32, f32) = (520.0, 88.0)
+    assert at_edge(screen(), "top-left", size, MARGIN, INSET) == (16.0f32, 792.0f32)
+    assert at_edge(screen(), "top-center", size, MARGIN, INSET) == (460.0f32, 792.0f32)
+    assert at_edge(screen(), "top-right", size, MARGIN, INSET) == (904.0f32, 792.0f32)
+    assert at_edge(screen(), "bottom-left", size, MARGIN, INSET) == (16.0f32, 20.0f32)
+    assert at_edge(screen(), "bottom-center", size, MARGIN, INSET) == (460.0f32, 20.0f32)
+    assert at_edge(screen(), "bottom-right", size, MARGIN, INSET) == (904.0f32, 20.0f32)
+    // Une valeur inconnue va au bas, au milieu.
+    assert at_edge(screen(), "n'importe", size, MARGIN, INSET) == (460.0f32, 20.0f32)
+}
+
+test "windows_counts_down_from_the_top" {
+    let size: (f32, f32) = (520.0, 88.0)
+    assert at_edge(screen_down(), "top-left", size, MARGIN, INSET) == (16.0f32, 20.0f32)
+    assert at_edge(screen_down(), "bottom-center", size, MARGIN, INSET) == (460.0f32, 744.0f32)
+    let (x, y) = pointer_place(screen_down(), (100.0, 200.0))
+    assert x == 86.0 && y == 187.0
+}
+
+test "a_second_screen_keeps_its_own_corner" {
+    let other = Screen { main_height: 900.0, x: 1440.0, y: -180.0, w: 1920.0, h: 1080.0, down: false }
+    let (x, y) = at_edge(other, "bottom-left", (520.0, 88.0), MARGIN, INSET)
+    assert x == 1456.0 && y == -160.0
+}
+
+test "the_note_hangs_top_right_and_the_pointer_touches_its_target" {
+    let note = at_edge(screen(), "top-right", (396.0, 320.0), NOTE_MARGIN, 0.0)
+    assert note == (1044.0f32, 550.0f32)
+    // La pointe est à (14, 13) dans la fenêtre de 52 points.
+    let (x, y) = pointer_place(screen(), (100.0, 200.0))
+    assert x == 86.0 && y == 900.0 - (200.0 - 13.0) - 52.0
+}
+
+test "the_guide_sits_under_the_settings_window" {
+    let (x, y) = guide_place(screen(), [200.0, 100.0, 700.0, 500.0])
+    let gap = GUIDE_GAP - flash.view.guide.EDGE
+    assert x == 900.0 - flash.view.guide.SIZE.0 - gap
+    assert y == 900.0 - (600.0 - flash.view.guide.SIZE.1 - gap) - flash.view.guide.SIZE.1
+}
+
+test "keys_read_as_on_the_keyboard" {
+    assert shown_keys("shift+super+space") == "Maj + ${if std.os.windows() { "Win" } else { "Cmd" }} + Espace"
+    assert hotkeys_differ(flash.core.Settings {}, flash.core.Settings { hotkey: "ctrl+f9" })
+    assert !hotkeys_differ(flash.core.Settings {}, flash.core.Settings { accent: "green" })
+}
+
+test "the_tray_follows_the_state_and_the_models" {
+    let ui = flash.view.Ui.new(flash.core.Settings {})
+    let menu = tray_menu(ui)
+    assert menu.len() == 5 || menu.len() == 6
+    assert tray_tooltip(.Paused) == "ZeDriver, en pause"
+    assert tray_tooltip(.Recording) == "ZeDriver t'écoute"
+    assert tray_tooltip(.Session) == "ZeDriver"
+    let res = Resources.workspace("/w")
+    assert res.icon(.Paused) == "/w/app/assets/icons/tray-pause.png"
+    assert res.icon(.Recording) == "/w/app/assets/icons/tray-rec.png"
+    assert res.icon(.Idle) == "/w/app/assets/icons/tray-normal.png"
+}
+
+test "resources_are_found_in_a_bundle" {
+    let exe = "/x/ZeDriver.app/Contents/MacOS/zedriver"
+    assert bundle_contents(exe) == .Some("/x/ZeDriver.app/Contents")
+    assert bundle_contents("/x/build/app") is .None
+    let res = Resources.bundle("/x/ZeDriver.app/Contents")
+    assert res.fonts == "/x/ZeDriver.app/Contents/Resources/fonts"
+    assert res.local_fonts == res.fonts
+}
+
+test "the_file_dialog_takes_the_page_extensions" {
+    assert audio_list() == "wav,mp3,m4a,ogg,flac,aac,mp4"
+    assert brain("claude") == .Claude && brain("local") == .Local && brain("?") == .Local
+}

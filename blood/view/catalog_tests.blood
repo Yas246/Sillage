@@ -1,0 +1,31 @@
+/// Les cas de `ui/models.rs` qui portent sur le catalogue.
+namespace flash.view.catalog_checks
+
+test "every_catalog_model_can_be_compared" {
+    let unknown = flash.view.models.facts("inconnu")
+    for m in flash.view.catalog.catalog() {
+        let f = flash.view.models.facts(m.id)
+        // Chaque modèle a un repère de vitesse.
+        assert f.speed.rank > 0u8
+        assert f.languages != unknown.languages
+    }
+}
+
+test "models_from_hugging_face_are_found_next_to_the_catalog" {
+    let files: [flash.view.catalog.DiskFile; 5] = [
+        file("ggml-small.bin"), file("ggml-mon-francais.bin"), file("a-moitie.gguf.part"),
+        file("Nemotron-3-Diarization-Q8_0.gguf"), file("Qwen3.5-4B-Q4_K_M.gguf"),
+    ]
+    let known: Vec<flash.core.CatalogEntry> = []
+    for info in flash.view.catalog.catalog() {
+        known.push(flash.core.CatalogEntry { info: info.clone(), installed: true })
+    }
+    let all = flash.view.catalog.found(files, known)
+    assert all.len() == 1u64
+    assert all[0].info.name == "mon-francais"
+    assert all[0].installed
+}
+
+priv fn file(name: str) -> flash.view.catalog.DiskFile {
+    flash.view.catalog.DiskFile { name: name.clone(), bytes: 1u64 }
+}

@@ -1,0 +1,203 @@
+/// Pictogrammes 20 px, trait de 1,5. Chacun est un chemin SVG (les cercles et
+/// rectangles de l'original sont écrits en arcs), tracé au canevas.
+namespace flash.view.icons
+
+pub const ALERT: str = "M2.8 10a7.2 7.2 0 1 0 14.4 0a7.2 7.2 0 1 0-14.4 0M10 6v5M10 13.8v.1"
+pub const HOME: str = "M3 9v2M6.5 6v8M10 3.5v13M13.5 7v6M17 9v2"
+pub const HISTORY: str = "M3.5 10a6.5 6.5 0 1 0 2-4.7L3.5 7.2M3.5 3.8v3.4h3.4M10 6.5V10l2.5 1.6"
+pub const SESSIONS: str = "M3 4.5h14v9H9.5L6 16.5v-3H3zM6.5 8h7M6.5 10.5h4"
+pub const MODELS: str = "M10 2.8l6.5 3.4L10 9.6 3.5 6.2zM3.5 10L10 13.4 16.5 10M3.5 13.8L10 17.2l6.5-3.4"
+pub const SETTINGS: str = "M3 6h7M14 6h3M3 14h3M10 14h7M10 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
+pub const SEARCH: str = "M3.8 9a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0-10.4 0M13 13l3.8 3.8"
+pub const FILE: str = "M5 2.8h6.5L15 6.3v10.9H5zM11.2 2.8v3.8H15M8 13v-2M10 14v-4M12 13v-2"
+pub const COPY: str = "M9 7h5.5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM13 7V5a2 2 0 0 0-2-2H5.5a2 2 0 0 0-2 2v6.5a2 2 0 0 0 2 2H7"
+pub const CHECK: str = "M4 10.5l4 4 8-9"
+pub const UP: str = "M10 16.5V4M5.5 8.5L10 4l4.5 4.5"
+pub const DOWNLOAD: str = "M10 3v9.5M6 9l4 4 4-4M3.5 16.5h13"
+pub const FOLDER: str = "M3 5.5a1.5 1.5 0 0 1 1.5-1.5H8l2 2h5.5A1.5 1.5 0 0 1 17 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z"
+pub const RIGHT: str = "M8 5l5 5-5 5"
+pub const DOWN: str = "M5 8l5 5 5-5"
+pub const MIC: str = "M10 2.5a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-5 0V5a2.5 2.5 0 0 1 2.5-2.5zM4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"
+pub const KEYBOARD: str = "M4.5 5h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM6 8.5h.01M9 8.5h.01M12 8.5h.01M14.5 8.5h.01M7 12h6"
+pub const PILOT: str = "M4.5 3.5l11 5-4.6 1.7L9 15zM12 12.5l4 4"
+pub const PLAY: str = "M6.5 4l9 6-9 6z"
+pub const PAUSE: str = "M7 4.5v11M13 4.5v11"
+pub const PALETTE: str = "M10 3a7 7 0 1 0 0 14c1.2 0 1.5-.9 1.1-1.7-.6-1.2.1-2.3 1.4-2.3H14a3 3 0 0 0 3-3c0-4-3.2-7-7-7zM6.5 9h.01M9 6.3h.01M12.8 7h.01"
+pub const SOUND: str = "M3.5 8v4H6l4 3.5v-11L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15.2 5a7 7 0 0 1 0 10"
+pub const SYSTEM: str = "M4 3.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V5A1.5 1.5 0 0 1 4 3.5zM7 17h6M10 13.5V17"
+pub const PEN: str = "M4 16l.8-3.3L13.5 4l2.5 2.5-8.7 8.7zM11.5 6l2.5 2.5"
+pub const CLOSE: str = "M5.5 5.5l9 9M14.5 5.5l-9 9"
+pub const BACK: str = "M12 5l-5 5 5 5"
+
+const PI: f32 = 3.1415927
+
+/// Dessine `icon` dans un carré de `size` points.
+pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, icon: str, size: f32, color: ui.Color) {
+    let scale = size / 20.0
+    v.canvas(key, ui.Size { w: size, h: size }) { mut c, _ =>
+        paint(mut c, icon, 0.0, 0.0, scale, ui.canvas.StrokeStyle { width: 1.5 * scale, ink: color, caps: ui.CAP_ROUND })
+    }
+}
+
+/// Lecteur de chemin : la position dans le texte.
+struct Reader {
+    at: u64
+}
+
+fn is_command(b: u8) -> bool {
+    // M m L l H h V v A a C c Z z
+    b == 77u8 || b == 109u8 || b == 76u8 || b == 108u8 || b == 72u8 || b == 104u8
+        || b == 86u8 || b == 118u8 || b == 65u8 || b == 97u8 || b == 67u8 || b == 99u8
+        || b == 90u8 || b == 122u8
+}
+
+fn skip(d: str, mut r: Reader) {
+    while r.at < d.len() && (d.byte(r.at) == 32u8 || d.byte(r.at) == 44u8) { r.at += 1u64 }
+}
+
+fn number(d: str, mut r: Reader) -> f32 {
+    skip(d, mut r)
+    let sign: f32 = 1.0
+    if r.at < d.len() && d.byte(r.at) == 45u8 {
+        sign = -1.0
+        r.at += 1u64
+    }
+    let value: f32 = 0.0
+    let unit: f32 = 0.0
+    while r.at < d.len() {
+        let b = d.byte(r.at)
+        if b >= 48u8 && b <= 57u8 {
+            let digit = (b - 48u8).to_f32()
+            if unit == 0.0 {
+                value = value * 10.0 + digit
+            } else {
+                value += digit * unit
+                unit = unit / 10.0
+            }
+        } else if b == 46u8 && unit == 0.0 {
+            unit = 0.1
+        } else {
+            break
+        }
+        r.at += 1u64
+    }
+    sign * value
+}
+
+/// Le drapeau d'un arc : un seul chiffre, parfois collé au suivant.
+fn flag(d: str, mut r: Reader) -> bool {
+    skip(d, mut r)
+    let set = r.at < d.len() && d.byte(r.at) == 49u8
+    r.at += 1u64
+    set
+}
+
+/// Trace le chemin `d` (repère 20×20) à partir de (`x0`, `y0`).
+pub fn paint(mut c: ui.canvas.Ctx, d: str, x0: f32, y0: f32, scale: f32, st: ui.canvas.StrokeStyle) {
+    let r = Reader { at: 0u64 }
+    let cmd: u8 = 77u8
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    let start_x: f32 = 0.0
+    let start_y: f32 = 0.0
+    loop {
+        skip(d, mut r)
+        if r.at >= d.len() { break }
+        if is_command(d.byte(r.at)) {
+            cmd = d.byte(r.at)
+            r.at += 1u64
+        }
+        let relative = cmd >= 97u8
+        let ox: f32 = if relative { x } else { 0.0 }
+        let oy: f32 = if relative { y } else { 0.0 }
+        let px = x
+        let py = y
+        if cmd == 90u8 || cmd == 122u8 {
+            x = start_x
+            y = start_y
+            line(mut c, px, py, x, y, x0, y0, scale, st)
+        } else if cmd == 77u8 || cmd == 109u8 {
+            x = ox + number(d, mut r)
+            y = oy + number(d, mut r)
+            start_x = x
+            start_y = y
+            // Les couples suivants sont des traits.
+            cmd = if relative { 108u8 } else { 76u8 }
+        } else if cmd == 76u8 || cmd == 108u8 {
+            x = ox + number(d, mut r)
+            y = oy + number(d, mut r)
+            line(mut c, px, py, x, y, x0, y0, scale, st)
+        } else if cmd == 72u8 || cmd == 104u8 {
+            x = ox + number(d, mut r)
+            line(mut c, px, py, x, y, x0, y0, scale, st)
+        } else if cmd == 86u8 || cmd == 118u8 {
+            y = oy + number(d, mut r)
+            line(mut c, px, py, x, y, x0, y0, scale, st)
+        } else if cmd == 67u8 || cmd == 99u8 {
+            let ax = ox + number(d, mut r)
+            let ay = oy + number(d, mut r)
+            let bx = ox + number(d, mut r)
+            let by = oy + number(d, mut r)
+            x = ox + number(d, mut r)
+            y = oy + number(d, mut r)
+            cubic(mut c, px, py, ax, ay, bx, by, x, y, x0, y0, scale, st)
+        } else {
+            let radius = number(d, mut r)
+            let _ = number(d, mut r)
+            let _ = number(d, mut r)
+            let large = flag(d, mut r)
+            let sweep = flag(d, mut r)
+            x = ox + number(d, mut r)
+            y = oy + number(d, mut r)
+            arc(mut c, px, py, x, y, radius, large, sweep, x0, y0, scale, st)
+        }
+    }
+}
+
+fn line(mut c: ui.canvas.Ctx, ax: f32, ay: f32, bx: f32, by: f32, x0: f32, y0: f32, scale: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(x0 + ax * scale, y0 + ay * scale), ui.canvas.Pt.new(x0 + bx * scale, y0 + by * scale), st)
+}
+
+fn cubic(mut c: ui.canvas.Ctx, x1: f32, y1: f32, ax: f32, ay: f32, bx: f32, by: f32, x2: f32, y2: f32, x0: f32, y0: f32, scale: f32, st: ui.canvas.StrokeStyle) {
+    let px = x1
+    let py = y1
+    for i in 1..9 {
+        let t = i.to_f32() / 8.0
+        let u = 1.0 - t
+        let nx = u * u * u * x1 + 3.0 * u * u * t * ax + 3.0 * u * t * t * bx + t * t * t * x2
+        let ny = u * u * u * y1 + 3.0 * u * u * t * ay + 3.0 * u * t * t * by + t * t * t * y2
+        line(mut c, px, py, nx, ny, x0, y0, scale, st)
+        px = nx
+        py = ny
+    }
+}
+
+/// Arc circulaire donné par ses extrémités (notation SVG, rayons égaux).
+fn arc(mut c: ui.canvas.Ctx, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32, large: bool, sweep: bool, x0: f32, y0: f32, scale: f32, st: ui.canvas.StrokeStyle) {
+    let hx = (x1 - x2) / 2.0
+    let hy = (y1 - y2) / 2.0
+    let half = hx * hx + hy * hy
+    if half <= 0.0 || radius <= 0.0 { return }
+    let r = std.num.max<f32>(radius, std.f32.sqrt(half))
+    let side: f32 = if large != sweep { 1.0 } else { -1.0 }
+    let coef = side * std.f32.sqrt(std.num.max<f32>(r * r / half - 1.0, 0.0))
+    let kx = coef * hy
+    let ky = -coef * hx
+    let cx = kx + (x1 + x2) / 2.0
+    let cy = ky + (y1 + y2) / 2.0
+    let from = std.f32.atan2(hy - ky, hx - kx)
+    let turn = std.f32.atan2(-hy - ky, -hx - kx) - from
+    if !sweep && turn > 0.0 { turn -= 2.0 * PI }
+    if sweep && turn < 0.0 { turn += 2.0 * PI }
+    let steps = std.num.max<u64>(std.f32.ceil(std.f32.abs(turn) / (PI / 8.0)).to_u64(), 1u64)
+    let px = x1
+    let py = y1
+    for i in 1..steps + 1u64 {
+        let a = from + turn * i.to_f32() / steps.to_f32()
+        let nx = cx + r * std.f32.cos(a)
+        let ny = cy + r * std.f32.sin(a)
+        line(mut c, px, py, nx, ny, x0, y0, scale, st)
+        px = nx
+        py = ny
+    }
+}

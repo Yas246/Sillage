@@ -1,0 +1,220 @@
+/// La page Modèles : le test de l'app d'origine, puis chaque geste. Le banc est
+/// dans `history_tests.blood` ; les deux cas de `ui/models.rs` sur le catalogue
+/// sont dans `catalog_tests.blood`.
+namespace flash.view.pages.tests
+
+test "numbers_are_grouped_by_three" {
+    assert flash.view.models.thousands(1_234_567u64) == "1\u{202f}234\u{202f}567"
+    assert flash.view.models.thousands(42u64) == "42"
+}
+
+/// La commande `key` de la ligne nommée `row`.
+priv fn within(sc: ui.Scene<flash.view.Msg>, row: str, key: str) -> Option<u64> {
+    let .Some(top) = flash.view.kit.node_of(sc, row) else { return Option.None }
+    let d = sc.slab.v.decl
+    for i in 0..d.len() {
+        let parent = d.parent[i]
+        if parent == ui.NO_NODE || d.id[i] != d.id[parent.to_u64()].child(key) { continue }
+        let at = parent
+        while at != ui.NO_NODE {
+            if at.to_u64() == top { return Option.Some(i) }
+            at = d.parent[at.to_u64()]
+        }
+    }
+    Option.None
+}
+
+priv fn click_within(mut sc: ui.Scene<flash.view.Msg>, mut a: App, row: str, key: str) {
+    let .Some(i) = within(sc, row, key) else {
+        // commande absente de cette ligne
+        assert false
+        return
+    }
+    let r = sc.slab.shown.presented[i]
+    click_at(mut sc, mut a, r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+/// Combien de fois la page (sans la colonne de gauche) écrit exactement `words`.
+priv fn times(sc: ui.Scene<flash.view.Msg>, words: str) -> u64 {
+    let .Some(top) = flash.view.kit.node_of(sc, "scroll") else { return 0u64 }
+    let d = sc.slab.v.decl
+    let n = 0u64
+    for i in 0..d.len() {
+        if d.text_len[i] == 0u32 || text_of(sc, i) != words { continue }
+        let at = d.parent[i]
+        while at != ui.NO_NODE {
+            if at.to_u64() == top {
+                n += 1u64
+                break
+            }
+            at = d.parent[at.to_u64()]
+        }
+    }
+    n
+}
+
+priv fn searches(a: App) -> u64 {
+    let n = 0u64
+    for e in a.log {
+        if e is .SearchRepos(_) { n += 1u64 }
+    }
+    n
+}
+
+priv fn downloads(a: App, file: str) -> u64 {
+    let n = 0u64
+    for e in a.log {
+        if e is .Download { repo: _, id } && id == file { n += 1u64 }
+    }
+    n
+}
+
+// Assez haut pour que toute la page soit à l'écran.
+const TALL: f32 = 1800.0
+
+const TURBO: str = "ggml-large-v3-turbo-q5_0.bin"
+const NEMOTRON: str = "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"
+
+test "a_voice_model_appears_once" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("models"), 1040.0, TALL)
+        for m in a.ui.catalog {
+            if flash.view.catalog.writes_voice(m.info.id) {
+                assert times(sc, m.info.name) == 1u64
+            }
+        }
+        // le modèle actif n'est que dans le tableau
+        assert !page(sc).contains("Commence par celui-ci") && !page(sc).contains("Aucun modèle actif")
+    }
+}
+
+test "pilot_and_diarization_models_are_never_offered" {
+    provide { std.sys.Host } {
+        let s = demo("models")
+        for id in [flash.view.catalog.PILOT_FILE, flash.view.catalog.DIARIZE_FILE] {
+            s.catalog.push(flash.core.CatalogEntry {
+                info: flash.core.ModelInfo { id: id.clone(), repo: "", name: id.clone(), description: "", size_mb: 100u64, kind: "gguf" }
+                installed: true
+            })
+            s.downloads.push(flash.view.Download { id: id.clone(), done: 1u64, total: 2u64 })
+        }
+        let (sc, a) = start(move s, 1040.0, TALL)
+        let words = page(sc)
+        assert !words.contains(flash.view.catalog.PILOT_FILE) && !words.contains(flash.view.catalog.DIARIZE_FILE)
+        assert !shows(sc, flash.view.catalog.PILOT_FILE) && !shows(sc, flash.view.catalog.DIARIZE_FILE)
+    }
+}
+
+test "choosing_an_installed_model" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("models"), 1040.0, 720.0)
+        let other = ""
+        for m in a.ui.catalog {
+            if m.installed && m.info.id != a.ui.s.model_name && flash.view.catalog.writes_voice(m.info.id) {
+                other = m.info.id.clone()
+                break
+            }
+        }
+        assert !other.is_empty()
+        click_within(mut sc, mut a, other, "use")
+        let chosen = false
+        for e in a.log {
+            if e is .SetModel(id) && id == other { chosen = true }
+        }
+        assert chosen
+    }
+}
+
+test "download_pause_resume_and_cancel" {
+    provide { std.sys.Host } {
+        // La fenêtre étroite a les mêmes commandes, sous le nom.
+        for width in [1040.0f32, 680.0] {
+            let (sc, a) = start(demo("models-empty"), width, TALL)
+            // le conseillé est en haut, avec un seul bouton
+            click(mut sc, mut a, "go")
+            assert downloads(a, TURBO) == 1u64
+            click_within(mut sc, mut a, "ggml-small.bin", "get")
+            assert downloads(a, "ggml-small.bin") == 1u64
+            receive(mut sc, mut a, .DownloadStarted { repo: "ggerganov/whisper.cpp", id: TURBO })
+            receive(mut sc, mut a, .Progress { id: TURBO, done: 200_000_000u64, total: 574_000_000u64 })
+            assert page(sc).contains("Ton modèle arrive") && page(sc).contains("34 %")
+            click(mut sc, mut a, "pause")
+            let paused = false
+            for e in a.log {
+                if e is .PauseDownload { paused = true }
+            }
+            assert paused
+            receive(mut sc, mut a, .DownloadStopped { id: TURBO, why: .Paused })
+            assert !shows(sc, "pause") && shows(sc, "resume")
+            click(mut sc, mut a, "resume")
+            assert downloads(a, TURBO) == 2u64
+            click(mut sc, mut a, "cancel")
+            let cancelled = false
+            for e in a.log {
+                if e is .CancelDownload(id) && id == TURBO { cancelled = true }
+            }
+            assert cancelled && a.ui.download_of(TURBO).is_none()
+            assert page(sc).contains("Commence par celui-ci")
+        }
+    }
+}
+
+test "a_paused_download_resumes_from_its_row" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("models"), 1040.0, 720.0)
+        click_within(mut sc, mut a, NEMOTRON, "resume")
+        assert downloads(a, NEMOTRON) == 1u64
+    }
+}
+
+test "nothing_goes_online_before_chercher" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("models-empty"), 1040.0, TALL)
+        assert !shows(sc, "hf-query")
+        click(mut sc, mut a, "toggle")
+        assert a.ui.hf_shown
+        click(mut sc, mut a, "hf-query")
+        typed(mut sc, mut a, "distil")
+        assert a.ui.hf_query == "distil" && searches(a) == 0u64
+        click(mut sc, mut a, "search")
+        assert searches(a) == 1u64 && page(sc).contains("Recherche…")
+        receive(mut sc, mut a, .ReposFailed("pas de réseau"))
+        assert page(sc).contains("Hugging Face ne répond pas : pas de réseau")
+        // Entrée relance la même recherche
+        click(mut sc, mut a, "hf-query")
+        press(mut sc, mut a, .Enter)
+        assert searches(a) == 2u64 && page(sc).contains("Recherche…")
+        receive(mut sc, mut a, .Repos([]))
+        assert page(sc).contains("Aucun dépôt ne correspond.")
+        // refermer la ligne cache la recherche
+        click(mut sc, mut a, "toggle")
+        assert !shows(sc, "hf-query")
+    }
+}
+
+test "a_repository_lists_its_files_and_downloads_one" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("models-empty"), 1040.0, TALL)
+        click(mut sc, mut a, "toggle")
+        let repo = "ggerganov/whisper.cpp"
+        receive(mut sc, mut a, .Repos([flash.core.HfRepo { repo: repo.clone(), downloads: 1_284_551u64, likes: 1200u64 }]))
+        assert page(sc).contains("1\u{202f}284\u{202f}551 téléchargements")
+        click_within(mut sc, mut a, repo, "repo")
+        let listed = false
+        for e in a.log {
+            if e is .RepoFiles(r) && r == repo { listed = true }
+        }
+        assert listed && page(sc).contains("Lecture des fichiers…")
+        receive(mut sc, mut a, .RepoFiles { repo: repo.clone(), files: [
+            flash.core.HfFile { file: "ggml-mon-francais.bin", size_mb: 541u64, repo: repo.clone() },
+            flash.core.HfFile { file: flash.view.catalog.PILOT_FILE, size_mb: 2500u64, repo: repo.clone() },
+            flash.core.HfFile { file: flash.view.catalog.DIARIZE_FILE, size_mb: 90u64, repo: repo.clone() },
+        ] })
+        assert !page(sc).contains(flash.view.catalog.PILOT_FILE) && !page(sc).contains(flash.view.catalog.DIARIZE_FILE)
+        click_within(mut sc, mut a, "ggml-mon-francais.bin", "get")
+        assert downloads(a, "ggml-mon-francais.bin") == 1u64
+        // un second clic sur le dépôt le referme
+        click_within(mut sc, mut a, repo, "repo")
+        assert !page(sc).contains("ggml-mon-francais.bin")
+    }
+}

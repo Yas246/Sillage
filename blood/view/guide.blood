@@ -1,0 +1,109 @@
+/// L'autorisation du Mac, d'un geste : l'app à glisser dans la liste
+/// Accessibilité. La tuile est dans la page et dans une petite bande qui suit
+/// la fenêtre Réglages Système, pour que le départ et l'arrivée du geste
+/// soient toujours visibles ensemble.
+///
+/// La bande est une fenêtre `OverlayHud` de `SIZE` qui, elle,
+/// prend la souris (`ignores_mouse: false`). Appuyer sur la tuile émet
+/// `Msg.DragApp` : à l'app de lancer le glisser du fichier.
+namespace flash.view.guide
+
+/// Avec la place de l'ombre autour.
+pub const SIZE: (f32, f32) = (396.0, 132.0)
+pub const EDGE: f32 = 18.0
+
+pub struct Guide {
+    /// L'app installée, à glisser.
+    pub app: Option<str> = Option.None
+    pub accent: str = "blue"
+    pub theme: str = "system"
+    pub system_dark: bool = true
+    pub look: flash.view.theme.Style = flash.view.theme.Style.Cahier
+}
+
+pub fn Guide.new(app: Option<str>) -> Guide {
+    Guide { app: app.clone() }
+}
+
+/// Le tracé des deux boucles de l'icône (38 points), dans son repère.
+fn loops() -> [f32; 76] {
+    [
+        0.215, 2.6, 0.41, 2.514, 0.605, 2.265, 0.782, 1.885, 0.925, 1.418, 1.022, 0.921, 1.068, 0.454, 1.063, 0.074,
+        1.014, -0.175, 0.931, -0.261, 0.831, -0.175, 0.732, 0.074, 0.651, 0.454, 0.604, 0.921, 0.602, 1.418, 0.651, 1.885,
+        0.752, 2.265, 0.897, 2.514, 1.075, 2.6, 1.235, 2.554, 1.39, 2.42, 1.529, 2.216, 1.639, 1.966, 1.713, 1.699,
+        1.749, 1.449, 1.747, 1.245, 1.713, 1.111, 1.658, 1.065, 1.594, 1.111, 1.534, 1.245, 1.492, 1.449, 1.477, 1.699,
+        1.498, 1.966, 1.558, 2.216, 1.656, 2.42, 1.785, 2.554, 1.935, 2.6, 2.279, 2.42,
+    ]
+}
+
+/// L'icône de l'app, tracée : une page de cahier et deux boucles à l'encre.
+/// `ui` n'ouvre pas le PNG de l'app sans l'envoyer d'abord à la fenêtre.
+pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, size: f32) {
+    let paper = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xFDFDFEu32, 1.0)), radius: size * 112.0 / 512.0, clip_children: true })
+    let points = loops()
+    v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: paper }) { mut v =>
+        v.canvas("page", ui.Size { w: size, h: size }) { mut c, _ =>
+            let k = size / 512.0
+            let fine = ui.Color.from_rgb(0xD3DEF0u32, 1.0)
+            for y in [268.0f32, 180.0, 92.0] {
+                c.line(ui.canvas.Pt.new(0.0, y * k), ui.canvas.Pt.new(size, y * k), ui.canvas.StrokeStyle { width: std.num.max<f32>(7.0 * k, 0.5), ink: fine })
+            }
+            c.line(ui.canvas.Pt.new(0.0, 356.0 * k), ui.canvas.Pt.new(size, 356.0 * k), ui.canvas.StrokeStyle { width: std.num.max<f32>(12.0 * k, 0.8), ink: ui.Color.from_rgb(0xB4AEDCu32, 1.0) })
+            c.line(ui.canvas.Pt.new(116.0 * k, 0.0), ui.canvas.Pt.new(116.0 * k, size), ui.canvas.StrokeStyle { width: std.num.max<f32>(18.0 * k, 1.0), ink: ui.Color.from_rgb(0xE4576Eu32, 1.0) })
+            let ink = ui.canvas.StrokeStyle { width: 0.36 * 88.0 * k, ink: ui.Color.from_rgb(0x1F3FB0u32, 1.0), caps: ui.CAP_ROUND }
+            for i in 0..37u64 {
+                let a = ui.canvas.Pt.new((176.0 + points[i * 2u64] * 88.0) * k, (127.2 + points[i * 2u64 + 1u64] * 88.0) * k)
+                let b = ui.canvas.Pt.new((176.0 + points[i * 2u64 + 2u64] * 88.0) * k, (127.2 + points[i * 2u64 + 3u64] * 88.0) * k)
+                c.line(a, b, ink)
+            }
+        }
+    }
+    // Un dessin : la commande qui le porte a déjà son nom.
+    v.decorative()
+}
+
+/// La largeur de la tuile à sa taille naturelle.
+pub fn tile_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme) -> f32 {
+    std.f32.ceil(v.measure_text("ZeDriver", t.strong())) + 1.0 + 26.0 + 10.0 + 20.0
+}
+
+/// L'app elle-même, à prendre et à lâcher dans la liste.
+pub fn tile(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, width: f32) {
+    let hover = t.hovered(t.surface)
+    let st = v.style(ui.Style {
+        bg: .Some(t.surface), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round,
+        border_w: std.num.max<f32>(t.edge, 1.0), border: .Some(t.line),
+    })
+    v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 42.0 }, style: st, gap: 10.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        icon(mut v, "icon", 26.0)
+        flash.view.kit.txt(mut v, "name", "ZeDriver", t.strong(), t.ink)
+    }
+    v.on_drag({ ev: ui.DragEvent =>
+        match ev.kind {
+            .Start => Option.Some(flash.view.Msg.DragApp)
+            _ => Option.None
+        }
+    })
+    v.describe_click_label("ZeDriver, à glisser dans la liste Accessibilité")
+}
+
+/// La bande, dans sa fenêtre.
+pub fn view(mut v: ui.View<flash.view.Msg>, s: Guide) {
+    let t = flash.view.theme.Theme.new(s.look, flash.view.theme.is_dark(s.theme, s.system_dark), s.accent)
+    let width = SIZE.0 - EDGE * 2.0
+    let height = SIZE.1 - EDGE * 2.0
+    v.col("window", ui.Box { h: .Fill, pad: ui.Insets.all(EDGE) }) { mut v =>
+        let st = v.style(ui.Style {
+            bg: .Some(t.page), radius: std.num.max<f32>(t.radius, 3.0),
+            border_w: std.num.max<f32>(t.edge, 1.0), border: .Some(t.line),
+            shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
+        })
+        v.col("guide", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: st, gap: 9.0, pad: ui.Insets.xy(12.0, 11.0) }) { mut v =>
+            v.row("say", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                flash.view.kit.glyph(mut v, "up", flash.view.icons.UP, 17.0, t.accent)
+                flash.view.kit.txt(mut v, "words", "Glisse ZeDriver dans la liste au-dessus", t.label(), t.ink)
+            }
+            if s.app.is_some() { tile(mut v, "tile", t, width - 24.0) }
+        }
+    }
+}

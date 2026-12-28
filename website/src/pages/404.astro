@@ -1,0 +1,23 @@
+---
+import Parle from "../components/Parle.astro";
+import Page from "../layouts/Page.astro";
+---
+
+<Page title="Page introuvable : ZeDriver">
+  <main>
+    <div class="pan">
+      <h1>Cette page n'existe pas.</h1>
+    </div>
+    <Parle href="/" text="Revenir à l'accueil" />
+  </main>
+</Page>
+
+<style>
+  h1 {
+    font-size: clamp(2.9rem, 8.4vw, 11rem);
+  }
+
+  .pan {
+    padding-bottom: 0;
+  }
+</style>

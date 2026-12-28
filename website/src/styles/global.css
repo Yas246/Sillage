@@ -1,0 +1,195 @@
+/* Une seule palette, de jour comme de nuit. Le bleu est l'encre : le trait, les
+   mots, l'écran. Le corail, c'est toi : ta tête, et ce que toi seul décides. */
+:root {
+  --jaune: #ffc91f;
+  --encre: #1c2a8c;
+  --corail: #ff7a63;
+  --blanc: #fff;
+  --ciel: #8ab6ff;
+  --brume: #e4edff;
+
+  --titre: "Gabarito Variable", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --texte: "Figtree Variable", system-ui, sans-serif;
+  /* Réservée aux mots dits à voix haute, partout sur la page. */
+  --dit: "Playwrite FR Moderne", "Snell Roundhand", cursive;
+
+  --bord: clamp(1.25rem, 4.45vw, 6rem);
+  --sortie: cubic-bezier(0.23, 1, 0.32, 1);
+  --passage: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--jaune);
+  color: var(--encre);
+  font: 500 1.125rem/1.55 var(--texte);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--titre);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: clamp(2.9rem, 8.4vw, 11rem);
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--encre);
+  color: var(--blanc);
+}
+
+svg {
+  display: block;
+  overflow: visible;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0.05em 0.5em 0.1em;
+  border: 2px solid;
+  border-radius: 0.4em;
+  font: 700 0.9em/1.4 var(--texte);
+}
+
+/* Le trait de stylo : la voix. */
+.trait {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Là où le navigateur le sait, le trait se dessine pendant qu'on défile. Ailleurs
+   il est déjà là : aucun mot n'attend. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .trait--suit {
+      stroke-dasharray: 1 1.2;
+      animation: suivre linear both;
+      animation-timeline: view();
+      animation-range: entry 35% entry 105%;
+    }
+  }
+}
+
+@keyframes suivre {
+  from {
+    stroke-dashoffset: 1.02;
+  }
+}
+
+/* Des mots dits à voix haute, au même stylo que le trait. */
+.dit {
+  font-family: var(--dit);
+  line-height: 1.9;
+  -webkit-text-stroke: 0.035em currentColor;
+}
+
+/* Lu par un lecteur d'écran, invisible à l'œil. */
+.lu {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.saut {
+  position: absolute;
+  z-index: 10;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--encre);
+  color: var(--blanc);
+  font-weight: 700;
+}
+
+.saut:not(:focus) {
+  transform: translateY(-200%);
+}
+
+.pan {
+  padding: clamp(5rem, 10vw, 10rem) var(--bord);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Un lien dans une phrase : 44 px à toucher, sans écarter les lignes. */
+.lien {
+  display: inline-block;
+  padding-block: 0.7rem;
+  margin-block: -0.7rem;
+  font-weight: 700;
+}
+
+/* Le texte qui suit un grand titre. */
+.grandes {
+  max-width: 44rem;
+  margin-top: 1.75rem;
+  font-size: clamp(1.2rem, 1.75vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.touches {
+  white-space: nowrap;
+}

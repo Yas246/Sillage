@@ -1,0 +1,22 @@
+---
+// Quelqu'un qui parle, tourné vers son écran. Le bord de la page cache sa nuque.
+// Le trait part du fond de sa bouche, en (58, 46).
+---
+
+<g class="tete">
+  <path
+    class="tete__peau"
+    d="M-40-100H6C50-100 82-72 88-34C90-26 95-21 104-16C124-6 126 14 106 20C98 22 92 22 90 25C88 30 86 32 82 34L30 42L78 64C80 84 60 108 22 108H-40Z"></path>
+  <path class="tete__encre" d="M-40-100H6C38-100 64-85 78-60C54-68 32-62 20-44C10-28 12-10 2 4C-8 18-24 24-40 24Z"></path>
+  <circle class="tete__encre" cx="60" cy="-24" r="7.5"></circle>
+</g>
+
+<style>
+  .tete__peau {
+    fill: var(--corail);
+  }
+
+  .tete__encre {
+    fill: var(--encre);
+  }
+</style>

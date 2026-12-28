@@ -1,0 +1,309 @@
+/// `FLASH_SAFE=1` : le programme entier, sans rien toucher du Mac. Un faux
+/// bureau pour la dictée, un faux Mac pour le pilotage, et chaque geste écrit
+/// au journal (« safe: … ») pour que les essais le relisent.
+namespace flash.app
+
+/// Ce que la dictée ferait au bureau.
+pub layer SafeDesk(board: std.sync.Shared<std.sync.Mutex<Option<str>>>): flash.engine.Desk needs { std.Log } {
+    fn play(kind: flash.mac.sounds.SoundKind) { std.Log.info("safe: son ${sound_name(kind)}") }
+    fn sounds(enabled: bool, volume: u32) { std.Log.info("safe: sons $enabled $volume") }
+    fn can_type() -> bool { true }
+    fn type_text(text: str) fails { flash.mac.Failed } { std.Log.info("safe: tape « $text »") }
+    fn copy(text: str) fails { flash.mac.Failed } {
+        std.sync.Shared.with_mutex(board) { mut b => b = .Some(text.clone()) }
+        std.Log.info("safe: copie « $text »")
+    }
+    fn clipboard() -> Option<str> { std.sync.Shared.with_mutex(board) { mut b => b.clone() } }
+    fn restore(prev: Option<str>) {
+        std.sync.Shared.with_mutex(board) { mut b => b = prev.clone() }
+        std.Log.info("safe: presse-papier rendu")
+    }
+    fn paste() fails { flash.mac.Failed } {
+        let text = std.sync.Shared.with_mutex(board) { mut b => b.clone() } ?? ""
+        std.Log.info("safe: colle « $text »")
+    }
+    fn carry_out(all: [flash.core.command.Order]) -> (str, str) fails { flash.mac.Failed } {
+        let told: (str, str) = ("", "")
+        for o in all {
+            let (what, how) = o.told()
+            std.Log.info("safe: ordre « $what » $how")
+            told = (move what, move how)
+        }
+        told
+    }
+    fn list_apps(_home: str) -> Vec<flash.core.command.App> {
+        let all: Vec<flash.core.command.App> = []
+        for name in SAFE_APPS { all.push(safe_app(name)) }
+        all
+    }
+}
+
+/// Comme sur un vrai Mac : le fichier de Calculatrice s'appelle Calculator.
+priv fn safe_app(name: str) -> flash.core.command.App {
+    let others: Vec<str> = if name == "Calculatrice" { ["Calculatrice"] } else { [] }
+    flash.core.command.App.new(if name == "Calculatrice" { "Calculator" } else { name }, others.view_of(), name)
+}
+
+priv fn sound_name(kind: flash.mac.sounds.SoundKind) -> str {
+    match kind {
+        .Start => "début",
+        .Stop => "fin",
+        .Done => "fait",
+        .Reject => "refus",
+        .Pause => "pause",
+        .Resume => "reprise",
+    }
+}
+
+pub const SAFE_APPS: [str; 4] = ["Telegram", "Notes", "Finder", "Calculatrice"]
+
+/// Le faux Mac : une messagerie, des notes, une calculatrice, le Finder.
+pub struct SafeMac {
+    pub app: str = "Finder"
+    /// Discussion ouverte.
+    pub page: str = ""
+    pub fields: Vec<str> = ["", ""]
+    pub focus: u64 = 0
+    pub cursor: bool = false
+    pub sent: Vec<(str, str)> = []
+    pub notes: Vec<str> = ["Courses, lait et oeufs", "Idées de vacances, Lisbonne"]
+    pub open_note: Option<u64> = .None
+    /// Ce que la calculatrice affiche ; vrai si c'est un résultat.
+    pub calc: str = "0"
+    pub counted: bool = false
+}
+
+/// Les touches de la calculatrice, dans l'ordre des boutons.
+priv const SAFE_KEYS: [(str, str); 16] = [
+    ("Tout effacer", "C"), ("7", "7"), ("8", "8"), ("9", "9"), ("Multiplier", "*"), ("4", "4"), ("5", "5"), ("6", "6"), ("Soustraire", "-"), ("1", "1"), ("2", "2"), ("3", "3"), ("Ajouter", "+"), ("0", "0"),
+    ("Diviser", "/"), ("Égale", "="),
+]
+
+priv fn SafeMac.key(mut m: SafeMac, what: str) {
+    let digit = what >= "0" && what <= "9"
+    if what == "C" || (digit && (m.counted || m.calc == "0")) { m.calc = "" }
+    m.counted = what == "="
+    if what == "=" {
+        if flash.core.sum.worked_out(m.calc) is .Some(x) { m.calc = flash.core.sum.figure(x) }
+    } else if what != "C" {
+        m.calc.push(what)
+    }
+    if m.calc.is_empty() { m.calc = "0" }
+}
+
+/// Une ligne de la fenêtre : type, nom, et ce que le clic fait.
+struct SafeRow {
+    kind: str
+    name: str
+    does: str
+}
+
+priv fn row(kind: str, name: str, does: str) -> SafeRow {
+    SafeRow { kind: kind.clone(), name: name.clone(), does: does.clone() }
+}
+
+priv fn SafeMac.rows(m: SafeMac) -> Vec<SafeRow> {
+    match m.app {
+        "Telegram" => {
+            let v: Vec<SafeRow> = [
+                row("champ", "Rechercher", "f0"),
+                row("ligne", "Paul Mensah, Tu arrives quand ?, 14:02, 1 non lu", "Paul"),
+                row("ligne", "Maman, Bisous, 12:40", "Maman"),
+            ]
+            if m.page.is_empty() {
+                v.push(row("texte", "Choisis une discussion pour commencer", ""))
+            } else {
+                v.push(row("texte", m.page, ""))
+                v.push(row("texte", if m.page == "Paul" { "Paul : Tu arrives quand ?" } else { "Maman : Bisous" }, ""))
+                for msg in m.sent {
+                    if msg.0 == m.page { v.push(row("texte", "Moi : ${msg.1}, envoyé", "")) }
+                }
+                v.push(row("champ", "Écrire un message", "f1"))
+                v.push(row("bouton", "Envoyer", "send"))
+            }
+            v
+        }
+        "Notes" => {
+            let v: Vec<SafeRow> = [row("bouton", "Nouvelle note", "new"), row("bouton", "Supprimer", "del")]
+            for i in 0..m.notes.len() {
+                let name = if m.notes[i].is_empty() { "Nouvelle note, aucun texte" } else { m.notes[i].clone() }
+                v.push(row("ligne", name, "n$i"))
+            }
+            if m.open_note.is_some() { v.push(row("champ", "Texte de la note", "f1")) }
+            v
+        }
+        "Calculatrice" => {
+            let v: Vec<SafeRow> = []
+            for k in SAFE_KEYS { v.push(row("bouton", k.0, k.1)) }
+            v.push(row("texte", m.calc, ""))
+            v
+        }
+        _ => [row("bouton", "Corbeille", ""), row("bouton", "Documents", "")],
+    }
+}
+
+pub fn SafeMac.shown(m: SafeMac) -> flash.pilot.Shown {
+    let items: Vec<flash.pilot.Thing> = []
+    let lines: Vec<flash.mac.screen.Line> = []
+    let rows = m.rows()
+    for i in 0..rows.len() {
+        let value = if rows[i].kind == "champ" { m.fields[if rows[i].does == "f1" { 1 } else { 0 }].clone() } else { "" }
+        items.push(flash.pilot.Thing { kind: rows[i].kind.clone(), label: rows[i].name.clone(), value: move value })
+        if rows[i].kind == "texte" {
+            lines.push(.Text(rows[i].name.clone()))
+        } else {
+            lines.push(.Item(i))
+        }
+    }
+    let title = if m.page.is_empty() { m.app.clone() } else { m.page.clone() }
+    flash.pilot.Shown { app: m.app.clone(), title: move title, items: move items, lines: move lines }
+}
+
+pub fn SafeMac.send(mut m: SafeMac) {
+    let text = std.mem.replace(mut m.fields[1], "")
+    if !text.is_empty() { m.sent.push((m.page.clone(), move text)) }
+}
+
+pub fn SafeMac.click(mut m: SafeMac, what: str) {
+    if what == "f0" || what == "f1" {
+        m.focus = if what == "f1" { 1 } else { 0 }
+        m.cursor = true
+        return
+    }
+    if m.app == "Calculatrice" {
+        m.key(what)
+    } else if m.app == "Telegram" && what == "send" {
+        m.send()
+    } else if m.app == "Telegram" && !what.is_empty() {
+        m.page = what.clone()
+        m.fields[1] = ""
+        m.cursor = false
+    } else if m.app == "Notes" && what == "new" {
+        m.notes.push("")
+        m.open_note = .Some(m.notes.len() - 1)
+        m.focus = 1
+        m.cursor = true
+        m.fields[1] = ""
+    } else if m.app == "Notes" && what == "del" {
+        if m.open_note is .Some(i) {
+            m.open_note = .None
+            let kept: Vec<str> = []
+            for j in 0..m.notes.len() {
+                if j != i { kept.push(m.notes[j].clone()) }
+            }
+            m.notes = move kept
+        }
+    } else if m.app == "Notes" && what.len() > 1 {
+        let i = try { std.text.parse_u64(what[1..what.len()])? } catch {
+            std.Malformed { .. } => 0,
+            std.Overflow { .. } => 0,
+        }
+        m.open_note = .Some(i)
+        m.fields[1] = if i < m.notes.len() { m.notes[i].clone() } else { "" }
+    }
+}
+
+pub fn SafeMac.typed(mut m: SafeMac, text: str) {
+    let value = m.fields[m.focus].clone()
+    value.push(text)
+    m.fields[m.focus] = move value
+    if m.app == "Notes" {
+        if m.open_note is .Some(i) && i < m.notes.len() { m.notes[i] = m.fields[1].clone() }
+    }
+}
+
+/// Le faux Mac, vu par celui qui pilote.
+pub layer SafeHands(mac: std.sync.Shared<std.sync.Mutex<SafeMac>>): flash.pilot.Desk needs { std.Log } {
+    fn can_type() -> bool { true }
+    fn apps() -> Vec<flash.core.command.App> {
+        let all: Vec<flash.core.command.App> = []
+        for name in SAFE_APPS { all.push(safe_app(name)) }
+        all
+    }
+    fn front() -> Option<(i32, str)> {
+        std.sync.Shared.with_mutex(mac) { mut m => .Some((42i32, "/Applications/${m.app}.app")) }
+    }
+    fn own_pid() -> i32 { 1 }
+    fn read(_pid: i32, _app: str) -> flash.pilot.Shown {
+        std.sync.Shared.with_mutex(mac) { mut m => m.shown() }
+    }
+    fn item(id: u64) -> Option<(str, str)> {
+        std.sync.Shared.with_mutex(mac) { mut m =>
+            let rows = m.rows()
+            if id < rows.len() && rows[id].kind != "texte" { .Some((rows[id].name.clone(), rows[id].kind.clone())) } else { .None }
+        }
+    }
+    fn middle(id: u64) -> Option<(f64, f64)> {
+        .Some((420.0, 200.0 + 40.0 * id.to_i64().to_f64()))
+    }
+    fn click(id: u64) fails { flash.mac.Failed } {
+        let name = std.sync.Shared.with_mutex(mac) { mut m =>
+            let rows = m.rows()
+            if id < rows.len() && rows[id].kind != "texte" {
+                let does = rows[id].does.clone()
+                let name = rows[id].name.clone()
+                m.click(does)
+                name
+            } else {
+                ""
+            }
+        }
+        std.Log.info("safe: clic « $name »")
+    }
+    fn twice(id: u64) fails { flash.mac.Failed } { std.Log.info("safe: double-clic $id") }
+    fn drag(id: u64, onto: u64) fails { flash.mac.Failed } { std.Log.info("safe: glisse $id sur $onto") }
+    fn scroll(down: bool) fails { flash.mac.Failed } { std.Log.info("safe: défile, vers le bas : $down") }
+    fn menu(_pid: i32, name: str, press: bool) -> Option<str> {
+        std.Log.info("safe: menu « $name », choisi : $press")
+        .None
+    }
+    fn mouse() -> Option<(f64, f64)> { .None }
+    fn forget() {}
+    fn focused() -> Option<(str, bool)> {
+        std.sync.Shared.with_mutex(mac) { mut m =>
+            let found: Option<(str, bool)> = .None
+            if m.cursor {
+                let want = "f${m.focus}"
+                for r in m.rows() {
+                    if r.does == want { found = .Some((r.name.clone(), false)) }
+                }
+            }
+            found
+        }
+    }
+    fn insert(text: str) fails { flash.mac.Failed } {
+        std.sync.Shared.with_mutex(mac) { mut m => m.typed(text) }
+        std.Log.info("safe: écrit « $text »")
+    }
+    fn press(key: flash.core.command.Key) fails { flash.mac.Failed } {
+        let sent = std.sync.Shared.with_mutex(mac) { mut m =>
+            if key is .Enter && m.app == "Telegram" && m.focus == 1 {
+                m.send()
+                true
+            } else {
+                false
+            }
+        }
+        std.Log.info(if sent { "safe: entrée, message envoyé" } else { "safe: touche" })
+    }
+    fn number(_pid: i32, key: u8) fails { flash.mac.Failed } { std.Log.info("safe: pavé numérique $key") }
+    fn shortcut(what: flash.core.command.Shortcut) fails { flash.mac.Failed } {
+        std.sync.Shared.with_mutex(mac) { mut m =>
+            if what is .NewWindow && m.app == "Notes" { m.click("new") }
+        }
+        std.Log.info("safe: raccourci clavier")
+    }
+    fn open_app(target: str) fails { flash.mac.Failed } {
+        std.sync.Shared.with_mutex(mac) { mut m =>
+            if m.app != target {
+                m.app = target.clone()
+                m.page = ""
+                m.cursor = false
+            }
+        }
+        std.Log.info("safe: ouvre $target")
+    }
+    fn wait_for(app: flash.core.command.App) fails { flash.mac.Failed } {
+        std.Log.info("safe: attend ${app.name}")
+    }
+}

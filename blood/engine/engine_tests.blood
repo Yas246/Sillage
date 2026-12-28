@@ -1,0 +1,231 @@
+/// Les tests de `engine.rs`, sans micro, sans modèle et sans toucher à rien.
+namespace flash.engine
+
+fn fake() -> Factory { Factory.Fake(FakeVoice {}) }
+
+priv fn states(rig: Rig) -> Vec<flash.core.SystemState> {
+    let out: Vec<flash.core.SystemState> = []
+    for e in rig.engine_events() {
+        if e is .State(s) { out.push(s) }
+    }
+    out
+}
+
+/// Vrai si la demande a été acceptée.
+priv fn started(mut rig: Rig) -> bool needs { Desk, flash.mac.Mac, std.sys.Fs, std.Log, Pipe } {
+    let ok = try {
+        rig.engine.request_start(rig.links)?
+        true
+    } catch { Refused { .. } => false }
+    rig.drain()
+    ok
+}
+
+priv fn stopped(mut rig: Rig) -> bool needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe } {
+    let ok = try {
+        rig.engine.request_stop(rig.links)?
+        true
+    } catch { Refused { .. } => false }
+    rig.drain()
+    ok
+}
+
+test "start_from_idle_attempts_capture" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        // La capture échoue : retour à Idle, avec l'erreur montrée.
+        let broken = Rig.new(tmp.path(), fake(), .Broken("Aucun micro détecté"))
+        broken.seen = []
+        assert !started(mut broken)
+        assert states(broken) == [flash.core.SystemState.Recording, flash.core.SystemState.Idle]
+        assert broken.last() == .Some(EngineEvent.Error("Aucun micro détecté"))
+        broken.close()
+        // Capture ouverte : état Recording.
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        assert started(mut rig)
+        assert rig.engine.state() == .Recording
+        assert stopped(mut rig)
+        rig.close()
+    }
+}
+
+test "start_without_model_asks_for_download" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        rig.settings({ mut s => s.model_name = "absent-du-disque.bin" })
+        let before = rig.seen.len()
+        assert !started(mut rig)
+        assert rig.seen.len() == before + 1 // "un seul événement : la demande de téléchargement"
+        assert rig.last() == .Some(EngineEvent.ModelMissing)
+        assert rig.engine.state() == .Idle // "aucun enregistrement démarré"
+        assert count_of("son Reject") == 1 // "le refus s'entend"
+        rig.close()
+    }
+}
+
+test "stop_without_recording_rejected" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        let before = rig.seen.len()
+        assert !stopped(mut rig)
+        assert rig.seen.len() == before
+        rig.close()
+    }
+}
+
+test "transcribe_and_insert_full_flow" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        rig.engine.transcribe_and_insert(rig.links, tone(16000))
+        rig.pump()
+        assert written() == ["ECHO 16000 echantillons"]
+        assert rig.last() == .Some(EngineEvent.Done("ECHO 16000 echantillons"))
+        rig.close()
+    }
+}
+
+test "empty_audio_produces_error_event" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        rig.engine.transcribe_and_insert(rig.links, [])
+        rig.pump()
+        assert written().is_empty()
+        assert rig.last() == .Some(EngineEvent.Error("Aucun audio capturé"))
+        rig.close()
+    }
+}
+
+test "no_order_slips_past_the_pilot" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        rig.settings({ mut s => s.voice_commands = true })
+        rig.engine.ask(rig.links, true)
+        assert rig.engine.order(rig.links, "Appuie sur Entrée").is_some()
+        rig.links.piloted.store(true, std.sync.Ordering.Release)
+        assert rig.engine.order(rig.links, "Appuie sur Entrée").is_none()
+        rig.close()
+    }
+}
+
+test "finish_dictation_inserts_text_or_reports_silence" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        rig.engine.finish_dictation(rig.links, "bonjour", [])
+        rig.pump()
+        assert written() == ["bonjour"]
+        assert rig.last() == .Some(EngineEvent.Done("bonjour"))
+        assert rig.engine.state() == .Idle
+        rig.engine.finish_dictation(rig.links, "", [])
+        rig.pump()
+        assert rig.last() == .Some(EngineEvent.Done(""))
+        assert written().len() == 1 // "le silence n'insère rien"
+        // Introduction : le texte est rendu à la fenêtre, jamais collé.
+        rig.engine.rehearse(rig.links, true)
+        rig.engine.finish_dictation(rig.links, "essai", [])
+        rig.pump()
+        assert written().len() == 1
+        assert rig.last() == .Some(EngineEvent.Done("essai"))
+        rig.close()
+    }
+}
+
+test "an order is carried out, not written" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        rig.engine.learn_apps(rig.links)
+        rig.pump()
+        rig.engine.force(rig.links, .Transcribing, "test")
+        rig.engine.finish_dictation(rig.links, "Ouvre Notes.", [])
+        // Tant que les mains n'ont pas répondu, un nouvel appui est refusé.
+        assert !started(mut rig)
+        assert rig.last() == .Some(EngineEvent.Error("Occupé (Transcribing)"))
+        rig.pump()
+        assert written().is_empty()
+        assert count_of("ordres 1") == 1
+        assert rig.last() == .Some(EngineEvent.Opened("Notes"))
+        rig.close()
+    }
+}
+
+test "a refused insertion leaves the text on the clipboard" {
+    provide { std.sys.Host, FakeDesk } {
+        DeskControl.refuse_typing(true)
+        DeskControl.set_clipboard("avant")
+        let settings = flash.core.Settings { insert_delay_ms: 0, restore_clipboard: true }
+        let inserter = SystemInserter { settings: move settings }
+        let why = try {
+            inserter.insert("bonjour", 0)?
+            ""
+        } catch { flash.mac.Failed { why } => why.clone() }
+        assert why == flash.mac.platform.TYPING_BLOCKED
+        assert DeskControl.clipboard_now() == .Some("bonjour")
+        assert written().is_empty()
+    }
+}
+
+test "the clipboard comes back only when asked" {
+    provide { std.sys.Host, FakeDesk } {
+        DeskControl.set_clipboard("avant")
+        let keep = SystemInserter { settings: flash.core.Settings { insert_delay_ms: 0 } }
+        keep.insert("un", 0)?
+        assert DeskControl.clipboard_now() == .Some("un")
+        DeskControl.set_clipboard("avant")
+        let restore = SystemInserter { settings: flash.core.Settings { insert_delay_ms: 0, restore_clipboard: true } }
+        restore.insert("deux", 0)?
+        assert DeskControl.clipboard_now() == .Some("avant")
+        assert written() == ["un", "deux"]
+        let direct = SystemInserter { settings: flash.core.Settings { insert_delay_ms: 0, insertion_mode: .Direct } }
+        direct.insert("trois", 0)?
+        assert written() == ["un", "deux", "trois"]
+        assert DeskControl.clipboard_now() == .Some("avant")
+        // Presse-papier seul : rien n'est tapé, même sans l'accord Accessibilité.
+        DeskControl.refuse_typing(true)
+        let only = SystemInserter { settings: flash.core.Settings { insert_delay_ms: 0, insertion_mode: .ClipboardOnly } }
+        only.insert("quatre", 0)?
+        assert DeskControl.clipboard_now() == .Some("quatre")
+    }
+}
+
+test "the insert delay counts the time already spent" {
+    provide { std.sys.Host, FakeDesk } {
+        let inserter = SystemInserter { settings: flash.core.Settings { insert_delay_ms: 200 } }
+        let before = std.perf.now_ns()
+        inserter.insert("vite", 200_000_000)?
+        assert std.perf.now_ns() - before < 100_000_000
+        let again = std.perf.now_ns()
+        inserter.insert("lent", 50_000_000)?
+        assert std.perf.now_ns() - again >= 140_000_000
+    }
+}
+
+test "text is kept when the hands fail" {
+    provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let rig = Rig.new(tmp.path(), fake(), .Fake)
+        DeskControl.refuse_typing(true)
+        rig.settings({ mut s => s.insert_delay_ms = 0 })
+        rig.engine.finish_dictation(rig.links, "bonjour", [])
+        rig.pump()
+        assert rig.last() == .Some(EngineEvent.Error(flash.mac.platform.TYPING_BLOCKED))
+        assert DeskControl.clipboard_now() == .Some("bonjour")
+        assert rig.engine.state() == .Idle
+        assert count_of("son Done") == 0
+        rig.close()
+    }
+}

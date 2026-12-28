@@ -1,0 +1,7 @@
+/// Logique pure : réglages, ordres, textes, historique, catalogue. Aucun FFI.
+Package {
+    name: "flash.core"
+    deps: [
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

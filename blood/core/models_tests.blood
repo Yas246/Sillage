@@ -1,0 +1,78 @@
+namespace flash.core.models
+
+test "suggested_models_are_in_the_catalog" {
+    let all = catalog()
+    assert all.len() == 9
+    for id in SUGGESTED {
+        let found = for m in all {
+            if m.id == id { break true }
+        } else { false }
+        assert found
+    }
+    assert writes_voice("ggml-small.bin")
+    assert !writes_voice(PILOT_FILE)
+    assert !writes_voice(flash.core.diarize.FILE)
+}
+
+test "urls_are_built_like_the_rust_app" {
+    assert url_for("ggerganov/whisper.cpp", "ggml-tiny.bin") == "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin"
+    assert search_url("  ") == "https://huggingface.co/api/models?limit=25&sort=downloads&direction=-1"
+    std.test.assert_eq("recherche", search_url(" whisper fr/é~ "), "https://huggingface.co/api/models?search=whisper%20fr%2F%C3%A9~&limit=25&sort=downloads&direction=-1")
+    assert repo_files_url("a/b") == "https://huggingface.co/api/models/a/b/tree/main"
+    assert dir_file_url("a/b", "d", "f.onnx") == "https://huggingface.co/a/b/resolve/main/d/f.onnx"
+    assert range_header(0) == .None
+    assert range_header(12) == .Some("bytes=12-")
+    assert resume_base(12, 206) == 12
+    assert resume_base(12, 200) == 0
+    assert total_size(.Some(10), 5, 1) == 15
+    assert total_size(.None, 0, 2) == 2 * 1024 * 1024
+}
+
+test "hugging_face_answers_are_read" {
+    let repos = parse_repos(r#"[{"modelId":"a/b","downloads":5,"likes":1},{"id":"c/d"},{"downloads":2}]"#)?
+    assert repos.len() == 2
+    assert repos[0].repo == "a/b" && repos[0].downloads == 5 && repos[0].likes == 1
+    assert repos[1].repo == "c/d" && repos[1].downloads == 0
+    assert parse_repos(r#"{"error":"x"}"#)?.is_empty()
+    let bad = try { parse_repos("<html>")? ; false } catch { BadAnswer { .. } => true }
+    assert bad
+    let files = parse_files("a/b", r#"[{"path":"big.GGUF","size":3145728},{"path":"README.md","size":1},{"path":"small.bin","size":1048576}]"#)?
+    assert files.len() == 2
+    assert files[0].file == "small.bin" && files[0].size_mb == 1 && files[0].repo == "a/b"
+    assert files[1].file == "big.GGUF" && files[1].size_mb == 3
+    let dir = parse_dir(r#"[{"type":"file","path":"e.onnx","size":7},{"type":"directory","path":"x"}]"#)?
+    assert dir.len() == 1 && dir[0].name == "e.onnx" && dir[0].size == 7
+    let empty = try { parse_dir("[]")? ; false } catch { err => err == .Empty }
+    assert empty
+}
+
+test "installed_models_include_the_shared_hugging_face_cache" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Env.TestControl.set("HOME", "home")
+        std.sys.Fs.make_dir_all("models")?
+        std.sys.write_text("models/a.bin", "x")?
+        let snap = "home/.cache/huggingface/hub/models--handy-computer--x/snapshots/abc"
+        std.sys.Fs.make_dir_all(snap)?
+        std.sys.write_text("$snap/n.gguf", "x")?
+        assert is_installed("models", "a.bin")
+        assert is_installed("models", "n.gguf")
+        assert !is_installed("models", "b.gguf")
+        assert resolve_model("models", "n.gguf") == "$snap/n.gguf"
+        assert resolve_model("models", "b.gguf") == "models/b.gguf"
+    }
+}
+
+test "catalog_entries_keep_the_rust_ids_and_repos" {
+    let all = catalog()
+    assert all[0].id == "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"
+    assert all[0].repo == "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf"
+    assert all[0].kind == "gguf" && all[0].size_mb == 717
+    assert all[8].id == "parakeet-unified-en-0.6b-Q8_0.gguf"
+    assert all[8].repo == "handy-computer/parakeet-unified-en-0.6b-gguf"
+    let ids: str = ""
+    for i in 1..8 {
+        assert all[i].repo == "ggerganov/whisper.cpp" && all[i].kind == "whisper"
+        ids.push("${all[i].id}:${all[i].size_mb} ")
+    }
+    std.test.assert_eq("whisper", ids, "ggml-large-v3-turbo-q5_0.bin:574 ggml-small.bin:466 ggml-large-v3-turbo.bin:809 ggml-large-v3.bin:3100 ggml-medium.bin:1533 ggml-base.bin:145 ggml-tiny.bin:78 ")
+}

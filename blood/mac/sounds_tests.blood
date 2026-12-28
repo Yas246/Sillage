@@ -1,0 +1,39 @@
+namespace flash.mac.sounds
+
+test "chaque son a son glissando" {
+    let (from, to, ms) = sweep(.Start)
+    assert from == 440.0f32 && to == 880.0f32 && ms == 130u32
+    let (a, b, long) = sweep(.Done)
+    assert a == 523.0f32 && b == 1046.0f32 && long == 220u32
+    let (c, d, pause) = sweep(.Pause)
+    assert c == 587.0f32 && d == 294.0f32 && pause == 260u32
+}
+
+test "le wav d'un son a la bonne durée et un fondu" {
+    let wav = wav_sweep(440.0f32, 880.0f32, 130, 70)
+    assert wav.len() == 44 + 2080 * 2
+    // Fondu d'entrée : le premier échantillon est nul.
+    assert wav[44] == 0u8 && wav[45] == 0u8
+    let silent = wav_sweep(440.0f32, 880.0f32, 130, 0)
+    for i in 44..silent.len() { assert silent[i] == 0u8 }
+}
+
+// Volume nul : rien ne s'entend.
+test "un son muet se joue, des octets quelconques non" {
+    // La machine d'essai Windows n'a pas de haut-parleurs.
+    if std.os.windows() { return }
+    provide { flash.mac.Mac } {
+        configure(true, 0)
+        assert flash.mac.Mac.sound_get() == 256u32
+        play(.Start)
+        let silent = wav_sweep(440.0f32, 880.0f32, 20, 0)
+        flash.mac.platform.play_wav(silent)?
+        let junk: Vec<u8> = [1u8, 2u8, 3u8]
+        let outcome = try flash.mac.platform.play_wav(junk)
+        assert outcome is .Err(_)
+        configure(false, 150)
+        assert flash.mac.Mac.sound_get() == 100u32
+        play(.Stop)
+        configure(true, 70)
+    }
+}

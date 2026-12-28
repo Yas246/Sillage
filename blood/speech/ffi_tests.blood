@@ -1,0 +1,68 @@
+namespace flash.speech
+
+priv fn same(label: str, which: i32, size: u64, align: u64) needs { Speech, std.sys.Stdio } {
+    std.sys.Stdio.eprintln("$label: taille $size/${Speech.abi_struct_size(which)}, alignement $align/${Speech.abi_struct_align(which)}")
+    assert size == Speech.abi_struct_size(which)
+    assert align == Speech.abi_struct_align(which)
+}
+
+test "les structures ont la taille et l'alignement de la bibliothèque" {
+    provide { std.sys.Host, Speech } {
+        same("model_load_params", 0, std.mem.size_of<ModelLoadParams>(), std.mem.align_of<ModelLoadParams>())
+        same("session_params", 1, std.mem.size_of<SessionParams>(), std.mem.align_of<SessionParams>())
+        same("run_params", 2, std.mem.size_of<RunParams>(), std.mem.align_of<RunParams>())
+        same("stream_params", 3, std.mem.size_of<StreamParams>(), std.mem.align_of<StreamParams>())
+        same("capabilities", 4, std.mem.size_of<Capabilities>(), std.mem.align_of<Capabilities>())
+        same("segment", 6, std.mem.size_of<SegmentRow>(), std.mem.align_of<SegmentRow>())
+        same("stream_update", 9, std.mem.size_of<StreamUpdateRow>(), std.mem.align_of<StreamUpdateRow>())
+        same("stream_text", 10, std.mem.size_of<StreamTextRow>(), std.mem.align_of<StreamTextRow>())
+        same("speaker_segment", 14, std.mem.size_of<SpeakerRow>(), std.mem.align_of<SpeakerRow>())
+        same("diarize_session_params", 17, std.mem.size_of<DiarizeSessionParams>(), std.mem.align_of<DiarizeSessionParams>())
+        same("diarize_params", 18, std.mem.size_of<DiarizeParams>(), std.mem.align_of<DiarizeParams>())
+    }
+}
+
+// La taille ne dit rien de l'ordre des champs : les valeurs par défaut posées
+// par les `_init` doivent tomber aux bons endroits.
+test "les valeurs par défaut de la bibliothèque arrivent dans les bons champs" {
+    provide { Speech } {
+        let run = RunParams {}
+        Speech.run_params_init(mut run)
+        assert run.struct_size == std.mem.size_of<RunParams>()
+        assert run.task == 0
+        assert run.timestamps == 1
+        assert run.language == 0
+        assert run.family == 0
+        assert run.spec_k_drafts == -1
+        assert run.n_vocabulary == 0
+        assert run.transcript_style == 0
+
+        let load = ModelLoadParams {}
+        Speech.model_load_params_init(mut load)
+        assert load.struct_size == std.mem.size_of<ModelLoadParams>()
+        assert load.backend == BACKEND_AUTO
+        assert load.device == 0
+        assert !load.no_mmap && !load.metadata_only
+
+        let sp = SessionParams {}
+        Speech.session_params_init(mut sp)
+        assert sp.struct_size == std.mem.size_of<SessionParams>()
+
+        let st = StreamParams {}
+        Speech.stream_params_init(mut st)
+        assert st.struct_size == std.mem.size_of<StreamParams>()
+
+        let dp = DiarizeParams {}
+        Speech.diarize_params_init(mut dp)
+        assert dp.struct_size == std.mem.size_of<DiarizeParams>()
+    }
+}
+
+test "la bibliothèque liée est celle des déclarations" {
+    provide { Speech } { assert version() == TRANSCRIBE_VERSION }
+}
+
+test "le texte invalide du moteur est remplacé, pas refusé" {
+    assert lossy([111u8, 107u8, 255u8, 33u8]) == "ok�!"
+    assert lossy([]) == ""
+}

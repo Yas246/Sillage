@@ -1,0 +1,174 @@
+namespace flash.core.command
+
+priv fn apps() -> Vec<App> {
+    let pairs: [(str, str); 10] = [("Spotify", ""), ("Google Chrome", ""), ("Google Docs", ""), ("Visual Studio Code", ""), ("Calculator", "Calculatrice"), ("Photos", ""), ("Notes", ""), ("Xcode", ""), ("Telegram", ""), ("TV", "")]
+    let all: Vec<App> = []
+    for p in pairs {
+        let others: [str; 1] = [p.1.clone()]
+        all.push(App.new(p.0, others, p.0))
+    }
+    all
+}
+
+priv fn opens(text: str) -> str {
+    match find(text, apps()) {
+        .Some(a) => a.name.clone(),
+        .None => "(rien)",
+    }
+}
+
+test "orders_open_the_right_app" {
+    let cases: [(str, str); 13] = [
+        ("Ouvre Spotify.", "Spotify"),
+        ("Can you please open telegram?", "Telegram"),
+        ("Could you open Telegram for me, please?", "Telegram"),
+        ("Et ouvre Telegram", "Telegram"),
+        ("ouvre-moi Spotify, s'il te plaît", "Spotify"),
+        ("Est-ce que tu peux lancer Chrome ?", "Google Chrome"),
+        ("Ouvre la calculatrice.", "Calculator"),
+        ("Lance VS Code", "Visual Studio Code"),
+        ("Ouvre l'application Notes", "Notes"),
+        ("Open Google Docs", "Google Docs"),
+        ("Ouvre Télégramme.", "Telegram"),
+        ("Ouvre Spotifi", "Spotify"),
+        ("Ouvre X Code", "Xcode"),
+    ]
+    for c in cases {
+        std.test.assert_eq(c.0, opens(c.0), c.1.clone())
+    }
+}
+
+test "sentences_stay_text" {
+    let said: [str; 11] = [
+        "Ouvre la porte.",
+        "Ouvre la photo",
+        "Ouvre les yeux",
+        "Ouvre",
+        "",
+        "Spotify",
+        "Il ouvre Spotify tous les matins",
+        "Ouvre Spotify et mets la liste du matin",
+        "Ouvre le fichier que je t'ai envoyé",
+        "Lance le débat",
+        "Ouvre un compte",
+    ]
+    for s in said {
+        std.test.assert_eq(s, opens(s), "(rien)")
+    }
+}
+
+priv fn key_name(k: Key) -> str {
+    match k {
+        .Enter => "Enter",
+        .Escape => "Escape",
+        .Tab => "Tab",
+        .Space => "Space",
+        .Delete => "Delete",
+        .Left => "Left",
+        .Right => "Right",
+        .Up => "Up",
+        .Down => "Down",
+        .PageUp => "PageUp",
+        .PageDown => "PageDown",
+        .Top => "Top",
+        .Bottom => "Bottom",
+    }
+}
+
+priv fn shortcut_name(s: Shortcut) -> str {
+    match s {
+        .Copy => "Copy",
+        .Paste => "Paste",
+        .Undo => "Undo",
+        .Redo => "Redo",
+        .Save => "Save",
+        .SelectAll => "SelectAll",
+        .Find => "Find",
+        .Reload => "Reload",
+        .NewTab => "NewTab",
+        .CloseTab => "CloseTab",
+        .NextTab => "NextTab",
+        .PreviousTab => "PreviousTab",
+        .NewWindow => "NewWindow",
+        .CloseWindow => "CloseWindow",
+        .Minimize => "Minimize",
+    }
+}
+
+priv fn told(text: str) -> str {
+    let .Some(all) = orders(text, apps()) else { return "texte" }
+    let each: Vec<str> = []
+    for o in all {
+        let line: str = match o {
+            .Open(a) => "ouvre ${a.name}",
+            .Quit(a) => "quitte ${a.name}",
+            .Click(x) => "clic $x",
+            .Write(x) => "écrit $x",
+            .Search(url, _) => url.clone(),
+            .Press(k) => "Press(${key_name(k)})",
+            .Shortcut(s) => "Shortcut(${shortcut_name(s)})",
+            .Volume(n) => "Volume($n)",
+        }
+        each.push(line)
+    }
+    std.text.join(each, " | ")
+}
+
+test "orders_act_in_the_app_in_front" {
+    let cases: [(str, str); 15] = [
+        ("Clique sur Nouveau message.", "clic Nouveau message"),
+        ("Clique sur le bouton Réglages", "clic Réglages"),
+        ("Appuie sur Entrée.", "Press(Enter)"),
+        ("Appuie sur Suivant.", "clic Suivant"),
+        ("Descends.", "Press(PageDown)"),
+        ("Ferme l'onglet.", "Shortcut(CloseTab)"),
+        ("Ouvre un nouvel onglet", "Shortcut(NewTab)"),
+        ("Monte le son", "Volume(12)"),
+        ("Quitte Spotify.", "quitte Spotify"),
+        ("Cherche recette de crêpes sur YouTube.", "https://www.youtube.com/results?search_query=recette%20de%20cr%C3%AApes"),
+        ("Cherche sur Google météo Cotonou", "https://www.google.com/search?q=m%C3%A9t%C3%A9o%20Cotonou"),
+        ("Ouvre Notes et écris Bonjour à tous, ça va ?", "ouvre Notes | écrit Bonjour à tous, ça va ?"),
+        ("Ouvre Notes, clique sur Nouvelle note, puis écris du pain et du lait.", "ouvre Notes | clic Nouvelle note | écrit du pain et du lait."),
+        ("Ouvre Telegram, écris j'arrive et appuie sur Entrée.", "ouvre Telegram | écrit j'arrive | Press(Enter)"),
+        ("Ouvre Google Chrome et ouvre un nouvel onglet", "ouvre Google Chrome | Shortcut(NewTab)"),
+    ]
+    for c in cases {
+        std.test.assert_eq(c.0, told(c.0), c.1.clone())
+    }
+}
+
+test "sentences_with_order_words_stay_text" {
+    let said: [str; 10] = [
+        "Écris-moi quand tu arrives.",
+        "Écris bonjour",
+        "Cherche les clés dans le sac.",
+        "Ferme la porte et ouvre la fenêtre",
+        "Descends les poubelles",
+        "Annule",
+        "Copie le dossier sur la clé",
+        "Il faut que tu cliques sur le lien",
+        "Ouvre Spotify et mets la liste du matin",
+        "Monte me voir et apporte du pain",
+    ]
+    for s in said {
+        std.test.assert_eq(s, told(s), "texte")
+    }
+}
+
+test "names_on_screen_are_matched_from_near_to_far" {
+    assert closeness("nouveau message", "Nouveau message") == .Some(0)
+    // En Rust, `None < Some(_)` : ici les deux doivent exister.
+    let .Some(a) = closeness("message", "Nouveau message") else {
+        std.test.fail_msg("message non trouvé")
+        return
+    }
+    let .Some(b) = closeness("reglage", "Réglages") else {
+        std.test.fail_msg("réglage non trouvé")
+        return
+    }
+    assert a < b
+    assert closeness("ok", "Look") == .None
+    assert closeness("envoyer", "Annuler") == .None
+    assert risky("Supprimer la note") && !risky("Nouvelle note")
+    assert risky("Éteindre…") && risky("Redémarrer…") && risky("Log Out Paul…") && risky("Shut Down…") && !risky("Fermer la fenêtre")
+}

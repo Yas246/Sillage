@@ -1,0 +1,461 @@
+/// Transcription whisper.cpp / GGUF par transcribe.cpp. Portage de transcriber.rs.
+///
+/// Un transcripteur est `linear` : un seul propriétaire à la fois (on le
+/// déplace dans la tâche qui transcrit) et il faut le rendre par `unload`.
+/// Seul le jeton d'annulation se partage entre threads.
+///
+/// Pas porté : Nemotron ONNX (parakeet-rs), resté dormant côté Rust. Un tel
+/// dossier est reconnu par `detect_kind` mais refusé au chargement.
+namespace flash.speech
+
+pub enum TranscribeError {
+    Load { message: str }
+    Infer { message: str }
+}
+
+impl std.Show for TranscribeError {
+    fn show(x: Self, mut s: str) {
+        match x {
+            .Load { message } => { s.push("model load failed: "); s.push(message) }
+            .Infer { message } => { s.push("inference failed: "); s.push(message) }
+        }
+    }
+}
+
+/// Un seul segment couvrant tout l'audio (modèle sans horodatage).
+pub fn whole(move text: str, n_samples: u64) -> Vec<flash.core.TimedText> {
+    let out: Vec<flash.core.TimedText> = []
+    if !text.trim().is_empty() {
+        out.push(flash.core.TimedText { t0_ms: 0, t1_ms: n_samples.to_i64() * 1000 / 16_000, text })
+    }
+    out
+}
+
+/// Type de moteur détecté depuis le chemin du modèle :
+/// dossier avec `encoder.onnx` = Nemotron streaming ; `.gguf` ; sinon Whisper.
+@derive(Copy, Eq, Show)
+pub enum EngineKind { Whisper, Nemotron, Gguf }
+
+pub fn detect_kind(path: str) -> EngineKind needs { std.sys.Fs } {
+    // `exists` sur un fichier rend faux pour `fichier/encoder.onnx`.
+    let onnx = std.path.join(path, "encoder.onnx")
+    if (std.sys.Fs.exists(onnx) ?? false) {
+        EngineKind.Nemotron
+    } else if path.ends_with(".gguf") && !path.ends_with("/.gguf") && path != ".gguf" {
+        EngineKind.Gguf
+    } else {
+        EngineKind.Whisper
+    }
+}
+
+/// Jeton d'annulation de l'inférence : copiable, utilisable de n'importe quel
+/// thread. Après le déchargement du modèle il ne fait plus rien.
+@derive(Copy, Eq, Show)
+pub struct CancelToken { priv id: u64 }
+
+pub fn CancelToken.cancel(t: CancelToken) needs { Speech } {
+    Speech.cancel_set(t.id, true)
+}
+
+pub fn CancelToken.reset(t: CancelToken) needs { Speech } {
+    Speech.cancel_set(t.id, false)
+}
+
+pub fn CancelToken.is_cancelled(t: CancelToken) -> bool needs { Speech } {
+    Speech.cancel_get(t.id)
+}
+
+/// Ce qu'un appel de flux a changé.
+@derive(Copy, Eq, Show)
+pub struct StreamUpdate {
+    pub result_changed: bool
+    pub committed_changed: bool
+    pub tentative_changed: bool
+    pub is_final: bool
+    pub revision: i32
+    pub input_received_ms: i64
+    pub audio_committed_ms: i64
+    pub buffered_ms: i64
+}
+
+/// Texte d'un flux : ce qui ne changera plus, puis ce qui peut encore changer.
+@derive(Eq, Show)
+pub struct StreamText {
+    pub full: str
+    pub committed: str
+    pub tentative: str
+}
+
+pub fn StreamText.display(t: StreamText) -> str { "${t.committed}${t.tentative}" }
+
+/// Résultat d'un stream natif (voir `run_native_stream`).
+@derive(Eq, Show)
+pub struct NativeStreamOutcome {
+    /// Texte final du stream (`None` si le stream a échoué).
+    pub text: Option<str> = .None
+    /// Échantillons réellement consommés par le modèle : à comparer au total
+    /// capturé pour savoir si le stream a traité toute la dictée.
+    pub fed_samples: u64 = 0
+}
+
+/// Modèle chargé par transcribe.cpp : Whisper `.bin`, ou GGUF (Parakeet,
+/// Nemotron streaming, Whisper…). Streaming natif quand le modèle le déclare.
+pub linear struct GgufTranscriber {
+    priv model: u64
+    priv session: u64
+    priv language: Option<str>
+    priv cancel: CancelToken
+    priv streaming: bool
+}
+
+priv fn load_error(move message: str) -> TranscribeError { .Load { message } }
+
+priv fn error_kind(status: i32) -> str {
+    match status {
+        1 | 9 => "invalid argument",
+        2 => "not implemented by this model",
+        3 => "model file not found",
+        4 | 5 | 6 => "model load failed",
+        7 => "out of memory",
+        8 => "backend error",
+        10 | 11 | 12 | 15 | 16 => "unsupported request",
+        14 => "ABI struct-size mismatch",
+        17 => "input too long",
+        13 => "operation aborted",
+        18 => "output truncated before end-of-stream",
+        19 => "output began repeating before end-of-stream",
+        20 => "unsupported role",
+        21 => "input too short",
+        _ => "",
+    }
+}
+
+fn native_error(context: str, status: i32) -> str needs { Speech } {
+    let kind = error_kind(status)
+    if kind.is_empty() { status_message(context, status) } else { "$kind: ${status_message(context, status)}" }
+}
+
+pub fn GgufTranscriber.new_bin(model_file: str, force_cpu: bool, force_cuda: bool, move language: Option<str>) -> GgufTranscriber needs { Speech } fails { TranscribeError } {
+    GgufTranscriber.new(model_file, force_cpu, force_cuda, move language)?
+}
+
+pub fn GgufTranscriber.new(model_file: str, force_cpu: bool, force_cuda: bool, move language: Option<str>) -> GgufTranscriber needs { Speech } fails { TranscribeError } {
+    let backend = if force_cpu { BACKEND_CPU } else if force_cuda { BACKEND_CUDA } else { BACKEND_AUTO }
+    let model = load_model(model_file, backend) catch { e => fail load_error(e.message) }
+    let sp = SessionParams {}
+    Speech.session_params_init(mut sp)
+    sp.n_threads = Speech.threads()
+    let out: [u64; 1] = [0]
+    let status = Speech.session_init(model, sp, mut out)
+    if status != OK {
+        Speech.model_free(model)
+        fail load_error(native_error("session init", status))
+    }
+    let session = out[0]
+    let id = Speech.cancel_new()
+    if id == 0 {
+        Speech.session_free(session)
+        Speech.model_free(model)
+        fail load_error("trop de modèles chargés")
+    }
+    Speech.cancel_install(session, id)
+    // Capacité déclarée par le modèle lui-même plutôt que déduite de son
+    // nom de fichier.
+    let caps = Capabilities {}
+    Speech.capabilities_init(mut caps)
+    let streaming = Speech.model_get_capabilities(model, mut caps) == OK && caps.supports_streaming
+    GgufTranscriber { model, session, language, cancel: CancelToken { id }, streaming }
+}
+
+struct LoadFailure { message: str }
+
+/// Charge le fichier. L'erreur porte le message de la caisse Rust.
+fn load_model(model_file: str, backend: i32) -> u64 needs { Speech } fails { LoadFailure } {
+    provide { std.mem.Arena } {
+        let path = std.ffi.CStr.from_str(model_file) catch { std.Malformed { .. } => fail LoadFailure { message: "string contains an interior NUL byte" } }
+        let p = ModelLoadParams {}
+        Speech.model_load_params_init(mut p)
+        p.backend = backend
+        let out: [u64; 1] = [0]
+        let status = Speech.model_load_file(path, p, mut out)
+        if status != OK { fail LoadFailure { message: native_error("load $model_file", status) } }
+        out[0]
+    }
+}
+
+/// Décharge le modèle et rend sa mémoire.
+pub fn GgufTranscriber.unload(move t: GgufTranscriber) needs { Speech } {
+    let GgufTranscriber { model, session, language: _, cancel, streaming: _ } = move t
+    Speech.session_free(session)
+    Speech.model_free(model)
+    Speech.cancel_free(cancel.id)
+}
+
+/// Backend réellement utilisé, ex. « Metal » ou « CPU ».
+pub fn GgufTranscriber.backend(t: GgufTranscriber) -> str needs { Speech } {
+    owned(Speech.model_backend(t.model))
+}
+
+/// Une passe à vide sur une seconde de silence : les noyaux Metal se compilent
+/// ici plutôt qu'à la première dictée. Absent côté Rust.
+pub fn GgufTranscriber.warm_up(mut t: GgufTranscriber) needs { Speech, std.Log } fails { TranscribeError } {
+    let silence = Vec.filled<f32>(16_000, 0.0f32)
+    let _ = t.run_batch(silence)?
+}
+
+/// Paramètres d'un passage. La langue doit vivre jusqu'au retour de l'appel :
+/// l'appelant tient l'arène.
+priv fn run_params(language: Option<str>) -> RunParams needs { Speech, std.mem.Arena } fails { TranscribeError } {
+    let p = RunParams {}
+    Speech.run_params_init(mut p)
+    if language is .Some(code) {
+        let c = std.ffi.CStr.from_str(code) catch { std.Malformed { .. } => fail TranscribeError.Infer { message: "string contains an interior NUL byte" } }
+        p.language = c.as_ptr()
+    }
+    p
+}
+
+priv fn checked_len(samples: [f32]) -> i32 fails { TranscribeError } {
+    if samples.len() > 2_147_483_647 {
+        fail TranscribeError.Infer { message: "invalid argument: length ${samples.len()} exceeds i32::MAX" }
+    }
+    samples.len().to_i32()
+}
+
+priv fn run_once(session: u64, samples: [f32], language: Option<str>) -> i32 needs { Speech } fails { TranscribeError } {
+    let n = checked_len(samples)?
+    provide { std.mem.Arena } {
+        let p = run_params(language)?
+        Speech.run(session, samples, n, p)
+    }
+}
+
+/// Une passe batch : langue choisie, autodétection si le modèle la refuse.
+/// Retourne le texte brut ; les segments se lisent ensuite sur la session.
+fn GgufTranscriber.run_batch(mut t: GgufTranscriber, samples: [f32]) -> str needs { Speech, std.Log } fails { TranscribeError } {
+    // Pas de buffer interne : chaque appel transcrit exactement les
+    // échantillons reçus (le buffer d'origine s'accumulait entre dictées et
+    // partiels, résultat vide ou n'importe quoi dès la 2e dictée).
+    let status = run_once(t.session, samples, t.language)?
+    if status == ERR_UNSUPPORTED_LANGUAGE {
+        // Certains modèles (ex. GGUF Nemotron, biaisé EN) rejettent la langue
+        // choisie : on retombe sur l'autodétection du modèle.
+        std.Log.warn("Langue ${t.language ?? ""} non supportée par ce modèle, bascule en autodétection", [])
+        status = run_once(t.session, samples, .None)?
+    }
+    if status != OK { fail TranscribeError.Infer { message: native_error("run", status) } }
+    if Speech.was_aborted(t.session) { fail TranscribeError.Infer { message: "inférence annulée" } }
+    owned(Speech.full_text(t.session))
+}
+
+priv fn segments(session: u64) -> Vec<flash.core.TimedText> needs { Speech } {
+    let out: Vec<flash.core.TimedText> = []
+    let n = Speech.n_segments(session)
+    for i in 0..n {
+        let row = SegmentRow {}
+        Speech.segment_init(mut row)
+        let _ = Speech.get_segment(session, i, mut row)
+        out.push(flash.core.TimedText { t0_ms: row.t0_ms, t1_ms: row.t1_ms, text: owned(row.text) })
+    }
+    out
+}
+
+pub fn GgufTranscriber.transcribe(mut t: GgufTranscriber, samples: [f32]) -> str needs { Speech, std.Log } fails { TranscribeError } {
+    if samples.is_empty() { return "" }
+    let text = t.run_batch(samples)?
+    flash.core.postprocess.clean(text.trim())
+}
+
+pub fn GgufTranscriber.transcribe_timed(mut t: GgufTranscriber, samples: [f32]) -> Vec<flash.core.TimedText> needs { Speech, std.Log } fails { TranscribeError } {
+    if samples.is_empty() { return [] }
+    let text = t.run_batch(samples)?
+    let rows = segments(t.session)
+    // Segments horodatés (Whisper) ; au moindre segment sans temps, on garde le
+    // texte complet en un bloc plutôt que d'en perdre une partie.
+    let all_timed = !rows.is_empty() && rows.all { s => s.t1_ms > s.t0_ms }
+    if !all_timed { return whole(flash.core.postprocess.clean(text.trim()), samples.len()) }
+    let out: Vec<flash.core.TimedText> = []
+    for s in rows {
+        let piece = flash.core.postprocess.clean(s.text.trim())
+        if !piece.is_empty() { out.push(flash.core.TimedText { t0_ms: s.t0_ms, t1_ms: s.t1_ms, text: piece }) }
+    }
+    out
+}
+
+pub fn GgufTranscriber.is_streaming(_t: GgufTranscriber) -> bool { false }
+
+/// Batch : le texte complet a déjà été produit par transcribe().
+pub fn GgufTranscriber.flush(mut _t: GgufTranscriber) -> Option<str> { .None }
+
+pub fn GgufTranscriber.cancel_token(t: GgufTranscriber) -> Option<CancelToken> { .Some(t.cancel) }
+
+pub fn GgufTranscriber.supports_native_streaming(t: GgufTranscriber) -> bool { t.streaming }
+
+// --- Streaming ---------------------------------------------------------------
+
+/// Ouvre un flux. `language` à `None` : autodétection.
+pub fn GgufTranscriber.stream_begin(mut t: GgufTranscriber, language: Option<str>) needs { Speech } fails { TranscribeError } {
+    provide { std.mem.Arena } {
+        let run = run_params(language)?
+        let stream = StreamParams {}
+        Speech.stream_params_init(mut stream)
+        let status = Speech.stream_begin(t.session, run, stream)
+        if status != OK { fail TranscribeError.Infer { message: native_error("stream begin", status) } }
+    }
+}
+
+priv fn update_of(row: StreamUpdateRow) -> StreamUpdate {
+    StreamUpdate {
+        result_changed: row.result_changed,
+        committed_changed: row.committed_changed,
+        tentative_changed: row.tentative_changed,
+        is_final: row.is_final,
+        revision: row.revision,
+        input_received_ms: row.input_received_ms,
+        audio_committed_ms: row.audio_committed_ms,
+        buffered_ms: row.buffered_ms,
+    }
+}
+
+/// Nourrit le flux avec un morceau (16 kHz mono).
+pub fn GgufTranscriber.stream_feed(mut t: GgufTranscriber, chunk: [f32]) -> StreamUpdate needs { Speech } fails { TranscribeError } {
+    let n = checked_len(chunk)?
+    let row = StreamUpdateRow {}
+    Speech.stream_update_init(mut row)
+    let status = Speech.stream_feed(t.session, chunk, n, mut row)
+    if status != OK { fail TranscribeError.Infer { message: native_error("stream feed", status) } }
+    update_of(row)
+}
+
+/// Vrai si le flux est tombé en échec : il ne se rétablit pas.
+pub fn GgufTranscriber.stream_failed(t: GgufTranscriber) -> bool needs { Speech } {
+    Speech.stream_last_status(t.session) != OK
+}
+
+/// Texte courant du flux (committed + tentative).
+pub fn GgufTranscriber.stream_text(t: GgufTranscriber) -> StreamText needs { Speech } {
+    let row = StreamTextRow {}
+    Speech.stream_text_init(mut row)
+    let _ = Speech.stream_get_text(t.session, mut row)
+    StreamText { full: owned(row.full_text), committed: owned(row.committed_text), tentative: owned(row.tentative_text) }
+}
+
+/// Fin de l'audio : vide les tampons du modèle.
+pub fn GgufTranscriber.stream_finalize(mut t: GgufTranscriber) -> StreamUpdate needs { Speech } fails { TranscribeError } {
+    let row = StreamUpdateRow {}
+    Speech.stream_update_init(mut row)
+    let status = Speech.stream_finalize(t.session, mut row)
+    if status != OK { fail TranscribeError.Infer { message: native_error("stream finalize", status) } }
+    update_of(row)
+}
+
+/// Abandonne le flux et rend la session.
+pub fn GgufTranscriber.stream_reset(mut t: GgufTranscriber) needs { Speech } {
+    Speech.stream_reset(t.session)
+}
+
+priv struct Feeding {
+    fed: u64
+    rejected: u32
+    last_emit_ns: u64
+}
+
+/// Point unique pour nourrir le modèle. Retourne faux si le stream est en échec
+/// (il ne se rétablit pas : l'engine replie sur le batch).
+priv fn GgufTranscriber.feed_one(mut t: GgufTranscriber, chunk: [f32], mut state: Feeding, on_preview: str -> ()) -> bool needs { Speech, std.Log } {
+    try {
+        let update = t.stream_feed(chunk)?
+        state.fed = state.fed + chunk.len()
+        // Le texte bouge à chaque morceau : l'UI n'a pas besoin de 100 mises à
+        // jour par seconde, sauf pour du texte validé.
+        if update.result_changed {
+            let text = t.stream_text().display()
+            let due = update.committed_changed || std.perf.now_ns() - state.last_emit_ns >= 120_000_000
+            if due && !text.trim().is_empty() {
+                state.last_emit_ns = std.perf.now_ns()
+                on_preview(text)
+            }
+        }
+        true
+    } catch {
+        e => {
+            state.rejected = state.rejected + 1
+            let failed = t.stream_failed()
+            if state.rejected <= 3 {
+                let what = if failed { "stream en échec" } else { "chunk ignoré" }
+                std.Log.warn("stream feed rejeté ($e) : $what", [])
+            }
+            !failed
+        }
+    }
+}
+
+/// Exécute tout le cycle stream sur ce transcripteur :
+/// - `audio_rx` : morceaux 16 kHz mono poussés par la capture ;
+/// - `stop` : mis à vrai par l'engine à la fin de l'enregistrement ;
+/// - `on_preview` : instantané du texte courant (committed + tentative),
+///   à afficher EN REMPLACEMENT du précédent, pas un delta.
+pub fn GgufTranscriber.run_native_stream(
+    mut t: GgufTranscriber,
+    audio_rx: std.sync.Channel<Vec<f32>>,
+    stop: std.sync.Atomic<bool>,
+    on_preview: str -> (),
+) -> NativeStreamOutcome needs { Speech, std.Log } {
+    // Nemotron 3.5 = multilingue à autodétection native : sans langue est le bon
+    // réglage (en forcer une peut donner « unsupported language »).
+    try {
+        t.stream_begin(.None)?
+    } catch {
+        e => {
+            std.Log.warn("stream begin failed: $e", [])
+            return NativeStreamOutcome {}
+        }
+    }
+    let state = Feeding { fed: 0, rejected: 0, last_emit_ns: std.perf.now_ns() }
+    while true {
+        if stop.load(std.sync.Ordering.Relaxed) {
+            // Écoule l'audio capturé mais pas encore consommé, borné dans le
+            // temps : un stream à la traîne finit par le repli batch.
+            let deadline = std.perf.now_ns() + 3_000_000_000
+            let healthy = true
+            while healthy {
+                match audio_rx.try_recv() {
+                    .Ok(chunk) => {
+                        healthy = t.feed_one(chunk, mut state, on_preview)
+                        if std.perf.now_ns() > deadline { break }
+                    }
+                    .Err(_) => { break }
+                }
+            }
+            break
+        }
+        match audio_rx.recv_timeout(50_000_000) {
+            .Ok(chunk) => {
+                if !t.feed_one(chunk, mut state, on_preview) { break }
+            }
+            .Err(.Timeout) => {}
+            // Plus personne ne parle au stream (session fermée) : fin.
+            .Err(.Closed) => { stop.store(true, std.sync.Ordering.Relaxed) }
+        }
+    }
+    let text: Option<str> = try {
+        let _ = t.stream_finalize()?
+        let shown = t.stream_text().display()
+        let out = flash.core.postprocess.clean(shown.trim())
+        std.Log.info("stream finalize: ${char_count(out)} caractères pour ${state.fed} échantillons consommés", [])
+        .Some(out)
+    } catch {
+        e => {
+            std.Log.warn("stream finalize failed: $e", [])
+            .None
+        }
+    }
+    t.stream_reset()
+    NativeStreamOutcome { text, fed_samples: state.fed }
+}
+
+priv fn char_count(text: str) -> u64 {
+    let n: u64 = 0
+    for _ in text.chars() { n += 1 }
+    n
+}

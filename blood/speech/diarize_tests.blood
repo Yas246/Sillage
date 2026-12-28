@@ -1,0 +1,57 @@
+namespace flash.speech.diarize
+
+priv fn variable(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+
+priv fn refusal(path: str, pcm: [f32]) -> str needs { flash.speech.Speech } {
+    try {
+        let _ = run(path, pcm, "auto")?
+        ""
+    } catch {
+        e => "$e"
+    }
+}
+
+test "un modèle absent échoue au chargement" {
+    provide { flash.speech.Speech } {
+        let silence = Vec.filled<f32>(16_000, 0.0f32)
+        assert refusal("/nulle/part/absent.gguf", silence).starts_with("chargement : model file not found")
+    }
+}
+
+// Un modèle qui transcrit n'est pas un modèle de diarisation : l'erreur vient à
+// l'ouverture de la session, et le modèle est rendu.
+@timeout(ms: 300000)
+test "un modèle sans diarisation est refusé" {
+    provide { std.sys.Host, flash.speech.Speech } {
+        let path = variable("FLASHSTT_TEST_MODEL")
+        if path.is_empty() {
+            std.sys.Stdio.eprintln("FLASHSTT_TEST_MODEL non défini : skippé")
+            assert path == ""
+        } else {
+            let message = refusal(path, Vec.filled<f32>(16_000, 0.0f32))
+            std.sys.Stdio.eprintln(message)
+            assert message.starts_with("session : unsupported role: diarize session init")
+        }
+    }
+}
+
+// Nemotron 3 réel (GGUF via FLASHSTT_TEST_DIARIZE) : notre version du moteur
+// doit charger le modèle et produire des tours de parole.
+@timeout(ms: 300000)
+test "sortformer_runs_on_real_audio" {
+    provide { std.sys.Host, flash.speech.Speech } {
+        let path = variable("FLASHSTT_TEST_DIARIZE")
+        if path.is_empty() {
+            std.sys.Stdio.eprintln("FLASHSTT_TEST_DIARIZE absent : skippé")
+            assert path == ""
+        } else {
+            let pcm = flash.speech.audio.decode_file_to_16k("/Users/macuser/Works/personal/Sillage/test-assets/test_dictation.wav")?
+            let started = std.perf.now_ns()
+            let turns = run(path, pcm, "auto")?
+            std.sys.Stdio.eprintln("DIARISATION: ${turns.len()} tours en ${(std.perf.now_ns() - started) / 1_000_000} ms")
+            for t in turns { std.sys.Stdio.eprintln("  $t") }
+            assert !turns.is_empty()
+            assert turns.all { t => t.speaker >= 1 && t.speaker <= 8 }
+        }
+    }
+}

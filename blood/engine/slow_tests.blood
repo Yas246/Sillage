@@ -1,0 +1,66 @@
+/// Un modèle lent (Whisper sans carte graphique) ne fait pas attendre le texte.
+namespace flash.engine
+
+priv fn shown(seen: [AppEvent]) -> u64 {
+    let n: u64 = 0
+    for e in seen {
+        if e is .Engine(.Preview(_)) { n += 1 }
+    }
+    n
+}
+
+@timeout(ms: 60000)
+test "a slow reading is noticed" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(std.path.join(tmp.path(), "flashstt.log"), "flashstt.log", .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), Factory.Fake(FakeVoice { says: "bonjour", delay_ms: 2300 }), Trial {}, flash.core.Settings { insert_delay_ms: 0 })?
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert press(c, mut seen)
+                speak(c, tone(8000).view_of())
+                c.stop()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert c.links.slow.load(std.sync.Ordering.Acquire)
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}
+
+@timeout(ms: 60000)
+test "a slow model waits for the end of the sentence" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        provide { std.tasks.PoolTasks, flash.core.logging.File(std.path.join(tmp.path(), "flashstt.log"), "flashstt.log", .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            let c = app(tmp.path(), Factory.Fake(FakeVoice { says: "bonjour" }), Trial {}, flash.core.Settings { insert_delay_ms: 0 })?
+            c.links.slow.store(true, std.sync.Ordering.Release)
+            scope {
+                let engine = fork { c.run() }
+                defer c.quit()
+                let seen: Vec<AppEvent> = []
+                assert press(c, mut seen)
+                speak(c, tone(16000).view_of())
+                // Un souffle : rien ne se lit.
+                speak(c, quiet_for(900).view_of())
+                while c.wait_event(20) is .Some(e) { seen.push(e.clone()) }
+                assert shown(seen.view_of()) == 0
+                // La phrase est finie : tout se lit d'un coup.
+                speak(c, quiet_for(1000).view_of())
+                assert until(c, mut seen, { e => e is .Engine(.Preview(_)) })
+                c.stop()
+                assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
+                assert done_of(seen.view_of()) == .Some("bonjour")
+                c.quit()
+                std.tasks.Task.join_ok(move engine)
+            }
+            c.close()
+        }
+    }
+}

@@ -1,0 +1,48 @@
+namespace flash.core.state
+
+test "legal_transition_succeeds" {
+    provide { std.Log.Null } {
+        let fsm = StateMachine.new(.Idle)
+        assert fsm.try_transition(.Recording)
+        assert fsm.state() == .Recording
+    }
+}
+
+test "transcribing_to_recording_is_forbidden" {
+    provide { std.Log.Null } {
+        // Règle d'or héritée du v2 : jamais de transcription concurrente.
+        let fsm = StateMachine.new(.Transcribing)
+        assert !fsm.try_transition(.Recording)
+    }
+}
+
+test "force_state_bypasses_table" {
+    provide { std.Log.Null } {
+        let fsm = StateMachine.new(.Recording)
+        fsm.force_state(.Idle, "test")
+        assert fsm.state() == .Idle
+    }
+}
+
+test "observer_called_on_transition" {
+    provide { std.Log.Null } {
+        let fsm = StateMachine.new(.Idle)
+        let hits: Vec<flash.core.SystemState> = []
+        fsm.try_transition_with(.Recording, { s => hits.push(s) })
+        assert hits.len() == 1 && hits[0] == .Recording
+    }
+}
+
+test "idle_to_transcribing_allowed" {
+    provide { std.Log.Null } {
+        let fsm = StateMachine.new(.Idle)
+        assert fsm.try_transition(.Transcribing)
+    }
+}
+
+test "paused_to_recording_rejected" {
+    provide { std.Log.Null } {
+        let fsm = StateMachine.new(.Paused)
+        assert !fsm.try_transition(.Recording)
+    }
+}

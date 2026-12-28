@@ -1,0 +1,100 @@
+/// La calculatrice à l'écran : ses touches, reconnues à leur nom. Le modèle n'a
+/// jamais à les choisir une par une, il donne l'opération entière.
+namespace flash.pilot.pad
+
+/// Tout effacer, parmi les touches.
+pub const CLEAR: u8 = 'c'
+/// Changer de signe : reconnue pour ne pas la proposer au modèle.
+priv const SIGN: u8 = 's'
+
+/// Touche de ce caractère, et numéro du bouton à l'écran.
+pub struct Pad {
+    pub keys: Vec<(u8, u64)>
+}
+
+/// macOS et Windows les nomment en toutes lettres (« Ajouter », « Est égal à »),
+/// d'autres par leur signe.
+priv fn key_of(label: str) -> Option<u8> {
+    let name = flash.core.text.trim(label)
+    let k: u8 = match name {
+        "+" => '+',
+        "-" | "−" | "–" => '-',
+        "×" | "*" | "✕" => '*',
+        "÷" | "/" | "∕" => '/',
+        "=" => '=',
+        "," | "." => '.',
+        "%" => '%',
+        "(" => '(',
+        ")" => ')',
+        _ => 0,
+    }
+    if k != 0 { return .Some(k) }
+    let said: u8 = match flash.core.command.plain(name) {
+        "0" | "zero" => '0',
+        "1" | "un" | "one" => '1',
+        "2" | "deux" | "two" => '2',
+        "3" | "trois" | "three" => '3',
+        "4" | "quatre" | "four" => '4',
+        "5" | "cinq" | "five" => '5',
+        "6" | "six" => '6',
+        "7" | "sept" | "seven" => '7',
+        "8" | "huit" | "eight" => '8',
+        "9" | "neuf" | "nine" => '9',
+        "ajouter" | "add" | "plus" | "addition" => '+',
+        "soustraire" | "subtract" | "moins" | "minus" | "soustraction" => '-',
+        "multiplier" | "multiply" | "multiplier par" | "multiply by" | "fois" | "times" | "x" | "multiplication" => '*',
+        "diviser" | "divide" | "diviser par" | "divide by" | "division" => '/',
+        "egale" | "egal" | "est egal a" | "equals" | "equal" => '=',
+        "point" | "virgule" | "decimal" | "separateur decimal" | "decimal point" | "decimal separator" => '.',
+        "changer de signe" | "signe oppose" | "change sign" | "negate" | "plus minus" | "positif negatif" | "positive negative" => SIGN,
+        "pour cent" | "pourcentage" | "percent" | "percentage" => '%',
+        "tout effacer" | "effacer" | "effacer tout" | "all clear" | "clear" | "clear all" | "ac" | "c" => CLEAR,
+        _ => return .None,
+    }
+    .Some(said)
+}
+
+/// Les dix chiffres et « = » : c'est une calculatrice, quelle que soit l'app.
+pub fn found(shown: flash.pilot.Shown) -> Option<Pad> {
+    let keys: Vec<(u8, u64)> = []
+    for line in shown.lines {
+        let .Item(i) = line else { continue }
+        if shown.items[i].kind != "bouton" { continue }
+        let .Some(k) = key_of(shown.items[i].label) else { continue }
+        // Le premier : un autre « Plus » n'est pas une touche.
+        if keys.any({ x => x.0 == k }) { continue }
+        keys.push((k, i))
+    }
+    let pad = Pad { keys: move keys }
+    for k in std.bytes.of_str("0123456789=") {
+        if pad.at(k).is_none() { return .None }
+    }
+    .Some(move pad)
+}
+
+pub fn Pad.at(p: Pad, key: u8) -> Option<u64> {
+    for k in p.keys {
+        if k.0 == key { return .Some(k.1) }
+    }
+    .None
+}
+
+pub fn Pad.holds(p: Pad, id: u64) -> bool { p.keys.any { k => k.1 == id } }
+
+/// Cette app est une calculatrice, même si ses touches ne se lisent pas.
+pub fn named(app: str) -> bool {
+    let said = flash.core.command.plain(app)
+    said.contains("calculatrice") || said.contains("calculator") || said.contains("calculette")
+}
+
+/// Les lignes de texte où la calculatrice montre un nombre.
+pub fn readings(shown: flash.pilot.Shown) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in shown.lines {
+        match line {
+            .Text(t) => if flash.core.sum.last_figure(t).is_some() { out.push(t.clone()) },
+            .Item(i) => if shown.items[i].kind == "champ" && flash.core.sum.last_figure(shown.items[i].value).is_some() { out.push(shown.items[i].value.clone()) },
+        }
+    }
+    out
+}

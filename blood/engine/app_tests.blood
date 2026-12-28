@@ -1,0 +1,98 @@
+/// Monter un `Controller` d'essai : faux micro, faux modèle, faux bureau,
+/// dossier temporaire.
+namespace flash.engine
+
+pub struct Trial {
+    pub mic: MicSource = .Fake
+    pub tuning: Tuning = Tuning {}
+    pub downloads: str = ""
+}
+
+pub fn app(dir: str, move factory: Factory, move trial: Trial, move settings: flash.core.Settings) -> Controller
+    needs { Desk, Pipe, std.sys.Fs, std.sys.Clock, std.Log, flash.core.logging.Control }
+    fails { std.sys.IoError, Refused }
+{
+    fake_models(dir)?
+    try {
+        flash.core.Settings.save(std.path.join(dir, "settings.json"), settings)?
+    } catch { e => fail Refused { why: "$e" } }
+    let Trial { mic, tuning, downloads } = move trial
+    let setup = Setup { mic: move mic, factory: move factory, tuning, downloads: move downloads, home: "", dump: .None }
+    Controller.new(Paths { root: dir.clone() }, move setup)?
+}
+
+/// Lit les événements jusqu'à celui que `want` reconnaît ; faux au bout de 10 s.
+pub fn until(c: Controller, mut seen: Vec<AppEvent>, want: AppEvent -> bool) -> bool {
+    let end = std.perf.now_ns() + 10_000_000_000
+    while std.perf.now_ns() < end {
+        if c.wait_event(20) is .Some(event) {
+            let found = want(event.clone())
+            seen.push(event.clone())
+            if found { return true }
+        }
+    }
+    false
+}
+
+pub fn is_state(e: AppEvent, state: flash.core.SystemState) -> bool {
+    e == AppEvent.Engine(EngineEvent.State(state))
+}
+
+pub fn done_of(seen: [AppEvent]) -> Option<str> {
+    for e in seen {
+        if e is .Engine(.Done(text)) { return .Some(text.clone()) }
+    }
+    .None
+}
+
+/// Dit `audio` dans le faux micro, à la vitesse de la parole (tranches de 10 ms).
+pub fn speak(c: Controller, audio: [f32]) needs { std.sys.Clock } {
+    let begun = std.perf.now_ns()
+    let i: u64 = 0
+    while i < audio.len() {
+        let n = std.num.min(160u64, audio.len() - i)
+        let chunk: Vec<f32> = Vec.with_capacity(n)
+        for k in i..i + n { chunk.push(audio[k]) }
+        let _ = c.links.tape.send(move chunk)
+        i += n
+        let due = begun + i * 1_000_000_000 / 16_000
+        let now = std.perf.now_ns()
+        if due > now { std.time.sleep(std.time.millis(((due - now) / 1_000_000).to_i64())) }
+    }
+}
+
+pub fn quiet_for(ms: u64) -> Vec<f32> { Vec.filled(ms * 16, 0.0f32) }
+
+/// Appuie et attend que le micro soit ouvert.
+pub fn press(c: Controller, mut seen: Vec<AppEvent>) -> bool {
+    c.start()
+    until(c, mut seen, { e => is_state(e, .Recording) })
+}
+
+/// `Controller` est linéaire : après sa création, les essais ne propagent plus
+/// d'échec, ils l'affirment.
+pub fn save(c: Controller, new: flash.core.Settings)
+    needs { Desk, std.sys.Fs, flash.core.logging.Control, std.test.Asserts }
+{
+    let done = try c.save_settings(new)
+    assert done is .Ok(_)
+}
+
+pub fn past(c: Controller) -> Vec<flash.core.HistoryEntry> needs { std.sys.Fs, std.sys.Clock, std.test.Asserts } {
+    let found = try c.history("", 10u32)
+    assert found is .Ok(_)
+    found.unwrap_or([])
+}
+
+pub fn write_bytes(path: str, bytes: Vec<u8>) needs { std.sys.Fs, std.test.Asserts } {
+    let done = try std.sys.Fs.write(path, bytes)
+    assert done is .Ok(_)
+}
+
+/// `halves` demi-secondes de son, plus vite que la parole.
+pub fn pour(c: Controller, halves: u64) needs { std.sys.Clock } {
+    for _ in 0..halves {
+        let _ = c.links.tape.send(tone(8000))
+        std.time.sleep(std.time.millis(30))
+    }
+}

@@ -1,0 +1,203 @@
+/// Le chemin entier avec le vrai modèle : du français dit par `say` (dans un
+/// fichier, rien ne sort des haut-parleurs), rejoué à vitesse réelle dans le
+/// faux micro, jusqu'au faux bureau. Lancés seulement avec
+/// `FLASHSTT_TEST_MODEL=<ggml-large-v3-turbo-q5_0.bin>` ; les mesures vont
+/// dans le journal, gardé avec `FLASHSTT_E2E_LOG=<fichier>`.
+namespace flash.engine
+
+priv fn say(dir: str, name: str, text: str) -> Vec<f32>
+    needs { std.sys.Process, flash.speech.Speech, std.test.Asserts }
+{
+    let path = std.path.join(dir, "$name.wav")
+    let cmd = std.sys.command("/usr/bin/say")
+    for a in ["-v", "Thomas", "-o", path.clone(), "--data-format=LEI16@16000", text.clone()] { cmd.args.push(a.clone()) }
+    let ran: Option<std.sys.Output> = try std.sys.Process.run(cmd)
+    assert ran.is_some()
+    let read = try flash.speech.audio.decode_file_to_16k(path)
+    assert read is .Ok(_)
+    read.unwrap_or([])
+}
+
+priv fn joined(parts: [Vec<f32>]) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for p in parts { for x in p.view_of() { out.push(x) } }
+    out
+}
+
+/// Un souffle de micro, toujours le même (générateur à congruence).
+priv fn noise(ms: u64) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let seed: u64 = 12345
+    for _ in 0..ms * 16 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        out.push(((seed % 2001).to_f32() / 1000.0 - 1.0) * 0.003)
+    }
+    out
+}
+
+priv fn has(text: str, word: str) -> bool { text.lower().contains(word) }
+
+/// Ce que la dictée en cours a fini par donner, et l'attente depuis `since`.
+priv fn outcome(c: Controller, mut seen: Vec<AppEvent>, since: u64) -> (str, u64) needs { std.test.Asserts, std.Log } {
+    let finished = until(c, mut seen, { e => e is .Engine(.Done(_)) || e is .Engine(.Opened(_)) || e is .Engine(.Acted(_, _)) || e is .Engine(.Error(_)) })
+    if !finished {
+        for e in seen.view_of() {
+            if e is .Engine(.Preview(t)) { std.Log.info("RESULTAT aperçu vu : [$t]") }
+        }
+    }
+    assert finished
+    let ms = (std.perf.now_ns() - since) / 1_000_000
+    let last = if seen.is_empty() { AppEvent.ListenFailed } else { seen[seen.len() - 1].clone() }
+    let text = match last {
+        .Engine(.Done(t)) => t.clone(),
+        .Engine(.Opened(app)) => "ouvert $app",
+        .Engine(.Acted(what, _)) => "fait $what",
+        .Engine(.Error(why)) => "erreur $why",
+        _ => "",
+    }
+    (text, ms)
+}
+
+/// Appuie, dit `audio`, relâche : le texte et l'attente après l'arrêt.
+priv fn dictate(c: Controller, mut seen: Vec<AppEvent>, audio: [f32]) -> (str, u64) needs { std.sys.Clock, std.test.Asserts, std.Log } {
+    seen = []
+    let open = press(c, mut seen)
+    assert open
+    speak(c, audio)
+    let stop = std.perf.now_ns()
+    c.stop()
+    outcome(c, mut seen, stop)
+}
+
+priv fn mib(bytes: u64) -> u64 { bytes / 1_048_576 }
+
+@timeout(ms: 500000)
+test "de la voix au texte, avec le vrai modele" {
+    provide { std.sys.Host } {
+        // Vérifié à chaque passage : le bruit de fond de l'essai reste sous le
+        // seuil de la voix, sinon le cas « bruit » ne dirait rien.
+        assert flash.mac.audio.rms(noise(100).view_of()) < flash.core.Settings {}.vad_threshold
+        match std.sys.Env.var("FLASHSTT_TEST_MODEL") {
+            .None => {}
+            .Some(model) => {
+                let tmp = std.r#test.TempDir.with_prefix("flash_e2e_")?
+                defer std.r#test.TempDir.close_quiet(move tmp)
+                // `FLASHSTT_E2E_LOG` : garder les mesures (lignes « RESULTAT »).
+                let log = std.sys.Env.var("FLASHSTT_E2E_LOG") ?? std.path.join(tmp.path(), "logs/flashstt.log")
+                provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Info), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+                    let dir = tmp.path().clone()
+                    let models = std.path.join(dir, "models")
+                    std.sys.Fs.make_dir_all(models)?
+                    let link = std.sys.command("/bin/ln")
+                    link.args.push("-s")
+                    link.args.push(model.clone())
+                    link.args.push(std.path.join(models, "ggml-large-v3-turbo-q5_0.bin"))
+                    let _ = std.sys.Process.run(link)?
+
+                    let sentence = say(dir, "phrase", "Bonjour, je voudrais réserver une table pour deux personnes demain soir.")
+                    let order = say(dir, "ordre", "Appuie sur Entrée.")
+                    let first = say(dir, "debut", "La réunion commence à neuf heures.")
+                    let last = say(dir, "fin", "Merci.")
+
+                    let c = app(dir, Factory.Models(Shelf.new(models, "")), Trial {}, flash.core.Settings { auto_unload_minutes: 0, log_level: "info" })?
+                    scope {
+                        let engine = fork { c.run() }
+                        defer c.quit()
+                        let seen: Vec<AppEvent> = []
+                        let cold = std.perf.now_ns()
+                        c.warm_start()
+                        let loaded = false
+                        for _ in 0..12 {
+                            loaded = until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
+                            if loaded { break }
+                        }
+                        for e in seen.view_of() {
+                            if e is .Engine(.Error(why)) { std.Log.info("RESULTAT erreur : $why") }
+                        }
+                        assert loaded
+                        std.Log.info("RESULTAT charge ${(std.perf.now_ns() - cold) / 1_000_000} ms")
+
+                        // 1. Une phrase ordinaire, relâchée juste après le dernier mot.
+                        let (text, ms) = dictate(c, mut seen, joined([sentence.clone(), quiet_for(150)]).view_of())
+                        std.Log.info("RESULTAT phrase : $ms ms : $text")
+                        assert has(text, "bonjour") && has(text, "table") && has(text, "demain")
+                        assert written() == [text.clone()]
+
+                        // La même, avec une pause avant de relâcher : texte déjà prêt.
+                        let (ready, ready_ms) = dictate(c, mut seen, joined([sentence.clone(), quiet_for(1500)]).view_of())
+                        std.Log.info("RESULTAT phrase puis pause : $ready_ms ms : $ready")
+                        assert has(ready, "table") && ready_ms < 400
+
+                        // Un mot dit après la dernière pause : tout est relu jusqu'au bout.
+                        let (more, more_ms) = dictate(c, mut seen, joined([first.clone(), quiet_for(900), last.clone()]).view_of())
+                        std.Log.info("RESULTAT mot après la pause : $more_ms ms : $more")
+                        assert has(more, "réunion") && has(more, "merci")
+
+                        // 2. Un ordre : il se ferme seul après 0,6 s de silence.
+                        seen = []
+                        let open = press(c, mut seen)
+                        assert open
+                        speak(c, order.view_of())
+                        let said = std.perf.now_ns()
+                        speak(c, quiet_for(1500).view_of())
+                        let (did, did_ms) = outcome(c, mut seen, said)
+                        std.Log.info("RESULTAT ordre : $did_ms ms après la fin de la parole : $did")
+                        assert did == "fait fait" && did_ms < 2500
+                        assert count_of("ordres 1") == 1 && written().len() == 3
+                        assert c.just_obeyed()
+
+                        // 3. Silence seul, numérique puis avec un bruit de fond. Le
+                        // modèle peut inventer une phrase sur du silence : comme
+                        // l'app Rust, rien ne l'écarte (`voiced` rend tout quand
+                        // rien ne dépasse le seuil). On relève ce qui sort.
+                        let (nothing, nothing_ms) = dictate(c, mut seen, quiet_for(3000).view_of())
+                        std.Log.info("RESULTAT silence : $nothing_ms ms : [$nothing]")
+                        assert seen.any({ e => e is .Engine(.Done(_)) })
+                        let (hiss, hiss_ms) = dictate(c, mut seen, noise(3000).view_of())
+                        std.Log.info("RESULTAT bruit de fond : $hiss_ms ms : [$hiss]")
+                        assert seen.any({ e => e is .Engine(.Done(_)) })
+
+                        // 4. Quatre secondes de silence puis la parole.
+                        let (late, late_ms) = dictate(c, mut seen, joined([quiet_for(4000), sentence.clone(), quiet_for(150)]).view_of())
+                        std.Log.info("RESULTAT 4 s de silence puis phrase : $late_ms ms : $late")
+                        assert has(late, "bonjour") && has(late, "demain")
+
+                        // 5. Arrêt au milieu d'un mot (au milieu de la phrase, là où ça parle).
+                        let cut = sentence.len() / 2
+                        while cut < sentence.len() && flash.mac.audio.rms(sentence[cut..std.num.min(cut + 800u64, sentence.len())]) < 0.08 { cut += 160 }
+                        let half: Vec<f32> = []
+                        for i in 0..cut { half.push(sentence[i]) }
+                        let (part, part_ms) = dictate(c, mut seen, half.view_of())
+                        std.Log.info("RESULTAT arrêt en plein mot (${cut / 16} ms) : $part_ms ms : $part")
+                        assert has(part, "bonjour") && !has(part, "demain")
+
+                        // 6. Deux dictées coup sur coup.
+                        let (one, one_ms) = dictate(c, mut seen, joined([first.clone(), quiet_for(150)]).view_of())
+                        let (two, two_ms) = dictate(c, mut seen, joined([sentence.clone(), quiet_for(150)]).view_of())
+                        std.Log.info("RESULTAT coup sur coup : $one_ms ms : $one / $two_ms ms : $two")
+                        assert has(one, "réunion") && has(two, "table") && !has(two, "réunion")
+
+                        // Mémoire après 20 dictations.
+                        let short = joined([first.clone(), quiet_for(150)])
+                        let (start_now, _) = flash.speech.memory_footprint()
+                        std.Log.info("RESULTAT mémoire avant la série : ${mib(start_now)} Mo")
+                        let waits: u64 = 0
+                        for n in 1..21 {
+                            let (got, ms) = dictate(c, mut seen, short.view_of())
+                            assert has(got, "réunion")
+                            waits += ms
+                            if n == 1 || n == 5 || n == 10 || n == 20 {
+                                let (now, peak) = flash.speech.memory_footprint()
+                                std.Log.info("RESULTAT mémoire après $n : ${mib(now)} Mo (pic ${mib(peak)} Mo)")
+                            }
+                        }
+                        std.Log.info("RESULTAT attente moyenne sur 20 : ${waits / 20} ms")
+                        c.quit()
+                        std.tasks.Task.join_ok(move engine)
+                    }
+                    c.close()
+                }
+            }
+        }
+    }
+}

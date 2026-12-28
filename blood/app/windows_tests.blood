@@ -1,0 +1,28 @@
+/// « 200 plus 100 sur la calculatrice » sur un vrai Windows, dit au vrai code.
+/// Prend le clavier et la souris : seulement sur la machine prêtée par GitHub,
+/// avec `FLASH_VRAIES_MAINS=1`.
+namespace flash.app
+
+test "Windows : 200 plus 100 sur la calculatrice" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        if !std.os.windows() || std.sys.Env.var("FLASH_VRAIES_MAINS") != .Some("1") { return }
+        let last = std.sync.Shared.new_mutex<flash.pilot.LastSeen>(flash.pilot.LastSeen {})
+        defer std.sync.Shared.release_mutex(move last)
+        let events: std.sync.Channel<flash.pilot.PilotEvent> = std.sync.Channel.new(0)
+        defer std.sync.Channel.release(move events)
+        let hands = flash.pilot.Hands.new(events.sink())
+        defer hands.release()
+        provide { flash.pilot.MacDesk(last, "") } {
+            hands.begin()
+            hands.learn_apps()
+            for (ask, answer) in [("200 plus 100 sur la calculatrice", "300"), ("12 fois 7 sur la calculatrice", "84")] {
+                let said = provide { flash.pilot.Real(hands) } { flash.pilot.sums(ask)? }
+                std.sys.Stdio.eprintln("« $ask » : ${said ?? "rien"}")
+                let shown = flash.pilot.Desk.front() ?? (0i32, "")
+                for r in flash.pilot.pad.readings(flash.pilot.Desk.read(shown.0, shown.1)) { std.sys.Stdio.eprintln("  affiché : $r") }
+                let good = (said ?? "").ends_with(answer)
+                assert good
+            }
+        }
+    }
+}

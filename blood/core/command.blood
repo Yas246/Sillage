@@ -1,0 +1,627 @@
+/// « Ouvre Spotify », « clique sur Nouveau message » : une dictée qui n'est
+/// faite que d'ordres agit au lieu d'écrire. Aucun modèle n'interprète
+/// l'ordre : des tournures connues, sinon c'est du texte.
+namespace flash.core.command
+
+@derive(Eq)
+pub struct App {
+    /// Nom affiché.
+    pub name: str
+    /// Ce que le système ouvre (chemin, identifiant).
+    pub target: str
+    /// Noms sous lesquels on peut l'appeler, normalisés.
+    priv called: Vec<str>
+    /// Nom dans la langue de la personne, s'il est différent.
+    priv local: Option<str>
+}
+
+pub fn App.new(name: str, others: [str], target: str) -> App {
+    let called: Vec<str> = []
+    let first = plain(name)
+    if !first.is_empty() { called.push(move first) }
+    let local: Option<str> = .None
+    for o in others {
+        let p = plain(o)
+        if !p.is_empty() { called.push(move p) }
+        if local.is_none() && !o.is_empty() { local = .Some(o.clone()) }
+    }
+    // « VS Code » pour Visual Studio Code : les initiales, sauf du dernier mot.
+    let long: Vec<str> = []
+    for n in called {
+        if initials(n) is .Some(i) { long.push(i.clone()) }
+    }
+    for l in move long { called.push(move l) }
+    App { name: name.clone(), target: target.clone(), called, local }
+}
+
+/// Le nom sous lequel la personne la connaît : Calculatrice, pas Calculator.
+pub fn App.shown(a: App) -> str {
+    match a.local {
+        .Some(l) => l.clone(),
+        .None => a.name.clone(),
+    }
+}
+
+priv fn is_verb(w: str) -> bool {
+    match w {
+        "ouvre" | "ouvres" | "ouvrir" | "ouvrez" | "lance" | "lances" | "lancer" | "lancez" | "demarre" | "demarrer" | "open" | "launch" => true,
+        _ => false,
+    }
+}
+
+/// Politesses, avant ou après, qui ne changent pas l'ordre.
+priv fn is_before(w: str) -> bool {
+    match w {
+        "can" | "could" | "you" | "just" | "bon" | "va" | "et" | "tu" | "peux" | "pourrais" | "est" | "ce" | "que" | "ok" | "alors" | "please" | "vas" => true,
+        _ => false,
+    }
+}
+
+priv fn is_after(w: str) -> bool {
+    match w {
+        "thanks" | "now" | "for" | "me" | "s" | "il" | "te" | "vous" | "plait" | "stp" | "please" | "merci" | "maintenant" => true,
+        _ => false,
+    }
+}
+
+priv fn is_article(w: str) -> bool {
+    match w {
+        "l" | "le" | "la" | "les" | "mon" | "ma" | "mes" | "the" => true,
+        _ => false,
+    }
+}
+
+/// Minuscules, sans accents ni ponctuation, mots séparés d'une espace.
+pub fn plain(text: str) -> str {
+    let out = std.text.with_capacity(text.len())
+    // Une espace n'est écrite qu'avant la lettre suivante : ni doublon ni bord.
+    let gap = false
+    for raw in text.chars() {
+        let c: u32 = std.text.lower_char(std.text.Char(raw))
+        let letter = match c {
+            0xE0 | 0xE2 | 0xE4 | 0xE1 | 0xE3 => "a",
+            0xE9 | 0xE8 | 0xEA | 0xEB => "e",
+            0xEE | 0xEF | 0xED => "i",
+            0xF4 | 0xF6 | 0xF3 | 0xF5 => "o",
+            0xF9 | 0xFB | 0xFC | 0xFA => "u",
+            0xE7 => "c",
+            0x153 => "oe",
+            _ => "",
+        }
+        if !letter.is_empty() {
+            if gap && !out.is_empty() { out.push(" ") }
+            gap = false
+            out.push(letter)
+        } else if std.text.is_alphanumeric(std.text.Char(c)) {
+            if gap && !out.is_empty() { out.push(" ") }
+            gap = false
+            out.push_scalar(c)
+            // « İ » : la minuscule complète porte un point, qui sépare.
+            if raw == 0x130 { gap = true }
+        } else {
+            gap = true
+        }
+    }
+    out
+}
+
+priv fn words_of(said: str) -> Vec<str> {
+    said.split(" ")
+}
+
+priv fn first_scalar(w: str) -> str {
+    let out: str = ""
+    for c in w.chars() {
+        out.push_scalar(c)
+        break
+    }
+    out
+}
+
+priv fn initials(name: str) -> Option<str> {
+    let words = words_of(name)
+    if words.len() < 3 { return .None }
+    let out: str = ""
+    for i in 0..words.len() - 1 { out.push(first_scalar(words[i])) }
+    out.push(" ")
+    out.push(words[words.len() - 1])
+    .Some(out)
+}
+
+priv fn join_from(words: Vec<str>, from: u64, to: u64) -> str {
+    let out: str = ""
+    for i in from..to {
+        if i > from { out.push(" ") }
+        out.push(words[i])
+    }
+    out
+}
+
+priv struct Asked {
+    name: str
+    article: bool
+}
+
+/// Le nom demandé, et s'il était précédé d'un article (« ouvre la… »).
+priv fn asked(text: str) -> Option<Asked> {
+    let said = plain(text)
+    let words = words_of(said)
+    if words.len() > 12 { return .None }
+    let verb: u64 = for i in 0..words.len() {
+        if !is_before(words[i]) { break i }
+    } else { words.len() }
+    if verb >= words.len() || !is_verb(words[verb]) { return .None }
+    let start: u64 = verb + 1
+    let end: u64 = words.len()
+    if start < end && (words[start] == "moi" || words[start] == "nous") { start += 1 }
+    while end > start + 1 && is_after(words[end - 1]) { end -= 1 }
+    let article = false
+    while end > start + 1 && (is_article(words[start]) || words[start] == "application" || words[start] == "app") {
+        // « l'application Notes » nomme une app aussi sûrement que « Notes ».
+        article = is_article(words[start])
+        start += 1
+    }
+    if start >= end { return .None }
+    .Some(Asked { name: join_from(words, start, end), article })
+}
+
+priv fn tight_of(s: str) -> str {
+    s.replace(" ", "")
+}
+
+priv fn exact_name(a: App, name: str, tight: str) -> bool {
+    for c in a.called {
+        if c == name || tight_of(c) == tight { return true }
+    }
+    false
+}
+
+priv fn holds_words(called: str, wanted: Vec<str>) -> bool {
+    let have = words_of(called)
+    for w in wanted {
+        let found = for h in have {
+            if h == w { break true }
+        } else { false }
+        if !found { return false }
+    }
+    true
+}
+
+priv fn near(a: App, tight: str) -> u64 {
+    let best: u64 = std.u64.MAX
+    for c in a.called {
+        let d = distance(tight_of(c), tight)
+        if d < best { best = d }
+    }
+    best
+}
+
+/// L'app que ce texte demande d'ouvrir, si toute la dictée n'est que cela.
+pub fn find(text: str, apps: [App]) -> Option<App> {
+    let .Some(q) = asked(text) else { return .None }
+    let tight = tight_of(q.name)
+    for a in apps {
+        if exact_name(a, q.name, tight) { return .Some(a.clone()) }
+    }
+    // « Ouvre la photo » est une phrase : derrière un article, le nom exact ou rien.
+    if q.article || tight.len() < 4 { return .None }
+    // « Chrome » pour Google Chrome. Le nom le plus court gagne.
+    let wanted = words_of(q.name)
+    let best: u64 = apps.len()
+    for i in 0..apps.len() {
+        let holds = for c in apps[i].called {
+            if holds_words(c, wanted) { break true }
+        } else { false }
+        if holds && (best == apps.len() || apps[i].name.len() < apps[best].name.len()) { best = i }
+    }
+    if best < apps.len() { return .Some(apps[best].clone()) }
+    // Un nom propre mal entendu d'une ou deux lettres.
+    let slack: u64 = if tight.len() >= 8 { 2 } else { 1 }
+    if tight.len() < 5 { return .None }
+    let closest: u64 = std.u64.MAX
+    let at: u64 = apps.len()
+    for i in 0..apps.len() {
+        let d = near(apps[i], tight)
+        if d <= slack && d < closest {
+            closest = d
+            at = i
+        }
+    }
+    if at < apps.len() { .Some(apps[at].clone()) } else { .None }
+}
+
+// ---- Agir dans l'app devant ----
+
+@derive(Copy, Eq, Show)
+pub enum Key { Enter, Escape, Tab, Space, Delete, Left, Right, Up, Down, PageUp, PageDown, Top, Bottom }
+
+@derive(Copy, Eq, Show)
+pub enum Shortcut { Copy, Paste, Undo, Redo, Save, SelectAll, Find, Reload, NewTab, CloseTab, NextTab, PreviousTab, NewWindow, CloseWindow, Minimize }
+
+@derive(Eq)
+pub enum Order {
+    Open(App),
+    Quit(App),
+    Click(str),
+    Write(str),
+    Press(Key),
+    Shortcut(Shortcut),
+    /// Zéro coupe le son.
+    Volume(i32),
+    /// Adresse complète, et ce qu'on cherche.
+    Search(str, str),
+}
+
+/// Ce que la bande affiche une fois l'ordre exécuté.
+pub fn Order.told(o: Order) -> (str, str) {
+    match o {
+        .Open(a) => (a.name.clone(), "s'ouvre"),
+        .Quit(a) => (a.name.clone(), "se ferme"),
+        .Click(what) => (what.clone(), "cliqué"),
+        .Write(what) => (what.clone(), "écrit"),
+        .Press(_) | .Shortcut(_) => ("C'est fait", ""),
+        .Volume(n) => ("Son", if n == 0 { "coupé" } else if n > 0 { "plus fort" } else { "moins fort" }),
+        .Search(_, what) => (what.clone(), "recherché"),
+    }
+}
+
+/// Ces ordres passent par l'accord Accessibilité.
+pub fn Order.needs_access(o: Order) -> bool {
+    match o {
+        .Click(_) | .Write(_) | .Press(_) | .Shortcut(_) => true,
+        _ => false,
+    }
+}
+
+/// Finit par des mots libres : seule la personne sait quand c'est fini.
+pub fn Order.open_ended(o: Order) -> bool {
+    match o {
+        .Write(_) | .Search(_, _) => true,
+        _ => false,
+    }
+}
+
+/// Les phrases entières, déjà normalisées.
+pub fn fixed(said: str) -> Option<Order> {
+    let order: Order = match said {
+        "copie" | "copie ca" | "copie la selection" => .Shortcut(.Copy),
+        "colle" | "colle ca" | "colle le ici" => .Shortcut(.Paste),
+        "annule ca" | "annule la derniere action" => .Shortcut(.Undo),
+        "retablis" | "retablis ca" => .Shortcut(.Redo),
+        "enregistre le document" | "enregistre le fichier" | "sauvegarde le document" | "sauvegarde le fichier" => .Shortcut(.Save),
+        "selectionne tout" | "tout selectionner" => .Shortcut(.SelectAll),
+        "cherche dans la page" | "recherche dans la page" => .Shortcut(.Find),
+        "recharge la page" | "actualise la page" | "rafraichis la page" => .Shortcut(.Reload),
+        "nouvel onglet" | "ouvre un nouvel onglet" | "ouvre un onglet" => .Shortcut(.NewTab),
+        "ferme l onglet" | "ferme cet onglet" => .Shortcut(.CloseTab),
+        "onglet suivant" | "va a l onglet suivant" => .Shortcut(.NextTab),
+        "onglet precedent" | "va a l onglet precedent" => .Shortcut(.PreviousTab),
+        "nouvelle fenetre" | "ouvre une nouvelle fenetre" => .Shortcut(.NewWindow),
+        "ferme la fenetre" | "ferme cette fenetre" => .Shortcut(.CloseWindow),
+        "reduis la fenetre" | "minimise la fenetre" => .Shortcut(.Minimize),
+        "descends" | "descends la page" | "fais defiler" | "fais defiler vers le bas" | "page suivante" => .Press(.PageDown),
+        "monte la page" | "remonte" | "remonte la page" | "fais defiler vers le haut" => .Press(.PageUp),
+        "va tout en haut" | "remonte tout en haut" | "va en haut de la page" => .Press(.Top),
+        "va tout en bas" | "descends tout en bas" | "va en bas de la page" => .Press(.Bottom),
+        "monte le son" | "monte le volume" | "augmente le son" | "augmente le volume" | "plus fort" => .Volume(12),
+        "baisse le son" | "baisse le volume" | "diminue le son" | "diminue le volume" | "moins fort" => .Volume(-12),
+        "coupe le son" | "coupe le volume" => .Volume(0),
+        _ => return .None,
+    }
+    .Some(order)
+}
+
+priv fn key(name: str) -> Option<Key> {
+    let rest: view str = if name.starts_with("la touche ") {
+        name["la touche ".len()..name.len()]
+    } else if name.starts_with("touche ") {
+        name["touche ".len()..name.len()]
+    } else {
+        name[0..name.len()]
+    }
+    let k: Key = match rest {
+        "entree" | "enter" | "retour" => .Enter,
+        "echap" | "echappe" | "escape" => .Escape,
+        "tab" | "tabulation" => .Tab,
+        "espace" | "la barre d espace" => .Space,
+        "retour arriere" | "effacer" => .Delete,
+        "fleche gauche" | "la fleche gauche" => .Left,
+        "fleche droite" | "la fleche droite" => .Right,
+        "fleche haut" | "fleche du haut" | "la fleche du haut" => .Up,
+        "fleche bas" | "fleche du bas" | "la fleche du bas" => .Down,
+        _ => return .None,
+    }
+    .Some(k)
+}
+
+/// Enlève `n` mots normalisés du début, en gardant accents et majuscules du
+/// reste. « clique-moi » compte pour deux mots.
+priv fn after(text: str, n: u64) -> str {
+    let left = n
+    let inside = false
+    loop (i: u64 = 0) {
+        if i >= text.len() { break "" }
+        let d = std.text.decode_char(text, i)
+        if std.text.is_alphanumeric(d.c) {
+            if !inside && left == 0 { break text[i..text.len()].clone() }
+            inside = true
+        } else if inside {
+            inside = false
+            if left > 0 { left -= 1 }
+        }
+        continue(i + d.len)
+    }
+}
+
+priv fn edge(c: u32) -> bool {
+    if std.text.is_whitespace(std.text.Char(c)) { return true }
+    match c {
+        '.' | ',' | ';' | ':' | '!' | '?' | 0xAB | 0xBB | '"' => true,
+        _ => false,
+    }
+}
+
+priv fn trimmed(text: str) -> str {
+    let from: u64 = text.len()
+    let to: u64 = 0
+    loop (i: u64 = 0) {
+        if i >= text.len() { break }
+        let d = std.text.decode_char(text, i)
+        if !edge(d.c) {
+            if i < from { from = i }
+            to = i + d.len
+        }
+        continue(i + d.len)
+    }
+    if from >= to { "" } else { text[from..to].clone() }
+}
+
+priv fn is_click_verb(w: str) -> bool {
+    match w {
+        "clique" | "cliques" | "cliquer" | "cliquez" | "click" | "appuie" | "appuyer" | "appuyez" => true,
+        _ => false,
+    }
+}
+
+priv fn is_widget(w: str) -> bool {
+    match w {
+        "bouton" | "lien" | "onglet" | "menu" | "champ" | "icone" => true,
+        _ => false,
+    }
+}
+
+priv fn is_search_verb(w: str) -> bool {
+    match w {
+        "cherche" | "recherche" | "chercher" => true,
+        _ => false,
+    }
+}
+
+priv fn one(text: str, apps: [App]) -> Option<Order> {
+    let said = plain(text)
+    if fixed(said) is .Some(o) { return .Some(o.clone()) }
+    let w = words_of(said)
+    let n = w.len()
+    if n > 2 && n <= 10 && is_click_verb(w[0]) && (w[1] == "sur" || w[1] == "on") {
+        if key(join_from(w, 2, n)) is .Some(k) { return .Some(.Press(k)) }
+        // « le bouton Envoyer », « l'onglet Photos » : seul le nom compte.
+        let at: u64 = 2
+        while at + 1 < n && (is_article(w[at]) || is_widget(w[at])) { at += 1 }
+        return .Some(.Click(trimmed(after(text, at))))
+    }
+    if n >= 2 && (w[0] == "quitte" || w[0] == "ferme" || w[0] == "quitter" || w[0] == "fermer") {
+        let ask: str = "ouvre "
+        ask.push(join_from(w, 1, n))
+        return match find(ask, apps) {
+            .Some(a) => .Some(.Quit(a.clone())),
+            .None => .None,
+        }
+    }
+    if n >= 4 && is_search_verb(w[0]) && w[1] == "sur" {
+        return search(w[2], trimmed(after(text, 3)))
+    }
+    if n > 3 && is_search_verb(w[0]) && w[n - 2] == "sur" {
+        // Le dernier « sur » du texte d'origine, comme dans la version normalisée.
+        let what = after(text, 1)
+        let low = std.text.lower(what)
+        let .Some(end) = last_of(low, " sur ") else { return .None }
+        if end > what.len() || !what.is_char_boundary(end) { return .None }
+        return search(w[n - 1], trimmed(what[0..end]))
+    }
+    match find(text, apps) {
+        .Some(a) => .Some(.Open(a.clone())),
+        .None => .None,
+    }
+}
+
+priv fn last_of(s: str, needle: str) -> Option<u64> {
+    try { .Some(std.text.rfind(s, needle)?) } catch { std.NotFound { .. } => .None }
+}
+
+priv fn hex_digit(n: u8) -> u8 {
+    let zero: u8 = '0'
+    let a: u8 = 'A'
+    if n < 10 { zero + n } else { a + (n - 10) }
+}
+
+priv fn search(site: str, what: str) -> Option<Order> {
+    let base = match site {
+        "google" | "internet" => "https://www.google.com/search?q=",
+        "youtube" => "https://www.youtube.com/results?search_query=",
+        "wikipedia" => "https://fr.wikipedia.org/w/index.php?search=",
+        _ => return .None,
+    }
+    if what.is_empty() { return .None }
+    let url: str = base.clone()
+    for i in 0..what.len() {
+        let b = what.byte(i)
+        if std.text.is_ascii_alnum(b) {
+            url.push_scalar(b.to_u32())
+        } else {
+            url.push("%")
+            url.push_scalar(hex_digit(b / 16).to_u32())
+            url.push_scalar(hex_digit(b % 16).to_u32())
+        }
+    }
+    .Some(.Search(url, what.clone()))
+}
+
+/// Les ordres de ce texte, dans l'ordre où les faire. `None` : ce n'est pas
+/// fait que d'ordres, donc c'est du texte.
+pub fn orders(text: str, apps: [App]) -> Option<Vec<Order>> {
+    // Les suites déjà jugées : sans cette mémoire, une longue phrase pleine de
+    // virgules se relit un nombre exponentiel de fois.
+    let seen: Map<u64, Option<Vec<Order>>> = Map.new()
+    chain(text, apps, true, mut seen)
+}
+
+@derive(Copy)
+priv struct Cut {
+    at: u64
+    end: u64
+}
+
+priv fn cuts_of(text: str) -> Vec<Cut> {
+    let links: [str; 7] = [", et puis ", " et puis ", ", puis ", ", et ", " puis ", " et ", ", "]
+    let cuts: Vec<Cut> = []
+    for l in links {
+        loop (from: u64 = 0) {
+            let .Some(i) = next_of(text, l, from) else { break }
+            cuts.push(Cut { at: i, end: i + l.len() })
+            continue(i + l.len())
+        }
+    }
+    // Par début croissant, et à début égal la liaison la plus longue d'abord.
+    cuts.sort_by({ (a: Cut, b: Cut) -> std.Ordering =>
+        if a.at < b.at { .Less } else if a.at > b.at { .Greater } else if a.end > b.end { .Less } else if a.end < b.end { .Greater } else { .Equal }
+    })
+    cuts
+}
+
+priv fn next_of(s: str, needle: str, from: u64) -> Option<u64> {
+    try { .Some(std.text.find_from(s, needle, from)?) } catch { std.NotFound { .. } => .None }
+}
+
+priv fn is_write_verb(text: str) -> bool {
+    let said = plain(text)
+    said == "ecris" || said == "tape" || said.starts_with("ecris ") || said.starts_with("tape ")
+}
+
+priv fn starts_gesture(o: Order) -> bool {
+    match o {
+        .Press(_) | .Click(_) => true,
+        _ => false,
+    }
+}
+
+priv fn chain(text: str, apps: [App], first: bool, mut seen: Map<u64, Option<Vec<Order>>>) -> Option<Vec<Order>> {
+    if flash.core.text.count(text) > 400 { return .None }
+    // « écris … » ne compte qu'après un autre ordre : seul, « écris-moi demain »
+    // est une phrase à écrire.
+    let writes = !first && is_write_verb(text)
+    let written: str = if writes { after(text, 1) } else { "" }
+    if !writes {
+        if one(text, apps) is .Some(o) {
+            let all: Vec<Order> = []
+            all.push(o.clone())
+            return .Some(all)
+        }
+    }
+    let cuts = cuts_of(text)
+    for c in cuts {
+        let rest_text: str = text[c.end..text.len()].clone()
+        // Toujours une fin du texte d'origine : sa longueur suffit à la nommer.
+        let id = rest_text.len()
+        if !seen.contains(id) {
+            let judged = chain(rest_text, apps, false, mut seen)
+            seen.insert(id, judged)
+        }
+        let .Some(judged) = seen.get_view(id) else { continue }
+        let .Some(rest) = judged else { continue }
+        let head: Option<Order> = if writes {
+            // Dans des mots libres, seul un clic ou une touche marque la suite.
+            let skipped = text.len() - written.len()
+            if starts_gesture(rest[0]) && skipped <= c.at {
+                let w = trimmed(text[skipped..c.at])
+                if w.is_empty() { .None } else { .Some(.Write(w)) }
+            } else {
+                .None
+            }
+        } else {
+            one(text[0..c.at], apps)
+        }
+        if head is .Some(h) {
+            let all: Vec<Order> = []
+            all.push(h.clone())
+            for r in rest { all.push(r.clone()) }
+            return .Some(all)
+        }
+    }
+    if !writes { return .None }
+    let w = flash.core.text.trim(written)
+    if w.is_empty() { return .None }
+    let all: Vec<Order> = []
+    all.push(.Write(w))
+    .Some(all)
+}
+
+/// Écart entre le nom dit et un nom lu à l'écran ; zéro pour le même nom.
+pub fn closeness(said: str, label: str) -> Option<u32> {
+    let heard = plain(said)
+    let seen = plain(label)
+    if heard.is_empty() || seen.is_empty() { return .None }
+    let a = tight_of(heard)
+    let b = tight_of(seen)
+    if a == b { return .Some(0) }
+    let words = words_of(seen).len()
+    let spoken = words_of(heard).len()
+    let extra: u64 = if words > spoken { words - spoken } else { 0 }
+    if a.len() >= 3 && extra <= 8 && " $seen ".contains(" $heard ") { return .Some(10 + extra.to_u32()) }
+    let slack: u64 = if a.len() >= 8 { 2 } else { 1 }
+    let far = distance(a, b)
+    if a.len() >= 5 && far <= slack { .Some(30 + far.to_u32()) } else { .None }
+}
+
+/// Un clic qui ne se rattrape pas : il faut avoir dit le nom exact.
+pub fn risky(label: str) -> bool {
+    // Les menus du haut contiennent aussi celui de la pomme.
+    if plain(label).contains("log out") { return true }
+    for w in words_of(plain(label)) {
+        match w {
+            "envoyer" | "envoi" | "send" | "supprimer" | "delete" | "effacer" | "remove" | "vider" | "payer" | "pay" | "acheter" | "buy" | "commander" | "publier" | "publish" | "post" | "transferer" | "virement"
+            | "confirmer" | "confirm" | "valider" | "submit" | "soumettre" | "partager" | "share" | "appeler" | "call" | "installer" | "install" | "desinstaller" | "uninstall" | "deconnecter" | "corbeille" | "trash" | "eteindre" | "redemarrer" | "restart" | "shut" => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+priv fn scalars(s: str) -> Vec<std.text.Char> {
+    let out: Vec<std.text.Char> = []
+    for c in s.chars() { out.push(std.text.Char(c)) }
+    out
+}
+
+/// Le même nom, à une lettre près : « Marc » s'entend aussi « Mark ».
+pub fn same_name(a: str, b: str) -> bool {
+    a == b || (a.len() > 3 && b.len() > 3 && distance(a, b) <= 1)
+}
+
+/// Lettres à changer pour passer d'un mot à l'autre.
+priv fn distance(a: str, b: str) -> u64 {
+    let to = scalars(b)
+    let row: Vec<u64> = []
+    for j in 0..=to.len() { row.push(j) }
+    let i: u64 = 0
+    for x in a.chars() {
+        let corner = row[0]
+        row[0] = i + 1
+        for j in 0..to.len() {
+            let swap: u64 = corner + (if x == to[j] { 0u64 } else { 1u64 })
+            corner = row[j + 1]
+            row[j + 1] = std.num.min(std.num.min(swap, row[j] + 1), corner + 1)
+        }
+        i += 1
+    }
+    row[to.len()]
+}

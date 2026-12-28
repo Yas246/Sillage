@@ -1,0 +1,258 @@
+/// Collecte de données (opt-in) pour affiner les modèles (Whisper, Nemotron)
+/// sur l'accent et le vocabulaire des utilisateurs.
+///
+/// Chaque dictée réussie est conservée en paire, reliée par le même nom :
+/// - `audio/<id>.wav` : 16 kHz, mono, PCM 16 bits, exactement ce que le
+///   moteur a entendu (après rééchantillonnage du micro) ;
+/// - `transcriptions/<id>.txt` : le texte produit par le modèle, BRUT (il
+///   sera corrigé avant l'entraînement) ;
+/// - `manifest.jsonl` : une ligne par paire, au format manifeste NeMo
+///   (`audio_filepath`, `duration`, `text`) + métadonnées.
+///
+/// Seules les dictées sont collectées (micro de la personne, qui a donné son
+/// accord), jamais les sessions (son du PC, d'autres voix). Rien ne quitte
+/// le PC : l'utilisateur exporte un zip et le transmet lui-même.
+///
+/// L'app Rust sérialisait écritures, export et effacement avec un verrou
+/// global : ici c'est à l'appelant de ne pas les lancer en même temps.
+namespace flash.core.collect
+
+pub const RATE: u32 = 16_000
+/// En dessous, la dictée ne sert pas (clic accidentel, « euh »).
+priv const MIN_SECONDS: f64 = 0.5
+pub const MANIFEST: str = "manifest.jsonl"
+priv const AUDIO_DIR: str = "audio"
+priv const TEXT_DIR: str = "transcriptions"
+
+/// Une dictée à conserver. Champs possédés : des vues dans la structure font
+/// échouer le compilateur 0.0.24 (`invalid_bir`).
+pub struct Sample {
+    /// Audio 16 kHz mono, valeurs -1..1.
+    pub audio: Vec<f32>
+    pub text: str
+    pub model: str
+    pub language: str
+    pub contributor: str
+}
+
+/// WAV PCM 16 bits mono (portage de `audio::pcm16_wav`).
+pub fn pcm16_wav(samples: [f32], rate: u32) -> Vec<u8> {
+    let byte_len: u32 = (samples.len() * 2).to_u32()
+    let wav = std.bytes.Bytes.with_capacity(44 + byte_len.to_u64())
+    wav.push_str("RIFF")
+    wav.push_u32_le(36 + byte_len)
+    wav.push_str("WAVEfmt ")
+    wav.push_u32_le(16)
+    wav.push_u16_le(1) // PCM
+    wav.push_u16_le(1) // mono
+    wav.push_u32_le(rate)
+    wav.push_u32_le(rate * 2) // octets par seconde
+    wav.push_u16_le(2) // alignement
+    wav.push_u16_le(16) // bits par échantillon
+    wav.push_str("data")
+    wav.push_u32_le(byte_len)
+    for i in 0..samples.len() {
+        let pcm = (std.num.clamp(samples[i], -1.0, 1.0) * 32767.0).to_i16()
+        wav.push_u16_le(pcm.to_u16())
+    }
+    std.bytes.Bytes.into_vec(move wav)
+}
+
+priv fn random_hex(bytes: u64) -> str needs { std.sys.Random, std.sys.Clock } {
+    let digits: str = "0123456789abcdef"
+    // Des identifiants, pas de la cryptographie : sans hasard système,
+    // l'horloge suffit.
+    let raw: Vec<u8> = try { std.sys.Random.bytes(bytes)? } catch {
+        std.os.Errno { .. } => {
+            let fallback: Vec<u8> = []
+            let ns = std.sys.Clock.now()
+            for i in 0..bytes { fallback.push(((ns >> ((i % 8) * 8)) & 0xFF).to_u8()) }
+            fallback
+        }
+    }
+    let out: str = ""
+    for b in raw {
+        out.push_scalar(digits.byte((b / 16).to_u64()).to_u32())
+        out.push_scalar(digits.byte((b % 16).to_u64()).to_u32())
+    }
+    out
+}
+
+/// Identifiant anonyme d'un contributeur (12 caractères hexadécimaux).
+pub fn new_contributor_id() -> str needs { std.sys.Random, std.sys.Clock } {
+    random_hex(6)
+}
+
+/// « 2026-12-21_10-15-32 » → « 2026-12-21T10:15:32 » (heure locale).
+priv fn iso_local(stamp: str) -> str {
+    let at = try { std.text.find(stamp, "_")? } catch { std.NotFound { .. } => stamp.len() }
+    if at >= stamp.len() { return stamp.clone() }
+    let rest: str = stamp[at + 1..stamp.len()].clone()
+    let time: str = rest.replace("-", ":")
+    let date: str = stamp[0..at].clone()
+    "${date}T$time"
+}
+
+priv fn put_field(mut out: std.bytes.Bytes, key: str, value: str) {
+    if out.len() > 1 { out.push_str(",") }
+    std.json.push_str(mut out, key)
+    out.push_str(":")
+    std.json.push_str(mut out, value)
+}
+
+priv fn append(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd: std.os.Fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, text)?
+}
+
+/// Enregistre une paire audio/texte et sa ligne de manifeste ; retourne son
+/// identifiant (None : dictée vide ou trop courte, ignorée).
+pub fn save(dir: str, s: Sample) -> Option<str> needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+    let text = flash.core.text.trim(s.text)
+    let duration: f64 = s.audio.len().to_f64() / RATE.to_f64()
+    if text.is_empty() || duration < MIN_SECONDS { return .None }
+    let stamp = flash.core.session.local_stamp()
+    let id = "${stamp}_${random_hex(3)}"
+    std.sys.Fs.make_dir_all(std.path.join(dir, AUDIO_DIR))?
+    std.sys.Fs.make_dir_all(std.path.join(dir, TEXT_DIR))?
+    let audio_rel = "$AUDIO_DIR/$id.wav"
+    let text_rel = "$TEXT_DIR/$id.txt"
+    std.sys.Fs.write(std.path.join(dir, audio_rel), pcm16_wav(s.audio, RATE))?
+    std.sys.write_text(std.path.join(dir, text_rel), text)?
+    // Le manifeste en DERNIER : une ligne n'y apparaît que si ses deux
+    // fichiers sont écrits.
+    let line = std.bytes.Bytes.new()
+    line.push_str("{")
+    put_field(mut line, "audio_filepath", audio_rel)
+    let number: str = ""
+    std.text.push_f64_shortest(mut number, (duration * 1000.0).round() / 1000.0)
+    line.push_str(",\"duration\":")
+    line.push_str(number)
+    put_field(mut line, "text", text)
+    put_field(mut line, "id", id)
+    put_field(mut line, "text_filepath", text_rel)
+    put_field(mut line, "contributor", s.contributor)
+    put_field(mut line, "model", s.model)
+    put_field(mut line, "language", s.language)
+    put_field(mut line, "source", "dictation")
+    put_field(mut line, "created_at", iso_local(stamp))
+    line.push_str("}\n")
+    append(std.path.join(dir, MANIFEST), std.text.from_utf8_lossy(line.view_of()))?
+    .Some(id)
+}
+
+priv fn manifest_of(dir: str) -> str needs { std.sys.Fs } {
+    std.sys.Fs.read_text(std.path.join(dir, MANIFEST)) ?? ""
+}
+
+priv fn size_of(path: str) -> u64 needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0 }
+}
+
+/// Les noms d'un sous-dossier, triés ; aucun si le dossier manque.
+priv fn names_in(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(path)? } catch { std.sys.IoError { .. } => return [] }
+    let names: Vec<str> = []
+    for e in entries { names.push(e.name.clone()) }
+    names.sort()
+    names
+}
+
+/// La durée d'une ligne de manifeste, si la ligne est du JSON.
+priv fn line_seconds(line: str) -> Option<f64> {
+    let doc = try { std.json.Doc.parse(line)? } catch { std.json.Bad { .. } => return .None }
+    let root = doc.root()
+    let .Some(v) = root.get("duration") else { return .Some(0.0) }
+    .Some(v.as_f64() ?? 0.0)
+}
+
+/// Nombre de paires, durée totale et place occupée.
+pub fn stats(dir: str) -> flash.core.CollectStats needs { std.sys.Fs } {
+    let count: u64 = 0
+    let seconds: f64 = 0.0
+    for line in manifest_of(dir).lines() {
+        if line_seconds(line) is .Some(s) {
+            count += 1
+            seconds += s
+        }
+    }
+    let bytes: u64 = size_of(std.path.join(dir, MANIFEST))
+    for sub in ["audio", "transcriptions"] {
+        let folder = std.path.join(dir, sub)
+        for name in names_in(folder) { bytes += size_of(std.path.join(folder, name)) }
+    }
+    flash.core.CollectStats { count, seconds, bytes }
+}
+
+/// Pourquoi l'export n'a pas abouti, en une phrase pour l'interface.
+@derive(Eq, Show)
+pub struct ExportError {
+    pub message: str
+}
+
+priv fn read_member(dir: str, rel: str) -> Vec<u8> needs { std.sys.Fs } fails { ExportError } {
+    try { std.sys.Fs.read(std.path.join(dir, rel))? } catch {
+        std.sys.IoError { kind, .. } => { fail ExportError { message: "$rel: ${kind.message()}" } }
+    }
+}
+
+priv fn write_zip(mut z: Zip, dir: str) needs { std.sys.Fs } fails { ExportError, std.sys.IoError } {
+    for sub in ["audio", "transcriptions"] {
+        let deflated = sub != AUDIO_DIR
+        for name in names_in(std.path.join(dir, sub)) {
+            let rel = "$sub/$name"
+            let data = read_member(dir, rel)?
+            add(mut z, rel, data.view_of(), deflated)?
+        }
+    }
+    let manifest = read_member(dir, MANIFEST)?
+    add(mut z, MANIFEST, manifest.view_of(), true)?
+}
+
+priv fn export_to(dir: str, dest: str) needs { std.sys.Fs } fails { ExportError, std.sys.IoError } {
+    let fd: std.os.Fd = std.sys.Fs.open(dest, std.sys.OpenHow.Truncate)?
+    let z = Zip { fd, members: [], written: 0 }
+    try {
+        write_zip(mut z, dir)?
+    } catch {
+        ExportError { message } => {
+            let Zip { fd: held, .. } = move z
+            std.sys.Fs.close_quiet(move held)
+            fail ExportError { message }
+        }
+        std.sys.IoError { kind, path } => {
+            let Zip { fd: held, .. } = move z
+            std.sys.Fs.close_quiet(move held)
+            fail std.sys.IoError { kind, path }
+        }
+    }
+    finish(move z)?
+}
+
+/// Zip de toute la collecte (`audio/`, `transcriptions/`, `manifest.jsonl`)
+/// vers `dest` ; retourne le nombre de paires exportées. Les WAV sont
+/// stockés tels quels (l'audio se compresse mal), le texte est compressé.
+pub fn export_zip(dir: str, dest: str) -> u64 needs { std.sys.Fs } fails { ExportError } {
+    let count = stats(dir).count
+    if count == 0 { fail ExportError { message: "Aucune donnée à exporter." } }
+    try {
+        export_to(dir, dest)?
+    } catch {
+        ExportError { message } => { fail ExportError { message } }
+        std.sys.IoError { kind, .. } => { fail ExportError { message: "$dest: ${kind.message()}" } }
+    }
+    count
+}
+
+priv fn drop_tree(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(path)? { std.sys.Fs.remove_tree(path)? }
+}
+
+/// Supprime toutes les données collectées (l'identifiant est conservé).
+pub fn clear(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    drop_tree(std.path.join(dir, AUDIO_DIR))?
+    drop_tree(std.path.join(dir, TEXT_DIR))?
+    let manifest = std.path.join(dir, MANIFEST)
+    if std.sys.Fs.exists(manifest)? { std.sys.Fs.remove(manifest)? }
+}

@@ -1,0 +1,306 @@
+---
+// Trois phrases, et ce que chacune fait. Le trait part du dernier mot et va
+// entourer ce que l'app touche. Même unité de dessin `--u` que l'affiche.
+import { ringAround } from "../loops";
+
+const hand = { turns: 1.1, grow: -0.07 };
+/** Le trait arrive par le haut. */
+const down = { ...hand, from: 0.5 };
+const EXAMPLES = [
+  {
+    say: ["Crée une note :", "appeler le plombier demain"],
+    app: "Notes",
+    wide: `M782 193C850 188 838 262 900 268C940 272 960 236 1140 236${ringAround([1140, 186], [212, 50], hand)}`,
+    tall: `M364 87C396 84 390 140 340 156C300 169 240 174 180 174${ringAround([180, 206], [152, 32], down)}`,
+  },
+  {
+    say: ["Passe l'écran", "en mode sombre"],
+    app: "Réglages",
+    wide: `M494 193C560 188 556 300 640 316C740 334 810 268 1002 268${ringAround([1002, 176], [130, 92], hand)}`,
+    tall: `M228 87C290 80 346 84 346 118C352 152 320 160 270 160${ringAround([270, 222], [84, 62], down)}`,
+  },
+  {
+    say: ["Cherche la météo", "à Cotonou dans Chrome"],
+    app: "Chrome",
+    wide: `M716 190C782 182 758 290 834 290C904 290 900 168 1000 168${ringAround([1000, 128], [140, 40], hand)}`,
+    tall: `M334 86C394 78 390 140 330 150C260 160 200 169 130 169${ringAround([130, 198], [100, 29], down)}`,
+  },
+];
+---
+
+<section class="exemples">
+  <div class="pan">
+    <h2>Dis-le au lieu de chercher où cliquer.</h2>
+    <p class="grandes">
+      Appuie sur un raccourci, parle, puis tais-toi. ZeDriver s'y met, et chaque geste s'affiche à l'écran.
+    </p>
+  </div>
+
+  <ul>
+    {
+      EXAMPLES.map(({ say, app, wide, tall }) => (
+        <li>
+          <p class="dit">
+            {say[0]}
+            <br />
+            {say[1]}
+          </p>
+          <div class:list={["fen", `fen--${app.slice(0, 3).toLowerCase()}`]} aria-hidden="true">
+            <p class="fen__barre">{app}</p>
+            {app === "Notes" && <p class="note">Appeler le plombier demain</p>}
+            {app === "Chrome" && (
+              <>
+                <p class="adresse">météo Cotonou</p>
+                <i />
+                <i />
+                <i />
+              </>
+            )}
+            {app === "Réglages" && (
+              <p class="modes">
+                <span>Clair</span>
+                <span>Sombre</span>
+              </p>
+            )}
+          </div>
+          <svg class="grand" viewBox="0 0 1440 360" aria-hidden="true">
+            <path class="trait trait--suit" pathLength="1" stroke-width="7" d={wide} />
+          </svg>
+          <svg class="petit" viewBox="0 0 390 300" aria-hidden="true">
+            <path class="trait trait--suit" pathLength="1" stroke-width="3.6" d={tall} />
+          </svg>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<style>
+  .exemples {
+    container-type: inline-size;
+    overflow: clip;
+    padding-bottom: clamp(3rem, 6vw, 7rem);
+    background: var(--ciel);
+  }
+
+  .pan {
+    padding-bottom: clamp(2.5rem, 4vw, 5rem);
+  }
+
+  ul {
+    --u: calc(100cqw / 390);
+  }
+
+  li {
+    position: relative;
+    height: calc(330 * var(--u));
+  }
+
+  .dit {
+    position: absolute;
+    top: 0;
+    left: calc(20 * var(--u));
+    font-size: calc(25 * var(--u));
+    line-height: calc(48 * var(--u));
+    white-space: nowrap;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .grand {
+    display: none;
+  }
+
+  .fen {
+    position: absolute;
+    top: calc(142 * var(--u));
+    left: calc(14 * var(--u));
+    width: calc(362 * var(--u));
+    height: calc(140 * var(--u));
+    border-radius: calc(14 * var(--u));
+    background: var(--blanc);
+    font-size: calc(20 * var(--u));
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .fen__barre {
+    position: absolute;
+    top: calc(9 * var(--u));
+    left: calc(16 * var(--u));
+    font-size: calc(13 * var(--u));
+    font-weight: 700;
+  }
+
+  .note {
+    position: absolute;
+    top: calc(52 * var(--u));
+    left: calc(39 * var(--u));
+    white-space: nowrap;
+  }
+
+  .fen--rég {
+    height: calc(158 * var(--u));
+  }
+
+  .modes {
+    position: absolute;
+    top: calc(42 * var(--u));
+    left: calc(28 * var(--u));
+    display: flex;
+    gap: calc(54 * var(--u));
+  }
+
+  .modes span {
+    display: grid;
+    place-items: end center;
+    width: calc(116 * var(--u));
+    height: calc(76 * var(--u));
+    padding-bottom: 0.4em;
+    border: calc(2.5 * var(--u)) solid var(--encre);
+    border-radius: calc(12 * var(--u));
+    font-size: 0.85em;
+  }
+
+  .modes span:last-child {
+    background: var(--encre);
+    color: var(--blanc);
+  }
+
+  .adresse {
+    position: absolute;
+    top: calc(39 * var(--u));
+    left: calc(16 * var(--u));
+    width: calc(326 * var(--u));
+    padding: 0.3em 1.4em;
+    border-radius: 99em;
+    background: var(--brume);
+  }
+
+  .fen i {
+    position: absolute;
+    left: calc(36 * var(--u));
+    width: calc(250 * var(--u));
+    height: calc(9 * var(--u));
+    border-radius: 99em;
+    background: var(--brume);
+  }
+
+  .fen i:nth-of-type(1) {
+    top: calc(90 * var(--u));
+  }
+
+  .fen i:nth-of-type(2) {
+    top: calc(106 * var(--u));
+    width: calc(290 * var(--u));
+  }
+
+  .fen i:nth-of-type(3) {
+    top: calc(122 * var(--u));
+    width: calc(180 * var(--u));
+  }
+
+  @media (min-width: 1000px) {
+    ul {
+      --u: calc(100cqw / 1440);
+    }
+
+    li {
+      height: calc(390 * var(--u));
+    }
+
+    .dit {
+      top: calc(30 * var(--u));
+      left: calc(64 * var(--u));
+      font-size: calc(52 * var(--u));
+      line-height: calc(96 * var(--u));
+    }
+
+    .grand {
+      display: block;
+    }
+
+    .petit {
+      display: none;
+    }
+
+    .fen {
+      top: calc(40 * var(--u));
+      left: calc(870 * var(--u));
+      width: calc(506 * var(--u));
+      height: calc(280 * var(--u));
+      border-radius: calc(20 * var(--u));
+      font-size: calc(28 * var(--u));
+    }
+
+    .fen__barre {
+      top: calc(18 * var(--u));
+      left: calc(26 * var(--u));
+      font-size: calc(18 * var(--u));
+    }
+
+    .note {
+      top: calc(129 * var(--u));
+      left: calc(92 * var(--u));
+    }
+
+    .fen--rég {
+      top: calc(20 * var(--u));
+      left: calc(600 * var(--u));
+      width: calc(560 * var(--u));
+      height: calc(300 * var(--u));
+    }
+
+    .modes {
+      top: calc(96 * var(--u));
+      left: calc(70 * var(--u));
+      gap: calc(74 * var(--u));
+    }
+
+    .modes span {
+      width: calc(172 * var(--u));
+      height: calc(120 * var(--u));
+      border-width: calc(4 * var(--u));
+      border-radius: calc(16 * var(--u));
+    }
+
+    .fen--chr {
+      top: calc(20 * var(--u));
+      left: calc(830 * var(--u));
+      width: calc(700 * var(--u));
+      height: calc(330 * var(--u));
+    }
+
+    .adresse {
+      top: calc(80 * var(--u));
+      left: calc(26 * var(--u));
+      width: calc(640 * var(--u));
+      padding-left: calc(50 * var(--u));
+    }
+
+    .fen i {
+      left: calc(76 * var(--u));
+      width: calc(420 * var(--u));
+      height: calc(18 * var(--u));
+    }
+
+    .fen i:nth-of-type(1) {
+      top: calc(180 * var(--u));
+    }
+
+    .fen i:nth-of-type(2) {
+      top: calc(222 * var(--u));
+      width: calc(480 * var(--u));
+    }
+
+    .fen i:nth-of-type(3) {
+      top: calc(264 * var(--u));
+      width: calc(300 * var(--u));
+    }
+  }
+</style>

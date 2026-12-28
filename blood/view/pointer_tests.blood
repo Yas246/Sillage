@@ -1,0 +1,32 @@
+namespace flash.view.pointer.tests
+
+priv fn draw(m: flash.view.pointer.Mark, mut v: ui.View<flash.view.Msg>) {
+    flash.view.pointer.note(mut v, m)
+}
+
+test "a_long_answer_stays_in_its_note" {
+    let (width, height) = flash.view.pointer.NOTE
+    let said = "Léa propose une randonnée en juin et demande si tu viens. ".repeat(12u64)
+    for look in flash.view.theme.ALL {
+        let m = flash.view.pointer.Mark.new()
+        m.look = look
+        m.said = said.clone()
+        let sc = ui.Scene.open<flash.view.Msg>(512u64, width, height)
+        sc.prefer(.Instant)
+        let sh = ui.FakeShell {}
+        let _ = sc.step_with(m, mut sh, ui.OutlineText {}, draw)
+        let .Some(r) = sc.rect_of(ui.Id.root().child("page").child("note")) else {
+            assert false
+            return
+        }
+        // la note dépasse de sa fenêtre
+        assert r.y + r.h <= height - 14.0
+    }
+}
+
+test "the_pointer_ends_on_its_target" {
+    let from = (10.0f64, 20.0f64)
+    let to = (300.0f64, 140.0f64)
+    assert flash.view.pointer.glide(from, to, 0u32) == from
+    assert flash.view.pointer.glide(from, to, flash.view.pointer.STEPS) == to
+}

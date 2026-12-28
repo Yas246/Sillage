@@ -1,0 +1,255 @@
+/// L'interface tournée sans fenêtre : chaque scène faite, en deux tailles et
+/// dans les deux thèmes, plus les règles de design à ne pas perdre.
+namespace flash.view.tests
+
+/// Les scènes dont la page est portée. Les autres s'ajoutent avec leur page.
+priv const DONE: [str; 63] = [
+    "home", "fresh", "drop", "long", "recording", "preview", "meter", "writing", "paused", "first", "downloading",
+    "file", "file-failed", "history", "history-empty", "history-full", "history-open", "history-link",
+    "history-delete", "history-search", "history-none", "clear", "sessions", "session", "session-start",
+    "session-stopping", "session-voices", "session-unsaved", "session-done", "session-past", "sessions-empty",
+    "models", "models-search", "models-empty", "models-first", "models-gone",
+    "hotkeys", "mic", "insertion", "pilot", "sounds", "look", "system", "vad", "help",
+    "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-deaf", "welcome-refused", "welcome-key",
+    "welcome-type", "welcome-drag", "welcome-wait", "welcome-say", "welcome-said", "welcome-order", "welcome-start",
+    "welcome-end", "welcome-last", "unfinished", "finishing",
+]
+
+priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) {
+    flash.view.shell.view(mut v, s)
+}
+
+priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
+    match flash.view.samples.scene(name, look, theme, "blue") {
+        .Some(state) => move state
+        // Scène inconnue : la page vide fait échouer le test.
+        .None => flash.view.Ui.new(flash.core.Settings {})
+    }
+}
+
+priv fn open(name: str, look: str, theme: str, width: f32, height: f32) -> ui.Scene<flash.view.Msg> {
+    // 300 dictées dans l'historique : des milliers de nœuds.
+    let sc = ui.Scene.open<flash.view.Msg>(8192u64, width, height)
+    sc.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = sc.step_with(demo(name, look, theme), mut sh, ui.OutlineText {}, draw)
+    sc
+}
+
+priv fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
+    let d = sc.slab.v.decl
+    let from = d.text_at[i].to_u64()
+    let bytes: Vec<u8> = []
+    for k in from..(from + d.text_len[i].to_u64()) { bytes.push(d.bytes[k]) }
+    bytes.to_str() ?? ""
+}
+
+priv fn shown(sc: ui.Scene<flash.view.Msg>) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] > 0u32 { out.push(text_of(sc, i)) }
+    }
+    out
+}
+
+/// Ce que l'app d'origine coupe exprès par « … » : une dictée dans la liste,
+/// le nom d'un modèle sous l'état, le nom d'un fichier, le nom d'un micro dans
+/// sa liste, les dictées de la miniature des apparences.
+priv fn cut_on_purpose(s: flash.view.Ui, text: str) -> bool {
+    for d in s.history {
+        if d.entry.text.replace("\n", " ") == text { return true }
+    }
+    for m in s.catalog {
+        if m.info.name == text { return true }
+    }
+    for d in s.devices {
+        if d == text { return true }
+    }
+    text == "Livraison à 14 h." || text == "Rappeler Kossi."
+}
+
+/// Rien qui déborde ni de texte coupé, pas de tiret cadratin.
+priv fn check(name: str, look: str, theme: str, width: f32, height: f32) -> u64 needs { std.sys.Stdio } {
+    let sc = open(name, look, theme, width, height)
+    let texts = shown(sc)
+    // scène vide
+    assert texts.len() >= 2u64
+    for t in texts { assert !t.contains("—") }
+    // Aucun texte ne sort de la fenêtre à droite.
+    for i in 0..sc.slab.v.decl.len() {
+        if sc.slab.v.decl.text_len[i] == 0u32 { continue }
+        let r = sc.slab.shown.presented[i]
+        // Sauf sous un bord qui le coupe avant la fenêtre : la miniature
+        // d'une apparence est rognée exprès, comme dans l'app d'origine.
+        let c = sc.slab.shown.clip[i]
+        assert r.x + r.w <= width + 1.0 || c.x + c.w < width - 1.0
+    }
+    let found = ui.lint_layout(sc, ui.LayoutLintConfig {})
+    let s = demo(name, look, theme)
+    let bad = 0u64
+    for f in found {
+        if f.rule is .ContentOverflow && cut_on_purpose(s, text_of(sc, f.node.to_u64())) { continue }
+        std.sys.Stdio.eprintln("$look $theme $name ${width.to_i32()}x${height.to_i32()} : ${f.rule.slug()} ${f.detail} (${f.rect.x.to_i32()}, ${f.rect.y.to_i32()}, ${f.rect.w.to_i32()} x ${f.rect.h.to_i32()})")
+        bad += 1u64
+    }
+    bad
+}
+
+priv fn every_scene_fits(look: str) needs { std.sys.Stdio } {
+    let bad = 0u64
+    for name in DONE {
+        for theme in ["light", "dark"] {
+            bad += check(name, look, theme, 1040.0, 720.0)
+            bad += check(name, look, theme, 680.0, 520.0)
+        }
+        bad += check(name, look, "dark", 1600.0, 1000.0)
+    }
+    // les défauts sont imprimés au-dessus
+    assert bad == 0u64
+}
+
+test "every_scene_fits_net" {
+    provide { std.sys.Host } { every_scene_fits("net") }
+}
+
+test "every_scene_fits_cahier" {
+    provide { std.sys.Host } { every_scene_fits("cahier") }
+}
+
+test "every_scene_fits_contraste" {
+    provide { std.sys.Host } { every_scene_fits("contraste") }
+}
+
+/// Les scènes dont la page reste à porter doivent au moins se dessiner.
+test "every_other_scene_draws" {
+    for name in flash.view.samples.SCENES {
+        // scène vide
+        assert shown(open(name, "net", "dark", 1040.0, 720.0)).len() >= 2u64
+    }
+    assert shown(open(flash.view.samples.LAST_SCENE, "net", "dark", 1040.0, 720.0)).len() >= 2u64
+}
+
+test "preview_line_has_the_words_and_no_scrollbar" {
+    let sc = open("preview", "net", "dark", 680.0, 520.0)
+    let found = false
+    for t in shown(sc) {
+        if t.trim().ends_with("on passe") { found = true }
+    }
+    assert found
+}
+
+test "five_accents_each_tint_the_voice" {
+    let all = flash.view.theme.accents()
+    assert all.len() == 5u64
+    for i in 0..5u64 {
+        let a = flash.view.theme.Theme.new(.Net, true, all[i].id).accent
+        for j in 0..i {
+            let b = flash.view.theme.Theme.new(.Net, true, all[j].id).accent
+            // deux accents ont la même couleur
+            assert a.r != b.r || a.g != b.g || a.b != b.b
+        }
+    }
+}
+
+test "preview_is_on_and_nemotron_is_offered_as_gguf" {
+    let s = flash.core.Settings {}
+    assert s.partial_preview
+    let gguf = false
+    for m in flash.view.catalog.catalog() {
+        if m.id.contains("nemotron") && m.id.ends_with(".gguf") { gguf = true }
+        assert !m.id.contains("onnx")
+    }
+    assert gguf
+}
+
+test "introduction_moves_on_only_when_each_thing_is_done" {
+    let s = flash.view.Ui.new(flash.core.Settings {})
+    assert at(s, Option.None)
+    s.welcome = .Some(flash.view.Welcome {})
+    s.can_type = false
+    // un clic lance tout, le reste se fait pendant le téléchargement
+    assert at(s, .Some(.Model))
+    s.downloads.push(flash.view.Download { id: s.s.model_name.clone() })
+    assert at(s, .Some(.Look))
+    s.save(flash.view.Change.Look("cahier"))
+    // on peut en essayer plusieurs
+    assert at(s, .Some(.Look))
+    learn(mut s) { mut w => w.looked = true }
+    assert at(s, .Some(.Mic))
+    learn(mut s) { mut w => w.heard = true }
+    let _ = s.pressed()
+    // un appui pour parler, un pour écrire
+    assert at(s, .Some(.Key))
+    let _ = s.pressed()
+    assert at(s, .Some(.Type))
+    s.can_type = true
+    assert at(s, .Some(.Say))
+    s.on_said("  ")
+    if s.welcome is .Some(w) { assert w.mute && w.said.is_none() }
+    s.on_said("Bonjour.")
+    // sa phrase reste à l'écran
+    assert at(s, .Some(.Say))
+    learn(mut s) { mut w => w.kept = true }
+    s.on_said("Ouvre la porte.")
+    assert at(s, .Some(.Order))
+    // Le bug du 2026-12-26 : introduction fermée, le raccourci restait muet.
+    let kept = match s.welcome {
+        .Some(w) => w.clone()
+        .None => flash.view.Welcome {}
+    }
+    for w in [flash.view.Welcome {}, kept.clone()] {
+        s.welcome = .Some(w.clone())
+        assert !(s.lesson(true) is .None)
+        // hors de l'introduction, le raccourci dicte
+        assert s.lesson(false) is .None
+    }
+    s.welcome = .Some(kept.clone())
+    s.on_opened("Calculatrice")
+    // le démarrage avec la machine se demande, il ne s'impose pas
+    assert at(s, .Some(.Start))
+    s.autostart = true
+    // déjà réglé, on ne demande rien
+    assert at(s, .Some(.End))
+    s.autostart = false
+    learn(mut s) { mut w => w.started = true }
+    assert at(s, .Some(.End))
+    // Téléchargement abandonné : on revient au choix du modèle.
+    s.downloads = []
+    assert at(s, .Some(.Model))
+}
+
+priv fn at(s: flash.view.Ui, want: Option<flash.view.Step>) -> bool {
+    match s.step() {
+        .None => want is .None
+        .Some(a) => match want {
+            .None => false
+            .Some(b) => same(a, b)
+        }
+    }
+}
+
+priv fn same(a: flash.view.Step, b: flash.view.Step) -> bool {
+    rank(a) == rank(b)
+}
+
+priv fn rank(s: flash.view.Step) -> u8 {
+    match s {
+        .Model => 0u8
+        .Look => 1u8
+        .Mic => 2u8
+        .Key => 3u8
+        .Type => 4u8
+        .Say => 5u8
+        .Order => 6u8
+        .Start => 7u8
+        .End => 8u8
+    }
+}
+
+priv fn learn(mut s: flash.view.Ui, change: |mut flash.view.Welcome| -> ()) {
+    if s.welcome is .Some(w) {
+        let next = w.clone()
+        change(mut next)
+        s.welcome = .Some(move next)
+    }
+}

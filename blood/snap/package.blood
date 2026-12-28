@@ -1,0 +1,11 @@
+/// Capture hors écran d'une scène de l'interface, en PNG. Aucune fenêtre.
+Package {
+    name: "flash.snap"
+    entry: "flash.snap.main"
+    deps: [
+        Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "flash.view", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}

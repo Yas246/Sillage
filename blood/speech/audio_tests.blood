@@ -1,0 +1,148 @@
+namespace flash.speech.audio
+
+priv fn found(candidates: [str]) -> str needs { std.sys.Fs } {
+    for c in candidates {
+        if (std.sys.Fs.exists(c) ?? false) { return c.clone() }
+    }
+    candidates[0].clone()
+}
+
+priv fn test_wav() -> str needs { std.sys.Fs } {
+    found(["../test-assets/test_dictation.wav", "test-assets/test_dictation.wav", "../../test-assets/test_dictation.wav", "/Users/macuser/Works/personal/Sillage/test-assets/test_dictation.wav"])
+}
+
+priv fn fixture(name: str) -> str needs { std.sys.Fs } {
+    found(["speech/testdata/$name", "testdata/$name"])
+}
+
+priv fn peak_of(samples: [f32]) -> f32 {
+    let max: f32 = 0.0
+    for s in samples { if s > max { max = s } else if 0.0f32 - s > max { max = 0.0f32 - s } }
+    max
+}
+
+test "downsample_48k_to_16k_keeps_length_ratio" {
+    let input: Vec<f32> = []
+    for i in 0..4800u64 { input.push(i.to_f32()) }
+    let out = downsample_linear(move input, 48000, 16000)
+    assert out.len() == 1600
+}
+
+test "downsample_preserves_amplitude_range" {
+    let input: Vec<f32> = []
+    for i in 0..48000u64 { input.push(std.f32.sin(i.to_f32() / 100.0f32)) }
+    let out = downsample_linear(move input, 48000, 16000)
+    let max: f32 = -1000.0
+    for s in out { if s > max { max = s } }
+    assert max <= 1.0f32 && max > 0.9f32
+}
+
+test "downsample_same_rate_is_noop" {
+    let input = Vec.filled<f32>(1000, 0.5f32)
+    let out = downsample_linear(move input, 16000, 16000)
+    assert out.len() == 1000
+}
+
+// Le WAV de test lu à la main (PCM 16 bits, /32768) doit sortir à l'identique.
+test "un wav 16 kHz mono sort échantillon pour échantillon" {
+    provide { std.sys.Host, flash.speech.Speech } {
+        let path = test_wav()
+        let bytes = std.sys.Fs.read(path)?
+        let at: u64 = 12
+        let start: u64 = 0
+        let size: u64 = 0
+        while at + 8 <= bytes.len() {
+            let n = bytes[at + 4].to_u64() + bytes[at + 5].to_u64() * 256 + bytes[at + 6].to_u64() * 65536 + bytes[at + 7].to_u64() * 16777216
+            if bytes[at] == 100u8 && bytes[at + 1] == 97u8 && bytes[at + 2] == 116u8 && bytes[at + 3] == 97u8 {
+                start = at + 8
+                size = std.num.min(n, bytes.len() - start)
+                break
+            }
+            at = at + 8 + n + (n % 2)
+        }
+        let samples = decode_file_to_16k(path)?
+        assert samples.len() == size / 2
+        for i in 0..samples.len() {
+            let raw = bytes[start + 2 * i].to_i64() + bytes[start + 2 * i + 1].to_i64() * 256
+            let signed = if raw >= 32768 { raw - 65536 } else { raw }
+            assert samples[i] == signed.to_f32() / 32768.0f32
+        }
+    }
+}
+
+priv fn check_format(label: str, path: str, expected: u64) needs { flash.speech.Speech, std.sys.Stdio } fails { AudioError } {
+    let samples = match try decode_file_to_16k(path) {
+        .Ok(s) => s.clone(),
+        .Err(e) => {
+            std.sys.Stdio.eprintln("$label : ${e.message}")
+            fail e.clone()
+        }
+    }
+    std.sys.Stdio.eprintln("$label: ${samples.len()} échantillons (wav : $expected), crête ${peak_of(samples)}")
+    // Les codecs avec pertes ajoutent un amorçage : un dixième de seconde près.
+    assert samples.len() + 1600 >= expected
+    assert samples.len() <= expected + 3200
+    assert peak_of(samples) > 0.1f32 && peak_of(samples) <= 1.2f32
+}
+
+test "les formats lus : aiff, caf, m4a (aac et alac), flac, aac, stéréo 44,1 kHz, mp3, ogg, mp4 vidéo" {
+    provide { std.sys.Host, flash.speech.Speech } {
+        let wav = test_wav()
+        let expected = decode_file_to_16k(wav)?.len()
+        let dir = std.r#test.TempDir.with_prefix("flash-audio")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let jobs: [(str, str, str, str)] = [
+            ("aiff", "a.aiff", "AIFF", "BEI16"),
+            ("caf", "a.caf", "caff", "LEI16"),
+            ("m4a aac", "a.m4a", "m4af", "aac "),
+            ("m4a alac", "b.m4a", "m4af", "alac"),
+            ("flac", "a.flac", "flac", "flac"),
+            ("aac adts", "a.aac", "adts", "aac "),
+            ("wav 44,1 kHz", "s.wav", "WAVE", "LEI16@44100"),
+        ]
+        // `afconvert` n'existe que sur Mac.
+        for job in jobs {
+            if std.os.windows() { break }
+            let out = dir.join(job.1)?
+            let cmd = std.sys.command("/usr/bin/afconvert")
+            std.sys.arg(mut cmd, "-f")
+            std.sys.arg(mut cmd, job.2)
+            std.sys.arg(mut cmd, "-d")
+            std.sys.arg(mut cmd, job.3)
+            std.sys.arg(mut cmd, wav)
+            std.sys.arg(mut cmd, out)
+            let _ = std.sys.Process.run(cmd)?
+            check_format(job.0, out, expected)?
+        }
+        check_format("mp3", fixture("phrase.mp3"), expected)?
+        // Windows 10 et 11 lisent l'ogg par une extension livrée avec eux ; la
+        // machine d'essai, un Windows Server, ne l'a pas.
+        if std.os.windows() {
+            check_format("mp4 avec vidéo", fixture("phrase_video.mp4"), expected)?
+            return
+        }
+        check_format("ogg vorbis stéréo", fixture("phrase_vorbis.ogg"), expected)?
+        check_format("ogg opus", fixture("phrase_opus.ogg"), expected)?
+        check_format("mp4 avec vidéo", fixture("phrase_video.mp4"), expected)?
+    }
+}
+
+priv fn refusal(path: str) -> str needs { flash.speech.Speech } {
+    try {
+        let _ = decode_file_to_16k(path)?
+        ""
+    } catch {
+        e => "$e"
+    }
+}
+
+test "un fichier absent ou illisible échoue avec un message" {
+    provide { std.sys.Host, flash.speech.Speech } {
+        let dir = std.r#test.TempDir.with_prefix("flash-audio")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        assert refusal(dir.join("absent.wav")?) == "Fichier: No such file or directory (os error 2)"
+        let bad = dir.join("bruit.mp3")?
+        std.sys.write_text(bad, "ceci n'est pas du son")?
+        assert refusal(bad).starts_with("Format audio non reconnu")
+    }
+}

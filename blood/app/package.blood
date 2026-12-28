@@ -1,0 +1,27 @@
+/// Le programme : fenêtre, bande flottante, barre des menus, raccourcis.
+Package {
+    name: "flash.app"
+    version: "0.4.8"
+    entry: "flash.app.main"
+    windows: Windows { icon: "assets/icons/icon.ico", product: "ZeDriver", description: "ZeDriver" }
+    deps: [
+        Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "flash.mac", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "flash.speech", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "flash.engine", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "flash.pilot", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "flash.view", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+    ffi: Ffi {
+        symbols: ["flash_app_*"]
+        macos: Link { c_sources: ["native/flash_app.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "Foundation", "UniformTypeIdentifiers", "QuartzCore"] }
+        windows: Link {
+            c_sources: ["native/flash_app_win.c"]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS"]
+            libs: ["user32", "shell32", "shcore", "dwmapi", "comdlg32"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+}

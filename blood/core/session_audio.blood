@@ -1,0 +1,61 @@
+/// Mode Session : mélange des sources en 16 kHz mono. La capture elle-même est
+/// dans le paquet `mac`.
+///
+/// Piège : un flux peut ne rien envoyer tant que rien ne joue. Le mixeur ne
+/// peut donc pas attendre que les deux flux soient alignés : si l'un prend trop
+/// d'avance, l'autre est complété par du silence.
+namespace flash.core.session_audio
+
+/// Source d'une session.
+@derive(Copy, Eq, Show)
+pub enum SessionSource {
+    /// Son du PC uniquement (le micro n'est pas capté).
+    Pc,
+    /// Son du PC + micro (casque indispensable, sinon double captation).
+    Both,
+    /// Micro seul : là où le son du PC ne peut pas être capté (macOS).
+    Mic,
+}
+
+/// macOS : le son de l'ordinateur n'est pas capté, tout réglage donne le micro.
+pub fn SessionSource.parse(_s: str) -> SessionSource {
+    .Mic
+}
+
+/// Avance max (en échantillons 16 kHz) d'un flux sur l'autre avant de
+/// compléter le retardataire par du silence : 0,5 s.
+pub const MAX_SKEW: u64 = 8_000
+
+priv fn pad(mut v: Vec<f32>, n: u64) {
+    for _ in v.len()..n { v.push(0.0) }
+}
+
+/// Mixe et retire la partie commune de deux flux 16 kHz. Si l'un a plus de
+/// `MAX_SKEW` d'avance (l'autre est muet : loopback sans son, micro coupé),
+/// le retardataire est complété par du silence pour ne pas bloquer.
+pub fn mix_drain(mut a: Vec<f32>, mut b: Vec<f32>) -> Vec<f32> {
+    let la = a.len()
+    let lb = b.len()
+    let skew = if la > lb { la - lb } else { lb - la }
+    if skew > MAX_SKEW {
+        let n = std.num.max(la, lb) - MAX_SKEW / 2
+        pad(mut a, n)
+        pad(mut b, n)
+    }
+    let n = std.num.min(a.len(), b.len())
+    let out: Vec<f32> = Vec.with_capacity(n)
+    for i in 0..n { out.push(std.num.clamp(a[i] + b[i], -1.0, 1.0)) }
+    let rest_a: Vec<f32> = a.view_of()[n..a.len()].to_vec()
+    let rest_b: Vec<f32> = b.view_of()[n..b.len()].to_vec()
+    a = rest_a
+    b = rest_b
+    out
+}
+
+/// En fin de session, tout part : le plus court est complété.
+pub fn mix_final(mut a: Vec<f32>, mut b: Vec<f32>) -> Vec<f32> {
+    let n = std.num.max(a.len(), b.len())
+    pad(mut a, n)
+    pad(mut b, n)
+    mix_drain(mut a, mut b)
+}

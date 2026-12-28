@@ -1,0 +1,517 @@
+/// Les garde-fous des mains, sur le faux Mac.
+namespace flash.pilot
+
+priv struct Bench {
+    mac: std.sync.Shared<std.sync.Mutex<Mac>>
+    events: std.sync.Channel<PilotEvent>
+    hands: Hands
+}
+
+priv fn bench(move start: Mac) -> Bench {
+    let events: std.sync.Channel<PilotEvent> = std.sync.Channel.new(0)
+    let hands = Hands.new(events.sink())
+    Bench { mac: std.sync.Shared.new_mutex<Mac>(move start), events: move events, hands: move hands }
+}
+
+priv fn Bench.close(move b: Bench) {
+    let Bench { mac, events, hands } = move b
+    hands.release()
+    std.sync.Channel.release(move events)
+    std.sync.Shared.release_mutex(move mac)
+}
+
+priv fn Bench.said(b: Bench) -> Vec<str> {
+    let all: Vec<str> = []
+    loop {
+        match b.events.try_recv() {
+            .Ok(event) => all.push(match event {
+                .Step(s) => "étape $s",
+                .Confirm(s) => "accord $s",
+                .Point(x, y) => "main",
+                .Done(s) => "fait $s",
+                .Failed(s) => "raté $s",
+            }),
+            .Err(_) => break,
+        }
+    }
+    all
+}
+
+priv fn Bench.effects(b: Bench) -> Vec<str> {
+    std.sync.Shared.with_mutex(b.mac) { mut m =>
+        let all: Vec<str> = []
+        for e in m.effects { all.push(e.clone()) }
+        all
+    }
+}
+
+/// Fait le geste, et dit ce qui s'est passé ou pourquoi non.
+priv fn tried(hands: Hands, act: Act) -> str needs { Desk, std.sys.Clock } {
+    match try hands.act(act) {
+        .Ok(done) => done.clone(),
+        .Err(e) => "NON ${e.why}",
+    }
+}
+
+/// Répond à la première demande d'accord qui arrive.
+priv fn reply_when_asked(hands: Hands, yes: bool) needs { std.sys.Clock } {
+    for _ in 0..400 {
+        if hands.waiting() {
+            hands.answer(yes)
+            return
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+}
+
+/// Le geste, pendant que quelqu'un répond à côté.
+priv fn answered(b: Bench, act: Act, yes: bool) -> str needs { Desk, std.sys.Clock, std.tasks.Tasks } {
+    scope {
+        let person = fork { reply_when_asked(b.hands, yes) }
+        let done = tried(b.hands, act)
+        person.join_ok()
+        done
+    }
+}
+
+priv fn in_telegram() -> Mac {
+    let m = Mac.new("Telegram")
+    m.click("Paul")
+    m.click("f1")
+    m.typed("bonsoir")
+    m.effects.clear()
+    m
+}
+
+// Lignes de Telegram avec Paul ouvert : 0 Rechercher, 1 Paul, 2 Maman,
+// 3 Équipe, 4 et 5 textes, 6 Écrire un message, 7 Envoyer, 8 Supprimer le compte.
+
+test "sending_waits_for_the_person_and_no_means_no" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.learn_apps()
+        b.hands.begin()
+        assert answered(b, .Click(7), false) == "NON $REFUSED"
+        assert b.effects().is_empty()
+        let events = b.said()
+        assert events.len() == 2 && events[0] == "main" && events[1] == "accord « Envoyer » dans « Telegram » ?"
+        assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
+        let done = b.effects()
+        assert done.len() == 1 && done[0] == "envoi:Paul"
+        // Un accord donné ne vaut pas pour la fois d'après.
+        assert answered(b, .Click(8), false) == "NON $REFUSED"
+        assert b.effects().len() == 1
+        assert !b.hands.waiting() && b.hands.asked_at().is_none()
+    }
+    b.close()
+}
+
+test "a_yes_before_any_question_counts_for_nothing" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Test, std.tasks.PoolTasks } {
+        b.hands.begin()
+        b.hands.answer(true)
+        // Sans réponse, non : l'horloge d'essai passe les 45 s.
+        assert tried(b.hands, .Click(7)) == "NON $REFUSED"
+        assert b.effects().is_empty() && !b.hands.waiting()
+    }
+    b.close()
+}
+
+test "a_row_that_names_a_danger_is_not_a_button" {
+    let b = bench(Mac.new("Notes"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.notes[0] = "Supprimer les vieux fichiers" }
+        assert tried(b.hands, .Click(2)) == "Cliqué sur « Supprimer les vieux fichiers »"
+        assert !b.hands.waiting()
+    }
+    b.close()
+}
+
+test "enter_outside_a_search_waits" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.click("Paul") }
+        assert tried(b.hands, .Write("j'arrive\nbientôt", .Some(6))) == "Écrit « j'arrive bientôt »"
+        let _ = b.said()
+        assert answered(b, .Press("entree"), false) == "NON $REFUSED"
+        let events = b.said()
+        assert events.len() == 1 && events[0] == "accord Entrée dans « Paul » : « j'arrive bientôt » ?"
+        let effects = b.effects()
+        assert effects.len() == 1 && effects[0] == "texte:Telegram"
+        assert answered(b, .Press("entree"), true) == "Appuyé sur entree"
+        assert b.effects().len() == 2
+    }
+    b.close()
+}
+
+test "enter_in_a_search_field_does_not_wait" {
+    let b = bench(Mac.new("Google Chrome"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        assert tried(b.hands, .Write("météo", .Some(1))) == "Écrit « météo »"
+        assert tried(b.hands, .Press("entree")) == "Appuyé sur entree"
+        let effects = b.effects()
+        assert effects.len() == 2 && effects[1] == "recherche"
+    }
+    b.close()
+}
+
+test "delete_and_space_without_a_field_wait" {
+    let b = bench(Mac.new("Finder"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        for key in ["effacer", "espace", "entree"] {
+            assert tried(b.hands, .Press(key.clone())) == "NON $REFUSED"
+        }
+        let events = b.said()
+        assert events.len() == 3 && events[0] == "accord Appuyer sur effacer dans « Finder » ?" && events[2] == "accord Entrée dans « Finder » ?"
+        assert tried(b.hands, .Press("bas")) == "Appuyé sur bas"
+        assert tried(b.hands, .Press("f13")) == "NON Touche inconnue : f13"
+    }
+    b.close()
+}
+
+priv fn another_app_comes(mac: std.sync.Shared<std.sync.Mutex<Mac>>, hands: Hands) needs { std.sys.Clock } {
+    for _ in 0..400 {
+        if hands.waiting() {
+            std.sync.Shared.with_mutex(mac) { mut m => m.pid = 7 }
+            hands.answer(true)
+            return
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+}
+
+test "another_app_in_front_cancels_the_approved_click" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        let done = scope {
+            let person = fork { another_app_comes(b.mac, b.hands) }
+            let done = tried(b.hands, .Click(7))
+            person.join_ok()
+            done
+        }
+        assert done == "NON Une autre app est passée devant : regarde à nouveau l'écran"
+        assert b.effects().is_empty()
+    }
+    b.close()
+}
+
+priv fn stop_when_asked(hands: Hands) needs { std.sys.Clock } {
+    for _ in 0..400 {
+        if hands.waiting() {
+            hands.halt()
+            return
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+}
+
+test "stop_refuses_what_is_asked_and_what_follows" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        let done = scope {
+            let person = fork { stop_when_asked(b.hands) }
+            let done = tried(b.hands, .Click(7))
+            person.join_ok()
+            done
+        }
+        assert done == "NON $REFUSED"
+        assert b.hands.stopped()
+        assert tried(b.hands, .Click(1)) == "NON $HALTED"
+        assert b.effects().is_empty()
+    }
+    b.close()
+}
+
+test "a_stop_holds_twenty_seconds_for_an_outside_agent" {
+    let b = bench(Mac.new("Finder"))
+    provide { std.sys.Clock.Test } {
+        b.hands.halt()
+        std.sys.Clock.sleep(std.time.seconds(19))
+        b.hands.calm_down()
+        assert b.hands.stopped()
+        std.sys.Clock.sleep(std.time.seconds(2))
+        b.hands.calm_down()
+        assert !b.hands.stopped()
+    }
+    b.close()
+}
+
+test "nothing_is_done_without_the_permission_or_an_app" {
+    let b = bench(Mac.new("Notes"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.allowed = false }
+        assert tried(b.hands, .Click(0)) == "NON $NO_ACCESS"
+        assert tried(b.hands, .Press("bas")) == "NON $NO_ACCESS"
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.allowed = true; m.pid = 1 }
+        assert tried(b.hands, .Click(0)) == "NON ZeDriver est devant et ne se pilote pas lui-même : ouvre d'abord une app"
+        assert b.effects().is_empty()
+    }
+    b.close()
+}
+
+test "only_what_exists_is_touched" {
+    let b = bench(Mac.new("Notes"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.learn_apps()
+        b.hands.begin()
+        assert tried(b.hands, .Click(99)) == "NON [99] n'existe pas à l'écran"
+        assert tried(b.hands, .Write("x", .Some(0))) == "NON [0] n'est pas un champ où écrire"
+        assert tried(b.hands, .Write("x", .None)) == "NON Le curseur n'est dans aucun champ : donne le numéro du champ"
+        assert tried(b.hands, .Open("Photoshop")) == "NON Aucune app installée ne s'appelle « Photoshop »"
+        assert b.effects().is_empty()
+        assert tried(b.hands, .Open("telegram")) == "Telegram est ouverte"
+    }
+    b.close()
+}
+
+test "the_screen_is_described_as_before" {
+    let m = Mac.new("Telegram")
+    m.click("Paul")
+    let view = describe(m.shown())
+    assert view.text.starts_with("App : Telegram\nFenêtre : Paul\n[0] champ « Rechercher » (vide)\n[1] ligne « Paul Mensah, Tu arrives quand ?, 14:02, 1 non lu »\n")
+    assert view.clicks.len() == 5 && view.fields.len() == 2
+    let empty = describe(Shown { app: "X", title: "Y", items: [], lines: [] })
+    assert empty.text == "App : X\nFenêtre : Y\n(rien de lisible dans cette fenêtre)\n"
+}
+
+test "the_question_says_where_and_what" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.click("Paul") }
+        match try b.hands.look() {
+            .Ok(_) => {}
+            .Err(_) => assert false,
+        }
+        assert tried(b.hands, .Write("bonne nuit", .Some(6))) == "Écrit « bonne nuit »"
+        let _ = b.said()
+        assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
+        let events = b.said()
+        assert events.contains("accord « Envoyer » dans « Paul » : « bonne nuit » ?")
+        // Le message parti ajoute une ligne : les numéros avancent d'un.
+        // Parti : la question d'après ne parle plus de ce texte.
+        assert answered(b, .Click(9), false) == "NON $REFUSED"
+        let after = b.said()
+        assert after.contains("accord « Supprimer le co… » dans « Paul » ?")
+        // Un long texte garde la question entière dans la bande.
+        assert tried(b.hands, .Write("mot ".repeat(60), .Some(7))).starts_with("Écrit")
+        let _ = b.said()
+        assert answered(b, .Click(8), false) == "NON $REFUSED"
+        let long = b.said()
+        let asked = long[long.len() - 1].clone()
+        assert asked.starts_with("accord « Envoyer » dans « Paul » : « mot") && flash.core.text.count(asked) < 76
+    }
+    b.close()
+}
+
+test "the_wait_ends_when_the_screen_is_calm" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        let start = std.sys.Clock.now()
+        assert tried(b.hands, .Click(1)).starts_with("Cliqué sur « Paul")
+        let changed = (std.sys.Clock.now() - start) / 1_000_000
+        // Le trajet de la main, puis deux regards : 670 ms avant.
+        assert changed <= REACH + 130
+        // Rien ne change à l'écran : on laisse à l'app le temps qu'on lui laissait.
+        let again = std.sys.Clock.now()
+        assert tried(b.hands, .Press("bas")) == "Appuyé sur bas"
+        let still = (std.sys.Clock.now() - again) / 1_000_000
+        assert still >= 450 && still < 560
+    }
+    b.close()
+}
+
+priv fn move_mouse(b: Bench, x: f64) {
+    std.sync.Shared.with_mutex(b.mac) { mut m => m.mouse_x = x }
+}
+
+test "taking_the_mouse_back_stops_everything" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        b.hands.mind_the_mouse()
+        // Un frôlement ne veut rien dire.
+        move_mouse(b, 330.0)
+        assert tried(b.hands, .Click(1)).starts_with("Cliqué")
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.effects.clear() }
+        move_mouse(b, 420.0)
+        assert tried(b.hands, .Click(2)) == "NON $TAKEN"
+        assert b.hands.taken() && b.hands.halted()
+        assert tried(b.hands, .Click(2)) == "NON $HALTED"
+        assert b.effects().is_empty()
+        // Une nouvelle demande repart de zéro ; hors demande, la souris est libre.
+        b.hands.begin()
+        assert !b.hands.taken()
+        move_mouse(b, 900.0)
+        assert tried(b.hands, .Click(1)).starts_with("Cliqué")
+    }
+    b.close()
+}
+
+test "new_gestures_keep_the_guard" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        b.hands.begin()
+        assert tried(b.hands, .Twice(1)).starts_with("Double-cliqué sur « Paul")
+        assert tried(b.hands, .Menu("dupliquer")) == "Choisi « Dupliquer » dans les menus"
+        assert tried(b.hands, .Menu("Imprimer")).starts_with("NON Aucun menu de Telegram")
+        assert tried(b.hands, .Press("page_bas")) == "Appuyé sur page_bas"
+        let done = b.effects()
+        assert done.len() == 3 && done[0] == "deux clics:1" && done[1] == "menu:Dupliquer" && done[2] == "défile:true"
+        // Sans réponse, non : ni par un menu, ni en double-cliquant, ni en posant dessus.
+        assert tried(b.hands, .Menu("vider la corbeille")) == "NON $REFUSED"
+        assert tried(b.hands, .Twice(7)) == "NON $REFUSED"
+        assert tried(b.hands, .Drag(1, 8)) == "NON $REFUSED"
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.app = "Notes"; m.notes[0] = "Installer Zoom.pkg" }
+        assert tried(b.hands, .Twice(2)) == "NON $REFUSED"
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.app = "Telegram" }
+        assert b.effects().len() == 3
+        assert tried(b.hands, .Drag(1, 2)).starts_with("Posé « Paul")
+    }
+    b.close()
+}
+
+test "a_correction_replaces_our_own_text_and_no_other" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.click("Paul") }
+        let shown = b.mac
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        assert tried(b.hands, .Write("dans dix minutes", .Some(6))).starts_with("Écrit")
+        // Deux morceaux d'une même demande se suivent.
+        assert tried(b.hands, .Write(", bisous", .Some(6))).starts_with("Écrit")
+        assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "dans dix minutes, bisous"
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = "" }
+        assert tried(b.hands, .Write("dans dix minutes", .Some(6))).starts_with("Écrit")
+        // Arrêtée en route, puis corrigée : l'ancien texte s'en va.
+        b.hands.halt()
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        assert tried(b.hands, .Write("dans quinze minutes", .Some(6))).starts_with("Écrit")
+        assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "dans quinze minutes"
+        // La personne y a touché : on n'efface pas.
+        b.hands.halt()
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = "dans quinze minutes si tout va bien" }
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        assert tried(b.hands, .Write("!", .Some(6))).starts_with("Écrit")
+        assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "dans quinze minutes si tout va bien!"
+    }
+    b.close()
+}
+
+// ── La calculatrice ──
+
+priv fn calculator() -> Mac { Mac.new("Calculatrice") }
+
+/// L'opération, puis ce que la calculatrice affiche et les touches reçues du
+/// pavé numérique.
+priv fn reckoned(move start: Mac, op: str) -> (str, str, u64) needs { std.sys.Clock } {
+    let b = bench(move start)
+    let said = provide { FakeDesk(b.mac) } {
+        b.hands.learn_apps()
+        b.hands.begin()
+        tried(b.hands, .Write(op.clone(), .None))
+    }
+    let (calc, numbers) = std.sync.Shared.with_mutex(b.mac) { mut m => (m.calc.clone(), m.numbers) }
+    b.close()
+    (said, calc, numbers)
+}
+
+test "a_whole_sum_is_keyed_in_and_read_back" {
+    provide { std.sys.Clock.Live } {
+        let (said, calc, numbers) = reckoned(calculator(), "200+100")
+        assert said == "200 + 100 = 300" && calc == "300" && numbers == 0
+        // Un Mac en anglais.
+        let english = calculator()
+        english.english = true
+        let (said, _, numbers) = reckoned(move english, "12 × 7 =")
+        assert said == "12 × 7 = 84" && numbers == 0
+        // Une saisie restée en route ne se mélange pas.
+        let halfway = calculator()
+        halfway.calc = "12+"
+        let (said, _, _) = reckoned(move halfway, "200+100")
+        assert said == "200 + 100 = 300"
+        // « plus 50 » continue avec le résultat.
+        let going = calculator()
+        going.calc = "300"
+        going.typed_sum = "200+100"
+        let (said, calc, _) = reckoned(move going, "+50")
+        assert said == "+ 50 = 350" && calc == "350"
+    }
+}
+
+test "a_calculator_that_does_not_answer_is_said" {
+    provide { std.sys.Clock.Live } {
+        // Ses boutons ne font rien : les touches prennent le relais.
+        let deaf = calculator()
+        deaf.deaf = true
+        let (said, calc, numbers) = reckoned(move deaf, "200+100")
+        assert said == "200 + 100 = 300" && calc == "300" && numbers == 8
+        // Rien ne répond : on le dit, jamais « c'est fait ».
+        let mute = calculator()
+        mute.mute = true
+        let (said, _, _) = reckoned(move mute, "200+100")
+        assert said == "NON J'ai tapé 200 + 100, mais la calculatrice n'affiche pas 300"
+        let blank = calculator()
+        blank.blank = true
+        let (said, calc, _) = reckoned(move blank, "200+100")
+        assert said.contains("300, mais je n'arrive pas à lire") && calc == "300"
+        // Ailleurs, des chiffres restent un texte à écrire dans un champ.
+        let (said, _, _) = reckoned(Mac.new("Telegram"), "200+100")
+        assert said.starts_with("NON Le curseur n'est dans aucun champ")
+    }
+}
+
+priv fn summed(b: Bench, request: str) -> str needs { Desk, std.sys.Clock } {
+    provide { Real(b.hands) } {
+        match try sums(request) {
+            .Ok(.Some(said)) => said.clone(),
+            .Ok(.None) => "au modèle",
+            .Err(e) => "NON ${e.why}",
+        }
+    }
+}
+
+test "a_sum_needs_no_model" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Live } {
+        b.hands.learn_apps()
+        b.hands.begin()
+        // Rien à ouvrir pour répondre.
+        assert summed(b, "Combien font 12 fois 7 ?") == "12 × 7 = 84" && b.effects().is_empty()
+        assert summed(b, "Dis à Paul que j'arrive") == "au modèle" && summed(b, "plus 50") == "au modèle"
+        assert summed(b, "Make the operation 200 plus 100 on the calculator") == "200 + 100 = 300"
+        assert std.sync.Shared.with_mutex(b.mac) { mut m => m.app == "Calculatrice" && m.calc == "300" }
+        // Déjà devant : inutile de la nommer.
+        assert summed(b, "plus 50") == "+ 50 = 350" && summed(b, "10 moins 4") == "10 − 4 = 6"
+        // Un « stop » vaut aussi au milieu d'une opération.
+        b.hands.halt()
+        assert summed(b, "200 plus 100") == "NON $HALTED"
+    }
+    b.close()
+}
+
+test "the_app_in_front_has_the_name_the_person_knows" {
+    let b = bench(calculator())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live } {
+        b.hands.learn_apps()
+        b.hands.begin()
+        let view = try { b.hands.look()? } catch { flash.mac.Failed { why } => View { text: why.clone() } }
+        assert view.text.starts_with("App : Calculatrice\n") && view.sums
+        // Ses touches ne sont pas proposées une par une.
+        assert !view.text.contains("Ajouter") && !view.text.contains("« 7 »") && view.clicks.is_empty()
+    }
+    b.close()
+}

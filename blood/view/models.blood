@@ -1,0 +1,661 @@
+/// Modèles : celui qui écrit, le tableau pour en choisir un autre, puis la
+/// recherche sur Hugging Face, repliée. Les lignes de modèle servent aussi à
+/// l'accueil et à l'introduction.
+namespace flash.view.models
+
+/// Un repère grossier : un rang sur cinq et le mot qui va avec. Tiré des
+/// descriptions du catalogue, jamais d'une mesure ; rang 0 quand on ne
+/// sait pas.
+pub struct Level {
+    pub rank: u8
+    pub word: str
+}
+
+/// Ce qui permet de comparer un modèle aux autres.
+pub struct Facts {
+    pub speed: Level
+    pub precision: Level
+    pub languages: str
+    /// À qui ou à quelle machine il convient, en quelques mots.
+    pub fit: str
+}
+
+fn level_of(rank: u8, move word: str) -> Level { Level { rank, word } }
+
+fn f(move speed: Level, move precision: Level, move languages: str, move fit: str) -> Facts {
+    Facts { speed, precision, languages, fit }
+}
+
+pub fn facts(id: str) -> Facts {
+    let many = "Multilingue"
+    match id {
+        "ggml-large-v3-turbo-q5_0.bin" => f(level_of(3u8, "Rapide"), level_of(4u8, "Excellente"), many, "Pour dicter tous les jours."),
+        "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf" => f(level_of(5u8, "La plus rapide"), level_of(0u8, "Ponctuation moins sûre"), "40 langues", "Écrit pendant que tu parles."),
+        "ggml-small.bin" => f(level_of(3u8, "Rapide"), level_of(3u8, "Très bonne"), many, "Va bien sans carte graphique."),
+        "ggml-tiny.bin" => f(level_of(4u8, "Très rapide"), level_of(1u8, "Basique"), many, "Pour essayer l'app en une minute."),
+        "ggml-large-v3-turbo.bin" => f(level_of(3u8, "Rapide"), level_of(4u8, "Excellente"), many, "Carte graphique conseillée."),
+        "ggml-large-v3.bin" => f(level_of(1u8, "La plus lente"), level_of(5u8, "La meilleure"), many, "Lourd : carte graphique fortement conseillée."),
+        "ggml-medium.bin" => f(level_of(2u8, "Lente"), level_of(3u8, "Très bonne"), many, "Meilleur que Small, si rien ne presse."),
+        "ggml-base.bin" => f(level_of(3u8, "Rapide"), level_of(2u8, "Correcte"), many, "Pour un ordinateur modeste."),
+        "parakeet-unified-en-0.6b-Q8_0.gguf" => f(level_of(4u8, "Très rapide"), level_of(0u8, "Non classée"), "Anglais", "N'écrit pas le français. Va bien sans carte graphique."),
+        _ => f(level_of(0u8, "Inconnue"), level_of(0u8, "Inconnue"), "Inconnues", "Ajouté depuis Hugging Face."),
+    }
+}
+
+/// Ce que ça donne en dictant : mesuré quand on l'a fait, sinon ce qu'en dit
+/// le catalogue.
+pub fn in_use(m: flash.core.ModelInfo) -> str {
+    // Les temps ci-dessous sont ceux d'un Mac : ailleurs, on ne les promet pas.
+    if std.os.windows() && m.description.len() > 0u64 { return m.description.clone() }
+    match m.id {
+        "ggml-large-v3-turbo-q5_0.bin" => "Il écrit quand tu as fini de parler : environ 0,6 s d'attente, ou aucune si tu marques une pause avant d'arrêter (mesuré sur un Mac M4 Pro).",
+        "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf" => "Il écrit pendant que tu parles. Le texte est prêt 0,1 à 0,3 s après ton dernier mot (mesuré sur un Mac M4 Pro). La ponctuation est un peu moins sûre qu'avec Whisper.",
+        _ => if m.description.len() == 0u64 { "Il vient de Hugging Face : à toi de juger s'il écrit bien." } else { m.description.clone() },
+    }
+}
+
+/// La page Modèles.
+pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let sub = "Le modèle met ta voix en texte, sur ${flash.view.MACHINE} et sans internet."
+    flash.view.kit.framed(mut v, "models", l, "Modèles", sub, flash.view.kit.MEASURE, 0.0, { mut _v => }, { mut v =>
+        flash.view.kit.page(mut v, "scroll", l, { mut v =>
+            now(mut v, s, l)
+            compare(mut v, s, l)
+            hugging_face(mut v, s, l)
+        })
+    })
+}
+
+// ---- Celui qui écrit ----
+
+/// La place d'un modèle dans le catalogue.
+fn entry(s: flash.view.Ui, id: str) -> Option<u64> {
+    for i in 0..s.catalog.len() {
+        if s.catalog[i].info.id == id { return Option.Some(i) }
+    }
+    Option.None
+}
+
+/// Les conseillés d'abord, puis les autres. L'ordre ne dépend pas de ce qui est
+/// installé : les lignes ne sautent pas.
+fn order(s: flash.view.Ui) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for id in flash.view.catalog.SUGGESTED {
+        if entry(s, id) is .Some(i) { out.push(i) }
+    }
+    for i in 0..s.catalog.len() {
+        let id: view str = s.catalog[i].info.id
+        if !flash.view.catalog.writes_voice(id) { continue }
+        let suggested = false
+        for one in flash.view.catalog.SUGGESTED {
+            if one == id { suggested = true }
+        }
+        if !suggested { out.push(i) }
+    }
+    out
+}
+
+/// En haut, le modèle qu'il faut prendre tant qu'aucun n'est prêt. Une fois
+/// actif, il n'est plus que dans le tableau : l'afficher deux fois faisait
+/// croire à un doublon.
+fn now(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    if s.model_ready() { return }
+    if arriving(s) is .Some(at) {
+        let name = s.model_name(s.downloads[at].id)
+        flash.view.kit.section(mut v, "now", l, "Ton modèle arrive", "", { mut _v => }, { mut v =>
+            lead(mut v, l, name, Option.None, "Il deviendra ton modèle dès la fin du téléchargement.", "", Option.None, { mut v, width =>
+                progress(mut v, "progress", l, s.downloads[at], width)
+            })
+        })
+        return
+    }
+    let all = order(s)
+    let here: Option<u64> = Option.None
+    for i in all {
+        if s.catalog[i].installed {
+            here = Option.Some(i)
+            break
+        }
+    }
+    if here is .Some(i) {
+        let missing = "« ${s.model_name(s.s.model_name)} » n'est plus sur ${flash.view.MACHINE} : tu ne peux pas dicter. Celui-ci est déjà là."
+        flash.view.kit.section(mut v, "now", l, "Aucun modèle actif", missing, { mut _v => }, { mut v =>
+            let m = s.catalog[i].info
+            lead(mut v, l, m.name, Option.Some(m.size_mb), m.description, "Utiliser", Option.Some(flash.view.Msg.SetModel(m.id.clone())), { mut _v, _w => })
+        })
+        return
+    }
+    let first: Option<u64> = Option.None
+    for id in flash.view.catalog.SUGGESTED {
+        if entry(s, id) is .Some(i) {
+            first = Option.Some(i)
+            break
+        }
+    }
+    let .Some(i) = first else { return }
+    let why = "Il faut un modèle pour dicter. Il se télécharge une seule fois."
+    flash.view.kit.section(mut v, "now", l, "Commence par celui-ci", why, { mut _v => }, { mut v =>
+        let m = s.catalog[i].info
+        let get = flash.view.Msg.Download { repo: m.repo.clone(), id: m.id.clone() }
+        lead(mut v, l, m.name, Option.Some(m.size_mb), m.description, "Télécharger", Option.Some(move get), { mut _v, _w => })
+    })
+}
+
+/// Le modèle mis en avant : nom, phrase, le geste (`label` et `go`), et dessous
+/// ce que `under` dessine sur la largeur donnée.
+fn lead(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, name: str, size: Option<u64>, about: str, label: str, move go: Option<flash.view.Msg>, under: |mut ui.View<flash.view.Msg>, f32| -> ()) {
+    let t = l.t
+    let big = t.title()
+    if !t.ruled() { big = ui.Font { size_pt: big.size_pt * 0.86, ..big } }
+    let inside = l.inner() - t.inset * 2.0
+    let narrow = l.width < 640.0
+    let go_w = if label.len() > 0u64 { v.measure_text(label, t.strong()) + 28.0 } else { 0.0 }
+    let words_w = if narrow || go_w == 0.0 { inside } else { inside - go_w - 28.0 }
+    flash.view.kit.panel(mut v, "lead", l) { mut v =>
+        v.col("in", ui.Box { gap: 14.0, pad: ui.Insets.xy(t.inset, 16.0) }) { mut v =>
+            if narrow {
+                v.col("top", ui.Box { gap: 14.0, align: .Start }) { mut v =>
+                    words(mut v, l, name, size, about, big, words_w)
+                    if go is .Some(msg) { flash.view.kit.ink_button(mut v, "go", l, label, msg.clone()) }
+                }
+            } else {
+                v.row("top", ui.Box { gap: 28.0, align: .Center }) { mut v =>
+                    words(mut v, l, name, size, about, big, words_w)
+                    if go is .Some(msg) { flash.view.kit.ink_button(mut v, "go", l, label, msg.clone()) }
+                }
+            }
+            under(mut v, inside)
+        }
+    }
+}
+
+fn words(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, name: str, size: Option<u64>, about: str, big: ui.Font, width: f32) {
+    let t = l.t
+    let weight = match size {
+        .Some(mb) => flash.view.kit.megabytes(mb)
+        .None => ""
+    }
+    let taken = if weight.is_empty() { 0.0 } else { v.measure_text(weight, t.number()) + 12.0 }
+    v.col("words", ui.Box { w: .Fixed { pt: width }, gap: 4.0 }) { mut v =>
+        v.row("name", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            one_line(mut v, "n", name, big, t.ink, width - taken)
+            if !weight.is_empty() { flash.view.kit.txt(mut v, "size", weight, t.number(), t.muted) }
+        }
+        flash.view.kit.para(mut v, "about", about, t.body(), t.muted, std.num.min<f32>(600.0, width))
+    }
+}
+
+/// `s` sur une ligne d'au plus `room` points, coupé par « … » s'il le faut.
+fn one_line(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color, room: f32) {
+    if v.measure_text(s, font) <= room {
+        flash.view.kit.txt(mut v, key, s, font, color)
+        return
+    }
+    let spans = flash.view.history.clamped(mut v, s, font, room, 1u64)
+    v.col(key, ui.Box { w: .Fixed { pt: room } }) { mut v => flash.view.kit.txt(mut v, "cut", spans[0u64].text, font, color) }
+}
+
+// ---- Le tableau ----
+
+/// Largeurs des colonnes de chiffres et de mots ; le nom prend le reste.
+@derive(Copy)
+struct Columns {
+    name: f32
+    size: f32
+    speed: f32
+    precision: f32
+    languages: f32
+    action: f32
+}
+
+const GAP: f32 = 16.0
+
+/// Contraste agrandit les textes : les colonnes suivent.
+fn scale(t: flash.view.theme.Theme) -> f32 {
+    if t.style == flash.view.theme.Style.Contraste { 1.12 } else { 1.0 }
+}
+
+/// `None` : trop étroit pour un tableau, les repères passent sous le nom.
+fn columns(l: flash.view.kit.Look) -> Option<Columns> {
+    let k = scale(l.t)
+    let room = std.num.min<f32>(l.width - l.pad() * 2.0, flash.view.kit.MEASURE) - l.t.inset * 2.0
+    let name = room - (52.0 * k + 92.0 * k + 76.0 * k + 78.0 * k + 98.0 + GAP * 5.0)
+    if name < 170.0 * k { return Option.None }
+    Option.Some(Columns { name, size: 52.0 * k, speed: 92.0 * k, precision: 76.0 * k, languages: 78.0 * k, action: 98.0 })
+}
+
+fn compare(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    flash.view.kit.section(mut v, "compare", l, "Comparer", "Vitesse et précision sont des repères, pas des mesures.", { mut _v => }, { mut v =>
+        flash.view.kit.panel(mut v, "table", l) { mut v =>
+            let all = order(s)
+            let cols: Option<Columns> = match columns(l) {
+                .None => Option.None
+                .Some(c) => {
+                    // La cursive élargit « Télécharger » : la colonne suit.
+                    let extra = std.num.max<f32>(flash.view.kit.button_width(mut v, l, "Télécharger") + 2.0 - c.action, 0.0)
+                    Option.Some(Columns { name: c.name - extra, action: c.action + extra, ..c })
+                }
+            }
+            if cols is .Some(c) { header(mut v, l, c) }
+            for n in 0..all.len() {
+                let m = s.catalog[all[n]]
+                v.col(m.info.id, ui.Box {}) { mut v =>
+                    if n > 0u64 || cols.is_some() { flash.view.kit.rule(mut v, "rule", l) }
+                    match cols {
+                        .Some(c) => line(mut v, s, l, c, m)
+                        .None => stacked(mut v, "model", s, l, m, l.inner(), true)
+                    }
+                }
+            }
+        }
+    })
+}
+
+fn header(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, c: Columns) {
+    let t = l.t
+    let font = t.small()
+    v.row("header", ui.Box { gap: GAP, align: .Center, pad: ui.Insets.xy(t.inset, 8.0) }) { mut v =>
+        v.col("name", ui.Box { w: .Fixed { pt: c.name } }) { mut v => flash.view.kit.txt(mut v, "t", "Modèle", font, t.muted) }
+        v.col("speed", ui.Box { w: .Fixed { pt: c.speed } }) { mut v => flash.view.kit.txt(mut v, "t", "Vitesse", font, t.muted) }
+        v.col("precision", ui.Box { w: .Fixed { pt: c.precision } }) { mut v => flash.view.kit.txt(mut v, "t", "Précision", font, t.muted) }
+        v.col("languages", ui.Box { w: .Fixed { pt: c.languages } }) { mut v => flash.view.kit.txt(mut v, "t", "Langues", font, t.muted) }
+        v.col("size", ui.Box { w: .Fixed { pt: c.size }, align: .End }) { mut v => flash.view.kit.txt(mut v, "t", "Taille", font, t.muted) }
+        v.col("action", ui.Box { w: .Fixed { pt: c.action } }) { mut _v => }
+    }
+}
+
+fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, c: Columns, m: flash.core.CatalogEntry) {
+    let t = l.t
+    let f = facts(m.info.id)
+    let fit = if active(s, m) { in_use(m.info) } else { f.fit.clone() }
+    v.col("line", ui.Box { gap: 10.0, pad: ui.Insets.xy(t.inset, 11.0) }) { mut v =>
+        v.row("cells", ui.Box { gap: GAP, align: .Center }) { mut v =>
+            v.col("name", ui.Box { w: .Fixed { pt: c.name }, gap: 1.0 }) { mut v =>
+                name(mut v, l, m, c.name, false)
+                flash.view.kit.para(mut v, "fit", fit, t.small(), t.muted, c.name)
+            }
+            v.col("speed", ui.Box { w: .Fixed { pt: c.speed } }) { mut v => level(mut v, l, f.speed, c.speed) }
+            v.col("precision", ui.Box { w: .Fixed { pt: c.precision } }) { mut v => level(mut v, l, f.precision, c.precision) }
+            v.col("languages", ui.Box { w: .Fixed { pt: c.languages } }) { mut v => flash.view.kit.para(mut v, "t", f.languages, t.small(), t.ink, c.languages) }
+            v.col("size", ui.Box { w: .Fixed { pt: c.size }, align: .End }) { mut v =>
+                flash.view.kit.txt(mut v, "t", flash.view.kit.megabytes(m.info.size_mb), t.number(), t.ink)
+            }
+            v.row("action", ui.Box { w: .Fixed { pt: c.action }, align: .Center, justify: .End }) { mut v => control(mut v, s, l, m) }
+        }
+        running(mut v, s, l, m, l.inner() - t.inset * 2.0)
+    }
+}
+
+/// Le mot, et cinq crans dessous pour comparer d'un coup d'œil.
+fn level(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, at: Level, width: f32) {
+    let t = l.t
+    // Sur les bords foncés de Contraste, un cran vide passerait pour plein.
+    let off = if t.style == flash.view.theme.Style.Net { t.line } else { t.fine }
+    v.col("level", ui.Box { gap: 5.0 }) { mut v =>
+        flash.view.kit.para(mut v, "word", at.word, t.small(), if at.rank > 0u8 { t.ink } else { t.muted }, width)
+        if at.rank > 0u8 {
+            v.row("notches", ui.Box { gap: 2.0 }) { mut v =>
+                let radius: f32 = if t.ruled() { 0.0 } else { 1.0 }
+                let full = v.style(ui.Style { bg: .Some(t.ink), radius })
+                let none = v.style(ui.Style { bg: .Some(off), radius })
+                for i in 0u64..5u64 {
+                    v.row_ix(i, ui.Box { w: .Hug }) { mut v =>
+                        v.rect("notch", ui.Box { w: .Fixed { pt: 11.0 }, h: .Fixed { pt: 4.0 }, style: if i < at.rank.to_u64() { full } else { none } })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// La barre de ce modèle, sauf si elle est déjà en haut de la page.
+fn running(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32) {
+    let on_top = s.page == flash.view.Page.Models && (arriving(s) is .Some(a) && s.downloads[a].id == m.info.id)
+    if s.download_of(m.info.id) is .Some(at) && !on_top {
+        progress(mut v, "progress", l, s.downloads[at], width)
+    }
+}
+
+/// Sans modèle prêt, le premier téléchargé devient l'actif : c'est lui qu'on
+/// montre en haut. Rend sa place dans `s.downloads`.
+pub fn arriving(s: flash.view.Ui) -> Option<u64> {
+    if s.model_ready() { return Option.None }
+    let best = Option<u64>.None
+    for i in 0..s.downloads.len() {
+        if !flash.view.catalog.writes_voice(s.downloads[i].id) { continue }
+        match best {
+            .None => best = .Some(i)
+            .Some(b) => if s.downloads[b].paused && !s.downloads[i].paused { best = .Some(i) }
+        }
+    }
+    best
+}
+
+fn active(s: flash.view.Ui, m: flash.core.CatalogEntry) -> bool {
+    m.installed && s.s.model_name == m.info.id
+}
+
+/// Nom (coupé s'il le faut), taille si `sized`, et « Conseillé », qui passe à
+/// la ligne quand la place manque.
+fn name(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32, sized: bool) {
+    let t = l.t
+    let size = if sized { flash.view.kit.megabytes(m.info.size_mb) } else { "" }
+    let advised = m.info.id == flash.view.catalog.SUGGESTED[0]
+    let size_w = if sized { v.measure_text(size, t.number()) + 8.0 } else { 0.0 }
+    let badge_w = if advised { v.measure_text("Conseillé", t.small()) + 24.0 } else { 0.0 }
+    let want = v.measure_text(m.info.name, t.label())
+    let under = advised && want + size_w + badge_w > width
+    let room = std.num.max<f32>(width - size_w - if under { 0.0 } else { badge_w }, 40.0)
+    v.col("title", ui.Box { gap: 4.0 }) { mut v =>
+        v.row("row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            one_line(mut v, "n", m.info.name, t.label(), t.ink, room)
+            if sized { flash.view.kit.txt(mut v, "size", size, t.number(), t.muted) }
+            if advised && !under { flash.view.kit.badge(mut v, "advised", l, "Conseillé", false) }
+        }
+        if under { v.row("below", ui.Box {}) { mut v => flash.view.kit.badge(mut v, "advised", l, "Conseillé", false) } }
+    }
+}
+
+/// La largeur que prend `control`.
+fn control_width(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry) -> f32 {
+    let t = l.t
+    if active(s, m) { return 22.0 + v.measure_text("Actif", t.strong()) }
+    let font = t.ui_font(13.0, 18.0, 500u32)
+    // 24 de marges et 2 de bord.
+    if m.installed { return v.measure_text("Utiliser", font) + 26.0 }
+    if s.download_of(m.info.id) is .Some(at) {
+        let on_top = arriving(s) is .Some(a) && s.downloads[a].id == m.info.id
+        return if s.page == flash.view.Page.Models && on_top { v.measure_text(percent(s.downloads[at]), t.number()) } else { 0.0 }
+    }
+    v.measure_text("Télécharger", font) + 26.0
+}
+
+/// Actif, utiliser ou télécharger. Rien pendant un téléchargement : la barre
+/// dessous porte ses propres boutons.
+fn control(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry) {
+    let t = l.t
+    if active(s, m) {
+        v.row("active", ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center }) { mut v =>
+            flash.view.kit.glyph(mut v, "g", flash.view.icons.CHECK, 16.0, t.accent)
+            flash.view.kit.txt(mut v, "t", "Actif", t.strong(), t.accent)
+        }
+    } else if m.installed {
+        flash.view.kit.button(mut v, "use", l, "Utiliser", .Raised, flash.view.Msg.SetModel(m.info.id.clone()))
+        v.describe_click_label("Utiliser ${m.info.name}")
+    } else if s.download_of(m.info.id) is .Some(at) {
+        let on_top = arriving(s) is .Some(a) && s.downloads[a].id == m.info.id
+        if s.page == flash.view.Page.Models && on_top {
+            flash.view.kit.txt(mut v, "percent", percent(s.downloads[at]), t.number(), t.muted)
+        }
+    } else {
+        // Moins appuyé que « Utiliser » : il y en a un par ligne.
+        flash.view.kit.button(mut v, "get", l, "Télécharger", .Line, flash.view.Msg.Download { repo: m.info.repo.clone(), id: m.info.id.clone() })
+        v.describe_click_label("Télécharger ${m.info.name}")
+    }
+}
+
+/// Une ligne de modèle pour les listes courtes (accueil, introduction), large
+/// de `width` points.
+pub fn model(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32) {
+    stacked(mut v, key, s, l, m, width, false)
+}
+
+/// Nom, taille et phrase à gauche, le geste à droite. `compared` : avec les
+/// repères du tableau dessous.
+pub fn stacked(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32, compared: bool) {
+    let t = l.t
+    let about = if compared && active(s, m) {
+        in_use(m.info)
+    } else if compared || m.info.description.len() == 0u64 {
+        let known = facts(m.info.id)
+        known.fit.clone()
+    } else {
+        m.info.description.clone()
+    }
+    let inside = width - t.inset * 2.0
+    v.col(key, ui.Box { gap: 10.0, pad: ui.Insets.xy(t.inset, 13.0) }) { mut v =>
+        let side = control_width(mut v, s, l, m)
+        let text_w = inside - if side > 0.0 { side + 20.0 } else { 0.0 }
+        v.row("head", ui.Box { gap: 20.0, align: .Center }) { mut v =>
+            v.col("about", ui.Box { w: .Fixed { pt: text_w }, gap: 2.0 }) { mut v =>
+                name(mut v, l, m, text_w, true)
+                flash.view.kit.para(mut v, "desc", about, t.small(), t.muted, text_w)
+            }
+            if side > 0.0 {
+                v.row("control", ui.Box { w: .Fixed { pt: side }, align: .Center, justify: .End }) { mut v => control(mut v, s, l, m) }
+            }
+        }
+        if compared { marks(mut v, l, m, inside) }
+        running(mut v, s, l, m, inside)
+    }
+}
+
+/// « Vitesse », « Précision » et les langues, sur une rangée ou deux.
+fn marks(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32) {
+    let t = l.t
+    let k = scale(t)
+    let f = facts(m.info.id)
+    let speed_w = 150.0 * k
+    let precision_w = 154.0 * k
+    let beside = speed_w + precision_w + 48.0 + v.measure_text(f.languages, t.small()) <= width
+    v.col("facts", ui.Box { gap: 8.0 }) { mut v =>
+        v.row("row", ui.Box { gap: 24.0 }) { mut v =>
+            pair(mut v, "speed", l, "Vitesse", f.speed, speed_w)
+            pair(mut v, "precision", l, "Précision", f.precision, precision_w)
+            if beside { flash.view.kit.txt(mut v, "languages", f.languages, t.small(), t.ink) }
+        }
+        if !beside { flash.view.kit.txt(mut v, "languages", f.languages, t.small(), t.ink) }
+    }
+}
+
+fn pair(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, label: str, at: Level, width: f32) {
+    let t = l.t
+    let taken = v.measure_text(label, t.small()) + 10.0
+    // « Ponctuation » doit tenir entier, même en cursive agrandie.
+    let room = width - taken
+    for word in at.word.split(" ") { room = std.num.max<f32>(room, v.measure_text(word, t.small()) + 1.0) }
+    v.row(key, ui.Box { w: .Fixed { pt: taken + room }, gap: 10.0 }) { mut v =>
+        flash.view.kit.txt(mut v, "label", label, t.small(), t.muted)
+        v.col("level", ui.Box { w: .Fixed { pt: room } }) { mut v => level(mut v, l, at, room) }
+    }
+}
+
+pub fn percent(d: flash.view.Download) -> str {
+    if d.total == 0u64 { "Connexion…" } else { "${d.done * 100u64 / d.total} %" }
+}
+
+pub fn progress(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, d: flash.view.Download, width: f32) {
+    let t = l.t
+    let ratio: f32 = if d.total > 0u64 { d.done.to_f32() / d.total.to_f32() } else { 0.0 }
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        flash.view.kit.progress(mut v, "bar", l, Option.Some(ratio), width, 4.0, if d.paused { t.muted } else { t.accent })
+        download_line(mut v, "line", l, d)
+    }
+}
+
+/// « 120 Mo sur 574 Mo, 21 % », pause ou reprise, annulation.
+pub fn download_line(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, d: flash.view.Download) {
+    let t = l.t
+    let state = if d.total == 0u64 {
+        "Connexion…"
+    } else {
+        let at = "${flash.view.kit.bytes(d.done)} sur ${flash.view.kit.bytes(d.total)}, ${percent(d)}"
+        if d.paused { "En pause, $at" } else { at }
+    }
+    v.row(key, ui.Box { gap: 4.0, align: .Center }) { mut v =>
+        v.col("state", ui.Box {}) { mut v => flash.view.kit.line(mut v, "t", state, t.number(), t.muted) }
+        if d.paused {
+            flash.view.kit.button(mut v, "resume", l, "Reprendre", .Outline, flash.view.Msg.Download { repo: d.repo.clone(), id: d.id.clone() })
+        } else {
+            flash.view.kit.button(mut v, "pause", l, "Pause", .Ghost, flash.view.Msg.PauseDownload)
+        }
+        flash.view.kit.button(mut v, "cancel", l, "Annuler", .GhostMuted, flash.view.Msg.CancelDownload(d.id.clone()))
+    }
+}
+
+// ---- Hugging Face ----
+
+/// Pour qui sait déjà ce qu'il cherche : une ligne, qui se déplie.
+fn hugging_face(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let open = s.hf_shown
+    let inside = l.inner() - t.inset * 2.0
+    flash.view.kit.panel(mut v, "hf", l) { mut v =>
+        let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(t.hovered(t.page)), pressed_bg: .Some(t.hovered(t.page)) })
+        v.row("toggle", ui.Box { style: st, gap: 12.0, align: .Center, pad: ui.Insets.xy(t.inset, 12.0) }) { mut v =>
+            v.col("about", ui.Box { w: .Fixed { pt: inside - 30.0 }, gap: 1.0 }) { mut v =>
+                flash.view.kit.txt(mut v, "title", "Un autre modèle ?", t.label(), t.ink)
+                flash.view.kit.para(mut v, "why", "Cherche sur Hugging Face un modèle Whisper en .bin ou .gguf.", t.small(), t.muted, inside - 30.0)
+            }
+            flash.view.kit.glyph(mut v, "chevron", if open { flash.view.icons.DOWN } else { flash.view.icons.RIGHT }, 18.0, t.muted)
+        }
+        v.on_click(.ShowHf(!open))
+        v.describe_click_label("Chercher un autre modèle sur Hugging Face")
+        // Repliée, la recherche ne doit pas cacher un téléchargement parti d'ici.
+        if !open && s.model_ready() {
+            for i in 0..s.downloads.len() {
+                let id: view str = s.downloads[i].id
+                if !flash.view.catalog.writes_voice(id) || entry(s, id.to_owned()).is_some() { continue }
+                v.col_ix(i, ui.Box { gap: 6.0, pad: ui.Insets { left: t.inset, top: 0.0, right: t.inset, bottom: 12.0 } }) { mut v =>
+                    one_line(mut v, "name", s.downloads[i].id, t.small(), t.ink, inside)
+                    progress(mut v, "progress", l, s.downloads[i], inside)
+                }
+            }
+        }
+        if open {
+            field(mut v, s, l)
+            if s.hf_loading || s.hf_error.is_some() || s.hf.is_some() {
+                v.col("results", ui.Box {}) { mut v =>
+                    flash.view.kit.rule(mut v, "rule", l)
+                    results(mut v, s, l)
+                }
+            }
+        }
+    }
+}
+
+/// La saisie et « Chercher » : rien ne part sur internet avant ce geste.
+fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let inside = l.inner() - t.inset * 2.0
+    let button = flash.view.kit.button_width(mut v, l, "Chercher")
+    let width = std.num.min<f32>(inside - button - 8.0, 420.0)
+    v.row("field", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: t.inset, top: 4.0, right: t.inset, bottom: 14.0 } }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: width } }) { mut v =>
+            let keys = flash.view.kit.SearchKeys { enter: Option.Some(flash.view.Msg.SearchModels) }
+            flash.view.kit.search_field(mut v, "hf-query", l, "whisper french, distil…", s.hf_query, width, true, move keys, { move q => flash.view.Msg.HfQuery(q) })
+        }
+        flash.view.kit.button(mut v, "search", l, "Chercher", .Neutral, .SearchModels)
+    }
+}
+
+fn results(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    if s.hf_loading {
+        v.col("loading", ui.Box { pad: ui.Insets.xy(t.inset, 18.0) }) { mut v => flash.view.kit.note(mut v, "t", l, "Recherche…") }
+        v.describe_live_polite()
+        return
+    }
+    if s.hf_error is .Some(why) {
+        flash.view.kit.empty(mut v, "failed", l, "Hugging Face ne répond pas : $why")
+        v.describe_live_polite()
+        return
+    }
+    let .Some(found) = s.hf else { return }
+    if found.len() == 0u64 {
+        flash.view.kit.empty(mut v, "nothing", l, "Aucun dépôt ne correspond. Essaie un mot plus court.")
+        v.describe_live_polite()
+        return
+    }
+    v.col("repos", ui.Box {}) { mut v =>
+        for i in 0..std.num.min<u64>(found.len(), 30u64) {
+            v.col(found[i].repo, ui.Box {}) { mut v => repo(mut v, s, l, found[i].repo.clone(), found[i].downloads) }
+        }
+    }
+}
+
+fn repo(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, id: str, downloads: u64) {
+    let t = l.t
+    let open = s.hf_open is .Some(o) && o == id
+    let inside = l.inner() - t.inset * 2.0
+    let count = "${thousands(downloads)} téléchargements"
+    let name_w = inside - v.measure_text(count, t.number()) - 16.0 - 16.0 - 16.0
+    let st = v.style(ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(t.hovered(t.page)), pressed_bg: .Some(t.hovered(t.page)) })
+    v.row("repo", ui.Box { style: st, gap: 16.0, align: .Center, pad: ui.Insets.xy(t.inset, 10.0) }) { mut v =>
+        v.col("name", ui.Box { w: .Fixed { pt: name_w } }) { mut v => one_line(mut v, "t", id, t.body(), t.ink, name_w) }
+        flash.view.kit.txt(mut v, "n", count, t.number(), t.muted)
+        flash.view.kit.glyph(mut v, "chevron", if open { flash.view.icons.DOWN } else { flash.view.icons.RIGHT }, 16.0, t.muted)
+    }
+    v.on_click(.OpenRepo(id.clone()))
+    v.describe_click_label(id)
+    if open { files(mut v, s, l, id) }
+}
+
+fn files(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, id: str) {
+    let t = l.t
+    let width = l.inner() - t.inset * 2.0 - 16.0
+    let at: Option<u64> = Option.None
+    for i in 0..s.hf_files.len() {
+        if s.hf_files[i].repo == id { at = Option.Some(i) }
+    }
+    v.col("files", ui.Box { gap: 6.0, pad: ui.Insets { left: t.inset + 16.0, top: 0.0, right: t.inset, bottom: 12.0 } }) { mut v =>
+        let .Some(i) = at else {
+            flash.view.kit.para(mut v, "wait", "Lecture des fichiers…", t.small(), t.muted, width)
+            return
+        }
+        if s.hf_files[i].why is .Some(why) {
+            flash.view.kit.para(mut v, "err", why, t.small(), t.danger, width)
+            return
+        }
+        if s.hf_files[i].files.len() == 0u64 {
+            flash.view.kit.para(mut v, "none", "Aucun fichier compatible ici.", t.small(), t.muted, width)
+            return
+        }
+        for n in 0..s.hf_files[i].files.len() {
+            let file = s.hf_files[i].files[n]
+            // Les modèles du mode Pilote et des voix ne servent pas à dicter.
+            if !flash.view.catalog.writes_voice(file.file) { continue }
+            file_row(mut v, s, l, file, width)
+        }
+    }
+}
+
+fn file_row(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, file: flash.core.HfFile, width: f32) {
+    let t = l.t
+    let size = flash.view.kit.megabytes(file.size_mb)
+    let here: Option<u64> = match entry(s, file.file) {
+        .Some(i) => if s.catalog[i].installed { Option.Some(i) } else { Option.None }
+        .None => Option.None
+    }
+    let loading = s.download_of(file.file)
+    let side = match here {
+        .Some(i) => control_width(mut v, s, l, s.catalog[i])
+        .None => if loading.is_some() { 0.0 } else { flash.view.kit.button_width(mut v, l, "Télécharger") }
+    }
+    let name_w = width - v.measure_text(size, t.number()) - 12.0 - if side > 0.0 { side + 12.0 } else { 0.0 }
+    v.col(file.file, ui.Box { gap: 6.0 }) { mut v =>
+        v.row("file", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.col("name", ui.Box { w: .Fixed { pt: name_w } }) { mut v => one_line(mut v, "t", file.file, t.small(), t.ink, name_w) }
+            flash.view.kit.txt(mut v, "size", size, t.number(), t.muted)
+            match here {
+                .Some(i) => control(mut v, s, l, s.catalog[i])
+                .None => if loading.is_none() {
+                    flash.view.kit.button(mut v, "get", l, "Télécharger", .Line, flash.view.Msg.Download { repo: file.repo.clone(), id: file.file.clone() })
+                    v.describe_click_label("Télécharger ${file.file}")
+                }
+            }
+        }
+        if loading is .Some(i) { progress(mut v, "progress", l, s.downloads[i], width) }
+    }
+}
+
+/// « 1 234 567 », à la française (espace fine).
+pub fn thousands(n: u64) -> str {
+    let digits = "$n"
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0u64 && (digits.len() - i) % 3u64 == 0u64 { out.push("\u{202f}") }
+        out.push(digits[i..i + 1u64])
+    }
+    out
+}

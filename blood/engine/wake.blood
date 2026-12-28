@@ -1,0 +1,38 @@
+/// Le descripteur que la boucle de l'interface surveille : un tube, un octet
+/// par événement envoyé. Le C est dans `native/`.
+namespace flash.engine
+
+pub shareable extern service Pipe {
+    fn open(mut fds: [i32]) -> i32 = "flash_engine_wake_open"
+    fn signal(fd: i32) = "flash_engine_wake_signal"
+    fn drain(fd: i32) = "flash_engine_wake_drain"
+    fn wait(fd: i32, timeout_ms: u32) -> u32 = "flash_engine_wake_wait"
+    fn close(read_end: i32, write_end: i32) = "flash_engine_wake_close"
+}
+
+@derive(Copy)
+pub struct Wake {
+    priv read_end: i32
+    priv write_end: i32
+}
+
+/// Sans tube (plus de descripteurs), l'interface doit interroger `next_event` :
+/// `read_end` vaut alors -1.
+pub fn Wake.open() -> Wake needs { Pipe } {
+    let fds: Vec<i32> = Vec.filled(2, -1i32)
+    if Pipe.open(mut fds) != 0i32 { return Wake { read_end: -1i32, write_end: -1i32 } }
+    Wake { read_end: fds[0], write_end: fds[1] }
+}
+
+pub fn Wake.fd(w: Wake) -> i32 { w.read_end }
+
+pub fn Wake.signal(w: Wake) needs { Pipe } { Pipe.signal(w.write_end) }
+
+pub fn Wake.drain(w: Wake) needs { Pipe } { Pipe.drain(w.read_end) }
+
+/// Attend qu'un événement soit signalé, au plus `timeout_ms`.
+pub fn Wake.wait(w: Wake, timeout_ms: u32) -> bool needs { Pipe } { Pipe.wait(w.read_end, timeout_ms) == 1u32 }
+
+pub fn Wake.close(w: Wake) needs { Pipe } {
+    if w.read_end >= 0i32 { Pipe.close(w.read_end, w.write_end) }
+}

@@ -1,0 +1,560 @@
+/// Sessions : longues transcriptions (réunion, cours).
+///
+/// Au repos : la liste des sessions passées, et à côté la session ouverte ou, à
+/// défaut, ce qui sera écouté. Pendant une session, le texte prend toute la
+/// page. Démarrer et Arrêter sont au même endroit.
+namespace flash.view.sessions
+
+pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    if s.session.running { live(mut v, s, l) } else { idle(mut v, s, l) }
+}
+
+// ---- Au repos ----
+
+/// Une session ouverte, ou celle qui vient de finir sans avoir pu être
+/// enregistrée.
+fn has_reading(s: flash.view.Ui) -> bool {
+    s.session_open.is_some() || (s.session.saved.is_none() && !s.session.text.trim().is_empty())
+}
+
+fn idle(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let reading = has_reading(s)
+    let wide = flash.view.kit.is_wide(l)
+    let sub = if !wide && reading {
+        ""
+    } else {
+        "Pour une réunion ou un cours : tout est transcrit ici, rien n'est tapé ailleurs."
+    }
+    let start_w = v.measure_text("Démarrer", t.strong()) + 28.0
+    if !reading && (!wide || s.sessions.len() == 0u64) {
+        flash.view.kit.framed(mut v, "sessions", l, "Sessions", sub, flash.view.kit.MEASURE, start_w,
+            { mut v => flash.view.kit.ink_button(mut v, "toggle", l, "Démarrer", .SessionToggle) },
+            { mut v =>
+                flash.view.kit.page(mut v, "scroll", l, { mut v =>
+                    if noticed(s) { notice(mut v, s, l, l.inner()) }
+                    options(mut v, s, l)
+                    archive(mut v, s, l)
+                })
+            })
+        return
+    }
+    let side = if wide { flash.view.kit.split_side(l) } else { l.width }
+    let detail_w = if wide { l.width - side - t.edge } else { l.width }
+    flash.view.kit.framed(mut v, "sessions", l, "Sessions", sub, l.width, start_w,
+        { mut v => flash.view.kit.ink_button(mut v, "toggle", l, "Démarrer", .SessionToggle) },
+        { mut v =>
+            if noticed(s) {
+                v.col("notice-area", ui.Box { pad: ui.Insets { left: l.pad(), top: 16.0, right: l.pad(), bottom: 0.0 } }) { mut v =>
+                    notice(mut v, s, l, l.width - l.pad() * 2.0)
+                }
+            }
+            flash.view.kit.split(mut v, "split", l, true,
+                { mut v => list(mut v, s, l, side) },
+                { mut v =>
+                    if reading { reader(mut v, s, l, detail_w) } else { ready(mut v, s, l, detail_w) }
+                })
+        })
+}
+
+fn noticed(s: flash.view.Ui) -> bool {
+    s.session.error.is_some() || (s.session.started.is_some() && !s.session.running && s.session.text.trim().is_empty())
+}
+
+/// Ce qui n'a pas marché, ou une session sans un mot. Se ferme.
+fn notice(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32) {
+    let t = l.t
+    let bad = s.session.error.is_some()
+    let message = match s.session.error {
+        .Some(e) => e
+        .None => "Aucune parole entendue pendant cette session : il n'y a rien à garder."
+    }
+    let text_w = width - 14.0 - 6.0 - 12.0 - 32.0 - t.edge * 2.0
+    let st = v.style(ui.Style { radius: t.round, border_w: t.edge, border: .Some(if bad { t.danger } else { t.line }) })
+    v.row("notice", ui.Box { style: st, gap: 12.0, align: .Center, pad: ui.Insets { left: 14.0, top: 6.0, right: 6.0, bottom: 6.0 } }) { mut v =>
+        v.col("message", ui.Box { w: .Fixed { pt: text_w } }) { mut v =>
+            flash.view.kit.para(mut v, "t", message, t.small(), if bad { t.danger } else { t.ink }, text_w)
+        }
+        v.describe_live_polite()
+        flash.view.kit.icon_button(mut v, "dismiss", l, flash.view.icons.CLOSE, "Fermer ce message", .DismissNotice)
+    }
+}
+
+fn ready(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32) {
+    let pad = l.pad()
+    let inner = std.num.min<f32>(width - pad * 2.0, 620.0)
+    // La colonne est étroite : les réglages se mesurent à sa largeur.
+    let narrow = flash.view.kit.Look { t: l.t, width: inner + 48.0 }
+    v.scroll("ready", ui.Box { h: .Fill }) { mut v =>
+        v.col("options", ui.Box { max_w: 620.0 + pad * 2.0, gap: 28.0, pad: ui.Insets { left: pad, top: 15.0, right: pad, bottom: 32.0 } }) { mut v =>
+            options(mut v, s, narrow)
+        }
+    }
+}
+
+fn mic(s: flash.view.Ui) -> str {
+    if s.s.audio_device.is_empty() { "celui du système" } else { s.s.audio_device.clone() }
+}
+
+/// Ce qui sera écouté à la prochaine session, et ce qui sera fait du texte.
+fn options(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    flash.view.kit.group(mut v, "next", l, "Ce qui est écouté") { mut v =>
+        let change = flash.view.kit.button_width(mut v, l, "Changer")
+        let limit = "Pour une vidéo, mets le son sur haut-parleurs\u{a0}: le son ${if std.os.windows() { "du PC" } else { "du Mac" }} ne peut pas être capté directement."
+        flash.view.kit.setting(mut v, "mic-row", l, "Micro : ${mic(s)}", limit, change) { mut v =>
+            flash.view.kit.button(mut v, "mic", l, "Changer", .Neutral, .ChangeMic)
+            v.describe_click_label("Changer de micro")
+        }
+        flash.view.kit.rule(mut v, "rule-1", l)
+        speakers(mut v, s, l)
+        flash.view.kit.rule(mut v, "rule-2", l)
+        let keys = keys_width(mut v, l, s.s.hotkey_session)
+        flash.view.kit.setting(mut v, "key-row", l, "Raccourci", "Démarre et arrête depuis n'importe quelle app.", keys) { mut v =>
+            flash.view.kit.keycaps(mut v, "keys", l, s.s.hotkey_session, t.ink, t.line, t.page)
+        }
+    }
+}
+
+/// La place que prend `kit.keycaps`.
+fn keys_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, combo: str) -> f32 {
+    let total: f32 = 0.0
+    let n = 0u64
+    for p in combo.split("+") {
+        total += std.num.max<f32>(v.measure_text(flash.view.kit.key_name(p), l.t.small()) + 14.0, 24.0)
+        n += 1u64
+    }
+    total + 4.0 * (if n > 0u64 { n - 1u64 } else { 0u64 }).to_f32()
+}
+
+fn speakers(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let name = "Dire qui parle"
+    let desc = "À la fin, le texte est découpé par personne (jusqu'à 8), avec l'heure."
+    if s.diarize_ready {
+        flash.view.kit.setting(mut v, "speakers", l, name, desc, 36.0) { mut v =>
+            flash.view.kit.switch(mut v, "diarize", l, name, s.s.session_diarize, .Change(.SessionDiarize(!s.s.session_diarize)))
+        }
+        return
+    }
+    let id = flash.view.catalog.DIARIZE_FILE
+    let at = s.download_of(id)
+    if at is .Some(i) && !s.downloads[i].paused {
+        let total = s.downloads[i].total
+        let pct = if total == 0u64 { 0u64 } else { s.downloads[i].done * 100u64 / total }
+        let label = "Téléchargement, $pct %"
+        let width = v.measure_text(label, t.number())
+        flash.view.kit.setting(mut v, "speakers", l, name, desc, width) { mut v =>
+            flash.view.kit.txt(mut v, "pct", label, t.number(), t.ink)
+        }
+        return
+    }
+    let label = if at.is_some() { "Reprendre" } else { "Télécharger (${flash.view.kit.megabytes(flash.view.catalog.DIARIZE_SIZE_MB)})" }
+    let width = flash.view.kit.button_width(mut v, l, label)
+    flash.view.kit.setting(mut v, "speakers", l, name, desc, width) { mut v =>
+        flash.view.kit.button(mut v, "get", l, label, .Neutral, .Download { repo: flash.view.catalog.DIARIZE_REPO.clone(), id: id.clone() })
+    }
+}
+
+// ---- Sessions passées ----
+
+fn folder(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) {
+    flash.view.kit.button(mut v, "folder", l, "Ouvrir le dossier", .GhostMuted, .OpenFolder(.Sessions))
+}
+
+/// La liste à la suite des options, quand il n'y a qu'une colonne.
+fn archive(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let some = s.sessions.len() > 0u64
+    flash.view.kit.section(mut v, "past", l, "Sessions passées", "",
+        { mut v => if some { folder(mut v, l) } },
+        { mut v =>
+            flash.view.kit.panel(mut v, "panel", l, { mut v =>
+                if some {
+                    rows(mut v, s, l, l.t.inset, l.inner())
+                } else {
+                    flash.view.kit.blank(mut v, "none", l, flash.view.icons.SESSIONS, "Aucune session pour l'instant", "Chaque session terminée est gardée ici et dans un fichier texte, sur ta machine.") { mut _v => }
+                }
+            })
+        })
+}
+
+/// La même, en colonne à gauche.
+fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32) {
+    let t = l.t
+    let pad = l.pad()
+    v.row("list-head", ui.Box { h: .Fixed { pt: 52.0 - std.num.min<f32>(t.edge, 1.0) }, align: .Center, gap: 8.0, pad: ui.Insets { left: pad, top: 0.0, right: 12.0, bottom: 0.0 } }) { mut v =>
+        v.col("title", ui.Box {}) { mut v => flash.view.kit.line(mut v, "t", "Sessions passées", t.heading(), t.ink) }
+        v.describe_heading()
+        folder(mut v, l)
+    }
+    flash.view.kit.rule(mut v, "head-rule", l)
+    v.scroll("list-scroll", ui.Box { h: .Fill }) { mut v => rows(mut v, s, l, pad, width) }
+}
+
+/// Le jour et l'heure d'un fichier de session ; son nom s'il n'en dit rien.
+fn when(s: flash.view.Ui, name: str) -> (str, str) {
+    match flash.core.dates.from_session_name(name) {
+        .Some(d) => (flash.core.dates.day(d, s.today), flash.core.dates.time(d))
+        .None => (name.clone(), "")
+    }
+}
+
+/// « 12 890 mots, 8 voix »
+pub fn size(words: u64, voices: u64) -> str {
+    let out = flash.view.models.thousands(words)
+    out.push(if words > 1u64 { " mots" } else { " mot" })
+    if voices > 0u64 { out.push(", $voices voix") }
+    out
+}
+
+/// En français, « ? » ne commence jamais une ligne.
+pub fn glued(p: str) -> str {
+    p.replace(" ?", "\u{a0}?").replace(" !", "\u{a0}!").replace(" :", "\u{a0}:").replace(" ;", "\u{a0};").replace(" »", "\u{a0}»").replace("« ", "«\u{a0}")
+}
+
+fn rows(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, inset: f32, width: f32) {
+    v.col("rows", ui.Box {}) { mut v =>
+        for i in 0..s.sessions.len() {
+            v.col_ix(i, ui.Box {}) { mut v =>
+                past(mut v, s, l, i, inset, width)
+                if i + 1u64 < s.sessions.len() { flash.view.kit.rule(mut v, "rule", l) }
+            }
+        }
+    }
+}
+
+fn past(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, i: u64, inset: f32, width: f32) {
+    let t = l.t
+    let name = s.sessions[i].name.clone()
+    let on = s.session_open is .Some(o) && o.0 == name
+    let (day, hour) = when(s, name)
+    let title = if hour.is_empty() { day } else { "$day, $hour" }
+    let about = size(s.sessions[i].words, s.sessions[i].speakers)
+    let preview = glued(s.sessions[i].preview)
+    let inner = width - inset * 2.0
+    let fill = if on { t.picked(t.page) } else { ui.Color.clear() }
+    let hover = if on { fill } else { t.hovered(t.page) }
+    let st = v.style(ui.Style { bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover) })
+    let strong = t.strong()
+    let small = t.small()
+    let spans = flash.view.history.clamped(mut v, preview, small, inner, 2u64)
+    let count = spans.len()
+    let number = t.number()
+    let height = 28.0 + strong.line_height + 3.0 + small.line_height * count.to_f32() + 3.0 + number.line_height
+    v.col(name, ui.Box { style: st, gap: 3.0, pad: ui.Insets.xy(inset, 14.0) }) { mut v =>
+        if on && t.gutter == 0.0 {
+            let _ = v.paint_rect(ui.PaintRect { at: ui.Rect.new(0.0, 0.0, 3.0, height), fill: t.accent })
+        }
+        flash.view.kit.clamp(mut v, "when", title, strong, t.ink, inner, 1u64)
+        flash.view.history.lines(mut v, "preview", spans, small, t.muted, inner, [], ui.Color.clear())
+        flash.view.kit.line(mut v, "size", about, number, t.muted)
+    }
+    v.on_click(.OpenPast(name.clone()))
+    v.describe_click_label("$title, $about")
+    v.on_key(.Char { ch: 99u32 }, ui.Mods { cmd: true }, .Copy(s.sessions[i].preview.clone()))
+    if i + 1u64 < s.sessions.len() { v.on_key(.Down, ui.Mods {}, .FocusKey(s.sessions[i + 1u64].name.clone())) }
+    if i > 0u64 { v.on_key(.Up, ui.Mods {}, .FocusKey(s.sessions[i - 1u64].name.clone())) }
+}
+
+// ---- Lecture ----
+
+fn reader(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32) {
+    if s.session_open is .Some(open) {
+        let name = open.0.clone()
+        let full: view str = open.1
+        let (day, hour) = when(s, name)
+        let about = size(flash.core.text.words(full).len(), 0u64)
+        for i in 0..s.sessions.len() {
+            if s.sessions[i].name == name { about = size(s.sessions[i].words, s.sessions[i].speakers) }
+        }
+        if !hour.is_empty() { about = "$hour, $about" }
+        if s.session.saved is .Some(path) && file_name(path) == name { about.push(". Fichier enregistré.") }
+        v.col("read", ui.Box { h: .Fill }) { mut v =>
+            sheet_head(mut v, l, day, about, full, width, 3u64) { mut v =>
+                flash.view.kit.icon_button(mut v, "open", l, flash.view.icons.FILE, "Ouvrir le fichier", .OpenSessionFile(name.clone()))
+                flash.view.kit.icon_button(mut v, "reveal", l, flash.view.icons.FOLDER, "Voir dans le dossier", .RevealSession(name.clone()))
+                flash.view.kit.icon_button(mut v, "close", l, flash.view.icons.CLOSE, "Fermer la lecture", .ClosePast)
+            }
+            // Une clé par session : la suivante s'ouvre en haut.
+            v.scroll(name, ui.Box { h: .Fill }) { mut v => sheet(mut v, l, full, width) }
+        }
+        return
+    }
+    v.col("read", ui.Box { h: .Fill }) { mut v =>
+        sheet_head(mut v, l, "Dernière session", "Le fichier n'a pas pu être enregistré. Copie le texte avant de quitter.", s.session.text, width, 1u64) { mut v =>
+            flash.view.kit.icon_button(mut v, "close", l, flash.view.icons.CLOSE, "Fermer et oublier ce texte", .ForgetText)
+        }
+        v.scroll("unsaved", ui.Box { h: .Fill }) { mut v => sheet(mut v, l, s.session.text, width) }
+    }
+}
+
+fn file_name(path: str) -> str {
+    let from = 0u64
+    for i in 0..path.len() {
+        if path.byte(i) == 47u8 { from = i + 1u64 }
+    }
+    path[from..path.len()].clone()
+}
+
+fn sheet_head(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, title: str, about: str, full: str, width: f32, icons: u64, more: |mut ui.View<flash.view.Msg>| -> ()) {
+    let t = l.t
+    let do_w = flash.view.kit.button_width(mut v, l, "Copier") + 6.0 + 34.0 * icons.to_f32()
+    let about_w = width - l.pad() * 2.0 - 16.0 - do_w
+    v.row("read-head", ui.Box { gap: 16.0, align: .Center, pad: ui.Insets { left: l.pad(), top: 10.0, right: l.pad(), bottom: 12.0 } }) { mut v =>
+        v.col("about", ui.Box { w: .Fixed { pt: about_w }, gap: 2.0 }) { mut v =>
+            flash.view.kit.para(mut v, "title", title, t.hand(20.0, 32.0), t.ink, about_w)
+            v.describe_heading()
+            flash.view.kit.para(mut v, "size", about, t.number(), t.muted, about_w)
+        }
+        v.row("do", ui.Box { w: .Fixed { pt: do_w }, gap: 2.0, align: .Center, justify: .End }) { mut v =>
+            flash.view.kit.button(mut v, "copy", l, "Copier", .Neutral, .Copy(full.clone()))
+            v.spacer("after", .Fixed { pt: 4.0 }, .Fixed { pt: 1.0 })
+            more(mut v)
+        }
+    }
+}
+
+fn sheet(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, full: str, width: f32) {
+    v.col("sheet", ui.Box { pad: ui.Insets { left: l.pad(), top: 8.0, right: l.pad(), bottom: 40.0 } }) { mut v =>
+        transcript(mut v, l, full, width - l.pad() * 2.0)
+    }
+}
+
+// ---- Le texte ----
+
+/// Un peu plus grand que le reste de l'interface : on y passe du temps.
+fn reading(t: flash.view.theme.Theme) -> ui.Font {
+    let f = t.body()
+    let size = f.size_pt * 1.1
+    ui.Font { size_pt: size, line_height: std.f32.round(size * 1.65), ..f }
+}
+
+/// Une prise de parole, telle qu'écrite par `diarize.label`.
+@derive(Eq, Show)
+pub struct Turn {
+    pub at: str
+    pub who: str
+    pub said: str
+}
+
+/// « [03:12] Intervenant 2 : texte »
+pub fn label(line: str) -> Turn {
+    let at = ""
+    let who = ""
+    let rest: str = line.clone()
+    if rest.len() > 0u64 && rest.byte(0u64) == 91u8 {
+        if position(rest, "] ") is .Some(end) {
+            let stamp = rest[1u64..end].clone()
+            if !stamp.is_empty() && clock_only(stamp) {
+                at = move stamp
+                rest = rest[end + 2u64..rest.len()].clone()
+            }
+        }
+    }
+    if position(rest, " : ") is .Some(end) {
+        let name = rest[0u64..end].clone()
+        if is_speaker(name) {
+            who = move name
+            rest = rest[end + 3u64..rest.len()].clone()
+        }
+    }
+    Turn { at, who, said: rest }
+}
+
+fn position(s: str, needle: str) -> Option<u64> {
+    try { .Some(std.text.find(s, needle)?) } catch { std.NotFound { .. } => .None }
+}
+
+/// Que des chiffres et des deux-points.
+fn clock_only(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if !(b >= 48u8 && b <= 58u8) { return false }
+    }
+    true
+}
+
+fn is_speaker(s: str) -> bool {
+    let head = "Intervenant "
+    if s.len() <= head.len() || s[0u64..head.len()] != head { return false }
+    for i in head.len()..s.len() {
+        let b = s.byte(i)
+        if !(b >= 48u8 && b <= 57u8) { return false }
+    }
+    true
+}
+
+/// Le moteur écrit toute une session d'un seul tenant : on va à la ligne à la
+/// fin d'une phrase, dès que le paragraphe est assez long.
+pub fn paragraphs(said: str) -> Vec<str> {
+    let long = 380u64
+    let out: Vec<str> = []
+    let from = 0u64
+    let end = false
+    let i = 0u64
+    while i < said.len() {
+        let b = said.byte(i)
+        let n: u64 = if b < 128u8 { 1u64 } else if b < 224u8 { 2u64 } else if b < 240u8 { 3u64 } else { 4u64 }
+        let c: view str = said[i..std.num.min<u64>(i + n, said.len())]
+        if end && c == " " && i - from >= long && said.len() - i > long / 3u64 {
+            out.push(said[from..i].trim().clone())
+            from = i
+        }
+        end = c == "." || c == "?" || c == "!" || c == "…" || end && c == "»"
+        i += n
+    }
+    out.push(said[from..said.len()].trim().clone())
+    out
+}
+
+/// Ce que la copie donne : chaque prise de parole avec son heure et son nom,
+/// une ligne vide entre les paragraphes.
+pub fn copied(full: str) -> str {
+    let out = ""
+    for line in full.split("\n") {
+        if line.trim().is_empty() { continue }
+        let turn = label(line)
+        let head: view str = line[0u64..line.len() - turn.said.len()]
+        let parts = paragraphs(turn.said)
+        for k in 0..parts.len() {
+            if !out.is_empty() { out.push("\n\n") }
+            if k == 0u64 { out.push(head) }
+            out.push(parts[k])
+        }
+    }
+    out
+}
+
+/// Le texte, en paragraphes d'une largeur confortable (70 à 80 signes), avec
+/// qui parle et quand. `ui` n'a pas de texte sélectionnable : le bloc prend le
+/// clavier, et Cmd+C le copie en entier.
+fn transcript(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, full: str, avail: f32) {
+    let t = l.t
+    let font = reading(t)
+    let width = std.num.min<f32>(font.size_pt * 38.0, avail)
+    let strong = t.strong()
+    let at_font = ui.Font { line_height: strong.line_height, ..t.number() }
+    v.col("transcript", ui.Box { w: .Fixed { pt: width }, gap: font.size_pt * 1.25 }) { mut v =>
+        let n = 0u64
+        for line in full.split("\n") {
+            if line.trim().is_empty() { continue }
+            let turn = label(line)
+            v.col_ix(n, ui.Box {}) { mut v =>
+                if !turn.who.is_empty() || !turn.at.is_empty() {
+                    v.row("who", ui.Box { gap: 8.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: font.size_pt * 0.2 } }) { mut v =>
+                        if !turn.who.is_empty() {
+                            v.col("name", ui.Box { w: .Hug }) { mut v => flash.view.kit.txt(mut v, "t", turn.who, strong, t.ink) }
+                        }
+                        flash.view.kit.txt(mut v, "at", turn.at, at_font, t.muted)
+                    }
+                }
+                let parts = paragraphs(turn.said)
+                v.col("said", ui.Box { gap: font.size_pt * 0.75 }) { mut v =>
+                    for k in 0..parts.len() {
+                        v.col_ix(k, ui.Box {}) { mut v => flash.view.kit.para(mut v, "p", glued(parts[k]), font, t.ink, width) }
+                    }
+                }
+            }
+            n += 1u64
+        }
+    }
+    v.on_click(.CloseSelect)
+    v.describe_click_label("Texte de la session")
+    v.on_key(.Char { ch: 99u32 }, ui.Mods { cmd: true }, .Copy(copied(full)))
+}
+
+// ---- Pendant une session ----
+
+/// « 04:07 », « 1:02:09 ».
+pub fn clock(seconds: u64) -> str {
+    let m = flash.view.kit.two((seconds / 60u64 % 60u64).to_u32())
+    let sec = flash.view.kit.two((seconds % 60u64).to_u32())
+    if seconds >= 3600u64 {
+        "${seconds / 3600u64}:$m:$sec"
+    } else {
+        "${flash.view.kit.two((seconds / 60u64).to_u32())}:$sec"
+    }
+}
+
+fn live(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let listening = !s.session.stopping && !s.session.diarizing
+    let (title, sub): (str, str) = if s.session.diarizing {
+        ("Je sépare les voix…", "Le texte est déjà enregistré. Tu peux faire autre chose en attendant.")
+    } else if s.session.stopping {
+        ("Je termine…", "Les dernières secondes sont en train de s'écrire.")
+    } else if s.wave.is_flat_line() {
+        ("Session en cours", "Aucun son pour l'instant.")
+    } else {
+        ("Session en cours", "Le texte arrive toutes les 20 à 30 secondes.")
+    }
+    let elapsed = match s.session.started {
+        .Some(at) => if s.now_ms > at { (s.now_ms - at) / 1000u64 } else { 0u64 }
+        .None => 0u64
+    }
+    let time = clock(elapsed)
+    let font = t.hand(24.0, 44.0)
+    let time_w = v.measure_text(time, font) + 2.0
+    // Ta voix, à côté du temps : la preuve que ça écoute. Sa place est gardée
+    // pendant les silences.
+    let voice_w = std.num.min<f32>(std.num.max<f32>(l.width * 0.14, 76.0), 180.0)
+    let stop_w = v.measure_text("Arrêter", t.strong()) + 28.0
+    let actions_w: f32 = if listening { voice_w + 8.0 + time_w + 16.0 + stop_w } else { 0.0 }
+    flash.view.kit.framed(mut v, "sessions", l, title, sub, l.width, actions_w,
+        { mut v =>
+            v.row("voice", ui.Box { w: .Fixed { pt: voice_w }, h: .Fixed { pt: 44.0 }, align: .Center }) { mut v =>
+                let meter = s.s.meter_style == "bar"
+                if meter || s.wave.voiced() > 0u64 {
+                    // `write` ne remplit qu'une partie de la largeur annoncée.
+                    let line = flash.view.stage.Line { state: flash.core.SystemState.Recording, preview: "", width: voice_w * 1.55, unit: 7.0, lines: 1u64, t, meter_bar: meter, shown: voice_w }
+                    flash.view.stage.write(mut v, "line", line, s.wave)
+                }
+            }
+            v.row("time", ui.Box { w: .Fixed { pt: time_w + 8.0 } }) { mut v => flash.view.kit.txt(mut v, "t", time, font, t.ink) }
+            flash.view.kit.ink_button(mut v, "toggle", l, "Arrêter", .SessionStop)
+        },
+        { mut v =>
+            if !listening { flash.view.kit.progress(mut v, "progress", l, Option.None, l.width, 3.0, t.accent) }
+            if noticed(s) {
+                v.col("notice-area", ui.Box { pad: ui.Insets { left: l.pad(), top: 16.0, right: l.pad(), bottom: 0.0 } }) { mut v =>
+                    notice(mut v, s, l, l.width - l.pad() * 2.0)
+                }
+            }
+            v.scroll("live-scroll", ui.Box { h: .Fill }) { mut v =>
+                v.col("sheet", ui.Box { pad: ui.Insets { left: l.pad(), top: 24.0, right: l.pad(), bottom: 32.0 } }) { mut v =>
+                    if s.session.text.trim().is_empty() {
+                        flash.view.kit.note(mut v, "waiting", l, if listening { "J'écoute. Les premiers mots s'écriront ici." } else { "Rien d'écrit pour l'instant." })
+                    } else {
+                        transcript(mut v, l, s.session.text, l.width - l.pad() * 2.0)
+                    }
+                }
+            }
+            foot(mut v, s, l)
+        })
+}
+
+/// Ce qui est écouté, et de quoi reprendre le texte sans attendre la fin.
+fn foot(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let t = l.t
+    let split = s.diarize_ready && s.s.session_diarize && !s.session.diarizing
+    let source = "Micro : ${mic(s)}"
+    if split { source.push(". Les voix seront séparées à la fin.") }
+    let words = flash.core.text.words(s.session.text).len()
+    let count = size(words, 0u64)
+    let count_w = if words > 0u64 { v.measure_text(count, t.number()) + 10.0 } else { 0.0 }
+    let copy_w = if words > 0u64 { flash.view.kit.button_width(mut v, l, "Copier") + 10.0 } else { 0.0 }
+    let source_w = l.width - l.pad() * 2.0 - 17.0 - 10.0 - count_w - copy_w
+    v.col("foot", ui.Box {}) { mut v =>
+        flash.view.kit.hline(mut v, "rule", t.edge, t.line)
+        v.row("in", ui.Box { h: .Fixed { pt: 48.0 - t.edge }, gap: 10.0, align: .Center, pad: ui.Insets.xy(l.pad(), 0.0) }) { mut v =>
+            flash.view.kit.glyph(mut v, "mic", flash.view.icons.MIC, 17.0, t.muted)
+            v.col("source", ui.Box { w: .Fixed { pt: source_w } }) { mut v =>
+                flash.view.kit.clamp(mut v, "t", source, t.small(), t.muted, source_w, 1u64)
+            }
+            if words > 0u64 {
+                v.col("count", ui.Box { w: .Hug }) { mut v => flash.view.kit.txt(mut v, "t", count, t.number(), t.muted) }
+                flash.view.kit.button(mut v, "copy", l, "Copier", .Ghost, .Copy(s.session.text.clone()))
+            }
+        }
+    }
+}

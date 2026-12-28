@@ -1,0 +1,507 @@
+namespace flash.speech
+
+/// Modèle désigné par une variable ; `None` = le test se déclare sauté.
+priv fn model_from(variable: str) -> Option<str> needs { std.sys.Env, std.sys.Stdio } {
+    let value = std.sys.Env.var(variable)
+    if value is .Some(path) && !path.is_empty() { return .Some(path.clone()) }
+    std.sys.Stdio.eprintln("$variable non défini : skippé")
+    .None
+}
+
+/// WAV de test : « Bonjour, c'est un test de dictée ZeDriver version trois. »
+/// (TTS, 16 kHz mono, PCM 16 bits).
+priv fn load_wav_16k() -> Vec<f32> needs { Speech, std.sys.Fs, std.test.Asserts } {
+    let candidates = ["../test-assets/test_dictation.wav", "test-assets/test_dictation.wav", "../../test-assets/test_dictation.wav", "/Users/macuser/Works/personal/Sillage/test-assets/test_dictation.wav"]
+    let path: str = candidates[3].clone()
+    for c in candidates {
+        if (std.sys.Fs.exists(c) ?? false) {
+            path = c.clone()
+            break
+        }
+    }
+    try {
+        flash.speech.audio.decode_file_to_16k(path)?
+    } catch {
+        e => {
+            std.test.fail_msg("WAV de test : $e")
+            []
+        }
+    }
+}
+
+/// Vrai si la transcription contient un mot attendu du WAV de test.
+priv fn expect_recognized(out: str) -> bool {
+    let low = out.lower()
+    ["test", "dictee", "dictée", "flash", "bonjour", "version"].any { w => low.contains(w) }
+}
+
+/// Le GGUF Nemotron streaming du cache Hugging Face partagé, sinon
+/// FLASHSTT_TEST_STREAM_MODEL (tout modèle qui sait faire du streaming).
+priv fn nemotron_gguf() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    if std.sys.Env.var("HOME") is .Some(home) {
+        let snapshots = "$home/.cache/huggingface/hub/models--handy-computer--nemotron-3.5-asr-streaming-0.6b-gguf/snapshots"
+        try {
+            for d in std.sys.Fs.list(snapshots)? {
+                for f in std.sys.Fs.list("$snapshots/${d.name}")? {
+                    if f.name.ends_with(".gguf") { return .Some("$snapshots/${d.name}/${f.name}") }
+                }
+            }
+        } catch {
+            std.sys.IoError { .. } => std.sys.Stdio.eprintln("pas de Nemotron dans le cache Hugging Face"),
+        }
+    }
+    model_from("FLASHSTT_TEST_STREAM_MODEL")
+}
+
+priv fn open(path: str, force_cpu: bool, move language: Option<str>) -> GgufTranscriber needs { Speech } fails { TranscribeError } {
+    GgufTranscriber.new(path, force_cpu, false, move language)?
+}
+
+priv fn refused(path: str) -> str needs { Speech } {
+    try {
+        let t = open(path, false, .None)?
+        t.unload()
+        ""
+    } catch {
+        e => "$e"
+    }
+}
+
+/// Le texte, ou « erreur : … ».
+priv fn heard(mut t: GgufTranscriber, samples: [f32]) -> str needs { Speech, std.Log } {
+    try {
+        t.transcribe(samples)?
+    } catch {
+        e => "erreur : $e"
+    }
+}
+
+priv fn stream_refused(mut t: GgufTranscriber) -> bool needs { Speech } {
+    try {
+        t.stream_begin(.None)?
+        false
+    } catch {
+        e => "$e".starts_with("inference failed: ")
+    }
+}
+
+/// Transcrit pendant qu'une autre tâche annule. Vraie attente : l'appel natif
+/// n'offre aucun événement « inférence commencée ».
+priv fn cancelled_midway(mut t: GgufTranscriber, token: CancelToken, samples: [f32]) -> str needs { Speech, std.Log, std.tasks.Tasks } {
+    let out = ""
+    scope {
+        let stopper = fork {
+            std.tasks.sleep(std.time.millis(150)) ?? ()
+            token.cancel()
+        }
+        out = heard(mut t, samples)
+        std.tasks.Task.join_ok(move stopper)
+    }
+    out
+}
+
+test "whole : un bloc, rien pour un texte vide" {
+    assert whole("  ", 16_000).is_empty()
+    let one = whole("Oui.", 24_000)
+    assert one.len() == 1
+    assert one[0].t0_ms == 0 && one[0].t1_ms == 1500 && one[0].text == "Oui."
+}
+
+test "le type de moteur se lit dans le chemin" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("flash-kind")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let onnx = dir.join("nemotron")?
+        std.sys.Fs.make_dir_all(onnx)?
+        std.sys.write_text("$onnx/encoder.onnx", "x")?
+        assert detect_kind(onnx) == EngineKind.Nemotron
+        assert detect_kind("/nulle/part/modele.gguf") == EngineKind.Gguf
+        assert detect_kind("/nulle/part/ggml-tiny.bin") == EngineKind.Whisper
+        assert detect_kind(dir.path()) == EngineKind.Whisper
+    }
+}
+
+test "un modèle absent ou illisible échoue avec un message" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let missing = refused("/nulle/part/absent.gguf")
+        std.sys.Stdio.eprintln(missing)
+        assert missing.starts_with("model load failed: model file not found: load /nulle/part/absent.gguf: ")
+        let dir = std.r#test.TempDir.with_prefix("flash-model")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let junk = dir.join("faux.gguf")?
+        std.sys.write_text(junk, "pas un modèle")?
+        let bad = refused(junk)
+        std.sys.Stdio.eprintln(bad)
+        assert bad.starts_with("model load failed: ")
+    }
+}
+
+test "le jeton d'annulation reste sûr sans modèle" {
+    provide { Speech } {
+        let token = CancelToken { id: 0 }
+        token.cancel()
+        assert !token.is_cancelled()
+    }
+}
+
+// .bin (whisper.cpp) via transcribe.cpp. Backend Auto = GPU si présent.
+@timeout(ms: 300000)
+test "bin_backend_and_transcription" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = model_from("FLASHSTT_TEST_MODEL")
+        if found is .Some(path) {
+            let t = open(path, false, .Some("fr"))?
+            defer t.unload()
+            assert !t.supports_native_streaming()
+            assert !t.is_streaming()
+            assert t.flush() is .None
+            assert stream_refused(mut t)
+            let samples = load_wav_16k()
+            let out = t.transcribe(samples)?
+            std.sys.Stdio.eprintln("BIN (transcribe.cpp, backend ${t.backend()}) : $out")
+            let timed = t.transcribe_timed(samples)?
+            assert !timed.is_empty()
+            for s in timed { std.sys.Stdio.eprintln("  ${s.t0_ms}-${s.t1_ms} ${s.text}") }
+            assert t.transcribe([])? == ""
+            assert t.transcribe_timed([])?.is_empty()
+            assert expect_recognized(out)
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+// Pattern réel de l'app : le transcripteur reste en CACHE entre les dictées et
+// reçoit des partiels (fenêtres) intercalés. Régression verrouillée : l'ancien
+// buffer interne ne se vidait jamais.
+@timeout(ms: 300000)
+test "cached_transcriber_survives_partials_and_repeat" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = model_from("FLASHSTT_TEST_MODEL")
+        if found is .Some(path) {
+            let samples = load_wav_16k()
+            let t = open(path, false, .None)?
+            defer t.unload()
+            // dictée 1
+            let out1 = t.transcribe(samples)?
+            assert expect_recognized(out1)
+            // deux « partiels » comme l'app (fenêtres glissantes)
+            let _ = t.transcribe(samples[samples.len() / 2..samples.len()])?
+            let _ = t.transcribe(samples[0..std.num.min(160_000u64, samples.len())])?
+            // dictée 2 sur le même transcripteur caché
+            let out2 = t.transcribe(samples)?
+            assert expect_recognized(out2)
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+@timeout(ms: 300000)
+test "une langue refusée retombe sur l'autodétection" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = model_from("FLASHSTT_TEST_MODEL")
+        if found is .Some(path) {
+            let samples = load_wav_16k()
+            let t = open(path, false, .Some("xx"))?
+            defer t.unload()
+            let out = t.transcribe(samples)?
+            std.sys.Stdio.eprintln("xx -> auto : $out")
+            assert expect_recognized(out)
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+@timeout(ms: 300000)
+test "annulation : avant l'appel, puis depuis un autre thread" {
+    provide { std.tasks.PoolTasks, std.sys.Host, std.Log.Null, Speech } {
+        let found = model_from("FLASHSTT_TEST_MODEL")
+        if found is .Some(path) {
+            let one = load_wav_16k()
+            let long: Vec<f32> = []
+            for _ in 0..40u64 { for s in one { long.push(s) } }
+            let t = open(path, false, .Some("fr"))?
+            let token = t.cancel_token().unwrap_or(CancelToken { id: 0 })
+
+            token.cancel()
+            assert token.is_cancelled()
+            let first = heard(mut t, one)
+            std.sys.Stdio.eprintln("annulé d'avance : $first")
+            assert first.starts_with("erreur : inference failed: ")
+
+            token.reset()
+            assert !token.is_cancelled()
+            assert expect_recognized(heard(mut t, one))
+
+            // 220 s d'audio : largement plus long que le délai d'annulation.
+            let second = cancelled_midway(mut t, token, long)
+            std.sys.Stdio.eprintln("annulé en route : $second")
+            assert second.starts_with("erreur : inference failed: ")
+
+            // Le même transcripteur sert encore après une annulation.
+            token.reset()
+            assert expect_recognized(heard(mut t, one))
+            t.unload()
+            // Jeton gardé après le déchargement : sans effet.
+            token.cancel()
+            assert !token.is_cancelled()
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+// Un transcripteur est `linear` : la tâche qui travaille le possède. Il y
+// arrive (et en revient) par un canal, ou elle le charge elle-même.
+@timeout(ms: 300000)
+test "le transcripteur passe d'une tâche à l'autre" {
+    provide { std.tasks.PoolTasks, std.sys.Host, std.Log.Null, Speech } {
+        let found = model_from("FLASHSTT_TEST_MODEL")
+        if found is .Some(path) {
+            let samples = load_wav_16k()
+            let t = open(path, false, .Some("fr"))?
+            let inbox: std.sync.Channel<GgufTranscriber> = std.sync.Channel.new(1)
+            let outbox: std.sync.Channel<str> = std.sync.Channel.new(1)
+            match inbox.send(move t) {
+                .Ok(_) => {}
+                .Err(.Full { item }) => { item.unload() }
+                .Err(.Closed { item }) => { item.unload() }
+            }
+            scope {
+                let worker = fork {
+                    try {
+                        let t = inbox.recv()?
+                        let text = heard(mut t, samples)
+                        t.unload()
+                        let _ = outbox.send(move text)
+                    } catch {
+                        std.sync.ChannelClosed { .. } => std.sys.Stdio.eprintln("canal fermé"),
+                    }
+                }
+                std.tasks.Task.join_ok(move worker)
+            }
+            let out = outbox.recv() ?? ""
+            std.sync.Channel.close_drain(move inbox) { move t => t.unload() }
+            std.sync.Channel.release(move outbox)
+            std.sys.Stdio.eprintln("depuis une tâche : $out")
+            assert expect_recognized(out)
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+@timeout(ms: 300000)
+test "charger et décharger 5 fois ne fuit pas" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = model_from("FLASHSTT_TEST_MODEL")
+        if found is .Some(path) {
+            let samples = load_wav_16k()
+            let footprints: Vec<u64> = []
+            for i in 0..5u64 {
+                let started = std.perf.now_ns()
+                let t = open(path, false, .Some("fr"))?
+                let loaded = std.perf.now_ns()
+                let out = heard(mut t, samples)
+                let done = std.perf.now_ns()
+                assert expect_recognized(out)
+                let with_model = memory_footprint().0
+                t.unload()
+                let after = memory_footprint().0
+                footprints.push(after)
+                std.sys.Stdio.eprintln("tour ${i + 1} : chargement ${(loaded - started) / 1_000_000} ms, transcription ${(done - loaded) / 1_000_000} ms, mémoire ${with_model / 1_000_000} Mo chargé, ${after / 1_000_000} Mo déchargé")
+            }
+            std.sys.Stdio.eprintln("maximum ${memory_footprint().1 / 1_000_000} Mo")
+            // Le premier tour garde les noyaux Metal ; ensuite plus rien ne
+            // doit s'accumuler.
+            assert footprints[4] <= footprints[1] + 30_000_000
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+// Exactitude : mêmes fichiers, même texte que la caisse Rust de référence.
+// FLASHSTT_REF_OUT : lignes « fichier<TAB>batch<TAB>texte » ; FLASHSTT_REF_AUDIO :
+// dossiers des fichiers, séparés par « : ».
+@timeout(ms: 300000)
+test "même texte que la référence Rust" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found_model = model_from("FLASHSTT_TEST_MODEL")
+        let found_reference = model_from("FLASHSTT_REF_OUT")
+        let found_dirs = model_from("FLASHSTT_REF_AUDIO")
+        if found_model is .Some(path) && found_reference is .Some(reference) && found_dirs is .Some(dirs) {
+            let t = open(path, false, .Some("fr"))?
+            defer t.unload()
+            let compared: u64 = 0
+            for line in std.sys.Fs.read_text(reference)?.lines() {
+                let fields = line.split("\t")
+                if fields.len() != 3 || fields[1] != "batch" { continue }
+                for dir in dirs.split(":") {
+                    let file = "$dir/${fields[0]}"
+                    if !(std.sys.Fs.exists(file) ?? false) { continue }
+                    let samples = flash.speech.audio.decode_file_to_16k(file)?
+                    let started = std.perf.now_ns()
+                    let raw = t.run_batch(samples)?
+                    let text = raw.trim()
+                    std.sys.Stdio.eprintln("${fields[0]} (${(std.perf.now_ns() - started) / 1_000_000} ms) : $text")
+                    assert text == fields[2]
+                    compared = compared + 1
+                }
+            }
+            std.sys.Stdio.eprintln("$compared fichier(s) identiques")
+            assert compared > 0
+        } else {
+            assert found_model is .None || found_reference is .None || found_dirs is .None
+        }
+    }
+}
+
+@timeout(ms: 300000)
+test "gguf_nemotron_transcribes_known_speech" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = nemotron_gguf()
+        if found is .Some(path) {
+            std.sys.Stdio.eprintln("GGUF utilisé: $path")
+            let samples = load_wav_16k()
+            // Compare Auto (GPU si dispo) et CPU forcé : un modèle streaming
+            // peut échouer silencieusement sur GPU.
+            let auto = open(path, false, .None)?
+            let out_auto = heard(mut auto, samples)
+            std.sys.Stdio.eprintln("GGUF (auto): $out_auto")
+            auto.unload()
+            let cpu = open(path, true, .None)?
+            let out_cpu = heard(mut cpu, samples)
+            std.sys.Stdio.eprintln("GGUF (cpu):  $out_cpu")
+            cpu.unload()
+            assert expect_recognized(out_auto) || expect_recognized(out_cpu)
+            // Langue forcée non supportée par ce modèle -> autodétection
+            // (régression verrouillée : « unsupported language » tuait la dictée).
+            let fr = open(path, false, .Some("fr"))?
+            let out_fr = heard(mut fr, samples)
+            std.sys.Stdio.eprintln("GGUF (fr->fallback): $out_fr")
+            fr.unload()
+            assert expect_recognized(out_fr)
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+/// Nourrit un stream de tous les morceaux puis le termine ; retourne son
+/// résultat. Le transcripteur reste réutilisable.
+priv fn feed_all(mut t: GgufTranscriber, samples: [f32], size: u64, on_preview: str -> ()) -> NativeStreamOutcome needs { Speech, std.Log } {
+    let chunks: std.sync.Channel<Vec<f32>> = std.sync.Channel.new(0)
+    let at: u64 = 0
+    while at < samples.len() {
+        let end = std.num.min(at + size, samples.len())
+        let _ = chunks.try_send(samples[at..end].to_vec())
+        at = end
+    }
+    std.sync.Channel.close(chunks)
+    let stop = std.sync.Atomic.new(false)
+    let out = t.run_native_stream(chunks, stop, on_preview)
+    std.sync.Channel.release(move chunks)
+    out
+}
+
+// Streaming natif : morceaux de 10 ms comme le callback du micro,
+// prévisualisations émises, tout l'audio consommé à l'arrêt même envoyé d'un
+// bloc, texte final reconnu.
+@timeout(ms: 300000)
+test "native_stream_transcribes_known_speech" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = nemotron_gguf()
+        if found is .Some(path) {
+            let t = open(path, false, .None)?
+            assert t.supports_native_streaming()
+            let samples = load_wav_16k()
+            // Tout l'audio part d'un bloc : le worker doit écouler la file avant
+            // de conclure (c'était le talon de la dictée qui était perdu).
+            let previews: u64 = 0
+            let out = feed_all(mut t, samples, 160) { _ => previews = previews + 1 }
+            let text = out.text.clone() ?? ""
+            std.sys.Stdio.eprintln("STREAM: $text | $previews prévisualisations | ${out.fed_samples}/${samples.len()} échantillons consommés")
+            t.unload()
+            assert out.text is .Some
+            assert expect_recognized(text)
+            assert out.fed_samples == samples.len()
+            assert previews > 0
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+// Le micro livre du 48 kHz : rééchantillonné par morceaux avant le stream (le
+// rapport entier rend le rééchantillonnage par morceaux exact), le texte est
+// reconnu sur la même session que le stream précédent.
+@timeout(ms: 300000)
+test "native_stream_recognizes_resampled_48k_input" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = nemotron_gguf()
+        if found is .Some(path) {
+            let samples = load_wav_16k()
+            let last = samples.len() - 1
+            // Simule un micro à 48 kHz (interpolation linéaire x3).
+            let raw48: Vec<f32> = []
+            for i in 0..samples.len() * 3 {
+                let p = i.to_f32() / 3.0f32
+                let idx = p.to_u64()
+                let a = samples[std.num.min(idx, last)]
+                let b = samples[std.num.min(idx + 1, last)]
+                raw48.push(a + (b - a) * (p - idx.to_f32()))
+            }
+            let t = open(path, false, .None)?
+            // Tel quel, comme s'il faisait 16 kHz : parole ralentie x3.
+            let raw = feed_all(mut t, raw48, 480) { _ => {} }
+            let fixed: Vec<f32> = []
+            let at: u64 = 0
+            while at < raw48.len() {
+                let end = std.num.min(at + 480, raw48.len())
+                let piece = flash.speech.audio.downsample_linear(raw48[at..end].to_vec(), 48000, 16000)
+                for s in piece { fixed.push(s) }
+                at = end
+            }
+            let better = feed_all(mut t, fixed, 160) { _ => {} }
+            std.sys.Stdio.eprintln("48 kHz brut: ${raw.text ?? ""} | rééchantillonné: ${better.text ?? ""}")
+            t.unload()
+            assert expect_recognized(better.text ?? "")
+        } else {
+            assert found is .None
+        }
+    }
+}
+
+@timeout(ms: 300000)
+test "le drapeau d'arrêt écoule la file avant de conclure" {
+    provide { std.sys.Host, std.Log.Null, Speech } {
+        let found = nemotron_gguf()
+        if found is .Some(path) {
+            // Deux secondes seulement : l'écoulement est borné à 3 s, et les
+            // autres tests chargent la machine.
+            let samples = load_wav_16k()[0..32_000].to_vec()
+            let t = open(path, false, .None)?
+            let chunks: std.sync.Channel<Vec<f32>> = std.sync.Channel.new(0)
+            let at: u64 = 0
+            while at < samples.len() {
+                let end = std.num.min(at + 8960, samples.len())
+                let _ = chunks.try_send(samples[at..end].to_vec())
+                at = end
+            }
+            // Jamais fermé : seul `stop` met fin au stream.
+            let stop = std.sync.Atomic.new(true)
+            let out = t.run_native_stream(chunks, stop) { _ => {} }
+            std.sync.Channel.close(chunks)
+            std.sync.Channel.release(move chunks)
+            t.unload()
+            std.sys.Stdio.eprintln("stop : ${out.text ?? ""}")
+            assert out.fed_samples == samples.len()
+            assert expect_recognized(out.text ?? "")
+        } else {
+            assert found is .None
+        }
+    }
+}

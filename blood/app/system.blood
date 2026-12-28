@@ -1,0 +1,349 @@
+/// Ce qui tient au Mac : raccourcis, icône près de l'horloge, fenêtre
+/// principale, démarrage automatique, guide Accessibilité, boîtes de fichier.
+namespace flash.app
+
+pub const KEY_RECORD: u32 = 1
+pub const KEY_PAUSE: u32 = 2
+pub const KEY_SESSION: u32 = 3
+pub const KEY_DICTATE: u32 = 4
+
+pub fn hotkeys_differ(a: flash.core.Settings, b: flash.core.Settings) -> bool {
+    a.hotkey != b.hotkey || a.hotkey_pause != b.hotkey_pause || a.hotkey_session != b.hotkey_session
+        || a.hotkey_dictate != b.hotkey_dictate
+}
+
+// ---- Raccourcis ----
+
+pub fn App.drop_hotkeys(mut app: App) needs { flash.mac.Mac } {
+    if !app.hotkeys { return }
+    for id in [KEY_RECORD, KEY_PAUSE, KEY_SESSION, KEY_DICTATE] { let _ = flash.mac.host.unregister_hotkey(id) }
+    app.hotkeys = false
+}
+
+/// Pose les quatre raccourcis. Un refus n'arrête pas les autres ; rend le
+/// premier, en une phrase.
+pub fn App.take_hotkeys(mut app: App, s: flash.core.Settings) -> Option<str> needs { flash.mac.Mac, std.Log } {
+    // En essai, aucun raccourci n'est pris au Mac.
+    if app.safe { return .None }
+    app.drop_hotkeys()
+    app.hotkeys = true
+    let failed: Option<str> = .None
+    let wanted: [(u32, str); 4] = [
+        (KEY_RECORD, s.hotkey.clone()), (KEY_PAUSE, s.hotkey_pause.clone()),
+        (KEY_SESSION, s.hotkey_session.clone()), (KEY_DICTATE, s.hotkey_dictate.clone()),
+    ]
+    for w in wanted {
+        try {
+            flash.mac.host.register_hotkey(w.0, w.1)?
+        } catch { flash.mac.Failed { why } => {
+            std.Log.warn("$why")
+            if failed.is_none() {
+                failed = .Some("${shown_keys(w.1)} est refusé par le système ou déjà pris par une autre app. Choisis un autre raccourci.")
+            }
+        } }
+    }
+    failed
+}
+
+/// Coupe les raccourcis pendant qu'on en choisit un nouveau.
+pub fn App.pause_hotkeys(mut app: App, c: flash.engine.Controller, paused: bool) needs { flash.mac.Mac, std.Log } {
+    if paused {
+        app.drop_hotkeys()
+    } else if !app.hotkeys {
+        let _ = app.take_hotkeys(c.settings())
+    }
+}
+
+/// Un raccourci enfoncé ou relâché.
+pub fn App.hotkey(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, id: u32, pressed: bool)
+    needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Env, std.Log, flash.mac.Mac, flash.engine.Desk, flash.engine.Pipe, flash.core.logging.Control }
+{
+    if id == flash.mac.host.ESCAPE_ID {
+        if pressed {
+            let around = app.around(c, pilot)
+            let acts = app.talk.escape_pressed(around)
+            app.perform(c, pilot, move acts)
+        }
+        return
+    }
+    if id == KEY_PAUSE {
+        if pressed { c.toggle_pause() }
+        return
+    }
+    if id == KEY_SESSION {
+        if pressed { c.session_toggle() }
+        return
+    }
+    let main = id == KEY_RECORD
+    if pressed {
+        // Pendant une conversation, le raccourci de dictée la finit sans rien
+        // apprendre à l'introduction.
+        if main || !app.talk.on() { app.teach_now(c, pilot) }
+    }
+    let s = c.settings()
+    let around = app.around(c, pilot)
+    let key = Press { down: pressed, pressing: c.pressing(), rehearsing: c.rehearsing(), mode: s.record_mode, pause_keys: shown_keys(s.hotkey_pause) }
+    let acts = if main { app.talk.main_key(key, around) } else { app.talk.dictation_key(key, around) }
+    app.perform(c, pilot, move acts)
+}
+
+/// L'introduction apprend ce que ce raccourci doit faire, avant qu'il agisse.
+priv fn App.teach_now(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot)
+    needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Env, std.Log, flash.mac.Mac, flash.engine.Desk, flash.engine.Pipe, flash.core.logging.Control }
+{
+    app.ui.now_ms = now_ms()
+    app.ui.teach()
+    app.collect()
+    app.drain(c, pilot)
+}
+
+/// Exécute tout ce que la page a demandé, y compris ce qui en découle.
+pub fn App.drain(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot)
+    needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Env, std.Log, flash.mac.Mac, flash.engine.Desk, flash.engine.Pipe, flash.core.logging.Control }
+{
+    while !app.asked.is_empty() {
+        let all = std.mem.replace(mut app.asked, [])
+        for e in move all { app.carry_out(c, pilot, move e) }
+        app.dirty = true
+    }
+}
+
+// ---- La fenêtre ----
+
+pub fn App.open_main(mut app: App) {
+    app.main_open = true
+    app.raise = true
+    app.dirty = true
+}
+
+/// La fenêtre se ferme : la page lâche ce qu'elle tenait, et le programme
+/// reste près de l'horloge, sauf si on a demandé le contraire.
+pub fn App.close_main(mut app: App, c: flash.engine.Controller) needs { std.Log } {
+    app.ui.leave_mic_test()
+    if c.rehearsing() { app.ui.end_rehearsal() }
+    app.ui.end_capture()
+    app.collect()
+    if !c.settings().close_to_tray {
+        app.quit = true
+        return
+    }
+    app.main_open = false
+    if app.safe { std.Log.info("fenêtre fermée") }
+}
+
+// ---- L'icône près de l'horloge ----
+
+pub fn tray_menu(ui: flash.view.Ui) -> Vec<flash.mac.host.TrayItem> {
+    let items: Vec<flash.mac.host.TrayItem> = [
+        .Action { id: "open", label: "Ouvrir ZeDriver", enabled: true },
+        .Separator,
+        .Action { id: "pause", label: if ui.state == .Paused { "Réactiver" } else { "Suspendre" }, enabled: true },
+    ]
+    let models: Vec<flash.mac.host.TrayItem> = []
+    for m in ui.catalog {
+        if m.installed {
+            models.push(.Check { id: "model:${m.info.id}", label: m.info.name.clone(), enabled: true, checked: m.info.id == ui.s.model_name })
+        }
+    }
+    if !models.is_empty() { items.push(.Submenu { label: "Modèle", enabled: true, items: move models }) }
+    items.push(.Separator)
+    items.push(.Action { id: "quit", label: "Quitter", enabled: true })
+    items
+}
+
+pub fn tray_tooltip(state: flash.core.SystemState) -> str {
+    match state {
+        .Paused => "ZeDriver, en pause",
+        .Recording => "ZeDriver t'écoute",
+        .Idle => "ZeDriver",
+        .Transcribing => "ZeDriver",
+        .Session => "ZeDriver",
+    }
+}
+
+priv fn App.icon(app: App) -> Option<Vec<u8>> needs { std.sys.Fs, std.Log } {
+    let path = app.res.icon(app.ui.state)
+    try {
+        .Some(std.sys.Fs.read(path)?)
+    } catch { std.sys.IoError { .. } => {
+        std.Log.warn("icône illisible : $path")
+        .None
+    } }
+}
+
+pub fn App.show_tray(mut app: App) needs { std.sys.Fs, std.Log, flash.mac.Mac } {
+    if app.safe { return }
+    let .Some(png) = app.icon() else { return }
+    try {
+        flash.mac.host.tray_show(png.view_of(), tray_tooltip(app.ui.state), tray_menu(app.ui).view_of())?
+        app.tray = true
+    } catch { flash.mac.Failed { why } => std.Log.warn("$why") }
+}
+
+pub fn App.refresh_tray(mut app: App) needs { std.sys.Fs, std.Log, flash.mac.Mac } {
+    if !app.tray { return }
+    flash.mac.host.tray_set_menu(tray_menu(app.ui).view_of())
+    if app.icon() is .Some(png) {
+        try {
+            flash.mac.host.tray_set_icon(png.view_of())?
+        } catch { flash.mac.Failed { why } => std.Log.warn("icône : $why") }
+    }
+    flash.mac.host.tray_set_tooltip(tray_tooltip(app.ui.state))
+}
+
+// ---- Ce que macOS raconte ----
+
+pub fn App.on_mac(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move e: flash.mac.host.Event)
+    needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Env, std.Log, flash.mac.Mac, flash.engine.Desk, flash.engine.Pipe, flash.core.logging.Control }
+{
+    match move e {
+        .Hotkey { id, pressed } => app.hotkey(c, pilot, id, pressed),
+        .TrayActivate => app.open_main(),
+        .TrayMenu { id } => {
+            if id == "open" {
+                app.open_main()
+            } else if id == "quit" {
+                app.quit = true
+            } else if id == "pause" {
+                c.toggle_pause()
+            } else if id.starts_with("model:") {
+                let model = id["model:".len()..id.len()].clone()
+                try {
+                    c.set_model(model)?
+                    app.tell(.Settings(c.settings()))
+                } catch { flash.engine.Refused { why } => std.Log.warn("$why") }
+                app.refresh_tray()
+            }
+        }
+        .SecondLaunch => app.open_main(),
+        .Appearance { dark } => {
+            app.dark = dark
+            app.ui.system_dark = dark
+            app.place(c)
+        }
+        // Lancé à l'ouverture de session : rien à montrer.
+        .Launched { by_login } => if !by_login { app.open_main() },
+    }
+}
+
+pub fn App.set_autostart(mut app: App, on: bool) needs { flash.mac.Mac, std.sys.Clock, std.Log } {
+    if app.safe {
+        std.Log.info("safe: démarrage automatique $on (rien n'est fait)")
+        app.tell(.Autostart(on))
+        return
+    }
+    try {
+        flash.mac.host.set_autostart(on)?
+    } catch { flash.mac.Failed { why } => app.tell(.Failed(why.clone())) }
+    app.tell(.Autostart(flash.mac.host.autostart()))
+}
+
+// ---- L'accord Accessibilité ----
+
+/// Ouvre la liste, et suit sa fenêtre pour poser l'app à glisser dessous.
+pub fn App.guide_start(mut app: App) needs { flash.mac.Mac, std.sys.Process, std.sys.Clock, std.Log } {
+    if app.safe {
+        std.Log.info("safe: guide (rien n'est ouvert)")
+    } else {
+        if !flash.mac.platform.can_type() { flash.mac.platform.forget_old_grant() }
+        flash.mac.platform.open_typing_settings()
+    }
+    app.guiding = true
+    app.seen = .None
+    app.later(80, .Follow)
+}
+
+pub fn App.guide_stop(mut app: App) needs { Native, std.sys.Clock } {
+    app.guiding = false
+    hide_float(mut app.guide_win, GUIDE_TITLE)
+    app.dirty = true
+}
+
+/// Pose la bande au bas de la fenêtre des réglages, sous la liste, et la
+/// retire dès qu'on regarde ailleurs. L'accord donné, ZeDriver revient.
+pub fn App.follow(mut app: App) needs { Native, flash.mac.Mac, std.sys.Process, std.sys.Clock } {
+    if !app.guiding { return }
+    if app.safe {
+        // En essai, la bande du guide se montre au bas de l'écran, sans suivre.
+        put(mut app.guide_win, at_edge(app.screen, "bottom-center", flash.view.guide.SIZE, MARGIN, INSET))
+        show_float(mut app.guide_win, GUIDE_TITLE)
+        app.dirty = true
+        return
+    }
+    app.later(80, .Follow)
+    if flash.mac.platform.can_type() {
+        app.guide_stop()
+        app.open_main()
+        app.tell(.Tick { today: flash.mac.platform.local_now(), can_type: true })
+        return
+    }
+    let now = flash.mac.platform.settings_window()
+    // Pendant le geste, rien ne bouge sous la main.
+    if (app.seen is .Some(before) && before == now) || flash.mac.platform.mouse_down() { return }
+    let was = std.mem.replace(mut app.seen, .Some(now))
+    let was_front = was is .Some(w) && w is .Front(_)
+    let was_open = was is .Some(w) && !(w is .Closed)
+    match now {
+        .Front(frame) => {
+            put(mut app.guide_win, guide_place(app.screen, frame))
+            show_float(mut app.guide_win, GUIDE_TITLE)
+            app.dirty = true
+        }
+        // Ouverts derrière une autre fenêtre : on les amène devant, une fois.
+        .Behind => {
+            hide_float(mut app.guide_win, GUIDE_TITLE)
+            if !was_front { flash.mac.platform.open_typing_settings() }
+        }
+        // Refermés sans accord : on arrête de les chercher.
+        .Closed => if was_open { app.guide_stop() } else { hide_float(mut app.guide_win, GUIDE_TITLE) },
+    }
+}
+
+// ---- Boîtes de fichier ----
+
+/// Les extensions que la page sait lire, pour la façade native.
+pub fn audio_list() -> str {
+    let out = ""
+    for i in 0..flash.view.home.AUDIO.len() {
+        if i > 0 { out.push(",") }
+        out.push(flash.view.home.AUDIO[i])
+    }
+    out
+}
+
+pub fn App.pick_file(mut app: App) needs { Native, std.sys.Env, std.sys.Clock, std.Log } {
+    if app.safe {
+        std.Log.info("safe: choix d'un fichier")
+        if std.sys.Env.var("FLASH_SAFE_PICK") is .Some(path) { app.tell(.Transcribe(move path)) }
+        return
+    }
+    Native.pick_file(std.bytes.of_str(MAIN_TITLE), std.bytes.of_str(audio_list()))
+}
+
+pub fn App.pick_export(mut app: App, c: flash.engine.Controller, name: str) needs { Native, std.sys.Env, std.sys.Clock, std.Log } {
+    if app.safe {
+        std.Log.info("safe: choix où exporter $name")
+        if std.sys.Env.var("FLASH_SAFE_SAVE") is .Some(path) { app.export_to(c, path) }
+        return
+    }
+    Native.save_file(std.bytes.of_str(MAIN_TITLE), std.bytes.of_str(name))
+}
+
+pub fn App.export_to(mut app: App, c: flash.engine.Controller, path: str) needs { std.sys.Clock } {
+    app.tell(.ExportStarted)
+    c.collect_export(path)
+}
+
+// ---- La façade native ----
+
+pub fn App.on_native(mut app: App, c: flash.engine.Controller, move happened: Happened) needs { std.sys.Clock } {
+    // Un fichier se lâche sur la page Dictée, comme dans l'app d'origine.
+    let home = app.ui.page == .Home && app.ui.welcome.is_none()
+    match move happened {
+        .Quit => app.quit = true,
+        .Hover(on) => if home { app.tell(.Dropping(on)) },
+        .Dropped(path) => if home { app.tell(.Transcribe(move path)) },
+        .Picked(path) => app.tell(.Transcribe(move path)),
+        .Saved(path) => app.export_to(c, path),
+    }
+}

@@ -1,0 +1,197 @@
+/// La conversation : on l'ouvre une fois, puis on parle. Chaque phrase est une
+/// demande, une réponse à ce qui est proposé, ou la fin.
+///
+/// Un micro ouvert entend tout : ce qui n'est clairement rien de cela est
+/// ignoré, et un « oui » ne compte que s'il répond à une question déjà posée.
+namespace flash.pilot.talk
+
+/// Sans rien entendre d'utile pendant ce temps, le micro se ferme (60 s, en ns).
+pub const QUIET: u64 = 60_000_000_000
+/// Demandes gardées pendant qu'une autre se fait.
+priv const MOST_WAITING: u64 = 5
+
+@derive(Eq, Show)
+pub enum Said {
+    Yes,
+    No,
+    /// Arrêter ce qui se fait, et continuer à écouter.
+    Stop,
+    /// Fermer la conversation.
+    End,
+    /// Refuser ce qui est proposé, et faire ceci.
+    Instead(str),
+    Ask(str),
+    /// Arrêter ce qui se fait, et le refaire autrement : « non, plutôt … ».
+    Rather(str),
+    /// À faire quand ce qui est en cours sera fini : « ensuite, … ».
+    Then(str),
+    Nothing,
+}
+
+/// Jamais une syllabe : un « hum » ou un « Louis » s'entendent « oui », et un
+/// accord envoie pour de bon. « C'est d'accord » est la phrase la mieux
+/// entendue de celles essayées ; « je confirme » l'est mal.
+priv const YES: [str; 11] = [
+    "c est d accord", "oui c est d accord", "ok c est d accord", "c est d accord envoie", "j accepte", "oui j accepte", "je confirme", "oui je confirme", "envoie le message", "oui envoie le message",
+    "c est d accord merci",
+]
+/// Un accord trop court pour être sûr : on ne fait rien, la question reste.
+priv const SHORT: [str; 13] = ["oui", "ouais", "ok", "okay", "d accord", "vas y", "oui vas y", "envoie", "oui envoie", "c est bon", "valide", "yes", "oui oui"]
+priv const NO: [str; 13] = ["no no", "don t", "don t send it", "i refuse", "non", "non non", "non merci", "refuse", "je refuse", "surtout pas", "n envoie pas", "non n envoie pas", "no"]
+priv const STOP: [str; 14] = ["stop it", "wait", "cancel", "stop", "stop stop", "arrete", "arrete toi", "arrete tout", "attends", "annule", "annule tout", "non arrete", "non stop", "laisse tomber"]
+/// Pas « merci » tout seul : Whisper l'écrit parfois sur du silence.
+priv const END: [str; 15] = [
+    "that s all", "that s it", "that s all thank you", "stop listening", "i m done",
+    "c est tout", "c est tout merci", "merci c est tout", "ce sera tout", "arrete d ecouter", "arrete de m ecouter", "termine", "j ai fini", "on a fini", "au revoir",
+]
+
+/// Pendant qu'il travaille, une correction se reconnaît à ces mots et à eux
+/// seuls : « non, pas ça » ne dit pas quoi faire.
+priv const RATHER: [str; 7] = ["plutot", "finalement", "je voulais dire", "je corrige", "i meant", "instead", "rather"]
+/// « Je préférerais plutôt un café » se dit à quelqu'un d'autre.
+priv const OPENS: [str; 13] = ["non", "plutot", "finalement", "en fait", "je voulais dire", "je corrige", "pardon", "dis plutot", "ecris plutot", "mets plutot", "no", "actually", "i meant"]
+
+priv fn corrects(said: str, n: u64) -> bool {
+    if n < 3 { return false }
+    let opens = false
+    for o in OPENS {
+        if said.starts_with("$o ") { opens = true }
+    }
+    if !opens { return false }
+    let padded = " $said "
+    for r in RATHER {
+        if padded.contains(" $r ") { return true }
+    }
+    false
+}
+
+priv const THEN: [str; 7] = ["et ensuite", "ensuite", "et apres", "apres ca", "et puis", "puis", "then"]
+
+priv fn listed(list: [str], said: str) -> bool {
+    for one in list {
+        if one == said { return true }
+    }
+    false
+}
+
+/// Nombre de mots d'une phrase normalisée (une espace entre chaque).
+priv fn count_words(said: str) -> u64 {
+    if said.is_empty() { return 0 }
+    said.split(" ").len()
+}
+
+/// Ce qui suit les `left` premiers mots, tel qu'il a été dit.
+priv fn after_words(text: str, left: u64) -> str {
+    let todo = left
+    let inside = false
+    loop (i: u64 = 0) {
+        if i >= text.len() { break "" }
+        let d = std.text.decode_char(text, i)
+        if std.text.is_alphanumeric(d.c) {
+            if !inside {
+                if todo == 0 { break text[i..text.len()].clone() }
+                todo -= 1
+            }
+            inside = true
+        } else {
+            inside = false
+        }
+        continue(i + d.len)
+    }
+}
+
+/// Ce que veut dire cette phrase. `asked` : une réponse est attendue, et vrai si
+/// le micro s'est ouvert après la question. Un « oui » commencé avant répondait
+/// à autre chose. `busy` : quelque chose est en train de se faire.
+pub fn hear(text: str, asked: Option<bool>, busy: bool) -> Said {
+    let said = flash.core.text.words(flash.core.command.plain(text))
+    let said = std.text.join(said, " ")
+    let n = count_words(said)
+    if listed(STOP, said) {
+        return if busy { .Stop } else { .Nothing }
+    }
+    if asked is .Some(after) {
+        if listed(NO, said) || (said.ends_with("pas d accord") && n <= 6) { return .No }
+        if listed(YES, said) {
+            return if after { .Yes } else { .Nothing }
+        }
+    }
+    if listed(END, said) { return .End }
+    // Un oui mal entendu (« oui, my break ») n'est pas une nouvelle demande.
+    if listed(SHORT, said) || (asked.is_some() && said.starts_with("oui") && n <= 4) { return .Nothing }
+    // Un mot seul est un bruit, une toux ou un « voilà », pas une demande.
+    if n < 2 || listed(YES, said) || listed(NO, said) { return .Nothing }
+    let kept = flash.core.text.trim(text)
+    if asked.is_some() { return .Instead(move kept) }
+    if !busy { return .Ask(move kept) }
+    // Pendant qu'il travaille, on parle souvent pour soi. Tout mettre en file
+    // faisait exécuter des phrases qui n'étaient pas des demandes.
+    for w in THEN {
+        if said.starts_with(w) {
+            let rest = flash.core.text.trim(after_words(kept, count_words(w)))
+            return if rest.is_empty() { .Nothing } else { .Then(move rest) }
+        }
+    }
+    if corrects(said, n) { return .Rather(move kept) }
+    // La calculatrice s'ouvre, on dit aussitôt l'opération : un ordre clair
+    // attend son tour, il ne se perd pas.
+    if flash.core.sum.asked(kept).is_some() || flash.pilot.local.plainly(kept) { return .Then(move kept) }
+    .Nothing
+}
+
+/// La conversation ouverte. Elle vit là où vit l'interface : un seul fil.
+pub struct Talk {
+    priv listening: bool = false
+    /// Numéro de la conversation : le veilleur d'une ancienne ne ferme pas la
+    /// nouvelle.
+    priv turn: u64 = 0
+    priv heard_at: Option<u64> = .None
+    priv waiting: Vec<str> = []
+}
+
+pub fn Talk.new() -> Talk { Talk {} }
+
+pub fn Talk.on(t: Talk) -> bool { t.listening }
+
+/// Ouvre, et rend le numéro de cette conversation.
+pub fn Talk.open(mut t: Talk) -> u64 needs { std.sys.Clock } {
+    t.touch()
+    t.clear()
+    t.listening = true
+    t.turn += 1
+    t.turn
+}
+
+/// Faux si elle était déjà fermée.
+pub fn Talk.close(mut t: Talk) -> bool {
+    t.clear()
+    let was = t.listening
+    t.listening = false
+    was
+}
+
+pub fn Talk.is(t: Talk, turn: u64) -> bool { t.listening && t.turn == turn }
+
+pub fn Talk.touch(mut t: Talk) needs { std.sys.Clock } {
+    t.heard_at = .Some(std.sys.Clock.now())
+}
+
+pub fn Talk.quiet(t: Talk) -> bool needs { std.sys.Clock } {
+    match t.heard_at {
+        .None => true,
+        .Some(at) => std.sys.Clock.now().saturating_sub(at) >= QUIET,
+    }
+}
+
+pub fn Talk.later(mut t: Talk, request: str) {
+    if t.waiting.len() < MOST_WAITING { t.waiting.push(request.clone()) }
+}
+
+pub fn Talk.next(mut t: Talk) -> Option<str> {
+    if t.waiting.is_empty() { return .None }
+    try { .Some(std.Vec.remove(mut t.waiting, 0)?) } catch { std.NotFound { .. } => .None }
+}
+
+pub fn Talk.clear(mut t: Talk) {
+    t.waiting.clear()
+}

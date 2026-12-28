@@ -1,0 +1,166 @@
+/// Historique des dictées, SQLite (appdata/flashstt.db).
+/// La recherche normalise accents et casse : "ca" trouve "ça".
+namespace flash.core.history
+
+/// Le fichier de l'historique, dans le dossier de l'app.
+pub const DB_FILE: str = "flashstt.db"
+
+priv const SCHEMA: str = """
+    CREATE TABLE IF NOT EXISTS history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        model TEXT NOT NULL DEFAULT ''
+    )
+    """
+
+/// Décomposition NFKD, puis seuls les lettres et chiffres ASCII (en
+/// minuscules) et les espaces restent.
+pub fn normalize(s: str) -> str {
+    let out: str = std.text.with_capacity(s.len())
+    for c in s.chars() {
+        if c < 128 {
+            let b = c.to_u8()
+            if std.text.is_ascii_alnum(b) || b == ' ' || (b >= 9 && b <= 13) {
+                out.push_scalar(std.text.ascii_lower(b).to_u32())
+            }
+        } else if !push_folded(mut out, c) && flash.core.text.is_space(c) {
+            out.push_scalar(c)
+        }
+    }
+    out
+}
+
+/// L'historique d'un fichier. Chaque opération ouvre la base et la referme :
+/// rien à partager entre les fils d'exécution.
+pub struct HistoryStore {
+    priv path: str
+}
+
+/// Une autre opération tient le fichier : on attend un peu, comme SQLite.
+priv const BUSY_TRIES: u32 = 250
+
+priv fn pause() needs { std.sys.Clock } {
+    std.time.sleep(std.time.millis(20))
+}
+
+priv fn exec_once(path: str, sql: str, params: [bsqlite.OwnedVal]) needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db: bsqlite.Database = bsqlite.Database.open_rw(path)?
+    defer bsqlite.Database.close(move db)
+    let _ = db.exec_params(sql, params)?
+}
+
+priv fn query_once(path: str, limit: u32) -> bsqlite.RowSet needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db: bsqlite.Database = bsqlite.Database.open(path)?
+    defer bsqlite.Database.close(move db)
+    let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.Int(limit.to_i64())]
+    db.query_params("SELECT id, text, created_at, duration_ms, model FROM history ORDER BY id DESC LIMIT ?1", params.view_of())?
+}
+
+priv fn exec(path: str, sql: str, params: [bsqlite.OwnedVal]) needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    loop (left: u32 = BUSY_TRIES) {
+        try {
+            exec_once(path, sql, params)?
+            break
+        } catch {
+            bsqlite.Error.Busy => {
+                if left == 0 { fail bsqlite.Error.Busy }
+                pause()
+            }
+            other => { fail other }
+        }
+        continue(left - 1)
+    }
+}
+
+pub fn HistoryStore.open(db_path: str) -> HistoryStore needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    exec(db_path, SCHEMA, [])?
+    HistoryStore { path: db_path.clone() }
+}
+
+priv fn text_value(s: str) -> bsqlite.OwnedVal {
+    bsqlite.OwnedVal.Text(std.bytes.of_str(s))
+}
+
+/// Secondes UNIX → "AAAA-MM-JJ HH:MM" (UTC).
+priv fn format_unix(ns: i64) -> str {
+    let dt = std.time.utc(std.time.Timestamp { ns })
+    let out: str = ""
+    out.push_u64_pad_start(std.num.max(dt.date.year, 0).to_u64(), 4, std.text.Char('0'))
+    out.push("-")
+    out.push_u64_pad_start(dt.date.month.to_u64(), 2, std.text.Char('0'))
+    out.push("-")
+    out.push_u64_pad_start(dt.date.day.to_u64(), 2, std.text.Char('0'))
+    out.push(" ")
+    out.push_u64_pad_start(dt.time.hour.to_u64(), 2, std.text.Char('0'))
+    out.push(":")
+    out.push_u64_pad_start(dt.time.minute.to_u64(), 2, std.text.Char('0'))
+    out
+}
+
+pub fn HistoryStore.insert(h: HistoryStore, text: str, duration_ms: u64, model: str) needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    if flash.core.text.trim(text).is_empty() { return }
+    let now = format_unix(std.sys.Clock.wall().ns)
+    let params: Vec<bsqlite.OwnedVal> = [text_value(text), text_value(now), bsqlite.OwnedVal.Int(duration_ms.to_i64()), text_value(model)]
+    exec(h.path, "INSERT INTO history (text, created_at, duration_ms, model) VALUES (?1, ?2, ?3, ?4)", params.view_of())?
+}
+
+priv fn int_cell(rows: bsqlite.RowSet, row: u64, column: u64) -> i64 fails { bsqlite.Error } {
+    if rows.cell(row, column) is .Some(v) {
+        if v is .Int(n) { return n }
+    }
+    fail bsqlite.Error.Mismatch
+}
+
+priv fn text_cell(rows: bsqlite.RowSet, row: u64, column: u64) -> str fails { bsqlite.Error } {
+    if rows.cell(row, column) is .Some(v) {
+        if v is .Text(bytes) { return std.text.from_utf8_lossy(bytes) }
+    }
+    fail bsqlite.Error.Mismatch
+}
+
+priv fn rows_of(path: str, limit: u32) -> bsqlite.RowSet needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    loop (left: u32 = BUSY_TRIES) {
+        try {
+            break query_once(path, limit)?
+        } catch {
+            bsqlite.Error.Busy => {
+                if left == 0 { fail bsqlite.Error.Busy }
+                pause()
+            }
+            other => { fail other }
+        }
+        continue(left - 1)
+    }
+}
+
+/// Liste les entrées, de la plus récente à la plus ancienne.
+/// `query` : recherche insensible aux accents et à la casse.
+pub fn HistoryStore.list(h: HistoryStore, query: str, limit: u32) -> Vec<flash.core.HistoryEntry> needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    let rows = rows_of(h.path, limit)?
+    let wanted = normalize(query)
+    let out: Vec<flash.core.HistoryEntry> = []
+    for i in 0..rows.len() {
+        let text = text_cell(rows, i, 1)?
+        if wanted.is_empty() || normalize(text).contains(wanted) {
+            out.push(flash.core.HistoryEntry {
+                id: int_cell(rows, i, 0)?,
+                text,
+                created_at: text_cell(rows, i, 2)?,
+                duration_ms: int_cell(rows, i, 3)?.to_u64(),
+                model: text_cell(rows, i, 4)?,
+            })
+        }
+    }
+    out
+}
+
+pub fn HistoryStore.delete(h: HistoryStore, id: i64) needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.Int(id)]
+    exec(h.path, "DELETE FROM history WHERE id = ?1", params.view_of())?
+}
+
+pub fn HistoryStore.clear(h: HistoryStore) needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
+    exec(h.path, "DELETE FROM history", [])?
+}

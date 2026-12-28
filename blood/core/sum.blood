@@ -1,0 +1,376 @@
+/// « 200 plus 100 sur la calculatrice » : une opération se comprend, se tape et
+/// se vérifie sans modèle. Ce qui n'est pas qu'une opération n'en est pas une.
+///
+/// Une opération s'écrit ici avec des chiffres, `+ - * / . % ( )`, sans espace.
+namespace flash.core.sum
+
+/// Une opération plus longue n'a pas été dite d'un coup.
+priv const LONGEST: u64 = 60
+
+@derive(Eq, Show)
+pub struct Asked {
+    /// « 200+100 ». Commence par un signe quand elle continue la précédente.
+    pub op: str
+    /// La calculatrice est nommée : c'est là que ça se fait.
+    pub on_calculator: bool = false
+}
+
+@derive(Eq)
+priv enum Token {
+    Number(str),
+    Sign(str),
+    Word(str),
+}
+
+priv fn is_digit(c: u32) -> bool { c >= '0' && c <= '9' }
+
+/// Les espaces fines que Whisper et macOS mettent entre les milliers.
+priv fn is_thin(c: u32) -> bool { c == 0xA0 || c == 0x202F || c == 0x2009 }
+
+/// Invisibles : macOS en glisse autour des nombres.
+priv fn is_mark(c: u32) -> bool { (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069) }
+
+priv fn letters(text: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in text.chars() {
+        if is_mark(c) { continue }
+        let low: u32 = std.text.lower_char(std.text.Char(c))
+        out.push(low)
+    }
+    out
+}
+
+/// Trois chiffres exactement à partir de `at` : une tranche de milliers.
+priv fn thousand(all: Vec<u32>, at: u64) -> bool {
+    at + 3 <= all.len() && is_digit(all[at]) && is_digit(all[at + 1]) && is_digit(all[at + 2]) && (at + 3 == all.len() || !is_digit(all[at + 3]))
+}
+
+/// `.None` : un nombre qui se lit de deux façons (« 1,000 »).
+priv fn tokens(text: str) -> Option<Vec<Token>> {
+    let all = letters(text)
+    let out: Vec<Token> = []
+    loop (i: u64 = 0) {
+        if i >= all.len() { break }
+        let c = all[i]
+        if is_digit(c) {
+            let number: str = ""
+            let at = i
+            let point = false
+            while at < all.len() {
+                let d = all[at]
+                if is_digit(d) {
+                    number.push_scalar(d)
+                    at += 1
+                } else if (d == ' ' || is_thin(d)) && !point && thousand(all, at + 1) {
+                    at += 1
+                } else if (d == '.' || d == ',') && !point && at + 1 < all.len() && is_digit(all[at + 1]) {
+                    if thousand(all, at + 1) && number != "0" { return .None }
+                    number.push(".")
+                    point = true
+                    at += 1
+                } else {
+                    break
+                }
+            }
+            out.push(.Number(move number))
+            continue(at)
+        }
+        let sign = match c {
+            '+' => "+",
+            0x2212 => "-",
+            // « fais-moi » n'est pas une soustraction.
+            '-' | 0x2013 => if !out.is_empty() && out[out.len() - 1] is .Number(_) { "-" } else { "" },
+            '*' | 0xD7 => "*",
+            '/' | 0xF7 => "/",
+            '%' => "%",
+            _ => "",
+        }
+        if !sign.is_empty() {
+            out.push(.Sign(sign.clone()))
+            continue(i + 1)
+        }
+        if std.text.is_alphanumeric(std.text.Char(c)) {
+            let word: str = ""
+            let at = i
+            while at < all.len() && !is_digit(all[at]) && std.text.is_alphanumeric(std.text.Char(all[at])) {
+                word.push_scalar(all[at])
+                at += 1
+            }
+            if at == i { at += 1 }
+            out.push(.Word(flash.core.command.plain(word)))
+            continue(at)
+        }
+        continue(i + 1)
+    }
+    .Some(move out)
+}
+
+/// Un signe dit en toutes lettres.
+priv fn spoken_sign(word: str) -> Option<str> {
+    let s = match word {
+        "plus" => "+",
+        "moins" | "minus" => "-",
+        "fois" | "times" | "x" | "multiplie" | "multiplied" => "*",
+        "divise" | "divided" => "/",
+        _ => return .None,
+    }
+    .Some(s.clone())
+}
+
+/// Ce qui peut entourer une opération sans la changer.
+priv const AROUND: [str; 76] = [
+    "fais", "faire", "fait", "font", "calcule", "calculer", "calculez", "combien", "ca", "c", "est", "l", "la", "le", "les", "un", "une", "operation", "calcul", "addition", "soustraction", "multiplication",
+    "division", "somme", "make", "do", "the", "it", "compute", "calculate", "what", "whats", "s", "is", "how", "much", "equals", "equal", "egal", "egale", "sur", "on", "dans", "in", "avec", "with", "using",
+    "utilise", "use", "il", "te", "plait", "stp", "please", "peux", "tu", "can", "could", "you", "et", "and", "now", "maintenant", "resultat", "result", "donne", "moi", "me", "ok", "alors", "of", "de", "merci",
+    "thanks", "operations", "puis",
+]
+
+priv fn is_around(word: str) -> bool {
+    for a in AROUND {
+        if a == word { return true }
+    }
+    false
+}
+
+priv fn is_calculator(word: str) -> bool { word == "calculatrice" || word == "calculator" || word == "calculette" }
+
+priv fn opens(word: str) -> bool { word == "ouvre" || word == "ouvrir" || word == "lance" || word == "open" || word == "launch" }
+
+/// L'opération que demande `text`, si elle ne demande que cela.
+pub fn asked(text: str) -> Option<Asked> {
+    if flash.core.text.count(text) > 200 { return .None }
+    let all = tokens(text)?
+    let op: str = ""
+    let named = false
+    let opening = false
+    // Avant l'opération, dedans après un nombre, dedans après un signe, après.
+    let place: u64 = 0
+    let signs: u64 = 0
+    for token in all {
+        match token {
+            .Number(n) => {
+                if place == 1 || place == 3 { return .None }
+                op.push(n)
+                place = 1
+            }
+            .Sign(s) => {
+                // « 200 + 10 % » : chaque calculatrice a son avis.
+                if s == "%" || place >= 2 { return .None }
+                op.push(s)
+                signs += 1
+                place = 2
+            }
+            .Word(w) => {
+                if spoken_sign(w) is .Some(s) {
+                    if place >= 2 { return .None }
+                    op.push(s)
+                    signs += 1
+                    place = 2
+                    continue
+                }
+                if place == 2 {
+                    // « divisé par ».
+                    if w == "par" || w == "by" { continue }
+                    return .None
+                }
+                if is_calculator(w) {
+                    named = true
+                } else if opens(w) {
+                    opening = true
+                } else if !is_around(w) {
+                    return .None
+                }
+                if place == 1 { place = 3 }
+            }
+        }
+    }
+    if signs == 0 || place == 0 || place == 2 || op.len() > LONGEST || (opening && !named) { return .None }
+    .Some(Asked { op: move op, on_calculator: named })
+}
+
+/// Une opération écrite, d'où qu'elle vienne (le modèle, un agent), nettoyée.
+pub fn written(text: str) -> Option<str> {
+    let op: str = ""
+    let signs: u64 = 0
+    let figures: u64 = 0
+    for c in letters(text) {
+        if is_digit(c) {
+            figures += 1
+            op.push_scalar(c)
+            continue
+        }
+        if c == ' ' || is_thin(c) || c == '=' { continue }
+        let known = match c {
+            '+' => "+",
+            '-' | 0x2212 | 0x2013 => "-",
+            '*' | 0xD7 | 'x' => "*",
+            '/' | 0xF7 => "/",
+            '.' | ',' => ".",
+            '%' => "%",
+            '(' => "(",
+            ')' => ")",
+            _ => return .None,
+        }
+        if known != "." && known != "(" && known != ")" { signs += 1 }
+        op.push(known)
+    }
+    if signs == 0 || figures == 0 || op.len() > LONGEST { .None } else { .Some(move op) }
+}
+
+/// Elle continue ce que la calculatrice affiche déjà : « plus 50 ».
+pub fn goes_on(op: str) -> bool {
+    !op.is_empty() && (op.byte(0) == '+' || op.byte(0) == '-' || op.byte(0) == '*' || op.byte(0) == '/')
+}
+
+priv fn add(op: str, mut at: u64) -> Option<f64> {
+    let left = multiply(op, mut at)?
+    while at < op.len() && (op.byte(at) == '+' || op.byte(at) == '-') {
+        let plus = op.byte(at) == '+'
+        at += 1
+        let right = multiply(op, mut at)?
+        left = if plus { left + right } else { left - right }
+    }
+    .Some(left)
+}
+
+priv fn multiply(op: str, mut at: u64) -> Option<f64> {
+    let left = value(op, mut at)?
+    while at < op.len() && (op.byte(at) == '*' || op.byte(at) == '/') {
+        let times = op.byte(at) == '*'
+        at += 1
+        let right = value(op, mut at)?
+        if !times && right == 0.0 { return .None }
+        left = if times { left * right } else { left / right }
+    }
+    .Some(left)
+}
+
+priv fn value(op: str, mut at: u64) -> Option<f64> {
+    if at >= op.len() { return .None }
+    if op.byte(at) == '-' {
+        at += 1
+        let v = value(op, mut at)?
+        return .Some(0.0 - v)
+    }
+    if op.byte(at) == '(' {
+        at += 1
+        let v = add(op, mut at)?
+        if at >= op.len() || op.byte(at) != ')' { return .None }
+        at += 1
+        return .Some(v)
+    }
+    let from = at
+    while at < op.len() && (op.byte(at) == '.' || (op.byte(at) >= '0' && op.byte(at) <= '9')) { at += 1 }
+    if at == from { return .None }
+    try { .Some(std.num.parse_f64(op[from..at])?) } catch { std.Malformed { .. } => .None }
+}
+
+/// Le résultat. `.None` : elle continue, divise par zéro, ou dépend de la
+/// calculatrice (« % »).
+pub fn worked_out(op: str) -> Option<f64> {
+    if goes_on(op) { return .None }
+    let at: u64 = 0
+    let v = add(op, mut at)?
+    if at == op.len() { .Some(v) } else { .None }
+}
+
+/// Un nombre comme on l'écrit : « 16,6666666667 », « 300 ».
+pub fn figure(x: f64) -> str {
+    let long = std.text.fmt_f64_fixed(x, 10)
+    let end = long.len()
+    while end > 0 && long.byte(end - 1) == '0' { end -= 1 }
+    if end > 0 && long.byte(end - 1) == '.' { end -= 1 }
+    let kept: str = long[0..end].clone()
+    let short = kept.replace(".", ",")
+    if short == "-0" { "0" } else { short }
+}
+
+/// L'opération comme on l'écrit : « 200 + 100 ».
+pub fn spelled(op: str) -> str {
+    let out: str = ""
+    for i in 0..op.len() {
+        let b = op.byte(i)
+        // « -5 » et « (-5) » : un signe, pas une soustraction.
+        let alone = b == '-' && (i == 0 || op.byte(i - 1) == '(' || op.byte(i - 1) == '*' || op.byte(i - 1) == '/')
+        let sign = match b {
+            '+' => "+",
+            '-' => "−",
+            '*' => "×",
+            '/' => "÷",
+            _ => "",
+        }
+        if sign.is_empty() || alone {
+            out.push(if b == '.' { "," } else if alone { "−" } else { op[i..i + 1].clone() })
+        } else {
+            if !out.is_empty() { out.push(" ") }
+            out.push(sign)
+            out.push(" ")
+        }
+    }
+    out
+}
+
+/// Les nombres écrits dans une ligne, en chiffres seulement, et si chacun suit
+/// un signe moins.
+priv fn figures(line: str) -> Vec<(str, bool)> {
+    let out: Vec<(str, bool)> = []
+    let now: str = ""
+    let whole: str = ""
+    let minus = false
+    let only = true
+    let below = false
+    for c in letters(line) {
+        if is_digit(c) {
+            now.push_scalar(c)
+            whole.push_scalar(c)
+            continue
+        }
+        if c == '.' || c == ',' || c == '\'' || c == 0x2019 || is_thin(c) { continue }
+        if !now.is_empty() { out.push((std.mem.replace(mut now, ""), minus)) }
+        minus = c == '-' || c == 0x2212
+        if minus && whole.is_empty() {
+            below = true
+        } else if c != ' ' {
+            only = false
+        }
+    }
+    if !now.is_empty() { out.push((move now, minus)) }
+    // « 1 200 » avec une espace ordinaire.
+    if only && !whole.is_empty() { out.push((move whole, below)) }
+    out
+}
+
+/// Le dernier nombre d'une ligne, tel qu'il est écrit.
+pub fn last_figure(line: str) -> Option<str> {
+    let out: str = ""
+    let now: str = ""
+    for c in letters(line) {
+        if is_digit(c) || ((c == '.' || c == ',' || is_thin(c)) && !now.is_empty()) || ((c == '-' || c == 0x2212) && now.is_empty()) {
+            now.push_scalar(c)
+        } else if !now.is_empty() {
+            if now.byte(now.len() - 1) >= '0' && now.byte(now.len() - 1) <= '9' { out = now.clone() }
+            now = ""
+        }
+    }
+    if !now.is_empty() && now.byte(now.len() - 1) >= '0' && now.byte(now.len() - 1) <= '9' { out = move now }
+    if out.is_empty() { .None } else { .Some(move out) }
+}
+
+/// Assez de chiffres pareils : la suite est une affaire d'arrondi.
+priv const SURE: u64 = 8
+
+/// Cette ligne montre `x`.
+pub fn shows(line: str, x: f64) -> bool {
+    let wanted: str = ""
+    let text = figure(x)
+    for i in 0..text.len() {
+        if text.byte(i) >= '0' && text.byte(i) <= '9' { wanted.push(text[i..i + 1]) }
+    }
+    for f in figures(line) {
+        let (seen, minus) = f
+        if minus != (x < 0.0) { continue }
+        if seen == wanted { return true }
+        if seen.len() > SURE && wanted.len() > SURE && seen[0..SURE] == wanted[0..SURE] { return true }
+    }
+    false
+}

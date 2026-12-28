@@ -1,0 +1,27 @@
+/// Voix vers texte : transcribe.cpp (ggml, Metal), intervenants, fichiers audio.
+/// Les bibliothèques de vendor/lib se reconstruisent avec vendor/build.sh, celles
+/// de vendor/win (Windows, Vulkan ou processeur) avec vendor/build.ps1.
+Package {
+    name: "flash.speech"
+    deps: [Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }]
+    ffi: Ffi {
+        symbols: ["transcribe_*", "flash_speech_*"]
+        macos: Link {
+            c_sources: ["native/flash_speech.m"]
+            c_flags: ["-fobjc-arc"]
+            include_dirs: ["vendor/include"]
+            lib_dirs: ["vendor/lib"]
+            libs: ["transcribe", "ggml", "ggml-cpu", "ggml-metal", "ggml-base", "c++"]
+            frameworks: ["Foundation", "Metal", "MetalKit", "Accelerate", "AudioToolbox", "CoreFoundation"]
+        }
+        windows: Link {
+            c_sources: ["native/flash_speech_win.c"]
+            c_flags: ["-std=c23", "-DTRANSCRIBE_STATIC", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS"]
+            include_dirs: ["vendor/include"]
+            lib_dirs: ["vendor/win"]
+            libs: ["transcribe", "ggml", "ggml-cpu", "ggml-vulkan", "ggml-base", "vulkan-1", "mfplat", "mfreadwrite", "mfuuid", "ole32", "advapi32", "psapi"]
+            // Absentes de certains PC : l'app doit s'ouvrir quand même.
+            ld_flags: ["-Wl,/DELAYLOAD:vulkan-1.dll", "-Wl,/DELAYLOAD:mfplat.dll", "-Wl,/DELAYLOAD:mfreadwrite.dll"]
+        }
+    }
+}

@@ -1,0 +1,83 @@
+namespace flash.core.history
+
+/// La vraie commande `sqlite3`, pour prouver que les deux lisent le même fichier.
+priv fn sqlite3(db: str, sql: str) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let cmd = std.sys.command("/usr/bin/sqlite3")
+    std.sys.arg(mut cmd, db)
+    std.sys.arg(mut cmd, sql)
+    std.sys.Process.run(cmd)?.stdout.clone()
+}
+
+/// Le schéma tel que l'app Rust le crée.
+priv const RUST_SCHEMA: str = """
+    CREATE TABLE IF NOT EXISTS history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        model TEXT NOT NULL DEFAULT ''
+    );
+    INSERT INTO history (text, created_at, duration_ms, model) VALUES ('Ça marche, très bien', '2026-12-20 08:00', 1200, 'ggml-small.bin');
+    INSERT INTO history (text, created_at, duration_ms, model) VALUES ('Numéro WhatsApp : ９９ ﬁn', '2026-12-21 09:30', 3400, '');
+    """
+
+test "normalize_ignores_accents_case_and_punctuation" {
+    assert normalize("Ça, c'est DÉJÀ fait !") == "ca cest deja fait "
+    assert normalize("ＡＢ ﬁ ² ½") == "ab fi 2 12"
+    assert normalize("œuf\u{A0}İ\u{1D400}") == "uf ia"
+    // Unicode plus récent que 15.1, comme la caisse Rust.
+    assert normalize("\u{1CCD6}\u{A7F1}\u{209D}") == "asw"
+}
+
+test "a_database_made_by_the_rust_app_opens_and_searches" {
+    // Se vérifie avec un outil du Mac.
+    if std.os.windows() { return }
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_history_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let db = tmp.join(DB_FILE)?
+        let _ = sqlite3(db, RUST_SCHEMA)?
+        let h = HistoryStore.open(db)?
+        let all = h.list("", 100)?
+        assert all.len() == 2
+        assert all[0].id == 2 && all[0].duration_ms == 3400 && all[0].model == ""
+        assert all[1].text == "Ça marche, très bien" && all[1].created_at == "2026-12-20 08:00"
+        assert h.list("ca marche TRES", 100)?.len() == 1
+        assert h.list("numero whatsapp", 100)?.len() == 1
+        assert h.list("99 fin", 100)?.len() == 1
+        assert h.list("absent", 100)?.is_empty()
+        assert h.list("", 1)?.len() == 1
+
+        h.insert("Écrit par Blood : « été » 'quoté'", 500, "m")?
+        h.insert("   ", 1, "m")?
+        assert h.list("", 100)?.len() == 3
+        std.test.assert_eq("relu par sqlite3", sqlite3(db, "SELECT id, text, duration_ms, model, length(created_at) FROM history WHERE id = 3")?, "3|Écrit par Blood : « été » 'quoté'|500|m|16\n")
+        std.test.assert_eq("intégrité", sqlite3(db, "PRAGMA integrity_check")?, "ok\n")
+
+        h.delete(1)?
+        assert sqlite3(db, "SELECT count(*) FROM history")? == "2\n"
+        h.clear()?
+        assert h.list("", 100)?.is_empty()
+        std.test.assert_eq("intégrité après effacement", sqlite3(db, "PRAGMA integrity_check")?, "ok\n")
+        // La numérotation continue, comme avec AUTOINCREMENT sous SQLite.
+        h.insert("après", 1, "m")?
+        assert h.list("", 100)?[0].id == 4
+    }
+}
+
+test "a_database_created_by_blood_is_a_sqlite_database" {
+    // Se vérifie avec un outil du Mac.
+    if std.os.windows() { return }
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_history_new_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let db = tmp.join("sous/dossier/$DB_FILE")?
+        let h = HistoryStore.open(db)?
+        // Assez de lignes pour occuper plusieurs pages.
+        for i in 0..300u64 { h.insert("ligne $i ${std.text.repeat("é", 60)}", i, "m")? }
+        std.test.assert_eq("compte", sqlite3(db, "SELECT count(*), max(id), sum(duration_ms) FROM history")?, "300|300|44850\n")
+        std.test.assert_eq("intégrité", sqlite3(db, "PRAGMA integrity_check")?, "ok\n")
+        std.test.assert_eq("schéma", sqlite3(db, "SELECT name FROM pragma_table_info('history')")?, "id\ntext\ncreated_at\nduration_ms\nmodel\n")
+        assert h.list("ligne 299 ", 500)?.len() == 1
+    }
+}

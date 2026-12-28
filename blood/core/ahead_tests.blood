@@ -1,0 +1,94 @@
+namespace flash.core.ahead
+
+priv const LIMIT: f32 = 0.0075
+
+
+priv fn voice(secs: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for i in 0..(secs * RATE.to_f32()).to_u64() { out.push((i.to_f32() * 0.2).sin() * 0.2) }
+    out
+}
+
+priv fn hushed(secs: f32) -> Vec<f32> {
+    Vec.filled((secs * RATE.to_f32()).to_u64(), 0.001)
+}
+
+priv fn extend(mut audio: Vec<f32>, move more: Vec<f32>) {
+    for s in more { audio.push(s) }
+}
+
+test "starts_at_a_pause_and_only_after_new_speech" {
+    let a = Ahead.new()
+    assert !a.due(hushed(1.0), LIMIT) // rien n'a été dit
+    let audio = voice(2.0)
+    assert !a.due(audio, LIMIT) // on parle encore
+    extend(mut audio, hushed(0.25))
+    assert a.due(audio, LIMIT)
+    a.store(audio.len(), "Bonjour")
+    extend(mut audio, hushed(1.0))
+    assert !a.due(audio, LIMIT) // déjà transcrit
+    assert a.complete(audio, LIMIT) == .Some("Bonjour")
+}
+
+test "a_word_after_the_pause_is_never_dropped" {
+    let a = Ahead.new()
+    let audio = voice(2.0)
+    extend(mut audio, hushed(0.25))
+    a.store(audio.len(), "Bonjour")
+    // 60 ms à peine au-dessus du silence suffisent à tout relire.
+    extend(mut audio, Vec.filled(RATE * 60 / 1000, 0.009))
+    extend(mut audio, hushed(0.25))
+    assert a.complete(audio, LIMIT) == .None
+    assert a.due(audio, LIMIT)
+    assert a.from() == 0
+}
+
+test "long_dictations_settle_sentence_by_sentence" {
+    let a = Ahead.new()
+    a.store(13 * RATE, "Pas encore finie")
+    assert a.from() == 0
+    a.store(14 * RATE, "Première phrase.")
+    assert a.from() == 14 * RATE && a.done() == "Première phrase."
+    a.store(20 * RATE, "Puis la suite")
+    assert a.complete(hushed(20.5), LIMIT) == .Some("Première phrase. Puis la suite")
+    a.store(39 * RATE, "sans point")
+    assert a.from() == 39 * RATE
+}
+
+test "a_closed_dictation_starts_nothing" {
+    let a = Ahead.new()
+    let audio = voice(1.0)
+    extend(mut audio, hushed(0.3))
+    a.close()
+    assert !a.due(audio, LIMIT)
+    assert hush(0.4) == 0.0075
+}
+
+test "silence_around_the_voice_is_cut" {
+    let audio = hushed(5.0)
+    extend(mut audio, voice(1.0))
+    extend(mut audio, hushed(3.0))
+    let kept = voiced(audio, 0.015).len().to_f32() / RATE.to_f32()
+    assert kept >= 1.9 && kept < 2.1
+    assert voiced(hushed(2.0), 0.015).len() == 2 * RATE
+}
+
+test "words_already_shown_do_not_vanish" {
+    let a = Ahead.new()
+    assert a.steady("Ouvre Telegram et écris") == "Ouvre Telegram et écris"
+    assert a.steady("Ouvre") == "Ouvre Telegram et écris"
+    assert a.steady("Ouvre Telegram, écris à Paul") == "Ouvre Telegram, écris à Paul"
+}
+
+test "a_running_transcription_is_waited_for_only_when_it_covers_everything" {
+    let a = Ahead.new()
+    let audio = voice(2.0)
+    extend(mut audio, hushed(0.25))
+    a.started(audio.len(), 7)
+    assert !a.due(audio, LIMIT)
+    a.finished(7)
+    assert a.due(audio, LIMIT)
+    assert a.take_useful(audio, LIMIT) == .Some(7)
+    a.started(RATE, 8)
+    assert a.take_useful(audio, LIMIT) == .None
+}

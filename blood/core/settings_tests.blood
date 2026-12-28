@@ -1,0 +1,170 @@
+namespace flash.core
+
+priv fn load(path: str) -> Settings needs { std.sys.Fs, std.Log } {
+    Settings.load(path)
+}
+
+test "defaults_are_sane" {
+    let s = Settings {}
+    assert s.hotkey == HOTKEY
+    assert s.insertion_mode == .ClipboardPaste
+    assert !s.restore_clipboard
+    assert s.record_mode == .Manual
+    assert s.silence_duration_ms == 1500
+    assert s.max_recording_s == 0
+    // Ce qui demande un téléchargement ou un accord reste désactivé.
+    assert !s.session_diarize
+    assert !s.data_collection
+    assert s.collect_contributor.is_empty()
+    // La valeur livrée suit le catalogue.
+    assert s.model_name == flash.core.models.SUGGESTED[0]
+}
+
+test "roundtrip_preserves_custom_fields" {
+    provide { std.sys.MemFs, std.Log.Null } {
+        let s = Settings { hotkey: "ctrl+alt+f9" }
+        Settings.save("t/rt.json", s)?
+        let s2 = load("t/rt.json")
+        assert s2.hotkey == "ctrl+alt+f9"
+        assert s2.insertion_mode == .ClipboardPaste
+    }
+}
+
+test "missing_file_yields_defaults" {
+    provide { std.sys.MemFs, std.Log.Null } {
+        assert load("t/missing.json").hotkey == HOTKEY
+    }
+}
+
+test "corrupted_file_yields_defaults" {
+    provide { std.sys.MemFs, std.Log.Null } {
+        std.sys.Fs.make_dir_all("t")?
+        std.sys.write_text("t/bad.json", "{ not json")?
+        assert load("t/bad.json").hotkey == HOTKEY
+    }
+}
+
+test "partial_json_keeps_defaults_for_missing_fields" {
+    // serde(default) + rename_all(lowercase) : un JSON minimal doit se charger.
+    provide { std.sys.MemFs, std.Log.Null } {
+        std.sys.Fs.make_dir_all("t")?
+        std.sys.write_text("t/partial.json", r#"{"record_mode":"vad"}"#)?
+        let s = load("t/partial.json")
+        assert s.record_mode == .Vad
+        assert s.hotkey == HOTKEY
+    }
+}
+
+/// Un fichier tel que l'app Rust (serde_json::to_string_pretty) l'écrit, avec
+/// des valeurs toutes différentes des valeurs livrées.
+priv const RUST_FILE: str = r#"{
+  "hotkey": "ctrl+alt+space",
+  "hotkey_pause": "ctrl+alt+p",
+  "hotkey_session": "ctrl+alt+s",
+  "hotkey_dictate": "ctrl+alt+a",
+  "pilot_brain": "claude",
+  "pilot_door": true,
+  "session_source": "both",
+  "session_diarize": true,
+  "record_mode": "pushtotalk",
+  "insertion_mode": "clipboardonly",
+  "restore_clipboard": true,
+  "sounds_enabled": false,
+  "sound_volume": 42,
+  "close_to_tray": false,
+  "overlay_position": "top-left",
+  "session_pill_position": "bottom-right",
+  "meter_style": "bar",
+  "start_minimized": false,
+  "data_collection": true,
+  "collect_contributor": "a1b2c3d4e5f6",
+  "look": "net",
+  "welcomed": true,
+  "voice_commands": false,
+  "partial_preview": false,
+  "accent": "red",
+  "theme": "dark",
+  "engine_backend": "cpu",
+  "log_level": "debug",
+  "insert_delay_ms": 90,
+  "silence_duration_ms": 2000,
+  "vad_threshold": 0.02,
+  "audio_device": "Micro \"USB\" é\\1",
+  "language": "en",
+  "model_name": "ggml-small.bin",
+  "max_recording_s": 600,
+  "auto_unload_minutes": 0
+}"#
+
+test "a_rust_file_loads_and_is_written_back_byte_for_byte" {
+    let .Some(s) = Settings.from_json(RUST_FILE) else {
+        std.test.fail_msg("fichier refusé")
+        return
+    }
+    assert s.record_mode == .PushToTalk
+    assert s.insertion_mode == .ClipboardOnly
+    assert s.sound_volume == 42
+    assert s.audio_device == "Micro \"USB\" é\\1"
+    std.test.assert_eq("même JSON", s.to_json(), RUST_FILE.clone())
+}
+
+test "serde_rules_are_kept" {
+    let alias = Settings.from_json(r#"{"hotkey_pilot":"f5","inconnu":{"a":[1]},"inconnu":2}"#).unwrap_or(Settings {})
+    assert alias.hotkey_dictate == "f5"
+    assert Settings.from_json(r#"{"hotkey_pilot":"f5","hotkey_dictate":"f6"}"#).is_none()
+    assert Settings.from_json(r#"{"welcomed":true,"welcomed":true}"#).is_none()
+    assert Settings.from_json(r#"{"record_mode":"Vad"}"#).is_none()
+    assert Settings.from_json(r#"{"sound_volume":1.0}"#).is_none()
+    assert Settings.from_json(r#"{"sound_volume":-1}"#).is_none()
+    assert Settings.from_json(r#"{"sound_volume":4294967296}"#).is_none()
+    assert Settings.from_json(r#"{"language":null}"#).is_none()
+    assert Settings.from_json(r#"{"vad_threshold":1}"#).is_some()
+    assert Settings.from_json("[1]").is_none()
+    assert Settings.from_json("{} x").is_none()
+}
+
+/// La sortie exacte de serde_json pour `Settings::default()` de l'app Rust.
+priv const RUST_DEFAULT: str = r#"{
+  "hotkey": "shift+super+space",
+  "hotkey_pause": "ctrl+shift+p",
+  "hotkey_session": "ctrl+shift+s",
+  "hotkey_dictate": "ctrl+shift+a",
+  "pilot_brain": "local",
+  "pilot_door": false,
+  "session_source": "pc",
+  "session_diarize": false,
+  "record_mode": "manual",
+  "insertion_mode": "clipboardpaste",
+  "restore_clipboard": false,
+  "sounds_enabled": true,
+  "sound_volume": 10,
+  "close_to_tray": true,
+  "overlay_position": "bottom-center",
+  "session_pill_position": "bottom-center",
+  "meter_style": "wave",
+  "start_minimized": true,
+  "data_collection": false,
+  "collect_contributor": "",
+  "look": "cahier",
+  "welcomed": false,
+  "voice_commands": true,
+  "partial_preview": true,
+  "accent": "blue",
+  "theme": "system",
+  "engine_backend": "auto",
+  "log_level": "off",
+  "insert_delay_ms": 120,
+  "silence_duration_ms": 1500,
+  "vad_threshold": 0.015,
+  "audio_device": "",
+  "language": "fr",
+  "model_name": "ggml-large-v3-turbo-q5_0.bin",
+  "max_recording_s": 0,
+  "auto_unload_minutes": 5
+}"#
+
+test "shipped_values_are_written_like_serde_writes_them" {
+    // Sur Windows, seuls les deux premiers raccourcis changent.
+    let shipped = RUST_DEFAULT.replace("shift+super+space", HOTKEY).replace("ctrl+shift+s\"", "$HOTKEY_SESSION\"")
+    std.test.assert_eq("fichier livré", Settings {}.to_json(), shipped)
+}

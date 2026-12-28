@@ -1,0 +1,477 @@
+/// Toutes les actions de l'app, sans rien savoir de l'interface : elle appelle
+/// ces méthodes et reçoit des `AppEvent`.
+///
+/// Aucune méthode longue sur le fil de l'interface : ce qui touche au micro, au
+/// modèle ou au réseau est posté au fil du moteur (`Controller.run`).
+namespace flash.engine
+
+@derive(Eq)
+pub enum AppEvent {
+    Engine(EngineEvent)
+    Session(SessionEvent)
+    /// Vrai : Échap doit être capté. Faux : il est rendu aux autres apps.
+    Escape(bool)
+    /// Niveau du test de micro (page Micro).
+    Probe(f32)
+    ProbeFailed(str)
+    /// `listen()` n'a pas pu rouvrir le micro : la conversation s'arrête.
+    ListenFailed
+    Progress { id: str, done: u64, total: u64 }
+    Downloaded(str)
+    DownloadStopped { id: str, why: Stopped }
+    File { name: str, result: Result<str, str> }
+    Repos(Result<Vec<flash.core.HfRepo>, str>)
+    Files { repo: str, result: Result<Vec<flash.core.HfFile>, str> }
+    Exported(Result<u64, str>)
+    /// Réglages modifiés ailleurs que dans la page (modèle activé…).
+    Settings(flash.core.Settings)
+}
+
+@derive(Eq, Show)
+pub enum Stopped {
+    Paused
+    Cancelled
+    Failed(str)
+}
+
+/// Le dossier des données. Jamais un nom en `.app` : macOS le prendrait pour une
+/// application et la montrerait en double dans Spotlight.
+pub const FOLDER: str = "ZeDriver"
+/// Ses noms d'avant, du plus récent au plus ancien : l'app s'appelait Flash STT.
+const FORMER: str = "Flash STT"
+const OLDEST: str = "com.flashstt.app"
+
+priv fn is_dir(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.stat(path)?.kind == std.sys.FileKind.Dir
+    } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn present(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn renamed(old: str, new: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.rename(old, new)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// Donne au dossier son nouveau nom, une seule fois. Si ça échoue, on garde
+/// l'ancien : mieux vaut un doublon affiché que des données perdues de vue.
+fn moved(old: str, new: str) -> str needs { std.sys.Fs } {
+    if present(new) || !is_dir(old) || renamed(old, new) { new.clone() } else { old.clone() }
+}
+
+/// Dossiers de l'app.
+pub struct Paths {
+    pub root: str
+}
+
+/// Modèles, réglages et historique des versions d'avant sont repris.
+///
+/// `oldest` : reprendre aussi le dossier `com.flashstt.app`.
+pub fn Paths.under(base: str, oldest: bool) -> Paths needs { std.sys.Fs } {
+    let former = std.path.join(base, FORMER)
+    let old = if oldest && !is_dir(former) { std.path.join(base, OLDEST) } else { former }
+    Paths { root: moved(old, std.path.join(base, FOLDER)) }
+}
+
+/// Le dossier réel de la personne. Jamais dans un test.
+///
+/// Sur Windows, l'ancienne app garde le sien (`com.flashstt.app`) : les deux
+/// peuvent être installées, et rien de ce qu'elle a écrit ne bouge.
+pub fn Paths.system() -> Paths needs { std.sys.Env, std.sys.Fs } {
+    if std.os.windows() { return Paths.under(std.sys.Env.var("APPDATA") ?? "data", false) }
+    let base = match std.sys.Env.var("HOME") {
+        .Some(home) => std.path.join(home, "Library/Application Support"),
+        .None => "data",
+    }
+    Paths.under(base, true)
+}
+
+pub fn Paths.settings(p: Paths) -> str { std.path.join(p.root, "settings.json") }
+
+pub fn Paths.models(p: Paths) -> str { std.path.join(p.root, "models") }
+
+pub fn Paths.log(p: Paths) -> str { std.path.join(p.root, "logs/flashstt.log") }
+
+pub fn Paths.sessions(p: Paths) -> str { std.path.join(p.root, "sessions") }
+
+pub fn Paths.collect(p: Paths) -> str { std.path.join(p.root, "collecte") }
+
+pub fn Paths.history(p: Paths) -> str { std.path.join(p.root, flash.core.history.DB_FILE) }
+
+/// Ce que fait le raccourci de dictée pendant l'introduction.
+@derive(Copy, Eq, Show)
+pub enum Lesson {
+    None
+    /// L'appui est montré, rien n'est enregistré.
+    Press
+    /// Vraie dictée, mais le texte reste dans la page.
+    Rehearse
+}
+
+/// Ce que les essais remplacent.
+pub struct Setup {
+    pub mic: MicSource
+    pub factory: Factory
+    pub tuning: Tuning
+    /// D'où partent les téléchargements d'un fichier.
+    pub downloads: str
+    /// Le dossier personnel (cache Hugging Face, `~/Applications`). Vide : aucun.
+    pub home: str
+    /// Où écrire l'audio d'un repli (diagnostic, `FLASHSTT_DUMP_FALLBACK`).
+    pub dump: Option<str>
+}
+
+pub fn Setup.live(paths: Paths) -> Setup needs { std.sys.Env } {
+    let home = flash.core.models.home_dir() ?? ""
+    let dump: Option<str> = if std.sys.Env.var("FLASHSTT_DUMP_FALLBACK").is_some() {
+        .Some(std.path.join(flash.mac.platform.temp_dir(), "flashstt_fallback_dump.wav"))
+    } else {
+        .None
+    }
+    Setup {
+        mic: .System,
+        factory: .Models(Shelf.new(paths.models(), home)),
+        tuning: Tuning {},
+        downloads: flash.mac.models.HF,
+        home: move home,
+        dump: move dump,
+    }
+}
+
+pub struct Controller {
+    pub paths: Paths
+    pub links: Links
+    priv setup: Setup
+    priv history: flash.core.history.HistoryStore
+}
+
+priv fn open_history(path: str) -> flash.core.history.HistoryStore
+    needs { std.sys.Fs, std.sys.Clock }
+    fails { Refused }
+{
+    try {
+        flash.core.history.HistoryStore.open(path)?
+    } catch {
+        e => fail Refused { why: "$e" }
+    }
+}
+
+priv fn make_dirs(path: str, root: str) needs { std.sys.Fs } fails { Refused } {
+    try {
+        std.sys.Fs.make_dir_all(path)?
+    } catch { std.sys.IoError { kind, .. } => fail Refused { why: "$root : ${kind.message()}" } }
+}
+
+/// À appeler une fois, puis `run` dans une tâche à part, et `close` à la fin.
+pub fn Controller.new(move paths: Paths, move setup: Setup) -> Controller
+    needs { Desk, Pipe, std.sys.Fs, std.sys.Clock, std.Log, flash.core.logging.Control }
+    fails { Refused }
+{
+    let models = paths.models()
+    make_dirs(models, paths.root)?
+    let loaded = flash.core.Settings.load(paths.settings())
+    flash.core.logging.set_level(flash.core.logging.LevelFilter.from_setting(loaded.log_level))
+    Desk.sounds(loaded.sounds_enabled, loaded.sound_volume)
+    flash.core.diarize.remove_legacy(models)
+    let history = open_history(paths.history())?
+    Controller { paths: move paths, links: Links.new(move loaded), setup: move setup, history: move history }
+}
+
+pub fn Controller.close(move c: Controller) needs { Pipe } {
+    let Controller { paths: _, links, setup: _, history: _ } = move c
+    links.close()
+}
+
+// ---- Événements ----
+
+/// L'événement suivant, sans attendre.
+pub fn Controller.next_event(c: Controller) -> Option<AppEvent> {
+    match c.links.events.try_recv() {
+        .Ok(event) => .Some(move event),
+        .Err(_) => .None,
+    }
+}
+
+/// L'événement suivant, en attendant au plus `timeout_ms`.
+pub fn Controller.wait_event(c: Controller, timeout_ms: u64) -> Option<AppEvent> {
+    match c.links.events.recv_timeout(timeout_ms * 1_000_000) {
+        .Ok(event) => .Some(move event),
+        .Err(_) => .None,
+    }
+}
+
+/// Lisible dès qu'un événement attend. Le vider (`drain_wake`) PUIS lire les
+/// événements : aucun réveil ne se perd.
+pub fn Controller.wake_fd(c: Controller) -> i32 { c.links.wake.fd() }
+
+pub fn Controller.drain_wake(c: Controller) needs { Pipe } { c.links.wake.drain() }
+
+/// Montre une erreur venue d'un fil de l'interface.
+pub fn Controller.report(c: Controller, move why: str) needs { Pipe } { c.links.engine(.Error(move why)) }
+
+/// Demande au moteur de s'arrêter : `run` revient.
+pub fn Controller.quit(c: Controller) { c.links.post(.Quit) }
+
+// ---- Réglages ----
+
+pub fn Controller.settings(c: Controller) -> flash.core.Settings { c.links.settings() }
+
+/// Charge le modèle dès le lancement, pas à la première dictée.
+pub fn Controller.warm_start(c: Controller) { c.links.post(.WarmStart) }
+
+priv fn write_settings(path: str, s: flash.core.Settings) needs { std.sys.Fs } fails { Refused } {
+    try {
+        flash.core.Settings.save(path, s)?
+    } catch {
+        e => fail Refused { why: "Réglages non enregistrés : $e" }
+    }
+}
+
+/// Enregistre les réglages et applique ce qui en dépend (sons, journal,
+/// modèle). Les raccourcis et l'overlay sont du ressort de l'hôte.
+pub fn Controller.save_settings(c: Controller, new: flash.core.Settings)
+    needs { Desk, std.sys.Fs, flash.core.logging.Control }
+    fails { Refused }
+{
+    let old = c.links.settings.with { mut s =>
+        let was = s.clone()
+        s = new.clone()
+        was
+    }
+    write_settings(c.paths.settings(), new)?
+    Desk.sounds(new.sounds_enabled, new.sound_volume)
+    if old.log_level != new.log_level {
+        flash.core.logging.set_level(flash.core.logging.LevelFilter.from_setting(new.log_level))
+    }
+    // Langue et accélération font partie du modèle chargé.
+    let stale = old.language != new.language || old.engine_backend != new.engine_backend
+    if stale && c.model_ready() { c.links.post(.Reload) }
+}
+
+// ---- Introduction ----
+
+pub fn Controller.set_lesson(c: Controller, l: Lesson) {
+    c.links.pressing.store(l == .Press, std.sync.Ordering.Release)
+    c.rehearse(l == .Rehearse)
+}
+
+/// Le raccourci sert à apprendre, pas à dicter.
+pub fn Controller.pressing(c: Controller) -> bool { c.links.pressing.load(std.sync.Ordering.Acquire) }
+
+pub fn Controller.rehearse(c: Controller, on: bool) { c.links.rehearsing.store(on, std.sync.Ordering.Release) }
+
+pub fn Controller.rehearsing(c: Controller) -> bool { c.links.rehearsing() }
+
+// ---- Dictée ----
+
+pub fn Controller.shelf(c: Controller) -> Shelf { Shelf.new(c.paths.models(), c.setup.home) }
+
+pub fn Controller.model_ready(c: Controller) -> bool needs { std.sys.Fs } {
+    c.shelf().installed(c.links.settings().model_name)
+}
+
+pub fn Controller.state(c: Controller) -> flash.core.SystemState {
+    state_of(c.links.state.load(std.sync.Ordering.Acquire))
+}
+
+pub fn Controller.start(c: Controller) {
+    c.ask(false)
+    c.links.post(.Start { ask: false, listen: false })
+}
+
+/// Sans enregistrement en cours, ne fait rien (bouton relâché trop tard).
+pub fn Controller.stop(c: Controller) { c.links.post(.Stop) }
+
+pub fn Controller.cancel_recording(c: Controller) { c.links.post(.Cancel) }
+
+/// La touche Échap : l'enregistrement, ou la transcription qui le suit.
+pub fn Controller.escape(c: Controller) { c.links.post(.Escape) }
+
+pub fn Controller.toggle_recording(c: Controller) { c.links.post(.Toggle) }
+
+/// Suspend (modèle déchargé, dictée refusée) ou réactive.
+pub fn Controller.toggle_pause(c: Controller) { c.links.post(.TogglePause) }
+
+/// Transcrit un fichier audio (jamais inséré ni ajouté à l'historique).
+pub fn Controller.transcribe_file(c: Controller, path: str) {
+    let _ = c.links.chores.send(Chore.Decode { path: path.clone() })
+}
+
+// ---- Ce que la conversation et le pilote demandent au moteur ----
+
+/// La prochaine dictée est une demande, ou redevient du texte.
+pub fn Controller.ask(c: Controller, on: bool) { c.links.asking.store(on, std.sync.Ordering.Release) }
+
+/// Rouvre le micro pour la phrase suivante, si rien d'autre ne se fait ; un
+/// refus envoie `ListenFailed`.
+pub fn Controller.listen(c: Controller) { c.links.post(.Start { ask: true, listen: true }) }
+
+/// Un agent pilote-t-il en ce moment ? Les ordres directs sont alors suspendus
+/// pour les demandes dites.
+pub fn Controller.set_piloted(c: Controller, on: bool) { c.links.piloted.store(on, std.sync.Ordering.Release) }
+
+/// Quand le micro s'est ouvert pour la phrase qui vient de finir
+/// (`std.perf.now_ns`, 0 : jamais).
+pub fn Controller.phrase_began(c: Controller) -> u64 { c.links.phrase_began.load(std.sync.Ordering.Acquire) }
+
+/// Vrai juste après un arrêt sans appui : un appui à ce moment veut dire stop.
+pub fn Controller.just_obeyed(c: Controller) -> bool {
+    let at = c.links.obeyed_at.load(std.sync.Ordering.Acquire)
+    at != 0 && std.perf.now_ns() - at < 1_200_000_000
+}
+
+pub fn Controller.play(_c: Controller, kind: flash.mac.sounds.SoundKind) needs { Desk } { Desk.play(kind) }
+
+/// Réinsère un texte de l'historique, là où la personne regarde.
+pub fn Controller.reinsert(c: Controller, text: str) {
+    let _ = c.links.hands.send(HandJob.Again { text: text.clone() })
+}
+
+// ---- Modèles ----
+
+pub fn Controller.catalog(c: Controller) -> Vec<flash.core.CatalogEntry> needs { std.sys.Fs } {
+    let shelf = c.shelf()
+    let out: Vec<flash.core.CatalogEntry> = []
+    for info in flash.core.models.catalog() {
+        let installed = shelf.installed(info.id)
+        out.push(flash.core.CatalogEntry { info: info.clone(), installed })
+    }
+    out
+}
+
+pub fn Controller.diarize_installed(c: Controller) -> bool needs { std.sys.Fs } {
+    c.shelf().installed(flash.core.diarize.FILE)
+}
+
+pub fn Controller.set_model(c: Controller, id: str)
+    needs { Desk, Pipe, std.sys.Fs, flash.core.logging.Control }
+    fails { Refused }
+{
+    if !flash.core.models.writes_voice(id) { fail Refused { why: "Ce modèle ne met pas la voix en texte." } }
+    if !c.shelf().installed(id) { fail Refused { why: "Modèle non téléchargé : $id" } }
+    let s = c.settings()
+    s.model_name = id.clone()
+    c.save_settings(s)?
+    c.links.emit(AppEvent.Settings(move s))
+    c.links.post(.Reload)
+}
+
+priv fn kind_of(id: str) -> str {
+    if id.ends_with(".gguf") {
+        "gguf"
+    } else if id.ends_with(".bin") {
+        "whisper"
+    } else {
+        "streaming"
+    }
+}
+
+/// Un seul téléchargement à la fois (les drapeaux pause et annulation sont
+/// partagés).
+pub fn Controller.download(c: Controller, repo: str, id: str) fails { Refused } {
+    if c.links.downloading.swap(true, std.sync.Ordering.AcqRel) {
+        fail Refused { why: "Un téléchargement est déjà en cours." }
+    }
+    c.links.cancel.store(false, std.sync.Ordering.Relaxed)
+    c.links.pause.store(false, std.sync.Ordering.Relaxed)
+    let model = flash.core.ModelInfo { id: id.clone(), repo: repo.clone(), name: id.clone(), description: "", size_mb: 0, kind: kind_of(id) }
+    let _ = c.links.downloads.send(DownloadJob.Get { model: move model })
+}
+
+pub fn Controller.pause_download(c: Controller) { c.links.pause.store(true, std.sync.Ordering.Relaxed) }
+
+/// Annule le téléchargement en cours, ou jette celui qui était en pause.
+pub fn Controller.cancel_download(c: Controller, id: str) needs { std.sys.Fs, std.Log } {
+    c.links.cancel.store(true, std.sync.Ordering.Relaxed)
+    if !c.links.downloading.load(std.sync.Ordering.Acquire) {
+        // Pas de `.part` : rien à jeter.
+        try {
+            std.sys.Fs.remove(flash.core.models.part_path(c.paths.models(), id))?
+        } catch { std.sys.IoError { kind, .. } => std.Log.debug("pas de .part à jeter : ${kind.message()}") }
+    }
+}
+
+pub fn Controller.search_repos(c: Controller, query: str) {
+    let _ = c.links.web.send(WebJob.Search { query: query.clone() })
+}
+
+pub fn Controller.repo_files(c: Controller, repo: str) {
+    let _ = c.links.web.send(WebJob.Files { repo: repo.clone() })
+}
+
+// ---- Micro ----
+
+pub fn Controller.microphones(_c: Controller) -> Vec<str> needs { flash.mac.Mac } { flash.mac.audio.input_devices() }
+
+/// Test de micro : `Probe(niveau)` jusqu'à `stop_probe`.
+pub fn Controller.start_probe(c: Controller) { c.links.post(.Probe(true)) }
+
+pub fn Controller.stop_probe(c: Controller) { c.links.post(.Probe(false)) }
+
+// ---- Historique ----
+
+pub fn Controller.history(c: Controller, query: str, limit: u32) -> Vec<flash.core.HistoryEntry>
+    needs { std.sys.Fs, std.sys.Clock }
+    fails { Refused }
+{
+    try { c.history.list(query, limit)? } catch { e => fail Refused { why: "$e" } }
+}
+
+pub fn Controller.history_delete(c: Controller, id: i64) needs { std.sys.Fs, std.sys.Clock } fails { Refused } {
+    try { c.history.delete(id)? } catch { e => fail Refused { why: "$e" } }
+}
+
+pub fn Controller.history_clear(c: Controller) needs { std.sys.Fs, std.sys.Clock } fails { Refused } {
+    try { c.history.clear()? } catch { e => fail Refused { why: "$e" } }
+}
+
+// ---- Sessions ----
+
+pub fn Controller.session_toggle(c: Controller) { c.links.post(.SessionToggle) }
+
+pub fn Controller.session_running(c: Controller) -> bool { c.links.session_running.load(std.sync.Ordering.Acquire) }
+
+pub fn Controller.sessions(c: Controller) -> Vec<flash.core.SessionEntry> needs { std.sys.Fs } fails { Refused } {
+    try { flash.core.session.list(c.paths.sessions())? } catch { std.sys.IoError { kind, .. } => fail Refused { why: kind.message() } }
+}
+
+/// Chemin d'une session à partir de son nom de fichier, et de rien d'autre.
+pub fn Controller.session_path(c: Controller, name: str) -> str needs { std.sys.Fs } fails { Refused } {
+    if !flash.core.session.is_session_file_name(name) { fail Refused { why: "Nom de session invalide : $name" } }
+    let path = std.path.join(c.paths.sessions(), name)
+    if !present(path) || is_dir(path) { fail Refused { why: "Cette session n'existe plus." } }
+    path
+}
+
+pub fn Controller.read_session(c: Controller, name: str) -> str needs { std.sys.Fs } fails { Refused } {
+    let path = c.session_path(name)?
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail Refused { why: kind.message() }
+        std.Malformed { .. } => fail Refused { why: "Ce fichier n'est pas du texte." }
+    }
+}
+
+// ---- Collecte ----
+
+pub fn Controller.collect_stats(c: Controller) -> flash.core.CollectStats needs { std.sys.Fs } {
+    flash.core.collect.stats(c.paths.collect())
+}
+
+pub fn Controller.collect_export(c: Controller, dest: str) {
+    let _ = c.links.chores.send(Chore.Export { dir: c.paths.collect(), dest: dest.clone() })
+}
+
+pub fn Controller.collect_clear(c: Controller) needs { std.sys.Fs } fails { Refused } {
+    try { flash.core.collect.clear(c.paths.collect())? } catch { std.sys.IoError { kind, .. } => fail Refused { why: kind.message() } }
+}
+
+pub fn Controller.log_tail(c: Controller, lines: u64) -> Vec<str> needs { std.sys.Fs } {
+    flash.core.logging.tail(c.paths.log(), lines)
+}

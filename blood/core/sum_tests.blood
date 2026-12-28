@@ -1,0 +1,70 @@
+namespace flash.core.sum
+
+priv fn op_of(text: str) -> str {
+    match asked(text) {
+        .Some(a) => if a.on_calculator { "${a.op} ici" } else { a.op.clone() },
+        .None => "non",
+    }
+}
+
+test "a_sum_said_out_loud_is_understood" {
+    let pairs: [(str, str); 26] = [
+        ("200 plus 100 on the calculator", "200+100 ici"),
+        ("Make the operation 200 plus 100 on the calculator.", "200+100 ici"),
+        ("Fais l'opération 200 plus 100 sur la calculatrice.", "200+100 ici"),
+        ("Fais 200 + 100", "200+100"),
+        ("200+100", "200+100"),
+        ("Ouvre la calculatrice et fais 200 plus 100.", "200+100 ici"),
+        ("Open the calculator and do 200 plus 100", "200+100 ici"),
+        ("Combien font 12 fois 7 ? Utilise la calculatrice", "12*7 ici"),
+        ("Combien font 12 fois 7 ?", "12*7"),
+        ("What's 12 times 7?", "12*7"),
+        ("12 x 7", "12*7"),
+        ("100 divisé par 4", "100/4"),
+        ("100 divided by 4", "100/4"),
+        ("3,5 fois 2", "3.5*2"),
+        ("1 000 moins 1", "1000-1"),
+        ("Fais-moi 10 - 4 s'il te plaît", "10-4"),
+        ("2 plus 3 fois 4", "2+3*4"),
+        ("plus 50", "+50"),
+        // Plus qu'une opération, ou pas une opération.
+        ("Écris 200 plus 100 dans la note", "non"),
+        ("Ouvre la calculatrice", "non"),
+        ("Ouvre 2 fois la fenêtre", "non"),
+        ("J'en ai 200 de plus que 100", "non"),
+        ("Rendez-vous le 12 à 7 heures", "non"),
+        ("200 plus", "non"),
+        ("1,000 plus 500", "non"),
+        ("200 plus 10 %", "non"),
+    ]
+    for p in pairs { assert op_of(p.0) == p.1 }
+}
+
+priv fn result(op: str) -> str {
+    match worked_out(op) {
+        .Some(x) => figure(x),
+        .None => "rien",
+    }
+}
+
+test "it_knows_the_result_before_looking" {
+    let pairs: [(str, str); 12] = [
+        ("200+100", "300"), ("12*7", "84"), ("2+3*4", "14"), ("(2+3)*4", "20"), ("100/4", "25"), ("50/3", "16,6666666667"), ("0.1+0.2", "0,3"), ("3-10", "-7"), ("5/0", "rien"), ("+50", "rien"),
+        ("200+10%", "rien"), ("2+", "rien"),
+    ]
+    for p in pairs { assert result(p.0) == p.1 }
+    assert spelled("200+100") == "200 + 100" && spelled("3.5*2") == "3,5 × 2" && spelled("+50") == "+ 50" && spelled("4*-2") == "4 × −2"
+}
+
+test "the_result_is_read_on_the_screen" {
+    assert shows("300", 300.0) && shows("\u{200E}300", 300.0) && shows("1 200", 1200.0) && shows("1\u{202F}200,5", 1200.5) && shows("1,200.5", 1200.5)
+    assert shows("Input, 200 + 100, result, 300", 300.0) && shows("16,66666666666667", 50.0 / 3.0) && shows("-7", -7.0) && shows("−7", -7.0)
+    assert !shows("200+100", 300.0) && !shows("0", 300.0) && !shows("3000", 300.0) && !shows("7", -7.0) && !shows("", 0.0)
+    assert last_figure("200 + 100") == Option<str>.Some("100") && last_figure("350") == Option<str>.Some("350") && last_figure("Calculatrice").is_none()
+}
+
+test "a_sum_from_elsewhere_is_cleaned" {
+    assert written("200 + 100 =") == Option<str>.Some("200+100") && written("12 × 7") == Option<str>.Some("12*7") && written("3,5*2") == Option<str>.Some("3.5*2")
+    assert written("bonjour").is_none() && written("300").is_none() && written("+").is_none()
+    assert goes_on("+50") && !goes_on("200+100")
+}

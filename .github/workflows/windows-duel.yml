@@ -1,0 +1,56 @@
+# Le même fichier et la même dictée, avec le modèle conseillé, par plusieurs versions
+# tour à tour sur la même machine : d'une machine à l'autre, la vitesse double.
+name: Windows, comparer des versions
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Passages de windows.yml à comparer, séparés par des espaces
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  duel:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [0, 1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versions et modèle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($r in '${{ inputs.runs }}'.Split(' ')) {
+            gh run download $r -n ZeDriver-Windows -D "duel/$r"
+            Expand-Archive "duel/$r/*.zip" "duel/$r/app"
+          }
+          curl.exe -fsSL -o duel/turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+      - run: |
+          $runs = '${{ inputs.runs }}'.Split(' ')
+          $model = 'ggml-large-v3-turbo-q5_0.bin'
+          $voice = (Resolve-Path test-assets/test_dictation.wav).Path.Replace('\', '/')
+          $env:FLASH_SAFE = '1'
+          $env:FLASH_SCRIPT = Join-Path $PWD 'duel/scenario.txt'
+          'wait ready 30', 'sleep 3000', "drop $voice", 'wait file 240', 'sleep 1500', "say $voice", 'key dictate tap', 'sleep 6500', 'key dictate tap', 'wait done 240', 'sleep 500', 'quit' | Set-Content $env:FLASH_SCRIPT
+          for ($i = 0; $i -lt 2 * $runs.Count; $i++) {
+            $r = $runs[($i + ${{ matrix.machine }}) % $runs.Count]
+            $env:APPDATA = Join-Path $PWD "duel/donnees-$i"
+            $d = "$env:APPDATA/ZeDriver"
+            New-Item -ItemType Directory -Force "$d/models" | Out-Null
+            New-Item -ItemType HardLink -Path "$d/models/$model" -Target (Resolve-Path duel/turbo.bin) | Out-Null
+            '{"welcomed":true,"log_level":"debug","model_name":"' + $model + '"}' | Set-Content "$d/settings.json"
+            $p = Start-Process (Resolve-Path "duel/$r/app/ZeDriver/zedriver.exe") -PassThru -WorkingDirectory $env:SystemRoot
+            if (-not $p.WaitForExit(600000)) { $p.Kill(); "::error::$r ne finit pas" }
+            $log = Get-Content "$d/logs/flashstt.log"
+            $at = { param($t) $l = $log | Select-String $t | Select-Object -First 1; if ($l) { [datetime]::ParseExact($l.Line.Substring(1, 8), 'HH:mm:ss', $null) } }
+            $file = ((& $at 'fichier transcrit') - (& $at 'fichier à transcrire')).TotalSeconds
+            $said = ($log | Select-String 'texte écrit (\d+) ms').Matches.Groups[1].Value
+            "DUEL ${{ matrix.machine }} $r fichier $file s, dictée $said ms, aperçus coupés $(($log | Select-String 'aperçu : ').Count), $(($log | Select-String 'fini : ' | Select-Object -Last 1).Line)"
+          }

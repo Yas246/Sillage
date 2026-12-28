@@ -1,0 +1,670 @@
+/// Le programme : l'ordre de départ, la boucle de l'interface, et la sortie
+/// qui ne laisse rien derrière.
+namespace flash.app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        // Le serveur MCP d'un agent : ni fenêtre, ni journal.
+        // `std.os.args()` ne compte pas le nom du programme.
+        if args.len() > 0 && args[0] == "mcp" {
+            let paths = flash.engine.Paths.system()
+            flash.pilot.bridge.mcp(paths.root)
+            return 0u8
+        }
+        if std.os.windows() && args.len() > 0 && args[0] == "head" { return provide { Native } { Native.watch().to_u8() } }
+        // Les services en C et les couches ne se donnent qu'ici.
+        provide { Native, flash.mac.Mac, flash.speech.Speech, flash.engine.Pipe, ui.WindowHost } {
+            // Avant tout fil : le moteur Metal le lit au démarrage.
+            Native.setenv(c"GGML_METAL_TENSOR_DISABLE", c"1")
+            let began = std.sys.Clock.now()
+            let safe = std.sys.Env.var("FLASH_SAFE") == .Some("1")
+            // Avant le journal : un ancien dossier se renomme ici.
+            let paths = flash.engine.Paths.system()
+            let root = paths.root.clone()
+            let autostart = args.any { a => a == flash.mac.host.AUTOSTART }
+            provide { std.tasks.PoolTasks, flash.core.logging.File(paths.log(), "flashstt.log", .Off) } {
+                // Le Finder et le Dock disent « ouvert par l'ouverture de session ».
+                if !safe { flash.mac.host.watch_launch() }
+                if !only_one(root, safe) {
+                    std.Log.info("déjà ouvert")
+                    return 0u8
+                }
+                // L'essai sur un Mac en usage : tout se dessine hors écran, aucune fenêtre.
+                let unseen = safe && std.sys.Env.var("FLASH_SAFE_HEADLESS") == .Some("1")
+                let started = Start { root: root.clone(), safe, unseen, autostart, began }
+                let pilot = flash.pilot.Pilot.new(root)
+                if safe {
+                    let board: std.sync.Shared<std.sync.Mutex<Option<str>>> = std.sync.Shared.new_mutex<Option<str>>(.None)
+                    let mac: std.sync.Shared<std.sync.Mutex<SafeMac>> = std.sync.Shared.new_mutex<SafeMac>(SafeMac {})
+                    let code = provide { SafeDesk(board), SafeHands(mac) } { run(started, move pilot) }
+                    std.sync.Shared.release_mutex(move board)
+                    std.sync.Shared.release_mutex(move mac)
+                    code
+                } else {
+                    let seen = pilot.seen.share()
+                    let home = pilot.home()
+                    let code = provide { flash.engine.LiveDesk, flash.pilot.MacDesk(seen, home) } { run(started, move pilot) }
+                    std.sync.Shared.release_mutex(move seen)
+                    code
+                }
+            }
+        }
+    }
+}
+
+/// Une seule app à la fois ; la seconde réveille la première et s'en va.
+/// L'essai a son propre verrou : il ne dérange jamais l'app installée.
+priv fn only_one(root: str, safe: bool) -> bool needs { std.sys.Env, std.sys.Fs, std.Log, flash.mac.Mac } {
+    let id = if safe { "com.zecreator.zedriver.safe" } else { flash.core.APP_ID }
+    let locks = if safe { root.clone() } else { flash.mac.platform.temp_dir() }
+    // Sans ce dossier, le verrou se refuse et on le dit : « déjà ouvert ».
+    try {
+        std.sys.Fs.make_dir_all(locks)?
+    } catch { std.sys.IoError { .. } => std.Log.warn("dossier du verrou impossible : $locks") }
+    flash.mac.platform.claim_instance(id, locks)
+}
+
+struct Start {
+    root: str
+    safe: bool
+    unseen: bool
+    autostart: bool
+    began: u64
+}
+
+priv fn run(start: Start, move pilot: flash.pilot.Pilot) -> u8
+    needs {
+        Native, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Unix, std.sys.Process,
+        std.tasks.Tasks, std.Log, flash.core.logging.Control, flash.mac.Mac, flash.speech.Speech, flash.engine.Pipe,
+        flash.engine.Desk, flash.pilot.Desk, ui.WindowHost,
+    }
+{
+    let paths = flash.engine.Paths { root: start.root.clone() }
+    let setup = flash.engine.Setup.live(paths)
+    if start.safe { setup.mic = .Fake }
+    let made: std.Result<flash.engine.Controller, str> = try {
+        .Ok(flash.engine.Controller.new(move paths, move setup)?)
+    } catch { flash.engine.Refused { why } => .Err(why.clone()) }
+    match move made {
+        .Err(why) => {
+            std.Log.error("données illisibles : $why")
+            pilot.close()
+            error_window(start, why)
+            1u8
+        }
+        .Ok(c) => {
+            // En essai le journal dit tout : c'est lui qu'on relit.
+            if start.safe { flash.core.logging.set_level(.Debug) }
+            let events: std.sync.Channel<flash.pilot.PilotEvent> = std.sync.Channel.new(0)
+            let sink = events.sink()
+            let code = scope {
+                let engine = fork { c.run() }
+                let hands = fork { pilot.work() }
+                let relay = fork { forward(pilot, sink.share()) }
+                let code = interface(start, c, pilot, events)
+                // La sortie : le serveur du modèle tué, le modèle déchargé.
+                pilot.shut_down()
+                c.quit()
+                pilot.hands.tell(.Step(""))
+                std.tasks.Task.join_ok(move relay)
+                std.tasks.Task.join_ok(move hands)
+                std.tasks.Task.join_ok(move engine)
+                code
+            }
+            c.close()
+            pilot.close()
+            std.sync.Sink.release(move sink)
+            std.sync.Channel.release(move events)
+            std.Log.info("fermé proprement")
+            code
+        }
+    }
+}
+
+/// Passe ce que dit le pilotage à la boucle, et la réveille.
+priv fn forward(pilot: flash.pilot.Pilot, move out: std.sync.Sink<flash.pilot.PilotEvent>) needs { Native } {
+    while !pilot.quitting() {
+        if pilot.wait_event(3_600_000_000_000) is .Some(e) {
+            let _ = out.try_send(move e)
+            Native.wake()
+        }
+    }
+    std.sync.Sink.release(move out)
+}
+
+/// En essai, dire d'où viennent les polices et les images, et s'il en manque.
+priv fn say_resources(res: Resources) needs { flash.mac.Mac, std.sys.Fs, std.sys.Process, std.Log } {
+    let seen: Option<str> = try { std.sys.Process.self_path()? }
+    std.Log.info("programme : ${flash.mac.platform.program_path()} (${seen ?? "?"})")
+    let fonts: u64 = 0
+    let missing: u64 = 0
+    for f in flash.view.theme.fonts() {
+        if exists(res.font(f)) { fonts += 1 } else { missing += 1 }
+    }
+    let icons: u64 = 0
+    for state in [flash.core.SystemState.Idle, .Recording, .Paused] {
+        if exists(res.icon(state)) { icons += 1 } else { missing += 1 }
+    }
+    std.Log.info("ressources : $fonts polices (${res.fonts} et ${res.local_fonts}), $icons icônes (${res.icons}), $missing absentes")
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } {
+    let there: Option<bool> = try { std.sys.Fs.exists(path)? }
+    there ?? false
+}
+
+priv fn open_runner(unseen: bool) -> ui.app.Runner<Win, flash.view.Msg> {
+    if unseen { return ui.app.Runner.open_headless<Win, flash.view.Msg>(ui.BackingScale.Retina2x) }
+    ui.app.Runner.open<Win, flash.view.Msg>()
+}
+
+priv fn error_window(start: Start, why: str)
+    needs { Native, flash.mac.Mac, std.sys.Env, std.sys.Fs, std.sys.Clock, std.Log, std.sys.Process, ui.WindowHost }
+{
+    let r = open_runner(start.unseen)
+    defer r.close()
+    let res = Resources.find()
+    for f in flash.view.theme.fonts() { r.font(f.face, res.font(f)) }
+    Native.hook_quit()
+    let trial = if start.safe { if std.sys.Env.var("FLASH_SCRIPT") is .Some(p) { Test.load(p) } else { Test {} } } else { Test {} }
+    let quits_alone = start.safe && !trial.lines.is_empty()
+    let app = App.new(flash.core.Settings {}, start.safe, move res, start.root, move trial)
+    app.ui.now_ms = now_ms()
+    app.ui.say_bad("ZeDriver ne peut pas lire ses données : $why")
+    app.open_main()
+    let shown = std.sys.Clock.now()
+    let shot = false
+    while r.next(mut app, { s, mut sh => declare(s, mut sh) }, { w, s, mut v => draw(w, s, mut v) }, { mut s, move m, mut _c => react(mut s, move m) }) {
+        while happened() is .Some(h) {
+            if h is .Quit { app.quit = true }
+        }
+        if app.closing || app.quit { break }
+        if quits_alone {
+            let age = std.sys.Clock.now() - shown
+            if !shot && age > 500_000_000 {
+                shot = true
+                if std.sys.Env.var("FLASH_SAFE_SHOT") is .Some(path) {
+                    let _ = r.with_window(Win.Main) { mut sh => let _ = sh.screenshot(path) }
+                }
+            }
+            if age > 1_500_000_000 { break }
+            r.wake_now()
+        }
+    }
+}
+
+priv fn interface(start: Start, c: flash.engine.Controller, pilot: flash.pilot.Pilot, events: std.sync.Channel<flash.pilot.PilotEvent>) -> u8
+    needs {
+        Native, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Unix, std.sys.Process,
+        std.Log, flash.core.logging.Control, flash.mac.Mac, flash.speech.Speech, flash.engine.Pipe, flash.engine.Desk,
+        ui.WindowHost,
+    }
+{
+    let res = Resources.find()
+    let trial = if start.safe { if std.sys.Env.var("FLASH_SCRIPT") is .Some(p) { Test.load(p) } else { Test {} } } else { Test {} }
+    let app = App.new(c.settings(), start.safe, move res, start.root, move trial)
+    let r = open_runner(start.unseen)
+    defer r.close()
+    r.set_quit_policy(.Explicit)
+    if std.os.windows() { r.set_idle_wait_ms(40) }
+    for f in flash.view.theme.fonts() {
+        let path = app.res.font(f)
+        let there: Option<bool> = try { .Some(std.sys.Fs.exists(path)?) } catch { std.sys.IoError { .. } => .None }
+        if there != .Some(true) { std.Log.warn("police absente : $path") }
+        r.font(f.face, path)
+    }
+    if app.safe { say_resources(app.res) }
+    Native.hook_quit()
+    Native.hook_fade()
+    boot(mut app, start, c, pilot)
+    let first = true
+    let frames = Bench {}
+    while !app.quit {
+        // Ce que la page a vu en dernier : un message gardé à l'écran se compte
+        // depuis maintenant, pas depuis le dernier réveil.
+        let before: Option<u64> = if app.ui.toast is .Some(t) { .Some(t.until) } else { .None }
+        let stale = app.ui.now_ms
+        let from = std.sys.Clock.now()
+        if std.os.windows() && Native.awake() != 0 { r.wake_now() }
+        if !r.next(mut app, { s, mut sh => declare(s, mut sh) }, { w, s, mut v => draw(w, s, mut v) }, { mut s, move m, mut _c => react(mut s, move m) }) { break }
+        let spent = std.sys.Clock.now() - from
+        let now = now_ms()
+        if app.ui.toast is .Some(t) && !(before is .Some(u) && u == t.until) && now > stale {
+            let until = t.until + (now - stale)
+            app.ui.toast = .Some(flash.view.Toast { text: t.text.clone(), bad: t.bad, until })
+        }
+        app.ui.now_ms = now
+        if first && r.is_open(.Main) {
+            first = false
+            std.Log.info("première image en ${(std.sys.Clock.now() - start.began) / 1_000_000} ms")
+            app.mark("ready")
+            c.warm_start()
+        }
+        turn(mut r, mut app, c, pilot, events)
+        frames.step(mut r, mut app, spent)
+    }
+    leave(mut app, c)
+    Native.gone_within(15_000)
+    if app.trial.failures > 0 { 3u8 } else { 0u8 }
+}
+
+/// Tout ce qui se fait une fois, avant la première image.
+priv fn boot(mut app: App, start: Start, c: flash.engine.Controller, pilot: flash.pilot.Pilot)
+    needs {
+        Native, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Unix, std.sys.Process,
+        std.Log, flash.core.logging.Control, flash.mac.Mac, flash.engine.Pipe, flash.engine.Desk,
+    }
+{
+    app.ui.now_ms = now_ms()
+    app.dark = flash.mac.host.system_dark()
+    app.ui.system_dark = app.dark
+    flash.mac.host.watch_appearance()
+    app.engine_fd = c.wake_fd()
+    app.mac_fd = flash.mac.host.events_fd()
+    app.native_fd = Native.wake_fd()
+    app.place(c)
+    let s = c.settings()
+    c.set_piloted(false)
+    let autostart = !app.safe && flash.mac.host.autostart()
+    // Ne fait que lire le chemin du paquet : sans risque, même en essai.
+    let to_drag = flash.mac.platform.app_to_drag()
+    app.guide.app = to_drag.clone()
+    let fx = app.ui.attach(autostart, to_drag)
+    for e in move fx { app.asked.push(move e) }
+    app.ui.tick(flash.mac.platform.local_now(), app.safe || flash.mac.platform.can_type())
+    app.collect()
+    if app.take_hotkeys(s) is .Some(why) { app.ui.say_bad(why) }
+    if !app.safe {
+        flash.mac.platform.on_second_launch()
+        flash.mac.host.refresh_autostart()
+    }
+    pilot.let_agents_in(s.pilot_door)
+    app.drain(c, pilot)
+    app.show_tray()
+    // Lancé avec le Mac, on reste près de l'horloge.
+    let login = !app.safe && s.start_minimized && autostart
+    if start.autostart && s.start_minimized {
+        std.Log.info("démarré près de l'horloge")
+    } else if login {
+        // On attend de savoir si c'est l'ouverture de session qui nous lance.
+        std.Log.info("démarrage : en attente de l'origine du lancement")
+    } else {
+        app.open_main()
+    }
+    // Avec une fenêtre, le modèle attend la première image : au tout premier
+    // lancement, compiler ses noyaux Metal la retarderait de dix secondes.
+    if !app.main_open { c.warm_start() }
+    if !app.trial.lines.is_empty() { app.later(200, .Script) }
+    app.clocks()
+}
+
+/// Les horloges ne tournent que quand il y a quelque chose à faire avancer :
+/// au repos, rien ne réveille le programme.
+priv fn App.clocks(mut app: App) needs { std.sys.Clock } {
+    let live = app.ui.listens()
+    if live && !(app.pending { j => j is .Beat }) { app.later(STEP, .Beat) }
+    let seconds = app.main_open || app.ui.state == .Session
+    if seconds && !(app.pending { j => j is .Second }) { app.later(1000, .Second) }
+}
+
+priv fn turn(
+    mut r: ui.app.Runner<Win, flash.view.Msg>,
+    mut app: App,
+    c: flash.engine.Controller,
+    pilot: flash.pilot.Pilot,
+    events: std.sync.Channel<flash.pilot.PilotEvent>,
+)
+    needs {
+        Native, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Unix, std.sys.Process,
+        std.Log, flash.core.logging.Control, flash.mac.Mac, flash.speech.Speech, flash.engine.Pipe, flash.engine.Desk,
+        ui.WindowHost,
+    }
+{
+    app.collect()
+    app.drain(c, pilot)
+    c.drain_wake()
+    while c.next_event() is .Some(e) {
+        let tag = engine_tag(e)
+        app.on_engine(c, pilot, move e)
+        app.drain(c, pilot)
+        if !tag.is_empty() { app.mark(tag) }
+    }
+    while events.try_recv() is .Ok(e) {
+        let tag = pilot_tag(e)
+        app.on_pilot(c, pilot, move e)
+        app.drain(c, pilot)
+        app.mark(tag)
+    }
+    Native.drain()
+    while happened() is .Some(h) { app.on_native(c, move h) }
+    while flash.mac.host.next_event() is .Some(e) { app.on_mac(c, pilot, move e) }
+    let jobs = app.due()
+    for job in move jobs { app.job(c, pilot, move job) }
+    if app.closing {
+        app.closing = false
+        app.close_main(c)
+        app.mark("closed")
+    }
+    app.collect()
+    app.drain(c, pilot)
+    c.set_piloted(pilot.running() || pilot.hands.waiting())
+
+    let now = std.sys.Clock.now()
+    let gone = settle_float(mut app.band, now)
+    let gone = settle_float(mut app.session, now) || gone
+    let gone = settle_float(mut app.guide_win, now) || gone
+    let gone = settle_float(mut app.hand, now) || gone
+    if settle_float(mut app.answer, now) || gone { app.dirty = true }
+    if app.safe && (c.state() == .Recording || app.ui.probing) && !(app.pending { j => j is .Feed }) { app.later(0, .Feed) }
+    app.clocks()
+    windows(mut r, mut app)
+    if app.dirty {
+        app.dirty = false
+        r.invalidate_all()
+    }
+    // L'échéance suivante, dans l'horloge de `ui`.
+    r.sample_clock()
+    app.wake_at = match app.next_due() {
+        .Some(due) => {
+            let now = std.sys.Clock.now()
+            .Some(r.now_ns() + if due > now { due - now } else { 0 })
+        }
+        .None => .None,
+    }
+}
+
+priv fn engine_tag(e: flash.engine.AppEvent) -> str {
+    match e {
+        .Engine(inner) => match inner {
+            .State(st) => "state:${state_name(st)}",
+            .Asked(_) => "asked",
+            .Done(_) => "done",
+            .Error(_) => "error",
+            .Opened(_) => "opened",
+            .Acted(_, _) => "acted",
+            .Model => "model",
+            .ModelMissing => "model-missing",
+            .Level(_) => "",
+            .Preview(_) => "",
+        },
+        .File { .. } => "file",
+        .Settings(_) => "settings",
+        .Downloaded(_) => "downloaded",
+        .Exported(_) => "exported",
+        _ => "",
+    }
+}
+
+priv fn pilot_tag(e: flash.pilot.PilotEvent) -> str {
+    match e {
+        .Step(_) => "pilot:step",
+        .Confirm(_) => "pilot:confirm",
+        .Point(_, _) => "pilot:point",
+        .Done(_) => "pilot:done",
+        .Failed(_) => "pilot:failed",
+    }
+}
+
+priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move job: Job)
+    needs {
+        Native, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random, std.sys.Net, std.sys.Unix, std.sys.Process,
+        std.Log, flash.core.logging.Control, flash.mac.Mac, flash.speech.Speech, flash.engine.Pipe, flash.engine.Desk,
+    }
+{
+    match move job {
+        .PutAway(id) => if app.notice == id { app.put_away() },
+        .NoteAway(id) => if app.noted == id { hide_float(mut app.answer, NOTE_TITLE) },
+        .Glide { from, to, step } => app.glide(from, to, step),
+        .Watch(id) => {
+            if pilot.running() {
+                app.later(500, .Watch(id))
+            } else if app.notice == id {
+                app.capture_escape(false)
+                app.pointer_away()
+                app.put_away()
+            }
+        }
+        .TalkWatch(turn) => {
+            let around = app.around(c, pilot)
+            let (again, acts) = app.talk.tick(turn, around)
+            app.perform(c, pilot, move acts)
+            if again { app.later(1000, .TalkWatch(turn)) }
+        }
+        .Reinsert(text) => c.reinsert(text),
+        .Second => {
+            if app.ui.state == .Session {
+                app.pill.seconds = (now_ms() - app.session_from) / 1000
+                app.dirty = true
+            }
+            let before = ticked(app.ui)
+            app.ui.now_ms = now_ms()
+            app.ui.tick(flash.mac.platform.local_now(), app.safe || flash.mac.platform.can_type())
+            app.collect()
+            // Rien de neuf : la page ne se redessine pas pour rien.
+            if ticked(app.ui) != before || app.ui.welcome.is_some() { app.dirty = true }
+        }
+        .Beat => {
+            app.ui.now_ms = now_ms()
+            let live = app.ui.state == .Recording || app.ui.state == .Session
+            if live {
+                app.quiet = match app.level {
+                    .Some(v) => v,
+                    .None => app.quiet * 0.7,
+                }
+                app.level = .None
+                let _ = app.hud.wave.push(app.quiet)
+            } else if app.quiet > 0.0 || !app.hud.wave.is_flat() {
+                app.quiet = 0.0
+                app.level = .None
+                app.hud.wave.rest()
+            }
+            app.tell(.Beat)
+        }
+        .Follow => app.follow(),
+        .Feed => app.feed(c),
+        .Script => app.step_script(c, pilot),
+    }
+    app.drain(c, pilot)
+}
+
+/// Ce qu'une seconde peut changer à l'écran.
+priv fn ticked(ui: flash.view.Ui) -> str {
+    "${ui.toast.is_some()} ${ui.can_type} ${ui.today.day} ${ui.today.minute}"
+}
+
+/// Les fenêtres : ce qui se règle une fois ouverte, le clavier à donner, les
+/// captures demandées par un essai.
+priv fn windows(mut r: ui.app.Runner<Win, flash.view.Msg>, mut app: App)
+    needs { Native, std.sys.Fs, std.Log, flash.mac.Mac, ui.WindowHost }
+{
+    for (title, f) in [
+        (BAND_TITLE, app.band), (SESSION_TITLE, app.session), (GUIDE_TITLE, app.guide_win),
+        (POINTER_TITLE, app.hand), (NOTE_TITLE, app.answer),
+    ] {
+        if f.up { Native.place(std.bytes.of_str(title), f.x.to_f64(), f.y.to_f64()) }
+    }
+    let handle = if app.main_open { r.window_handle(.Main) } else { 0 }
+    if handle != app.main_handle {
+        app.main_handle = handle
+        if handle != 0 {
+            let _ = r.with_window(Win.Main) { mut sh =>
+                for f in flash.view.theme.fonts() {
+                    if f.features.len() > 0 { let _ = sh.font_features(f.face, f.features) }
+                }
+            }
+            let title = std.bytes.of_str(MAIN_TITLE)
+            Native.lights(title)
+            Native.accept_drop(title, std.bytes.of_str(audio_list()))
+            app.main_dark = app.ui.dark()
+            Native.appearance(title, if app.main_dark { 1 } else { 0 })
+            app.dirty = true
+        }
+    }
+    if handle != 0 && app.ui.dark() != app.main_dark {
+        app.main_dark = app.ui.dark()
+        Native.appearance(std.bytes.of_str(MAIN_TITLE), if app.main_dark { 1 } else { 0 })
+    }
+    if app.raise && handle != 0 {
+        app.raise = false
+        // En essai on ne prend pas la place de ce qui est devant.
+        if !app.safe { flash.mac.host.activate_app() }
+    }
+    keyboard(mut r, mut app)
+    if app.trial.shot.is_some() { shoot(mut r, mut app) }
+}
+
+/// Le clavier à une case, la fin d'un texte à suivre : il faut que la page ait
+/// été dessinée, puis un geste à la fois.
+priv fn keyboard(mut r: ui.app.Runner<Win, flash.view.Msg>, mut app: App) needs { ui.WindowHost } {
+    if app.focus.is_none() && app.follow.is_empty() && app.inject.is_empty() {
+        app.settling = false
+        return
+    }
+    // Un tour pour que la page soit dessinée avec ce qu'elle vient de changer.
+    if !app.settling {
+        app.settling = true
+        app.dirty = true
+        r.wake_now()
+        return
+    }
+    if r.find_slot(.Main) is .Some(ix) {
+        let leased = r.take_slot(ix)
+        if move leased is .Some(lw) {
+            if std.mem.replace(mut app.focus, .None) is .Some(key) {
+                let inputs = flash.view.kit.focus_inputs(lw.session.scene, key)
+                for input in move inputs { app.inject.push(move input) }
+            }
+            let ends = std.mem.replace(mut app.follow, [])
+            for key in ends {
+                if flash.view.kit.follow_end(lw.session.scene, key) is .Some(input) { app.inject.push(move input) }
+            }
+            if !app.inject.is_empty() {
+                let all = std.mem.replace(mut app.inject, [])
+                let first = true
+                for input in move all {
+                    if first {
+                        first = false
+                        send(mut lw, mut app, input)
+                    } else {
+                        app.inject.push(move input)
+                    }
+                }
+                app.dirty = true
+                r.wake_now()
+            }
+            r.restore_slot(ix, move lw)
+        }
+    } else {
+        app.focus = .None
+        app.follow = []
+        app.inject = []
+    }
+}
+
+/// Un geste fabriqué, donné à la fenêtre principale comme s'il venait d'elle.
+priv fn send(mut lw: ui.app.WindowSlot<Win, flash.view.Msg>, mut app: App, input: ui.Input) {
+    lw.session.scene.input_with(
+        mut app,
+        input,
+        { a, mut v => flash.view.shell.view(mut v, a.ui) },
+        { mut a, move m, move cmds =>
+            react(mut a, move m)
+            cmds
+        },
+    )
+    lw.session.invalidate()
+}
+
+priv fn shoot(mut r: ui.app.Runner<Win, flash.view.Msg>, mut app: App)
+    needs { std.sys.Fs, std.Log, ui.WindowHost }
+{
+    // Un tour d'attente : la capture doit montrer ce qui vient de changer.
+    if !app.shooting {
+        app.shooting = true
+        app.dirty = true
+        r.wake_now()
+        return
+    }
+    app.shooting = false
+    let .Some(dir) = std.mem.replace(mut app.trial.shot, .None) else { return }
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch { std.sys.IoError { .. } => std.Log.warn("dossier des captures impossible : $dir") }
+    let shown: [(Win, str, bool); 6] = [
+        (.Main, "main", app.main_open), (.Band, "band", app.band.up), (.Session, "session", app.session.up),
+        (.Guide, "guide", app.guide_win.up), (.Pointer, "pointer", app.hand.up), (.Note, "note", app.answer.up),
+    ]
+    for w in shown {
+        if !w.2 { continue }
+        let path = "$dir/${w.1}.png"
+        let done = r.with_window(w.0) { mut sh => let _ = sh.screenshot(path) }
+        if done { std.Log.info("capture : $path") }
+    }
+}
+
+/// Mesure d'essai : le temps de chaque image pendant qu'on fait défiler.
+struct Bench {
+    times: Vec<u64> = []
+    running: bool = false
+    down: bool = true
+}
+
+priv fn Bench.step(mut b: Bench, mut r: ui.app.Runner<Win, flash.view.Msg>, mut app: App, spent: u64)
+    needs { std.Log, ui.WindowHost }
+{
+    if app.trial.bench == 0 && !b.running { return }
+    if b.running { b.times.push(spent) }
+    if app.trial.bench == 0 {
+        b.running = false
+        report(b.times)
+        b.times = []
+        app.mark("bench")
+        return
+    }
+    if app.trial.bench % 60 == 0 { b.down = !b.down }
+    app.trial.bench -= 1
+    b.running = true
+    if r.find_slot(.Main) is .Some(ix) {
+        let leased = r.take_slot(ix)
+        if move leased is .Some(lw) {
+            let dy: f32 = if b.down { 37.0 } else { -37.0 }
+            send(mut lw, mut app, .Wheel { x: 400.0, y: 420.0, dy, precise: true })
+            r.restore_slot(ix, move lw)
+        }
+    }
+    r.invalidate(.Main)
+    r.wake_now()
+}
+
+priv fn report(times: Vec<u64>) needs { std.Log } {
+    if times.is_empty() { return }
+    let sorted: Vec<u64> = []
+    for t in times {
+        let at = 0u64
+        while at < sorted.len() && sorted[at] <= t { at += 1 }
+        match try std.Vec.insert(mut sorted, at, t) {
+            .Ok(_) => {}
+            .Err(_) => {}
+        }
+    }
+    let total = 0u64
+    let late = 0u64
+    for t in sorted {
+        total += t
+        if t > 16_700_000 { late += 1 }
+    }
+    let n = sorted.len()
+    std.Log.info(
+        "défilement : $n images, moyenne ${total / n / 1000} µs, médiane ${sorted[n / 2] / 1000} µs, 95 % ${sorted[n * 95 / 100] / 1000} µs, pire ${sorted[n - 1] / 1000} µs, au-delà de 16,7 ms : $late",
+    )
+}
+
+/// Ce qui reste à rendre au Mac avant de partir.
+priv fn leave(mut app: App, c: flash.engine.Controller) needs { std.Log, flash.mac.Mac } {
+    app.drop_hotkeys()
+    app.hold_escape(false)
+    if app.tray { flash.mac.host.tray_remove() }
+    c.set_lesson(.None)
+    std.Log.info("on ferme")
+}

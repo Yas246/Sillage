@@ -1,0 +1,67 @@
+---
+// Quatre boutons que l'app ne touche jamais seule. Le même trait que la voix :
+// ses boucles, cette fois, entourent les boutons.
+import { ringAround } from "../loops";
+
+const PAIRS = [
+  ["Envoyer", "Payer"],
+  ["Publier", "Supprimer"],
+] as const;
+const FLOOR = 214;
+const AT = [180, 540] as const;
+const line = `M-4 ${FLOOR}${AT.map((x) => ringAround([x, FLOOR - 78], [142, 78], { drift: 30, lean: 0.2 })).join("")}L724 ${FLOOR}`;
+---
+
+<section class="accord">
+  <div class="pan">
+    <h2>Elle te demande avant.</h2>
+    <p class="grandes">
+      Avant de cliquer sur un bouton qui envoie, paie, publie ou supprime, l'app s'arrête et te pose la question. Si tu ne réponds pas,
+      c'est non. Et le même raccourci l'arrête quand tu veux, même en plein milieu.
+    </p>
+  </div>
+  <div class="rang" aria-hidden="true">
+    {
+      PAIRS.map((pair) => (
+        <svg viewBox="0 0 720 250">
+          {pair.map((name, i) => (
+            <g transform={`translate(${AT[i]} ${FLOOR - 78})`}>
+              <rect x="-110" y="-42" width="220" height="84" rx="42" />
+              <text y="12">{name}</text>
+            </g>
+          ))}
+          <path class="trait trait--suit" pathLength="1" stroke-width="9" d={line} />
+        </svg>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  .accord {
+    overflow: clip;
+    padding-bottom: clamp(4rem, 8vw, 9rem);
+    background: var(--corail);
+  }
+
+  .pan {
+    padding-bottom: clamp(2.5rem, 5vw, 5.5rem);
+  }
+
+  rect {
+    fill: var(--blanc);
+  }
+
+  text {
+    fill: var(--encre);
+    font: 800 35px var(--titre);
+    text-anchor: middle;
+  }
+
+  @media (min-width: 760px) {
+    .rang {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

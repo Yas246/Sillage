@@ -1,0 +1,20 @@
+/// Tout ce qui touche le système, derrière une façade en Blood. Le C est dans
+/// `native/` pour macOS, `native/win/` pour Windows.
+Package {
+    name: "flash.mac"
+    deps: [Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }]
+    ffi: Ffi {
+        symbols: ["flash_*"]
+        macos: Link {
+            c_sources: ["native/flash_mac.m", "native/flash_ax.m", "native/flash_audio.m", "native/flash_host.m", "native/flash_net.m"]
+            c_flags: ["-fobjc-arc"]
+            frameworks: ["AppKit", "AVFoundation", "CoreAudio", "AudioToolbox", "ApplicationServices", "Carbon", "ServiceManagement"]
+        }
+        windows: Link {
+            c_sources: ["native/win/flash_win.c", "native/win/flash_win_apps.c", "native/win/flash_win_ax.c", "native/win/flash_win_audio.c", "native/win/flash_win_host.c", "native/win/flash_win_net.c"]
+            include_dirs: ["native/win"]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS"]
+            libs: ["user32", "shell32", "ole32", "oleaut32", "advapi32", "gdi32", "shcore", "propsys", "winmm", "winhttp", "avrt", "uuid"]
+        }
+    }
+}

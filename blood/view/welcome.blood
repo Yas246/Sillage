@@ -1,0 +1,390 @@
+/// Premier lancement : la logique des étapes (ui/welcome.rs). La page est dans
+/// `welcome_page.blood` (`flash.view.welcome.view`).
+namespace flash.view
+
+/// Boucles écrites avant de croire qu'une voix, pas un clic, a parlé.
+const VOICED: u64 = 3
+/// Sans un son au bout de ce temps, on propose un autre micro.
+pub const DEAF_MS: u64 = 6000
+
+@derive(Copy, Eq, Show)
+pub enum Step { Model, Look, Mic, Key, Type, Say, Order, Start, End }
+
+/// Ce que la personne a déjà fait. L'étape s'en déduit, elle n'est pas
+/// enregistrée : on ne peut pas être « à l'étape 4 » sans micro.
+@derive(Eq)
+pub struct Welcome {
+    /// L'apparence a été choisie, même si c'est celle de départ.
+    pub looked: bool = false
+    pub begun: bool = false
+    /// Horloge de l'app à l'ouverture du micro.
+    pub listening: Option<u64> = Option.None
+    /// macOS refuse le micro : rien ne sera entendu tant que ça dure.
+    pub refused: bool = false
+    pub voiced: bool = false
+    pub heard: bool = false
+    pub presses: u8 = 0
+    /// Le raccourci n'a pas été essayé.
+    pub no_key: bool = false
+    /// La demande de macOS a été montrée.
+    pub asked: bool = false
+    pub later: bool = false
+    pub said: Option<str> = Option.None
+    /// Dernière dictée sans un mot.
+    pub mute: bool = false
+    pub kept: bool = false
+    /// Ce qui a été compris à la place d'un ordre.
+    pub misheard: Option<str> = Option.None
+    pub opened: Option<str> = Option.None
+    pub no_order: bool = false
+    /// La question du démarrage a eu sa réponse.
+    pub started: bool = false
+}
+
+/// Ce que la page de l'introduction émet.
+pub enum WelcomeMsg {
+    /// « Continuer » sous les apparences.
+    Looked
+    /// « Commencer » : tout ce qui manque se télécharge.
+    Begin
+    Listen
+    /// Autre micro pendant qu'on écoute.
+    Device(str)
+    /// « Changer de raccourci ».
+    ChangeKey
+    NoKey
+    Allow
+    Later
+    /// « Rouvrir les réglages ».
+    Again
+    Kept
+    Redo
+    NoOrder
+    StartYes
+    StartNo
+    /// Le même geste que le raccourci, à la souris.
+    Mouse
+    /// « Passer l'introduction » ou « Commencer ».
+    Close
+    Open
+    /// « Ouvrir les réglages du micro ».
+    MicSettings
+    /// « Ouvrir les réglages » de l'accessibilité, après la demande.
+    TypingSettings
+}
+
+pub fn Ui.step(ui: Ui) -> Option<Step> {
+    let .Some(w) = ui.welcome else { return Option.None }
+    let coming = ui.arriving().is_some()
+    Option.Some(if !((ui.model_ready() && w.begun) || coming) {
+        // En premier : le reste se règle pendant que tout se télécharge.
+        Step.Model
+    } else if !w.looked {
+        Step.Look
+    } else if !w.heard {
+        Step.Mic
+    } else if w.presses < 2 && !w.no_key {
+        Step.Key
+    } else if !ui.can_type && !w.later {
+        Step.Type
+    } else if !w.kept && !ui.model_ready() {
+        // Sur Mac, on n'y apprend pas à dicter : on y attend le modèle.
+        Step.Say
+    } else if w.opened.is_none() && !w.no_order && ui.s.voice_commands {
+        Step.Order
+    } else if !ui.autostart && !w.started {
+        Step.Start
+    } else {
+        Step.End
+    })
+}
+
+/// Le modèle en route : index dans `downloads`.
+pub fn Ui.arriving(ui: Ui) -> Option<u64> {
+    for i in 0..ui.downloads.len() {
+        if flash.view.catalog.writes_voice(ui.downloads[i].id) { return Option.Some(i) }
+    }
+    Option.None
+}
+
+/// Il manque le modèle qui choisit où cliquer. Un agent choisi à sa place s'en
+/// passe.
+pub fn Ui.lacks_head(ui: Ui) -> bool { ui.s.pilot_brain == "local" && !ui.pilot_ready }
+
+/// Va chercher ce modèle, s'il manque. Un seul téléchargement à la fois.
+pub fn Ui.fetch_head(mut ui: Ui) {
+    if !ui.lacks_head() { return }
+    for d in ui.downloads {
+        if !d.paused { return }
+    }
+    ui.download(flash.view.catalog.PILOT_REPO, flash.view.catalog.PILOT_FILE)
+}
+
+/// Où en est l'installation, tous fichiers confondus.
+@derive(Copy)
+pub struct Setup {
+    pub done: u64
+    pub total: u64
+    pub paused: bool
+}
+
+pub fn Setup.share(p: Setup) -> f32 {
+    if p.total == 0 { return 0.0 }
+    std.num.min<f32>(p.done.to_f32() / p.total.to_f32(), 1.0)
+}
+
+pub fn Setup.left_mb(p: Setup) -> u64 { if p.total > p.done { (p.total - p.done) / 1000000 } else { 0 } }
+
+/// `.None` : rien n'est en route.
+pub fn Ui.setup(ui: Ui) -> Option<Setup> {
+    let head = flash.view.catalog.PILOT_SIZE_MB * 1000000
+    let voice = ui.arriving()
+    let at = if voice is .Some(_) { voice } else { ui.download_of(flash.view.catalog.PILOT_FILE) }
+    let .Some(i) = at else { return Option.None }
+    let d = ui.downloads[i]
+    let size = if d.total > 0 || voice is .Some(_) { d.total } else { head }
+    // L'autre fichier suit : il compte dès maintenant, la part ne recule pas.
+    let next = if voice is .Some(_) && ui.setting_up && ui.lacks_head() { head } else { 0 }
+    Option.Some(Setup { done: ui.got + d.done, total: ui.got + size + next, paused: d.paused })
+}
+
+/// Dit au raccourci ce qu'il doit faire à cette étape.
+pub fn Ui.teach(mut ui: Ui) {
+    // Une dictée finit comme elle a commencé.
+    if ui.state == .Recording || ui.state == .Transcribing { return }
+    ui.emit(Effect.Teach(ui.lesson(true)))
+}
+
+/// L'introduction n'a la main que si on la regarde. Fermée ou derrière une
+/// autre app, le raccourci dicte pour de vrai.
+pub fn Ui.lesson(ui: Ui, in_front: bool) -> Lesson {
+    match ui.step() {
+        .None => Lesson.None,
+        .Some(s) => {
+            if s == .Start || s == .End || !in_front {
+                Lesson.None
+            } else if (s == .Say || s == .Order) && ui.model_ready() {
+                Lesson.Rehearse
+            } else {
+                Lesson.Press
+            }
+        }
+    }
+}
+
+priv fn same_step(a: Option<Step>, b: Option<Step>) -> bool {
+    match (a, b) {
+        (.Some(x), .Some(y)) => x == y,
+        (.None, .None) => true,
+        _ => false,
+    }
+}
+
+fn Ui.learn(mut ui: Ui, f: (mut Welcome) -> ()) {
+    let before = ui.step()
+    let held = move ui.welcome
+    ui.welcome = match move held {
+        .Some(w) => {
+            let w = move w
+            f(mut w)
+            Option.Some(move w)
+        }
+        .None => Option.None,
+    }
+    if !same_step(ui.step(), before) { ui.end_rehearsal() }
+    ui.teach()
+}
+
+/// On quitte l'essai : le micro se ferme avec lui.
+pub fn Ui.end_rehearsal(mut ui: Ui) {
+    if ui.welcome.is_some() && ui.state == .Recording { ui.emit(Effect.CancelRecording) }
+}
+
+pub fn Ui.open_welcome(mut ui: Ui) {
+    ui.go(.Home)
+    ui.welcome = Option.Some(Welcome {})
+    ui.teach()
+}
+
+pub fn Ui.close_welcome(mut ui: Ui) {
+    ui.leave_mic_test()
+    ui.end_rehearsal()
+    ui.end_capture()
+    ui.emit(Effect.EndGuide)
+    ui.welcome = Option.None
+    ui.select = Option.None
+    ui.save(.Welcomed)
+    ui.teach()
+    ui.go(.Home)
+}
+
+/// Le raccourci a été pressé pendant la leçon. Faux si ce n'est pas encore
+/// le moment.
+pub fn Ui.pressed(mut ui: Ui) -> bool {
+    if !same_step(ui.step(), Option.Some(Step.Key)) { return false }
+    // Seul le mode manuel demande un second appui.
+    let n: u8 = if ui.s.record_mode == .Manual { 1 } else { 2 }
+    ui.learn { mut w => w.presses += n }
+    let done = !same_step(ui.step(), Option.Some(Step.Key))
+    ui.emit(Effect.PlaySound(if done { Sound.Stop } else { Sound.Start }))
+    true
+}
+
+fn Ui.listen(mut ui: Ui) {
+    ui.leave_mic_test()
+    ui.probing = true
+    let now = ui.now_ms
+    ui.learn { mut w => w.listening = Option.Some(now) }
+    ui.emit(Effect.RestartProbe)
+}
+
+/// Le micro n'a pas pu s'ouvrir. Vrai si l'introduction le montre elle-même.
+pub fn Ui.on_refused(mut ui: Ui, why: str) -> bool {
+    if why != flash.core.MIC_REFUSED || !same_step(ui.step(), Option.Some(Step.Mic)) { return false }
+    ui.learn { mut w => w.refused = true }
+    true
+}
+
+/// Le micro livre quelque chose : l'accord est là.
+pub fn Ui.on_accepted(mut ui: Ui) {
+    let .Some(w) = ui.welcome else { return }
+    if w.refused { ui.learn { mut w => w.refused = false } }
+}
+
+/// Le stylo vient d'écrire une boucle de plus.
+pub fn Ui.on_voice(mut ui: Ui) {
+    if same_step(ui.step(), Option.Some(Step.Mic)) && ui.probe.voiced() >= VOICED {
+        ui.learn { mut w => w.voiced = true }
+    }
+}
+
+pub fn Ui.on_said(mut ui: Ui, said: str) {
+    let words = said.trim()
+    let step = ui.step()
+    ui.learn { mut w =>
+        match step {
+            .Some(.Say) => {
+                w.mute = words.is_empty()
+                if !w.mute { w.said = Option.Some(words.clone()) }
+            }
+            .Some(.Order) => {
+                if !words.is_empty() { w.misheard = Option.Some(words.clone()) }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn Ui.on_opened(mut ui: Ui, app: str) {
+    ui.learn { mut w =>
+        w.kept = true
+        w.opened = Option.Some(app.clone())
+    }
+}
+
+/// Une fois par seconde.
+pub fn Ui.tick_welcome(mut ui: Ui) {
+    let .Some(w) = ui.welcome else { return }
+    let voiced = w.voiced
+    let listening = w.listening
+    ui.teach()
+    if !same_step(ui.step(), Option.Some(Step.Mic)) { return }
+    if voiced {
+        // Un battement, le temps de voir sa voix sur la page.
+        ui.leave_mic_test()
+        ui.learn { mut w => w.heard = true }
+        return
+    }
+    let .Some(since) = listening else { return }
+    let ms = std.num.max<u64>(ui.now_ms, since) - since
+    let secs = ms / 1000
+    // Accord donné après l'ouverture : certains micros restent muets
+    // jusqu'à ce qu'on les rouvre. Après un refus aussi, la suite arrive toute
+    // seule dès que l'accord est donné.
+    if ui.probing && secs > 0 && secs % 4 == 0 && (w.refused || ui.probe.is_flat_line()) { ui.emit(Effect.RestartProbe) }
+    if ms > DEAF_MS && ui.devices.is_empty() { ui.emit(Effect.LoadDevices) }
+}
+
+/// Un modèle conseillé déjà sur la machine. Pas n'importe lequel : certains
+/// ne comprennent que l'anglais.
+pub fn Ui.at_hand(ui: Ui) -> Option<str> {
+    for id in flash.view.catalog.SUGGESTED {
+        for m in ui.catalog {
+            if m.installed && m.info.id == id { return Option.Some(id.clone()) }
+        }
+    }
+    Option.None
+}
+
+fn Ui.begin(mut ui: Ui) {
+    ui.setting_up = true
+    ui.got = 0
+    if ui.model_ready() || ui.at_hand() is .Some(_) { ui.fetch_head() }
+    if !ui.model_ready() {
+        // Un modèle déjà sur la machine évite le téléchargement.
+        if ui.at_hand() is .Some(id) {
+            ui.emit(Effect.SetModel(id.clone()))
+        } else {
+            for m in ui.catalog {
+                if m.info.id == flash.view.catalog.SUGGESTED[0] {
+                    let repo = m.info.repo.clone()
+                    let id = m.info.id.clone()
+                    ui.emit(Effect.Download { repo, id })
+                    break
+                }
+            }
+        }
+    }
+    ui.learn { mut w => w.begun = true }
+}
+
+/// Premier lancement : ni introduction déjà vue, ni dictée passée.
+pub fn Ui.greet(mut ui: Ui) {
+    if !ui.s.welcomed && ui.history.is_empty() { ui.welcome = Option.Some(Welcome {}) }
+    ui.emit(Effect.Teach(.None))
+    ui.teach()
+}
+
+fn Ui.welcome_msg(mut ui: Ui, move m: WelcomeMsg) {
+    match move m {
+        .Looked => ui.learn { mut w => w.looked = true },
+        .Begin => ui.begin(),
+        .Listen => ui.listen(),
+        .Device(id) => {
+            ui.select = Option.None
+            ui.save(.AudioDevice(move id))
+            ui.listen()
+        }
+        .ChangeKey => {
+            ui.learn { mut w => w.presses = 0 }
+            ui.begin_capture(.Record)
+        }
+        .NoKey => ui.learn { mut w => w.no_key = true },
+        .Allow => {
+            ui.allow_typing()
+            ui.learn { mut w => w.asked = true }
+        }
+        .Later => {
+            ui.emit(Effect.EndGuide)
+            ui.learn { mut w => w.later = true }
+        }
+        .Again => ui.allow_typing(),
+        .Kept => ui.learn { mut w => w.kept = true },
+        .Redo => ui.learn { mut w => w.said = Option.None },
+        .NoOrder => ui.learn { mut w => w.no_order = true },
+        .StartYes => {
+            if !ui.autostart { ui.emit(Effect.SetAutostart(true)) }
+            ui.learn { mut w => w.started = true }
+        }
+        .StartNo => ui.learn { mut w => w.started = true },
+        .Mouse => {
+            // Un clic ici est un essai, même si la fenêtre vient d'arriver devant.
+            if ui.state == .Idle { ui.emit(Effect.Teach(ui.lesson(true))) }
+            ui.emit(Effect.ToggleRecording)
+        }
+        .Close => ui.close_welcome(),
+        .Open => ui.open_welcome(),
+        .MicSettings => ui.emit(Effect.OpenMicSettings),
+        .TypingSettings => ui.emit(Effect.OpenTypingSettings),
+    }
+}

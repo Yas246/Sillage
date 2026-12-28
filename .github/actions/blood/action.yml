@@ -1,0 +1,31 @@
+name: Installer Blood
+description: Le compilateur, à la version de `blood/workspace.blood`, et les paquets du projet.
+inputs:
+  version:
+    required: true
+  token:
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Compilateur
+      shell: pwsh
+      working-directory: ${{ runner.temp }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BLOOD: ${{ inputs.version }}
+      run: |
+        $zip = "blood-$env:BLOOD-windows-x86_64.zip"
+        gh release download "v$env:BLOOD" --repo anomalyco/blood --pattern $zip --pattern SHA256SUMS.txt
+        $want = (Select-String -Path SHA256SUMS.txt -Pattern ([regex]::Escape($zip))).Line.Split(' ')[0]
+        if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $want) { throw "empreinte de $zip inattendue" }
+        Expand-Archive $zip -DestinationPath blood
+        $exe = Get-ChildItem blood -Recurse -Filter blood.exe | Select-Object -First 1
+        $exe.DirectoryName >> $env:GITHUB_PATH
+    - name: Paquets
+      shell: pwsh
+      working-directory: blood
+      run: |
+        blood --version
+        clang --version
+        blood pkg fetch

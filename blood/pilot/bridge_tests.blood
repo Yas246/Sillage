@@ -1,0 +1,347 @@
+/// La prise des agents, avec un faux agent et le faux Mac. Aucun vrai agent
+/// n'est cherché : les seuls dossiers regardés sont ceux de l'essai.
+namespace flash.pilot.bridge
+
+priv fn var(name: str) -> Option<str> needs { std.sys.Env } { std.sys.Env.var(name) }
+
+priv fn say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(line)
+}
+
+/// Un dossier d'essai neuf, au chemin court : celui d'une prise l'est aussi.
+priv fn folder(name: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let base = match var("FLASHSTT_TMP") {
+        .Some(t) => t.clone(),
+        .None => var("TMPDIR") ?? "/tmp",
+    }
+    let dir = "$base/b${std.sys.Process.pid()}$name"
+    let _ = try std.sys.Fs.remove_tree(dir)
+    let _ = try std.sys.Fs.make_dir_all("$dir/bin")
+    dir
+}
+
+priv fn script(path: str, body: str) needs { std.sys.Fs, std.sys.Process } {
+    let _ = try std.sys.write_text(path, "#!/bin/sh\n$body")
+    let chmod = std.sys.command("/bin/chmod")
+    std.sys.arg(mut chmod, "700")
+    std.sys.arg(mut chmod, path)
+    let _: Option<std.sys.Output> = try std.sys.Process.run(chmod)
+}
+
+priv fn places(dir: str) -> flash.pilot.Places {
+    let known: Vec<str> = ["$dir/bin"]
+    let vars: Vec<(str, str)> = [("HOME", dir.clone()), ("PATH", "/usr/bin:/bin")]
+    flash.pilot.Places { home: dir.clone(), path: "", exe: "/usr/local/flash \"essai\"", known: move known, vars: move vars }
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } {
+    let found: Option<str> = try { std.sys.Fs.read_text(path)? }
+    found ?? ""
+}
+
+/// Les évènements jusqu'à la fin de la demande, en répondant aux accords.
+priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> needs { std.sys.Clock } {
+    let seen: Vec<str> = []
+    for _ in 0..300 {
+        let .Some(event) = pilot.wait_event(100_000_000) else { continue }
+        match event {
+            .Step(s) => {
+                seen.push("étape $s")
+                if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
+            }
+            .Confirm(s) => {
+                seen.push("accord $s")
+                pilot.hands.answer(yes)
+            }
+            .Point(x, y) => {}
+            .Done(s) => {
+                seen.push("fait $s")
+                break
+            }
+            .Failed(s) => {
+                seen.push("raté $s")
+                break
+            }
+        }
+    }
+    seen
+}
+
+test "an_agent_error_is_readable" {
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        let dir = folder("log")
+        let log = "$dir/agent.log"
+        std.sys.write_text(log, "\u{1b}[0m\n> build\n\u{1b}[91m\u{1b}[1mError: \u{1b}[0mlimit reached\n\n")?
+        assert last_words(log) == Option<str>.Some("Error: limit reached")
+        assert last_words("$dir/rien") == Option<str>.None
+        let _ = try std.sys.Fs.remove_tree(dir)
+    }
+}
+
+/// `FLASHSTT_AGENT=codex FLASHSTT_BIN=… FLASHSTT_ASK=…` lance le vrai agent
+/// contre l'app, ou la fausse prise, du dossier HOME donné.
+test "a_real_agent_gets_our_tools" {
+    assert GUIDE.len() > 0
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemFs, std.sys.SystemProcess } {
+        let .Some(agent) = var("FLASHSTT_AGENT") else { return }
+        let .Some(bin) = var("FLASHSTT_BIN") else { return }
+        let .Some(ask) = var("FLASHSTT_ASK") else { return }
+        let brain: flash.pilot.Brain = match agent {
+            "codex" => .Codex,
+            "opencode" => .OpenCode,
+            _ => .Claude,
+        }
+        let dir = folder("agent")
+        let cmd = launch(brain, bin, dir, ask, "", flash.pilot.Places.here())?
+        std.sys.in_dir(mut cmd, dir)
+        cmd.timeout_ns = 600_000_000_000
+        let out: Option<std.sys.Output> = try std.sys.Process.run_status(cmd)
+        let .Some(done) = out else { return }
+        say("réponse : ${flash.core.text.trim(done.stdout)}")
+        let _ = try std.sys.Fs.remove_tree(dir)
+        let fine = done.status is .Code { code: 0 }
+        if !fine { say(done.stderr) }
+        assert fine
+    }
+}
+
+priv fn args_of(c: std.sys.Command) -> str { std.text.join(c.args, "|") }
+
+test "each_agent_gets_only_our_tools" {
+    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
+    if std.os.windows() { return }
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
+        let dir = folder("launch")
+        let p = places(dir)
+        let missing: Vec<str> = []
+        for brain in [flash.pilot.Brain.Claude, flash.pilot.Brain.Codex, flash.pilot.Brain.OpenCode] {
+            match try launch(brain, "x", dir, "a", "", p) {
+                .Ok(_) => {}
+                .Err(e) => missing.push(e.why.clone()),
+            }
+        }
+        assert missing.len() == 3
+        assert missing[0] == "Claude Code n'est pas installé" && missing[1] == "Codex n'est pas installé" && missing[2] == "OpenCode n'est pas installé"
+        for name in ["claude", "codex", "opencode2"] { script("$dir/bin/${name.clone()}", "true\n") }
+
+        let claude = launch(.Claude, p.exe, dir, "Ouvre Notes", "", p)?
+        assert claude.program == "$dir/bin/claude"
+        assert claude.args.len() == 10
+        assert claude.args[0] == "-p" && claude.args[2] == "--mcp-config"
+        assert claude.args[3] == r#"{"mcpServers":{"flash":{"args":["mcp"],"command":"/usr/local/flash \"essai\""}}}"#
+        assert claude.args[4] == "--strict-mcp-config" && claude.args[5] == "--tools" && claude.args[6] == ""
+        assert claude.args[7] == "--allowedTools" && claude.args[8] == "mcp__flash" && claude.args[9] == "--no-session-persistence"
+        assert claude.args[1].starts_with(GUIDE) && claude.args[1].ends_with("\n\nRequest: Ouvre Notes")
+        assert !claude.args[1].contains("Earlier in this conversation")
+
+        let codex = launch(.Codex, "/f", dir, "x", "- « a » → fait : b\n", p)?
+        let all = args_of(codex)
+        assert all.starts_with("exec|--ignore-user-config|--ignore-rules|--ephemeral|--skip-git-repo-check|--sandbox|read-only|--color|never|--disable|shell_tool|")
+        assert all.count("|--disable|") == 16
+        assert all.contains("|--disable|memories|-c|web_search=\"disabled\"|-c|model_reasoning_effort=\"low\"|-c|project_doc_max_bytes=0|-c|mcp_servers.flash={command=\"/f\",args=[\"mcp\"],required=true,tool_timeout_sec=120,default_tools_approval_mode=\"approve\"}|")
+        assert all.contains("Earlier in this conversation (already handled, use it only to understand the request):\n- « a » → fait : b\n\nRequest: x")
+
+        let open = launch(.OpenCode, "/f", dir, "x", "", p)?
+        assert open.args.len() == 3 && open.args[0] == "run" && open.args[1] == "--standalone"
+        assert read("$dir/opencode.json") == r#"{"$schema":"https://opencode.ai/config.json","mcp":{"servers":{"flash":{"command":["/f","mcp"],"type":"local"}}},"permissions":[{"action":"*","effect":"deny","resource":"*"},{"action":"flash_*","effect":"allow","resource":"*"}]}"#
+        std.sys.Fs.remove_tree(dir)?
+
+        let line = command_for("claude")
+        assert line.starts_with("claude mcp add flash -- \"") && line.ends_with("\" mcp")
+    }
+}
+
+priv fn read_dir_has_no_door(dir: str) -> bool needs { std.sys.Fs } {
+    try { !std.sys.Fs.exists("$dir/pilot/prise")? } catch { std.sys.IoError { .. } => false }
+}
+
+// De vrais processus : il faut attendre pour de vrai.
+priv fn pause(ms: i64) needs { std.sys.Clock } {
+    std.sys.Clock.sleep(std.time.millis(ms))
+}
+
+priv fn wait_for_text(path: str) needs { std.sys.Fs, std.sys.Clock } {
+    for _ in 0..200 {
+        if !read(path).is_empty() { break }
+        pause(20)
+    }
+}
+
+/// Un faux agent qui parle à la vraie prise, donc aux vraies mains.
+priv const AGENT: str = r#"printf '%s\n' "$@" > args.txt
+pwd > cwd.txt
+(
+  printf '{"outil":"open_app","arguments":{"name":"Telegram"}}\n'; sleep 1
+  printf '{"outil":"click","arguments":{"id":1}}\n'; sleep 1
+  printf '{"outil":"write","arguments":{"id":6,"text":"bonne nuit"}}\n'; sleep 1
+  printf '{"outil":"click","arguments":{"id":7}}\n'; sleep 3
+  printf '{"outil":"dance","arguments":{}}\n'; sleep 1
+) | /usr/bin/nc -U prise > replies.txt
+echo "C'est fait."
+"#
+
+test "a_handed_over_request_goes_through_the_guarded_hands" {
+    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
+    if std.os.windows() { return }
+    provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.Log.Null } {
+        let dir = folder("hand")
+        script("$dir/bin/claude", AGENT)
+        let mac = std.sync.Shared.new_mutex<flash.pilot.Mac>(flash.pilot.Mac.new("Finder"))
+        let pilot = flash.pilot.Pilot.with(dir, places(dir), flash.pilot.IDLE)
+        provide { flash.pilot.FakeDesk(mac) } {
+            scope {
+                let work = fork { pilot.work() }
+                pilot.start("Dis à Paul bonne nuit", .Claude)
+                assert pilot.door_open()
+                let seen = follow(pilot, false, "")
+                say(std.text.join(seen, "\n"))
+                assert seen[0] == "étape J'ai compris : « Dis à Paul bonne nuit »"
+                assert seen[1] == "étape J'ouvre Telegram"
+                assert seen[seen.len() - 2] == "accord « Envoyer » dans « Paul » : « bonne nuit » ?"
+                assert seen[seen.len() - 1] == "fait C'est fait."
+                // La porte se referme ; la main reste « occupée » 5 s après le dernier geste.
+                assert pilot.running() && !pilot.door_open()
+                assert pilot.before() == "- « Dis à Paul bonne nuit » → fait : C'est fait.\n"
+                pilot.shut_down()
+                work.join_ok()
+            }
+        }
+        let replies = read("$dir/pilot/replies.txt").split("\n")
+        assert replies[0].starts_with(r#"{"ok":true,"texte":"Telegram est ouverte\n\nApp : Telegram\n"#)
+        assert replies[3] == r#"{"ok":false,"texte":"La personne n'a pas donné son accord. N'essaie pas autrement."}"#
+        assert replies[4] == r#"{"ok":false,"texte":"Outil inconnu : dance"}"#
+        let (sent, typed) = std.sync.Shared.with_mutex(mac) { mut m => (m.sent.len(), m.fields[1].clone()) }
+        assert sent == 0 && typed == "bonne nuit"
+        assert flash.core.text.trim(read("$dir/pilot/cwd.txt")).ends_with("/pilot")
+        assert read("$dir/pilot/args.txt").contains("--strict-mcp-config")
+        // À la fermeture, la prise disparaît.
+        assert read_dir_has_no_door(dir)
+        pilot.close()
+        std.sync.Shared.release_mutex(move mac)
+        let _ = try std.sys.Fs.remove_tree(dir)
+    }
+}
+
+priv fn alive(pid: str) -> bool needs { std.sys.Process } {
+    let kill = std.sys.command("/bin/kill")
+    std.sys.arg(mut kill, "-0")
+    std.sys.arg(mut kill, pid)
+    let out: Option<std.sys.Output> = try std.sys.Process.run_status(kill)
+    match out {
+        .Some(o) => o.status is .Code { code: 0 },
+        .None => false,
+    }
+}
+
+test "stop_kills_the_agent_and_a_broken_one_says_why" {
+    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
+    if std.os.windows() { return }
+    provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.Log.Null } {
+        let dir = folder("stop")
+        script("$dir/bin/claude", "/bin/sleep 30 &\necho $$! > child.pid\nwait\n")
+        script("$dir/bin/codex", "printf '\\033[91mError: \\033[0mlimit reached\\n' >&2\nexit 1\n")
+        let mac = std.sync.Shared.new_mutex<flash.pilot.Mac>(flash.pilot.Mac.new("Finder"))
+        let pilot = flash.pilot.Pilot.with(dir, places(dir), flash.pilot.IDLE)
+        provide { flash.pilot.FakeDesk(mac) } {
+            scope {
+                let work = fork { pilot.work() }
+                let began = std.sys.Clock.now()
+                pilot.start("attends", .Claude)
+                wait_for_text("$dir/pilot/child.pid")
+                pilot.stop()
+                let seen = follow(pilot, false, "")
+                assert seen[seen.len() - 1] == "raté Arrêté"
+                assert std.sys.Clock.now() - began < 10_000_000_000
+                assert pilot.before() == "- « attends » → arrêté par la personne\n"
+                pilot.forget()
+                pilot.start("encore", .Codex)
+                let again = follow(pilot, false, "")
+                assert again[again.len() - 1] == "raté Error: limit reached"
+                assert pilot.before() == "- « encore » → pas fait : Error: limit reached\n"
+                // Sans l'accord Accessibilité, rien n'est essayé.
+                std.sync.Shared.with_mutex(mac) { mut m => m.allowed = false }
+                pilot.start("ouvre Notes", .Claude)
+                let none = follow(pilot, false, "")
+                assert none.len() == 1 && none[0] == "raté ${flash.pilot.NO_ACCESS}"
+                assert !pilot.running()
+                pilot.shut_down()
+                work.join_ok()
+            }
+        }
+        let child = flash.core.text.trim(read("$dir/pilot/child.pid"))
+        pause(300)
+        assert !child.is_empty() && !alive(child)
+        pilot.close()
+        std.sync.Shared.release_mutex(move mac)
+        let _ = try std.sys.Fs.remove_tree(dir)
+    }
+}
+
+priv fn captured() -> str needs { std.sys.Stdio.CaptureControl } {
+    let found: Option<str> = try { std.sys.Stdio.Capture.stdout_text()? }
+    found ?? ""
+}
+
+priv const ASKS: str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+pas du json
+{"jsonrpc":"2.0","id":"deux","method":"ping"}
+{"jsonrpc":"2.0","id":3,"method":"tools/list"}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"look","arguments":{}}}
+{"jsonrpc":"2.0","id":5,"method":"resources/list"}
+"#
+
+test "the_mcp_server_speaks_to_the_open_app_only" {
+    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
+    if std.os.windows() { return }
+    provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.sys.Stdio.Capture, std.Log.Null } {
+        let dir = folder("mcp")
+        let mac = std.sync.Shared.new_mutex<flash.pilot.Mac>(flash.pilot.Mac.new("Notes"))
+        let pilot = flash.pilot.Pilot.with(dir, places(dir), flash.pilot.IDLE)
+
+        // L'app n'est pas ouverte : l'agent l'apprend.
+        std.sys.Stdio.Capture.feed_text(ASKS)
+        mcp(dir)
+        let shut = captured().split("\n")
+        assert shut[3].contains("ZeDriver n'est pas ouvert") && shut[3].contains(r#""isError":true"#)
+
+        provide { flash.pilot.FakeDesk(mac) } {
+            scope {
+                let work = fork { pilot.work() }
+                // Prise ouverte puis réglage coupé : elle refuse tout.
+                pilot.let_agents_in(true)
+                pilot.let_agents_in(false)
+                pause(300)
+                std.sys.Stdio.Capture.feed_text(ASKS)
+                mcp(dir)
+                let closed = captured().split("\n")
+                assert closed[closed.len() - 3].contains("ne laisse pas les agents piloter")
+
+                pilot.let_agents_in(true)
+                std.sys.Stdio.Capture.feed_text(ASKS)
+                mcp(dir)
+                let open = captured().split("\n")
+                // Trois passages de cinq réponses chacun, et la fin de ligne.
+                assert open.len() == 16
+                assert open[10] == "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{}},\"instructions\":\"$GUIDE\",\"protocolVersion\":\"2024-11-05\",\"serverInfo\":{\"name\":\"zedriver\",\"version\":\"${flash.core.VERSION}\"}}}"
+                assert open[11] == r#"{"id":"deux","jsonrpc":"2.0","result":{}}"#
+                assert open[12].starts_with(r#"{"id":3,"jsonrpc":"2.0","result":{"tools":[{"description":"Read the window"#)
+                assert open[13].starts_with(r#"{"id":4,"jsonrpc":"2.0","result":{"content":[{"text":"App : Notes\nFenêtre : Notes\n[0] bouton « Nouvelle note »"#)
+                assert open[13].ends_with(r#""type":"text"}],"isError":false}}"#)
+                assert open[14] == r#"{"error":{"code":-32601,"message":"Method not found"},"id":5,"jsonrpc":"2.0"}"#
+                assert pilot.running()
+                pilot.shut_down()
+                work.join_ok()
+            }
+        }
+        // Les outils sont du JSON.
+        let listed = match try std.json.Value.parse(tools()) {
+            .Ok(v) => v,
+            .Err(_) => std.json.Value.Null,
+        }
+        assert listed.at_view(7).is_some() && listed.at_view(8).is_none()
+        pilot.close()
+        std.sync.Shared.release_mutex(move mac)
+        let _ = try std.sys.Fs.remove_tree(dir)
+    }
+}

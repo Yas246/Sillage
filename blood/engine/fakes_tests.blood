@@ -1,0 +1,185 @@
+/// Le faux bureau et les outils des essais : rien ne touche au presse-papier,
+/// aux apps, au micro ni aux haut-parleurs de la personne.
+namespace flash.engine
+
+pub shareable service DeskControl {
+    fn journal() -> Vec<str>
+    fn refuse_typing(yes: bool)
+    fn set_clipboard(text: str)
+    fn clipboard_now() -> Option<str>
+}
+
+priv fn sound(kind: flash.mac.sounds.SoundKind) -> str {
+    match kind {
+        .Start => "Start",
+        .Stop => "Stop",
+        .Done => "Done",
+        .Reject => "Reject",
+        .Pause => "Pause",
+        .Resume => "Resume",
+    }
+}
+
+pub layer FakeDesk: Desk, DeskControl {
+    let lines: std.sync.Mutex<Vec<str>> = std.sync.Mutex.new(Vec.new())
+    let board: std.sync.Mutex<Option<str>> = std.sync.Mutex.new(.None)
+    let locked: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+
+    fn journal() -> Vec<str> { lines.with { mut v => v.clone() } }
+    fn refuse_typing(yes: bool) { locked.store(yes, .SeqCst) }
+    fn set_clipboard(text: str) { board.with { mut b => b = .Some(text.clone()) } }
+    fn clipboard_now() -> Option<str> { board.with { mut b => b.clone() } }
+
+    fn play(kind: flash.mac.sounds.SoundKind) {
+        let name = sound(kind)
+        lines.with { mut v => v.push("son $name") }
+    }
+    fn sounds(enabled: bool, volume: u32) { lines.with { mut v => v.push("sons $enabled $volume") } }
+    fn can_type() -> bool { !locked.load(.SeqCst) }
+    fn type_text(text: str) fails { flash.mac.Failed } { lines.with { mut v => v.push("tape $text") } }
+    fn copy(text: str) fails { flash.mac.Failed } {
+        board.with { mut b => b = .Some(text.clone()) }
+        lines.with { mut v => v.push("copie $text") }
+    }
+    fn clipboard() -> Option<str> { board.with { mut b => b.clone() } }
+    fn restore(prev: Option<str>) {
+        board.with { mut b => b = prev.clone() }
+        lines.with { mut v => v.push("restaure") }
+    }
+    fn paste() fails { flash.mac.Failed } {
+        let text = board.with { mut b => b.clone() } ?? ""
+        lines.with { mut v => v.push("colle $text") }
+    }
+    fn carry_out(all: [flash.core.command.Order]) -> (str, str) fails { flash.mac.Failed } {
+        let n = all.len()
+        lines.with { mut v => v.push("ordres $n") }
+        ("fait", "bien")
+    }
+    fn list_apps(_home: str) -> Vec<flash.core.command.App> {
+        let none: Vec<str> = []
+        [flash.core.command.App.new("Notes", none, "/System/Applications/Notes.app")]
+    }
+}
+
+/// Ce qui a été écrit dans les apps (collé ou tapé).
+pub fn written() -> Vec<str> needs { DeskControl } {
+    let out: Vec<str> = []
+    for line in DeskControl.journal() {
+        if line.starts_with("colle ") { out.push(line[6..line.len()].clone()) }
+        if line.starts_with("tape ") { out.push(line[5..line.len()].clone()) }
+    }
+    out
+}
+
+pub fn count_of(entry: str) -> u64 needs { DeskControl } {
+    let n: u64 = 0
+    for line in DeskControl.journal() {
+        if line == entry { n += 1 }
+    }
+    n
+}
+
+/// Attend un message déjà là, sans bloquer.
+pub fn take<T>(ch: std.sync.Channel<T>) -> Option<T> {
+    match ch.try_recv() {
+        .Ok(x) => .Some(move x),
+        .Err(_) => .None,
+    }
+}
+
+/// Un moteur sans fils : les tâches sont faites ici, l'une après l'autre.
+pub linear struct Rig {
+    pub links: Links
+    pub engine: DictationEngine
+    pub voice: Voice
+    /// Tous les événements émis, dans l'ordre.
+    pub seen: Vec<AppEvent>
+}
+
+/// Un dossier de modèles factice contenant le modèle par défaut : la dictée
+/// n'est autorisée que si le modèle choisi est sur le disque.
+pub fn fake_models(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let models = std.path.join(dir, "models")
+    std.sys.Fs.make_dir_all(models)?
+    let settings = flash.core.Settings {}
+    let model = std.path.join(models, settings.model_name)
+    // Jamais par-dessus un modèle déjà là (l'essai réel y met un lien).
+    if !std.sys.Fs.exists(model)? { std.sys.write_text(model, "x")? }
+}
+
+pub fn Rig.new(dir: str, move factory: Factory, move mic: MicSource) -> Rig
+    needs { std.sys.Fs, std.sys.Clock, Pipe, std.test.Asserts }
+{
+    try { fake_models(dir)? } catch { std.sys.IoError { .. } => std.test.fail_msg("dossier d'essai") }
+    let links = Links.new(flash.core.Settings {})
+    let history: Option<flash.core.history.HistoryStore> = try {
+        .Some(flash.core.history.HistoryStore.open(std.path.join(dir, "h.db"))?)
+    } catch {
+        e => {
+            std.test.fail_msg("historique d'essai : $e")
+            .None
+        }
+    }
+    let engine = DictationEngine.new(Shelf.new(std.path.join(dir, "models"), ""), "", move history, move mic, links)
+    let rig = Rig { links: move links, engine: move engine, voice: Voice.new(move factory), seen: [] }
+    rig.drain()
+    rig
+}
+
+pub fn Rig.drain(mut r: Rig) {
+    while take(r.links.events) is .Some(event) { r.seen.push(event.clone()) }
+}
+
+/// Fait tout ce qui attend, jusqu'au calme.
+pub fn Rig.pump(mut r: Rig)
+    needs { Desk, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, Pipe }
+{
+    while true {
+        if take(r.links.jobs) is .Some(job) {
+            let _ = r.voice.handle(job.clone(), r.links)
+        } else if take(r.links.hands) is .Some(job) {
+            let _ = hands_handle(job.clone(), r.links)
+        } else if take(r.links.chores) is .Some(job) {
+            let _ = chores_handle(job.clone(), r.links, "", .None)
+        } else if take(r.links.inbox) is .Some(msg) {
+            match msg.clone() {
+                .Voice(reply) => r.engine.on_voice(r.links, reply.clone()),
+                .Hands(reply) => r.engine.on_hands(r.links, reply.clone()),
+                .Apps(apps) => r.engine.learned(apps.clone()),
+                .Preview { id, text } => r.engine.on_preview(r.links, id, text.clone()),
+                _ => {}
+            }
+        } else {
+            break
+        }
+    }
+    r.drain()
+}
+
+pub fn Rig.settings(r: Rig, change: (mut flash.core.Settings) -> ()) {
+    r.links.settings.with { mut s => change(mut s) }
+}
+
+/// Les événements du moteur seuls.
+pub fn Rig.engine_events(r: Rig) -> Vec<EngineEvent> {
+    let out: Vec<EngineEvent> = []
+    for e in r.seen.view_of() {
+        if e is .Engine(inner) { out.push(inner.clone()) }
+    }
+    out
+}
+
+pub fn Rig.last(r: Rig) -> Option<EngineEvent> {
+    let all = r.engine_events()
+    if all.is_empty() { .None } else { .Some(all[all.len() - 1].clone()) }
+}
+
+pub fn Rig.close(move r: Rig) needs { flash.mac.Mac, flash.speech.Speech, Pipe } {
+    r.engine.shut_down(r.links)
+    let Rig { links, engine: _, voice, seen: _ } = move r
+    voice.drop()
+    links.close()
+}
+
+/// Du « son » : assez fort pour n'être ni du silence ni rogné.
+pub fn tone(samples: u64) -> Vec<f32> { Vec.filled(samples, 0.1f32) }

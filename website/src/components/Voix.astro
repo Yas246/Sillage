@@ -1,0 +1,144 @@
+---
+// Un seul trait : il sort de la bouche en boucles, écrit la phrase, entre dans le
+// écran et entoure le bouton. `fin` est ce qu'il fait une fois la réponse donnée.
+import { loopPath } from "../loops";
+import Tete from "./Tete.astro";
+
+interface Props {
+  class: string;
+  id: string;
+  box: readonly [width: number, height: number];
+  /** Le trait et la phrase ont la même épaisseur. */
+  pen: number;
+  head: { x: number; y: number; scale: number };
+  loops: { x: number; y: number; scale: number; levels: ReadonlyArray<number> };
+  size: number;
+  lines: ReadonlyArray<{ x: number; y: number; width: number; text: string }>;
+  /** Jusqu'au bord de l'écran, puis dedans. */
+  tail: string;
+  ring: string;
+  tick: string;
+}
+
+const { class: name, id, box, pen, head, loops, size, lines, tail, ring, tick } = Astro.props;
+const mouth = { x: head.x + 58 * head.scale, y: head.y + 47 * head.scale };
+const start = loops.x + 0.215 * loops.scale;
+const lift = 0.45 * (start - mouth.x);
+---
+
+<svg class:list={["voix", name]} viewBox={`0 0 ${box[0]} ${box[1]}`} aria-hidden="true">
+  <g transform={`translate(${head.x} ${head.y}) scale(${head.scale})`}><Tete /></g>
+  <g class="trait" stroke-width={pen}>
+    <path
+      class="voix__un"
+      pathLength="1"
+      d={`M${mouth.x} ${mouth.y}C${mouth.x + lift} ${mouth.y - lift * 0.1} ${start - lift} ${loops.y} ${start} ${loops.y}`}></path>
+    <path
+      class="voix__deux"
+      pathLength="1"
+      transform={`translate(${loops.x} ${loops.y}) scale(${loops.scale})`}
+      stroke-width={pen / loops.scale}
+      d={loopPath(loops.levels, 0, 40)}></path>
+    <path class="voix__quatre" pathLength="1" d={tail}></path>
+    <path class="voix__tour" pathLength="1" d={ring}></path>
+    <path class="voix__coche" pathLength="1" d={tick}></path>
+  </g>
+  {
+    lines.map((line, i) => (
+      <>
+        <clipPath id={`${id}-${i}`}>
+          <rect class="voix__trois" style={`--rang: ${i}; --sur: ${lines.length}`} x={line.x - 6} y={line.y - size * 1.4} width={line.width + 14} height={size * 2.2} />
+        </clipPath>
+        <text class="voix__mots" clip-path={`url(#${id}-${i})`} x={line.x} y={line.y} font-size={size} stroke-width={pen - size * 0.085}>
+          {line.text}
+        </text>
+      </>
+    ))
+  }
+</svg>
+
+<style>
+  .voix {
+    position: absolute;
+    z-index: 2;
+    inset: 0 auto auto 0;
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .voix__mots {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-linejoin: round;
+    font-family: var(--dit);
+  }
+
+  .trait path {
+    stroke-dasharray: 1 1.2;
+  }
+
+  /* 1.02 : un bout rond laisserait un point là où le trait commence. */
+  .voix__coche {
+    stroke-dashoffset: 1.02;
+  }
+
+  .voix__tour,
+  .voix__coche {
+    transition: stroke-dashoffset 450ms var(--passage);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .trait path {
+      animation: tracer 500ms var(--passage) both;
+    }
+
+    .trait .voix__un {
+      animation-duration: 150ms;
+      animation-delay: 150ms;
+      animation-timing-function: linear;
+    }
+
+    .trait .voix__deux {
+      animation-delay: 300ms;
+      animation-timing-function: linear;
+    }
+
+    .voix__trois {
+      transform-box: fill-box;
+      transform-origin: left;
+      animation: ecrire calc(1000ms / var(--sur)) linear calc(800ms + 1000ms / var(--sur) * var(--rang)) both;
+    }
+
+    .trait .voix__quatre {
+      animation-delay: 1800ms;
+      animation-timing-function: linear;
+    }
+
+    .trait .voix__tour {
+      animation-delay: 3700ms;
+    }
+
+    .trait .voix__coche {
+      animation: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .voix__tour,
+    .voix__coche {
+      transition: none;
+    }
+  }
+
+  @keyframes tracer {
+    from {
+      stroke-dashoffset: 1.02;
+    }
+  }
+
+  @keyframes ecrire {
+    from {
+      transform: scaleX(0);
+    }
+  }
+</style>

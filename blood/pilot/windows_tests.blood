@@ -1,0 +1,23 @@
+/// Les noms que Windows donne aux touches de sa Calculatrice (Resources.resw de
+/// microsoft/calculator).
+namespace flash.pilot
+
+test "les touches de la Calculatrice de Windows, en français et en anglais" {
+    for names in [
+        ["Zéro", "Un", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Est égal à", "Plus", "Moins", "Multiplier par", "Diviser par", "Séparateur décimal", "Effacer"],
+        ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Equals", "Plus", "Minus", "Multiply by", "Divide by", "Decimal separator", "Clear"],
+    ] {
+        let items: Vec<Thing> = []
+        let lines: Vec<flash.mac.screen.Line> = []
+        for n in names {
+            lines.push(.Item(items.len()))
+            items.push(Thing { kind: "bouton", label: n.clone(), value: "" })
+        }
+        let pad = flash.pilot.pad.found(Shown { app: "", title: "", items: move items, lines: move lines })
+        assert pad is .Some(_)
+        if pad is .Some(p) {
+            let wanted = std.bytes.of_str("0123456789=+-*/.c")
+            for at in 0..wanted.len() { assert p.at(wanted[at]) == .Some(at) }
+        }
+    }
+}

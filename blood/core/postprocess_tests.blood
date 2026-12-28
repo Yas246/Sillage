@@ -1,0 +1,23 @@
+namespace flash.core.postprocess
+
+test "collapses_repeated_ngrams_in_partials" {
+    std.test.assert_eq("bigramme", clean_partial("on du on du on du test on du"), "on du test on du")
+    std.test.assert_eq("mot", clean_partial("oui oui oui oui"), "oui")
+    std.test.assert_eq("trigramme", clean_partial("bonjour je dis bonjour je dis bonjour je dis"), "bonjour je dis")
+    // une répétition simple (×2) reste légitime
+    std.test.assert_eq("double", clean_partial("je veux je veux du café"), "je veux je veux du café")
+    // le clean classique passe aussi
+    std.test.assert_eq("musique", clean_partial("Salut [Musique] le monde"), "Salut le monde")
+}
+
+test "hallucinations_are_removed_whatever_the_case" {
+    std.test.assert_eq("accents", clean("MERCI D'AVOIR REGARDÉ. Salut"), "Salut")
+    std.test.assert_eq("longueur", clean("İİ Amara.org fin"), "İİ fin")
+    std.test.assert_eq("insécable", clean("Ça\u{A0}va\u{202F}?"), "Ça va ?")
+}
+
+test "silence_never_writes_a_broadcast_credit" {
+    std.test.assert_eq("signature", clean("Sous-titrage Société Radio-Canada"), "")
+    std.test.assert_eq("signature seule", clean(" Société Radio-Canada. "), "")
+    std.test.assert_eq("phrase", clean("J'ai rendez-vous à la Société Radio-Canada."), "J'ai rendez-vous à la Société Radio-Canada.")
+}

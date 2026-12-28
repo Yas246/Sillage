@@ -1,0 +1,71 @@
+---
+// La voix fait ses boucles et ne sort pas de la page : elle reste chez toi.
+import { LOOP_BOX, loopPath, loopWidth } from "../loops";
+
+const VOICE = [0.75, 0.6, 0.8, 0.45, 0.7, 0.85, 0.6, 0.75, 0.5, 0.7];
+---
+
+<section class="chez">
+  <div class="pan">
+    <h2>Tout reste chez toi.</h2>
+  </div>
+  <svg viewBox={`0 0 ${loopWidth(VOICE)} ${LOOP_BOX}`} preserveAspectRatio="none" aria-hidden="true">
+    <path class="trait" d={loopPath(VOICE, LOOP_BOX, 40)}></path>
+  </svg>
+  <div class="pan deux">
+    <div>
+      <h3>Elle réfléchit sur ton ordinateur</h3>
+      <p>De base, ta voix, tes messages et ton écran n'en sortent pas.</p>
+    </div>
+    <div>
+      <h3>Aucune photo de ton écran</h3>
+      <p>Elle lit le nom des boutons et le texte de la fenêtre devant toi, seulement quand tu lui parles.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .chez {
+    overflow: clip;
+    background: var(--encre);
+    color: var(--blanc);
+  }
+
+  .pan:first-child {
+    padding-bottom: clamp(2.5rem, 5vw, 5rem);
+  }
+
+  svg {
+    width: 100%;
+    height: clamp(7.5rem, 17vw, 20rem);
+    color: var(--jaune);
+  }
+
+  path {
+    stroke-width: clamp(4px, 0.62vw, 11px);
+    vector-effect: non-scaling-stroke;
+  }
+
+  .deux {
+    display: grid;
+    gap: 3rem clamp(3rem, 7vw, 8rem);
+    padding-top: clamp(3rem, 6vw, 6rem);
+  }
+
+  h3 {
+    font-size: clamp(1.6rem, 2.6vw, 2.75rem);
+  }
+
+  .deux p {
+    max-width: 36rem;
+    margin-top: 1rem;
+    font-size: clamp(1.125rem, 1.35vw, 1.4rem);
+    line-height: 1.6;
+  }
+
+  @media (min-width: 860px) {
+    .deux {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

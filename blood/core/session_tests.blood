@@ -1,0 +1,113 @@
+namespace flash.core.session
+
+test "chunk_waits_for_min_length" {
+    let b: Vec<f32> = Vec.filled(MIN_CHUNK - 1, 0.0)
+    assert !chunk_ready(b)
+}
+
+test "chunk_cuts_on_pause_after_min_length" {
+    let b: Vec<f32> = Vec.filled(MIN_CHUNK, 0.3)
+    assert !chunk_ready(b) // pas de pause : on attend
+    for _ in 0..CALM_WINDOW { b.push(0.0) }
+    assert chunk_ready(b) // pause après 20 s : on coupe
+}
+
+test "chunk_forced_at_max_length" {
+    let b: Vec<f32> = Vec.filled(MAX_CHUNK, 0.3)
+    assert chunk_ready(b)
+}
+
+priv fn seg(t0: i64, t1: i64, text: str) -> flash.core.TimedText {
+    flash.core.TimedText { t0_ms: t0, t1_ms: t1, text: text.clone() }
+}
+
+test "accum_shifts_segments_to_session_time" {
+    let acc = Accum.new(true)
+    let two: Vec<f32> = Vec.filled(2 * RATE, 0.0)
+    let one: Vec<f32> = Vec.filled(RATE, 0.0)
+    assert acc.add(two, [seg(0, 1_500, " Un. ")])
+    // Tranche sans texte : la chronologie avance quand même.
+    assert !acc.add(one, [])
+    assert acc.add(one, [seg(200, 900, "Deux.")])
+    assert acc.text == "Un. Deux."
+    assert acc.segments[0] == seg(0, 1_500, "Un.")
+    assert acc.segments[1] == seg(3_200, 3_900, "Deux.")
+    let kept: u64 = match acc.pcm {
+        .Some(p) => p.len(),
+        .None => 0,
+    }
+    assert kept == 4 * RATE
+}
+
+test "accum_keeps_no_audio_without_diarization" {
+    let acc = Accum.new(false)
+    let one: Vec<f32> = Vec.filled(RATE, 0.0)
+    acc.add(one, [])
+    assert acc.pcm.is_none()
+}
+
+test "stamp_format" {
+    provide { std.sys.Clock.Fixed } {
+        let s = local_stamp()
+        assert s.len() == 19
+        assert s[4..5] == "-"
+        assert s[10..11] == "_"
+    }
+}
+
+test "session_file_names_reject_paths" {
+    assert is_session_file_name("session-2026-12-20_15-25-35.txt")
+    assert !is_session_file_name("..\\session-x.txt")
+    assert !is_session_file_name("session-../../x.txt")
+    assert !is_session_file_name("C:session-x.txt")
+    assert !is_session_file_name("session-x.txt/../y.txt")
+    assert !is_session_file_name("notes.txt")
+}
+
+test "summarize_diarized_session" {
+    let text = "[00:00] Intervenant 1 : Bonjour à tous.\n\n[00:42] Intervenant 2 : Salut.\n\n[1:02:03] Intervenant 1 : Fin."
+    let e = summarize("session-a.txt", text)
+    assert e.words == 5
+    assert e.speakers == 2
+    assert e.preview == "Bonjour à tous. Salut. Fin."
+}
+
+test "summarize_plain_and_old_format_sessions" {
+    // Sans diarisation : texte brut ; ancien format : sans horodatage.
+    let plain = summarize("s.txt", "[musique] Un deux trois.")
+    assert plain.words == 4 && plain.speakers == 0
+    assert plain.preview == "[musique] Un deux trois."
+    let old = summarize("s.txt", "Intervenant 3 : Oui.\n\nIntervenant 1 : Non.")
+    assert old.words == 2 && old.speakers == 2
+}
+
+test "summarize_preview_is_bounded" {
+    let long = std.text.repeat("mot ", 500)
+    assert flash.core.text.count(summarize("s.txt", long).preview) == 240
+}
+
+test "list_sorts_newest_first_and_ignores_other_files" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("sessions")?
+        std.sys.write_text("sessions/session-2026-12-19_10-00-00.txt", "Hier.")?
+        std.sys.write_text("sessions/session-2026-12-20_09-00-00.txt", "Aujourd'hui.")?
+        std.sys.write_text("sessions/autre.txt", "x")?
+        let names: Vec<str> = []
+        for e in list("sessions")? { names.push(e.name.clone()) }
+        assert std.text.join(names, "|") == "session-2026-12-20_09-00-00.txt|session-2026-12-19_10-00-00.txt"
+        std.sys.Fs.remove_tree("sessions")?
+        assert list("sessions")?.is_empty() // dossier absent : liste vide, pas d'erreur
+    }
+}
+
+test "saved_text_is_read_back" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.Log.Null } {
+        assert save("s", "   ").is_none()
+        let .Some(path) = save("s", "Bonjour.") else {
+            std.test.fail_msg("non sauvegardé")
+            return
+        }
+        assert std.sys.Fs.read_text(path)? == "Bonjour."
+        assert list("s")?.len() == 1
+    }
+}

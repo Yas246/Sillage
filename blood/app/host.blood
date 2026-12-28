@@ -1,0 +1,329 @@
+/// L'état du programme et ses fenêtres. La fenêtre principale, la bande, la
+/// pastille de session, le guide, la main du pilotage et sa réponse : une
+/// fenêtre n'existe que pendant qu'on la montre, sauf une ancre cachée quand
+/// il n'y a rien d'autre, pour que la boucle dorme.
+namespace flash.app
+
+pub const MAIN_TITLE: str = "ZeDriver"
+pub const BAND_TITLE: str = "flash-overlay"
+pub const SESSION_TITLE: str = "flash-session"
+pub const GUIDE_TITLE: str = "flash-guide"
+pub const POINTER_TITLE: str = "flash-pointer"
+pub const NOTE_TITLE: str = "flash-note"
+
+/// Le fondu des bandes (ms).
+pub const FADE: u64 = 140
+/// Entre deux pas de l'onde, quand une voix est là.
+pub const STEP: u64 = 50
+
+@derive(Copy, Eq, Show)
+pub enum Win { Main, Band, Session, Guide, Pointer, Note }
+
+/// Une fenêtre flottante : déclarée ou non, en train de s'effacer ou non.
+@derive(Copy)
+pub struct Float {
+    pub up: bool = false
+    /// Instant (ns) où elle cesse d'exister, après son fondu.
+    pub leaving: Option<u64> = .None
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+/// Ce qui doit arriver plus tard.
+pub enum Job {
+    /// Retirer le message de cette annonce.
+    PutAway(u64)
+    NoteAway(u64)
+    /// Un pas de la main vers sa cible.
+    Glide { from: (f64, f64), to: (f64, f64), step: u64 }
+    /// Le pilotage se tait-il ?
+    Watch(u64)
+    /// Le veilleur de la conversation.
+    TalkWatch(u64)
+    Reinsert(str)
+    /// L'horloge d'une seconde, et celle de la voix.
+    Second
+    Beat
+    Follow
+    /// Essais : le micro de remplacement et le scénario.
+    Feed
+    Script
+}
+
+pub struct Timer {
+    pub due: u64
+    pub job: Job
+}
+
+pub struct App {
+    pub ui: flash.view.Ui
+    pub talk: Conversation
+    pub safe: bool
+    pub res: Resources
+    /// Dossier des données, pour l'ouvrir depuis la page.
+    pub root: str
+    /// Ce que la page vient de demander, dans l'ordre.
+    pub asked: Vec<flash.view.Effect> = []
+    pub timers: Vec<Timer> = []
+    /// Échéance suivante, dans l'horloge de `ui`.
+    pub wake_at: Option<u64> = .None
+    pub engine_fd: i32 = -1
+    pub mac_fd: i32 = -1
+    pub native_fd: i32 = -1
+
+    // ---- Fenêtres ----
+    pub main_open: bool = false
+    pub main_handle: u64 = 0
+    pub main_dark: bool = true
+    /// La fenêtre principale vient d'être demandée : la mettre devant.
+    pub raise: bool = false
+    pub hud: flash.view.overlay.Hud
+    pub pill: flash.view.overlay.Pill
+    pub guide: flash.view.guide.Guide
+    pub mark: flash.view.pointer.Mark
+    pub note: flash.view.pointer.Mark
+    pub band: Float = Float {}
+    pub session: Float = Float {}
+    pub guide_win: Float = Float {}
+    pub hand: Float = Float {}
+    pub answer: Float = Float {}
+    pub screen: Screen = Screen {}
+
+    // ---- Ce qui se passe ----
+    pub notice: u64 = 0
+    pub noted: u64 = 0
+    pub pointed: Option<(f64, f64)> = .None
+    pub level: Option<f32> = .None
+    pub quiet: f32 = 0.0
+    pub guiding: bool = false
+    pub seen: Option<flash.mac.platform.Settings> = .None
+    pub escape_held: bool = false
+    pub hotkeys: bool = false
+    pub dark: bool = true
+    pub tray: bool = false
+    /// Effacements de la page : focus et fin de défilement à refaire.
+    pub focus: Option<str> = .None
+    pub follow: Vec<str> = []
+    /// Le programme doit s'arrêter.
+    pub quit: bool = false
+    /// Quelque chose a changé : on redessine.
+    pub dirty: bool = false
+    /// La fenêtre principale vient d'être fermée par la personne.
+    pub closing: bool = false
+    /// Début de la session, pour la pastille.
+    pub session_from: u64 = 0
+    /// La prochaine prise annoncée est déjà jetée : la bande ne la montre pas.
+    pub dropping: bool = false
+    /// Gestes à donner à la fenêtre, un par image.
+    pub inject: Vec<ui.Input> = []
+    pub settling: bool = false
+    pub shooting: bool = false
+    pub trial: Test
+}
+
+pub fn App.new(move s: flash.core.Settings, safe: bool, move res: Resources, root: str, move trial: Test) -> App {
+    let drag: Option<str> = .None
+    App {
+        ui: flash.view.Ui.new(s),
+        talk: Conversation.new(),
+        safe,
+        res: move res,
+        root: root.clone(),
+        hud: flash.view.overlay.Hud.new(flash.view.stage.Wave.new()),
+        pill: flash.view.overlay.Pill {},
+        guide: flash.view.guide.Guide.new(drag),
+        mark: flash.view.pointer.Mark.new(),
+        note: flash.view.pointer.Mark.new(),
+        trial: move trial,
+    }
+}
+
+// ---- Horloge ----
+
+pub fn now_ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1_000_000 }
+
+/// Programme `job` dans `ms`.
+pub fn App.later(mut app: App, ms: u64, move job: Job) needs { std.sys.Clock } {
+    app.timers.push(Timer { due: std.sys.Clock.now() + ms * 1_000_000, job: move job })
+}
+
+pub fn App.pending(app: App, same: |Job| -> bool) -> bool {
+    app.timers.any { t => same(t.job) }
+}
+
+/// Retire et rend les travaux dont l'heure est passée, dans l'ordre.
+pub fn App.due(mut app: App) -> Vec<Job> needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let out: Vec<Job> = []
+    if !(app.timers.any { t => t.due <= now }) { return out }
+    let all = std.mem.replace(mut app.timers, [])
+    for t in move all {
+        let Timer { due, job } = move t
+        if due <= now {
+            out.push(move job)
+        } else {
+            app.timers.push(Timer { due, job: move job })
+        }
+    }
+    out
+}
+
+pub fn App.next_due(app: App) -> Option<u64> {
+    let best: Option<u64> = .None
+    for t in app.timers {
+        best = match best {
+            .None => .Some(t.due),
+            .Some(b) => .Some(if t.due < b { t.due } else { b }),
+        }
+    }
+    for f in [app.band.leaving, app.session.leaving, app.guide_win.leaving, app.hand.leaving, app.answer.leaving] {
+        if f is .Some(at) {
+            best = match best {
+                .None => .Some(at),
+                .Some(b) => .Some(if at < b { at } else { b }),
+            }
+        }
+    }
+    best
+}
+
+// ---- Fenêtres flottantes ----
+
+pub fn put(mut f: Float, at: (f32, f32)) {
+    f.x = at.0
+    f.y = at.1
+}
+
+/// Montre : la fenêtre est créée (son fondu vient de `ui` qui l'affiche), ou
+/// son effacement est annulé.
+pub fn show_float(mut f: Float, title: str) needs { Native } {
+    f.up = true
+    if f.leaving.is_some() {
+        f.leaving = .None
+        Native.fade(std.bytes.of_str(title), 1)
+    }
+}
+
+pub fn hide_float(mut f: Float, title: str) needs { Native, std.sys.Clock } {
+    if !f.up || f.leaving.is_some() { return }
+    Native.fade(std.bytes.of_str(title), 0)
+    f.leaving = .Some(std.sys.Clock.now() + (FADE + 20) * 1_000_000)
+}
+
+pub fn settle_float(mut f: Float, now: u64) -> bool {
+    if f.leaving is .Some(at) && at <= now {
+        f.leaving = .None
+        f.up = false
+        return true
+    }
+    false
+}
+
+/// La fenêtre principale seule, l'ancre cachée, ou les fenêtres montrées.
+pub fn App.anchored(app: App) -> bool {
+    !app.main_open && !app.session.up && !app.guide_win.up && !app.hand.up && !app.answer.up
+}
+
+priv fn hud_spec(size: (f32, f32), at: Float, visible: bool, ignores_mouse: bool, theme: ui.tokens.Theme) -> ui.app.WindowSpec {
+    ui.app.WindowSpec {
+        kind: .OverlayHud {
+            size: ui.app.Size.new(size.0, size.1),
+            origin: .Some(ui.app.Point.new(at.x, at.y)),
+            ignores_mouse,
+            visible,
+        },
+        theme,
+    }
+}
+
+/// Sur Windows, `ui` ne sait surveiller aucun descripteur : ce qui arrive
+/// réveille son fil par un message (`Native.awake`, dans `interface`).
+priv fn app_fd(mut sh: ui.app.Shell<Win, flash.view.Msg>, fd: i32) {
+    if std.os.windows() { return }
+    if fd >= 0 { sh.fd(fd, host_msg("wake")) }
+}
+
+/// Un réveil de la boucle : un message que la page ne verra jamais.
+pub fn host_msg(tag: str) -> flash.view.Msg {
+    .CaptureKey(flash.view.KeyPress { key: "@host:$tag" })
+}
+
+pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
+    let theme: ui.tokens.Theme = if app.ui.dark() { .Dark } else { .Light }
+    if app.main_open {
+        sh.window_with(.Main, MAIN_TITLE, ui.app.WindowSpec {
+            kind: .Standard {
+                initial_size: ui.app.Size.new(1040.0, 720.0),
+                min: .Some(ui.app.Size.new(680.0, 520.0)),
+            },
+            theme,
+            // Un historique de 300 lignes fait près de 3 700 nœuds.
+            capacity: 8192,
+        })
+        sh.on_close(host_msg("close"))
+    }
+    // Sur Windows, jamais sans fenêtre : la dernière emporterait le dessin, et sans
+    // carte graphique Windows se fige parfois en le défaisant (`d3d10warp`).
+    if app.band.up || app.anchored() || std.os.windows() {
+        sh.window_with(.Band, BAND_TITLE, hud_spec(flash.view.overlay.SIZE, app.band, app.band.up, true, theme))
+    }
+    if app.session.up {
+        sh.window_with(.Session, SESSION_TITLE, hud_spec(flash.view.overlay.PILL, app.session, true, true, theme))
+    }
+    if app.guide_win.up {
+        sh.window_with(.Guide, GUIDE_TITLE, hud_spec(flash.view.guide.SIZE, app.guide_win, true, false, theme))
+    }
+    if app.hand.up {
+        sh.window_with(.Pointer, POINTER_TITLE, hud_spec(flash.view.pointer.SIZE, app.hand, true, true, theme))
+    }
+    if app.answer.up {
+        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.NOTE, app.answer, true, true, theme))
+    }
+    app_fd(mut sh, app.engine_fd)
+    app_fd(mut sh, app.mac_fd)
+    app_fd(mut sh, app.native_fd)
+    if app.wake_at is .Some(at) { sh.at("host", at, host_msg("wake")) }
+}
+
+pub fn draw(w: Win, app: App, mut v: ui.View<flash.view.Msg>) {
+    match w {
+        .Main => flash.view.shell.view(mut v, app.ui),
+        .Band => flash.view.overlay.hud(mut v, app.hud),
+        .Session => flash.view.overlay.pill(mut v, app.pill),
+        .Guide => flash.view.guide.view(mut v, app.guide),
+        .Pointer => flash.view.pointer.pointer(mut v, app.mark),
+        .Note => flash.view.pointer.note(mut v, app.note),
+    }
+}
+
+priv fn host_tag(m: flash.view.Msg) -> Option<str> {
+    if m is .CaptureKey(k) && k.key.starts_with("@host:") { return .Some(k.key.clone()) }
+    .None
+}
+
+/// Un message d'une fenêtre : la page l'applique tout de suite (un champ de
+/// texte ne doit pas revenir en arrière), ses effets attendent la boucle.
+pub fn react(mut app: App, move m: flash.view.Msg) {
+    if host_tag(m) is .Some(tag) {
+        if tag == "@host:close" { app.closing = true }
+        return
+    }
+    let fx = flash.view.update(mut app.ui, move m)
+    for e in move fx { app.asked.push(move e) }
+}
+
+/// Un message qui vient du programme lui-même.
+pub fn App.tell(mut app: App, move m: flash.view.Msg) needs { std.sys.Clock } {
+    app.ui.now_ms = now_ms()
+    app.ui.system_dark = app.dark
+    let fx = flash.view.update(mut app.ui, move m)
+    for e in move fx { app.asked.push(move e) }
+    app.dirty = true
+}
+
+/// Recopie les effets que la page a émis hors d'un message (`attach`,
+/// `teach`, `leave_mic_test`…).
+pub fn App.collect(mut app: App) {
+    let fx = app.ui.take_effects()
+    for e in move fx { app.asked.push(move e) }
+}

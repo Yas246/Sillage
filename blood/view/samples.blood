@@ -1,0 +1,431 @@
+/// États de démonstration pour les captures (`snap --scene …`) et les tests :
+/// données réalistes, longues et mal rangées. Jamais chargés dans l'app réelle.
+namespace flash.view.samples
+
+/// L'horloge de l'app dans les scènes.
+const NOW: u64 = 1_000_000
+
+/// Ce que macOS répond quand il n'a pas donné l'accès (message de `platform`).
+const TYPING_BLOCKED: str = "Texte copié. Pour qu'il s'écrive tout seul, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité."
+
+/// Les scènes, dans l'ordre.
+pub const SCENES: [str; 62] = [
+    "home", "fresh", "drop", "long", "recording", "preview", "meter", "writing", "paused", "first", "downloading",
+    "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-deaf", "welcome-refused", "welcome-key",
+    "welcome-type", "welcome-drag", "welcome-wait", "welcome-say", "welcome-said", "welcome-order", "welcome-start",
+    "welcome-end", "welcome-last", "unfinished", "finishing", "file", "file-failed", "history", "history-empty", "history-full", "history-open", "history-link",
+    "history-delete", "history-search", "history-none", "clear", "sessions", "session", "session-start",
+    "session-stopping", "session-voices", "session-unsaved", "session-done", "session-past", "sessions-empty",
+    "models", "models-search", "models-empty", "models-first", "models-gone", "hotkeys", "mic", "insertion", "pilot",
+    "sounds", "look", "system", "vad",
+]
+/// La dernière, hors du tableau (sa taille est fixe).
+pub const LAST_SCENE: str = "help"
+
+/// L'état de la scène `name` avec l'apparence, le thème (`light`, `dark`) et
+/// l'encre demandés. `.None` : scène inconnue.
+pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view.Ui> {
+    let s = base(look, theme, accent)
+    match name {
+        "home" => {}
+        "fresh" => s.history = []
+        "drop" => s.dropping = true
+        "long" => {
+            s.history.drop_front(2u64)
+            s.state = .Session
+        }
+        "recording" => recording(mut s)
+        "preview" => preview(mut s)
+        "meter" => {
+            preview(mut s)
+            s.s.meter_style = "bar"
+        }
+        "writing" => s.state = .Transcribing
+        "paused" => {
+            s.state = .Paused
+            s.can_type = false
+        }
+        "first" => first(mut s)
+        "downloading" => downloading(mut s)
+        "unfinished" => s.pilot_ready = false
+        "finishing" => heading(mut s)
+        "welcome-look" => {
+            downloading(mut s)
+            s.welcome = .Some(flash.view.Welcome { begun: true })
+        }
+        "welcome" => {
+            first(mut s)
+            s.welcome = .Some(flash.view.Welcome {})
+        }
+        "welcome-mic" => {
+            downloading(mut s)
+            s.welcome = .Some(flash.view.Welcome { looked: true, begun: true })
+        }
+        "welcome-hello" => {
+            downloading(mut s)
+            s.probe = flash.view.stage.Wave.sample(12u64)
+            s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, listening: .Some(NOW) })
+        }
+        "welcome-deaf" => {
+            downloading(mut s)
+            s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, listening: .Some(NOW - 9000u64) })
+        }
+        "welcome-refused" => {
+            downloading(mut s)
+            s.probing = true
+            s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, listening: .Some(NOW - 3000u64), refused: true })
+        }
+        "welcome-key" => {
+            downloading(mut s)
+            s.welcome = .Some(flash.view.Welcome { looked: true, begun: true, heard: true })
+        }
+        "welcome-type" => {
+            downloading(mut s)
+            s.can_type = false
+            s.welcome = .Some(typed())
+        }
+        "welcome-drag" => {
+            downloading(mut s)
+            s.can_type = false
+            s.to_drag = .Some("/Applications/ZeDriver.app")
+            s.welcome = .Some(flash.view.Welcome { asked: true, ..typed() })
+        }
+        "welcome-wait" => {
+            downloading(mut s)
+            s.welcome = .Some(typed())
+        }
+        "welcome-say" => {
+            saying(mut s)
+            s.welcome = .Some(typed())
+        }
+        "welcome-said" => {
+            saying(mut s)
+            s.state = .Idle
+            s.welcome = .Some(flash.view.Welcome { said: .Some(SAID.clone()), ..typed() })
+        }
+        "welcome-order" => {
+            saying(mut s)
+            s.state = .Idle
+            s.welcome = .Some(flash.view.Welcome { said: .Some(SAID.clone()), kept: true, ..typed() })
+        }
+        "welcome-start" => {
+            saying(mut s)
+            s.state = .Idle
+            s.welcome = .Some(flash.view.Welcome { said: .Some(SAID.clone()), kept: true, opened: .Some("Calculatrice"), ..typed() })
+        }
+        "welcome-end" => {
+            saying(mut s)
+            s.state = .Idle
+            s.autostart = true
+            s.welcome = .Some(flash.view.Welcome { said: .Some(SAID.clone()), kept: true, opened: .Some("Calculatrice"), ..typed() })
+        }
+        "welcome-last" => {
+            heading(mut s)
+            s.autostart = true
+            s.welcome = .Some(flash.view.Welcome { said: .Some(SAID.clone()), kept: true, opened: .Some("Calculatrice"), ..typed() })
+        }
+        "file" => {
+            s.file = .Done {
+                name: "Entretien Mme Adjovi, version finale (2).m4a",
+                text: "Je suis arrivée à Cotonou en 1984. Mon père tenait une petite imprimerie près du marché, et c'est là que j'ai appris à lire, en triant les lettres de plomb. On travaillait tard, surtout avant la rentrée des classes.",
+            }
+            s.toast = .Some(flash.view.Toast { text: TYPING_BLOCKED.clone(), bad: true, until: NOW + 600_000u64 })
+        }
+        "file-failed" => s.file = .Failed { name: "VID_20261224_vacances.mkv", why: "Ce fichier ne contient pas de son lisible." }
+        "history" => s.page = .History
+        "history-empty" => {
+            first(mut s)
+            s.page = .History
+        }
+        "history-full" => history_full(mut s)
+        "history-open" => {
+            s.page = .History
+            s.expanded = .Some(3i64)
+        }
+        "history-link" => {
+            s.page = .History
+            s.expanded = .Some(6i64)
+        }
+        "history-delete" => {
+            s.page = .History
+            s.expanded = .Some(3i64)
+            s.deleting = .Some(3i64)
+        }
+        "history-search" => {
+            history_full(mut s)
+            s.query = "numero whats"
+            s.history.retain { d => flash.core.command.plain(d.entry.text).contains("numero whats") }
+        }
+        "history-none" => {
+            s.page = .History
+            s.query = "facture de plomberie"
+            s.history = []
+        }
+        "clear" => {
+            s.page = .History
+            s.confirm = .Some(.ClearHistory)
+        }
+        "sessions" => s.page = .Sessions
+        "session" => session(mut s)
+        "session-start" => {
+            session(mut s)
+            s.session.started = .Some(NOW)
+            s.session.text = ""
+            s.wave = flash.view.stage.Wave.new()
+        }
+        "session-stopping" => {
+            session(mut s)
+            s.session.stopping = true
+        }
+        "session-voices" => {
+            session(mut s)
+            s.diarize_ready = true
+            s.s.session_diarize = true
+            s.session.diarizing = true
+        }
+        // Disque plein : le texte n'existe plus que dans la page.
+        "session-unsaved" => {
+            session(mut s)
+            s.session.running = false
+            s.state = .Idle
+        }
+        "session-done" => session_done(mut s)
+        "session-past" => {
+            s.page = .Sessions
+            s.session_open = .Some((s.sessions[0].name.clone(), MEETING.clone()))
+        }
+        "sessions-empty" => {
+            s.page = .Sessions
+            s.sessions = []
+            s.session.error = .Some("ZeDriver est en pause.")
+        }
+        "models" => models(mut s)
+        "models-search" => {
+            models(mut s)
+            s.hf_shown = true
+            // Un fichier pris sur Hugging Face, devenu le modèle actif.
+            let id = "whisper-large-v3-french-distil-dec16-q5_0-version-finale-2.gguf"
+            s.catalog.push(flash.core.CatalogEntry {
+                info: flash.core.ModelInfo { id: id.clone(), repo: "", name: "whisper-large-v3-french-distil-dec16-q5_0-version-finale-2", description: "", size_mb: 541u64, kind: "gguf" }
+                installed: true
+            })
+            s.s.model_name = id.clone()
+        }
+        "models-empty" => {
+            first(mut s)
+            s.page = .Models
+        }
+        "models-first" => {
+            downloading(mut s)
+            s.page = .Models
+        }
+        "models-gone" => {
+            s.page = .Models
+            s.s.model_name = "ggml-large-v3.bin"
+        }
+        "hotkeys" => tab(mut s, .Dictate)
+        "mic" => {
+            tab(mut s, .Audio)
+            s.s.audio_device = "Jabra Evolve2 65 (casque Bluetooth, profil mains libres)"
+        }
+        "vad" => {
+            tab(mut s, .Dictate)
+            s.s.record_mode = .Vad
+            s.capture = .Some(flash.view.DICTATES)
+        }
+        "pilot" => {
+            tab(mut s, .Pilot)
+            s.s.pilot_door = true
+        }
+        "insertion" => tab(mut s, .Text)
+        "sounds" => tab(mut s, .Audio)
+        "look" => tab(mut s, .Look)
+        "system" => {
+            tab(mut s, .System)
+            s.autostart = true
+        }
+        "help" => {
+            tab(mut s, .Help)
+            s.s.data_collection = true
+            s.s.log_level = "info"
+            s.logs = ["[15:04:01] INFO chargement du modèle ggml-large-v3-turbo-q5_0.bin", "[15:04:03] INFO modèle prêt en 1,9 s (metal)"]
+        }
+        _ => return Option.None
+    }
+    Option.Some(move s)
+}
+
+const SAID: str = "Bonjour, c'est ma première phrase et je suis assis dans la cuisine avec un café."
+
+/// Trois voix, des prises de parole courtes et une très longue.
+const MEETING: str = "[00:00] Intervenant 1 : Bon, on commence. Tout le monde a reçu l'ordre du jour ? Alors premier point, le calendrier de janvier : la salle est prise le 12, il faut décaler la formation d'une semaine.\n\n[00:14] Intervenant 2 : Oui.\n\n[00:16] Intervenant 3 : Moi ça me va, mais il faut prévenir l'équipe de Porto-Novo avant ce soir, parce que les billets de bus sont déjà réservés. J'ai regardé, on peut encore les échanger sans frais jusqu'à demain midi. Après, c'est perdu. Il y a aussi la question des repas : on avait compté quinze personnes, et maintenant on est plutôt vingt-deux. Kossi m'a dit que le traiteur pouvait suivre, à condition de le savoir quarante-huit heures avant. Je propose qu'on fixe la liste aujourd'hui et qu'on n'y touche plus. Sinon on refait la même erreur qu'en octobre, avec des gens qui arrivent et rien à leur donner. Voilà, c'est tout pour moi.\n\n[01:12:40] Intervenant 1 : D'accord. Deuxième point, le budget. On a dépensé un peu plus que prévu sur le transport, mais on reste dans l'enveloppe."
+
+fn dictation(id: i64, text: str, day: u32, hour: u32, minute: u32, ms: u64, model: str) -> flash.view.Dictation {
+    // Le stockage est en UTC ; les captures de référence sont à UTC+1.
+    let created = "2026-12-${flash.view.kit.two(day)} ${flash.view.kit.two(hour)}:${flash.view.kit.two(minute)}"
+    flash.view.Dictation {
+        entry: flash.core.HistoryEntry { id, text: text.clone(), created_at: created, duration_ms: ms, model: model.clone() }
+        at: Option.Some(flash.core.Local { year: 2026, month: 12, day, hour: hour + 1u32, minute, second: 0 })
+    }
+}
+
+fn base(look: str, theme: str, accent: str) -> flash.view.Ui {
+    let settings = flash.core.Settings {}
+    settings.theme = theme.clone()
+    settings.look = look.clone()
+    settings.accent = accent.clone()
+    settings.collect_contributor = "k7f2q9"
+    let s = flash.view.Ui.new(settings)
+    s.now_ms = NOW
+    s.pilot_ready = true
+    s.today = flash.core.Local { year: 2026, month: 12, day: 26, hour: 15, minute: 4, second: 0 }
+    for i in 0..s.catalog.len() {
+        if s.catalog[i].info.id == "ggml-large-v3-turbo-q5_0.bin" || s.catalog[i].info.id == "ggml-small.bin" {
+            s.catalog[i].installed = true
+        }
+    }
+    let turbo = "ggml-large-v3-turbo-q5_0.bin"
+    s.history = [
+        dictation(1i64, "Salut Aïcha, je te confirme la livraison de vendredi. On passe à 14 h, préviens le gardien pour la barrière.", 26u32, 13u32, 42u32, 6400u64, turbo),
+        dictation(2i64, "ok", 26u32, 13u32, 40u32, 700u64, turbo),
+        dictation(3i64, "Compte rendu de la réunion : le client valide la maquette mais demande que le bouton de paiement soit visible sans défiler. Kossi s'en occupe avant mardi, puis on renvoie une version complète avec les textes définitifs, les photos de l'atelier et la page de contact corrigée. Il faut aussi vérifier les prix en francs CFA, la version anglaise n'est pas à jour et le numéro WhatsApp est toujours l'ancien.", 26u32, 9u32, 15u32, 48200u64, turbo),
+        dictation(4i64, "git commit -m \"corrige l'encodage des accents (é, è, ç, œ) dans l'export CSV\"", 25u32, 18u32, 3u32, 5100u64, "ggml-small.bin"),
+        dictation(5i64, "Rappelle-moi d'acheter du pain, des œufs et 2 kg de riz. 🎉", 25u32, 10u32, 31u32, 3900u64, "ggml-small.bin"),
+        dictation(6i64, "https://exemple.org/un/lien/vraiment/tres/long/sans/aucun/espace/pour/voir/si/la/mise/en/page/tient/le/coup?ref=dictee&x=1234567890", 21u32, 8u32, 20u32, 2100u64, "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"),
+    ]
+    s.sessions = [
+        flash.core.SessionEntry { name: "session-2026-12-26_10-02-11.txt", words: 4213u64, speakers: 3u64, preview: "Bon, on commence. Tout le monde a reçu l'ordre du jour ? Alors premier point, le calendrier de janvier : la salle est prise le 12, il faut décaler la formation d'une semaine." },
+        flash.core.SessionEntry { name: "session-2026-12-22_14-30-00.txt", words: 87u64, speakers: 0u64, preview: "Test du micro, un deux, un deux." },
+        flash.core.SessionEntry { name: "session-2025-05-01_08-05-59.txt", words: 12890u64, speakers: 8u64, preview: "Aujourd'hui nous allons parler de la photosynthèse et de ses étapes." },
+    ]
+    s.devices = ["Micro interne", "Jabra Evolve2 65 (casque Bluetooth, profil mains libres)"]
+    s.collect = flash.core.CollectStats { count: 128u64, seconds: 2710.0, bytes: 86_000_000u64 }
+    s
+}
+
+fn recording(mut s: flash.view.Ui) {
+    s.state = .Recording
+    s.wave = flash.view.stage.Wave.sample(18u64)
+}
+
+fn preview(mut s: flash.view.Ui) {
+    recording(mut s)
+    s.wave = flash.view.stage.Wave.sample(9u64)
+    s.preview = "Salut Aïcha, je te confirme la livraison de vendredi, on passe"
+}
+
+fn first(mut s: flash.view.Ui) {
+    s.history = []
+    s.pilot_ready = false
+    for i in 0..s.catalog.len() { s.catalog[i].installed = false }
+}
+
+/// La voix est là, le modèle qui agit arrive.
+fn heading(mut s: flash.view.Ui) {
+    s.pilot_ready = false
+    s.setting_up = true
+    s.got = 574_000_000u64
+    s.downloads.push(flash.view.Download { id: flash.view.catalog.PILOT_FILE.clone(), done: 612_000_000u64, total: 2_740_937_888u64 })
+}
+
+fn downloading(mut s: flash.view.Ui) {
+    first(mut s)
+    s.setting_up = true
+    s.downloads.push(flash.view.Download { id: s.s.model_name.clone(), done: 217_000_000u64, total: 574_000_000u64 })
+}
+
+fn typed() -> flash.view.Welcome {
+    flash.view.Welcome { looked: true, begun: true, heard: true, presses: 2u8 }
+}
+
+fn saying(mut s: flash.view.Ui) {
+    s.history = []
+    s.state = .Recording
+    s.wave = flash.view.stage.Wave.sample(14u64)
+    s.preview = "Bonjour, c'est ma première"
+}
+
+/// Trois cents dictées en désordre : une fenêtre pleine, et le plafond.
+fn history_full(mut s: flash.view.Ui) {
+    s.page = .History
+    let few = move s.history
+    let out: Vec<flash.view.Dictation> = []
+    for i in 0..300u64 {
+        let e = few[i % few.len()].entry.clone()
+        e.id = 1000i64 - i.to_i64()
+        let day = (26u64 - i / 14u64).to_u32()
+        let hour = (20u64 - i % 14u64).to_u32()
+        let minute = ((i * 37u64) % 60u64).to_u32()
+        e.created_at = "2026-12-${flash.view.kit.two(day)} ${flash.view.kit.two(hour)}:${flash.view.kit.two(minute)}"
+        if i % 9u64 == 4u64 {
+            let long = "Note $i.\n\n"
+            let again = "${e.text} "
+            for _k in 0..25 { long = "$long$again" }
+            e.text = move long
+            e.duration_ms = 754_000u64
+        }
+        out.push(flash.view.Dictation {
+            entry: move e
+            at: Option.Some(flash.core.Local { year: 2026, month: 12, day, hour: hour + 1u32, minute, second: 0 })
+        })
+    }
+    s.history = move out
+}
+
+fn session(mut s: flash.view.Ui) {
+    s.page = .Sessions
+    s.state = .Session
+    s.wave = flash.view.stage.Wave.sample(120u64)
+    s.session.running = true
+    s.session.started = Option.Some(NOW - 754_000u64)
+    s.session.text = "Bon, on commence. Tout le monde a reçu l'ordre du jour ? Alors premier point, le calendrier de janvier : la salle est prise le 12, il faut décaler la formation d'une semaine.\n\nDeuxième point, le budget. On a dépensé un peu plus que prévu sur le transport, mais on reste dans l'enveloppe."
+}
+
+fn session_done(mut s: flash.view.Ui) {
+    s.page = .Sessions
+    let name = "session-2026-12-26_15-04-00.txt"
+    let text = "Aujourd'hui nous allons parler de la photosynthèse et de ses étapes. La plante capte la lumière avec la chlorophylle, dans les feuilles. Cette énergie sert à casser l'eau, et c'est de là que vient l'oxygène qu'on respire. Ensuite vient la deuxième étape, qui peut se passer dans le noir : le gaz carbonique est assemblé en sucres. Notez bien les deux mots, phase claire et phase sombre, ils tombent à l'examen. Quelqu'un peut me dire pourquoi les feuilles sont vertes ? Parce qu'elles renvoient le vert et gardent le rouge et le bleu. Très bien. On passe au schéma de la page quarante-deux, et vous le recopiez dans le cahier avec les légendes."
+    let words = 0u64
+    for w in text.split(" ") {
+        if w.len() > 0u64 { words += 1u64 }
+    }
+    // Les 240 premiers caractères (et non octets).
+    let cut = 0u64
+    let seen = 0u64
+    while cut < text.len() {
+        let b = text.byte(cut)
+        if b < 128u8 || b >= 192u8 {
+            if seen == 240u64 { break }
+            seen += 1u64
+        }
+        cut += 1u64
+    }
+    let sessions: Vec<flash.core.SessionEntry> = [flash.core.SessionEntry { name: name.clone(), words, speakers: 0u64, preview: text[0..cut].clone() }]
+    for e in s.sessions { sessions.push(e.clone()) }
+    s.sessions = move sessions
+    s.session.saved = Option.Some(name.clone())
+    s.session.started = Option.Some(NOW)
+    s.session.text = text.clone()
+    s.session_open = Option.Some((name.clone(), text.clone()))
+}
+
+fn models(mut s: flash.view.Ui) {
+    s.page = .Models
+    s.downloads.push(flash.view.Download { id: "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", done: 512_000_000u64, total: 717_000_000u64, paused: true })
+    let repo = "bofenghuang/whisper-large-v3-french-distil-dec16-avec-un-nom-tres-long"
+    s.hf = Option.Some([
+        flash.core.HfRepo { repo: "ggerganov/whisper.cpp", downloads: 1_284_551u64, likes: 1200u64 },
+        flash.core.HfRepo { repo: repo.clone(), downloads: 9120u64, likes: 31u64 },
+    ])
+    // Rangés par nom, « ggml… » passe avant « nemotron… ».
+    let nemo = move s.downloads
+    s.downloads = [flash.view.Download { id: "ggml-distil-fr.bin", done: 90_000_000u64, total: 541_000_000u64, repo: repo.clone() }]
+    for d in nemo { s.downloads.push(d.clone()) }
+    s.hf_open = Option.Some(repo.clone())
+    s.hf_files.push(flash.view.RepoFiles { repo: repo.clone(), files: [flash.core.HfFile { file: "ggml-model-q5_0.bin", size_mb: 541u64, repo: repo.clone() }] })
+}
+
+fn tab(mut s: flash.view.Ui, t: flash.view.Tab) {
+    s.page = .Settings
+    s.tab = t
+}

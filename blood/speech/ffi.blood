@@ -1,0 +1,251 @@
+/// Déclarations de transcribe.cpp 0.6.0 (vendor/include) et de la cale native.
+/// Les structures sont vérifiées contre `transcribe_abi_struct_size/align` par
+/// ffi_tests.blood : à refaire à chaque changement de version.
+namespace flash.speech
+
+pub const TRANSCRIBE_VERSION: str = "0.6.0"
+
+const OK: i32 = 0
+priv const ERR_UNSUPPORTED_LANGUAGE: i32 = 10
+
+const BACKEND_AUTO: i32 = 0
+const BACKEND_CPU: i32 = 1
+const BACKEND_CUDA: i32 = 5
+
+priv const STREAM_FAILED: i32 = 3
+
+// Les pointeurs sont des u64 : même taille, même alignement.
+
+@repr(C) @derive(Copy)
+struct ModelLoadParams {
+    struct_size: u64 = 0
+    backend: i32 = 0
+    device: u64 = 0
+    no_mmap: bool = false
+    metadata_only: bool = false
+}
+
+@repr(C) @derive(Copy)
+struct SessionParams {
+    struct_size: u64 = 0
+    n_threads: i32 = 0
+    kv_type: i32 = 0
+    n_ctx: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct RunParams {
+    struct_size: u64 = 0
+    task: i32 = 0
+    timestamps: i32 = 0
+    pnc: i32 = 0
+    itn: i32 = 0
+    diarize: i32 = 0
+    language: u64 = 0
+    target_language: u64 = 0
+    keep_special_tags: bool = false
+    family: u64 = 0
+    spec_k_drafts: i32 = 0
+    vocabulary: u64 = 0
+    n_vocabulary: i32 = 0
+    prompt: u64 = 0
+    prefix: u64 = 0
+    transcript_style: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct StreamParams {
+    struct_size: u64 = 0
+    family: u64 = 0
+    commit_policy: i32 = 0
+    stable_prefix_agreement_n: u32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct Capabilities {
+    struct_size: u64 = 0
+    native_sample_rate: i32 = 0
+    n_languages: i32 = 0
+    languages: u64 = 0
+    max_timestamp_kind: i32 = 0
+    supports_language_detect: bool = false
+    supports_translate: bool = false
+    supports_streaming: bool = false
+    supports_spec_decode: bool = false
+    max_audio_ms: i64 = 0
+    n_translate_target_languages: i32 = 0
+    translate_target_languages: u64 = 0
+}
+
+@repr(C) @derive(Copy)
+struct SegmentRow {
+    struct_size: u64 = 0
+    t0_ms: i64 = 0
+    t1_ms: i64 = 0
+    first_word: i32 = 0
+    n_words: i32 = 0
+    first_token: i32 = 0
+    n_tokens: i32 = 0
+    text: u64 = 0
+    speaker_id: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct StreamUpdateRow {
+    struct_size: u64 = 0
+    result_changed: bool = false
+    is_final: bool = false
+    revision: i32 = 0
+    input_received_ms: i64 = 0
+    audio_committed_ms: i64 = 0
+    buffered_ms: i64 = 0
+    committed_changed: bool = false
+    tentative_changed: bool = false
+}
+
+@repr(C) @derive(Copy)
+struct StreamTextRow {
+    struct_size: u64 = 0
+    full_text: u64 = 0
+    full_text_bytes: u64 = 0
+    committed_text: u64 = 0
+    committed_text_bytes: u64 = 0
+    tentative_text: u64 = 0
+    tentative_text_bytes: u64 = 0
+    raw_tentative_start_bytes: u64 = 0
+}
+
+@repr(C) @derive(Copy)
+struct SpeakerRow {
+    struct_size: u64 = 0
+    t0_ms: i64 = 0
+    t1_ms: i64 = 0
+    speaker_id: i32 = 0
+    p: f32 = 0.0
+}
+
+@repr(C) @derive(Copy)
+struct DiarizeSessionParams {
+    struct_size: u64 = 0
+    n_threads: i32 = 0
+}
+
+@repr(C) @derive(Copy)
+struct DiarizeParams {
+    struct_size: u64 = 0
+    family: u64 = 0
+}
+
+/// Les appels natifs. `main` et les tests la fournissent
+/// (`provide { flash.speech.Speech }`). Appelable depuis une tâche : chaque transcripteur possède son modèle et sa
+/// session, et n'a qu'un propriétaire à la fois.
+pub shareable extern service Speech {
+    fn abi_struct_size(which: i32) -> u64 = "transcribe_abi_struct_size";
+    fn abi_struct_align(which: i32) -> u64 = "transcribe_abi_struct_align";
+    fn version() -> u64 = "transcribe_version";
+    fn status_string(status: i32) -> u64 = "transcribe_status_string";
+
+    fn model_load_params_init(mut p: ModelLoadParams) = "transcribe_model_load_params_init";
+    fn model_load_file(path: std.ffi.CStr, p: ModelLoadParams, @ptr mut out: [u64]) -> i32 = "transcribe_model_load_file";
+    fn model_free(model: u64) = "transcribe_model_free";
+    fn model_get_capabilities(model: u64, mut caps: Capabilities) -> i32 = "transcribe_model_get_capabilities";
+    fn capabilities_init(mut c: Capabilities) = "transcribe_capabilities_init";
+    fn model_backend(model: u64) -> u64 = "transcribe_model_backend";
+
+    fn session_params_init(mut p: SessionParams) = "transcribe_session_params_init";
+    fn session_init(model: u64, p: SessionParams, @ptr mut out: [u64]) -> i32 = "transcribe_session_init";
+    fn session_free(session: u64) = "transcribe_session_free";
+
+    fn run_params_init(mut p: RunParams) = "transcribe_run_params_init";
+    fn run(session: u64, @ptr pcm: [f32], n: i32, p: RunParams) -> i32 = "transcribe_run";
+    fn was_aborted(session: u64) -> bool = "transcribe_was_aborted";
+    fn full_text(session: u64) -> u64 = "transcribe_full_text";
+    fn n_segments(session: u64) -> i32 = "transcribe_n_segments";
+    fn segment_init(mut s: SegmentRow) = "transcribe_segment_init";
+    fn get_segment(session: u64, i: i32, mut out: SegmentRow) -> i32 = "transcribe_get_segment";
+
+    fn stream_params_init(mut p: StreamParams) = "transcribe_stream_params_init";
+    fn stream_update_init(mut u: StreamUpdateRow) = "transcribe_stream_update_init";
+    fn stream_text_init(mut t: StreamTextRow) = "transcribe_stream_text_init";
+    fn stream_begin(session: u64, run: RunParams, stream: StreamParams) -> i32 = "transcribe_stream_begin";
+    fn stream_feed(session: u64, @ptr pcm: [f32], n: i32, mut update: StreamUpdateRow) -> i32 = "transcribe_stream_feed";
+    fn stream_finalize(session: u64, mut update: StreamUpdateRow) -> i32 = "transcribe_stream_finalize";
+    fn stream_reset(session: u64) = "transcribe_stream_reset";
+    fn stream_get_state(session: u64) -> i32 = "transcribe_stream_get_state";
+    fn stream_last_status(session: u64) -> i32 = "transcribe_stream_last_status";
+    fn stream_get_text(session: u64, mut out: StreamTextRow) -> i32 = "transcribe_stream_get_text";
+
+    fn diarize_session_params_init(mut p: DiarizeSessionParams) = "transcribe_diarize_session_params_init";
+    fn diarize_params_init(mut p: DiarizeParams) = "transcribe_diarize_params_init";
+    fn diarize_session_init(model: u64, p: DiarizeSessionParams, @ptr mut out: [u64]) -> i32 = "transcribe_diarize_session_init";
+    fn diarize_session_free(session: u64) = "transcribe_diarize_session_free";
+    fn diarize_run(session: u64, @ptr pcm: [f32], n: i32, p: DiarizeParams) -> i32 = "transcribe_diarize_run";
+    fn diarize_n_segments(session: u64) -> i32 = "transcribe_diarize_n_segments";
+    fn speaker_segment_init(mut s: SpeakerRow) = "transcribe_speaker_segment_init";
+    fn diarize_get_segment(session: u64, i: i32, mut out: SpeakerRow) -> i32 = "transcribe_diarize_get_segment";
+
+    fn cancel_new() -> u64 = "flash_speech_cancel_new";
+    fn cancel_set(id: u64, cancelled: bool) = "flash_speech_cancel_set";
+    fn cancel_get(id: u64) -> bool = "flash_speech_cancel_get";
+    fn cancel_free(id: u64) = "flash_speech_cancel_free";
+    fn cancel_install(session: u64, id: u64) = "flash_speech_cancel_install";
+    fn copy_text(text: u64, @ptr mut out: [u8], cap: u64) -> u64 = "flash_speech_copy_text";
+
+    fn audio_open(path: std.ffi.CStr, @ptr mut handle: [u64], @ptr mut rate: [f64], @ptr mut channels: [u32], @ptr mut status: [i32], mut message: [u8]) -> i32 = "flash_speech_audio_open";
+    fn audio_read(handle: u64, mut out: [f32]) -> u32 = "flash_speech_audio_read";
+    fn audio_close(handle: u64) = "flash_speech_audio_close";
+    fn memory(@ptr mut footprint: [u64], @ptr mut peak: [u64]) = "flash_speech_memory";
+    fn threads() -> i32 = "flash_speech_threads";
+}
+
+/// Octets du moteur en texte. Comme `to_string_lossy` côté Rust : un octet
+/// invalide devient U+FFFD au lieu de faire échouer la dictée.
+fn lossy(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    let at: u64 = 0
+    while at < bytes.len() {
+        let rest = bytes[at..bytes.len()]
+        try {
+            std.bytes.validate_utf8(rest)?
+            out.push_bytes(rest)
+            at = bytes.len()
+        } catch {
+            std.Malformed { at: bad } => {
+                out.push_bytes(rest[0..bad])
+                out.push_str("�")
+                at = at + bad + 1
+            }
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn owned(text: u64) -> str needs { Speech } {
+    let none: [u8; 0] = []
+    let n = Speech.copy_text(text, mut none, 0)
+    if n == 0 {
+        ""
+    } else {
+        let buf = Vec.filled<u8>(n, 0u8)
+        let _ = Speech.copy_text(text, mut buf, n)
+        lossy(buf)
+    }
+}
+
+/// Version de la bibliothèque liée, ex. « 0.6.0 ».
+pub fn version() -> str needs { Speech } {
+    owned(Speech.version())
+}
+
+/// Mémoire physique du processus : (maintenant, maximum atteint), en octets.
+pub fn memory_footprint() -> (u64, u64) needs { Speech } {
+    let now: [u64; 1] = [0]
+    let peak: [u64; 1] = [0]
+    Speech.memory(mut now, mut peak)
+    (now[0], peak[0])
+}
+
+/// « contexte: description (status N) », le texte des erreurs de la caisse Rust.
+fn status_message(context: str, status: i32) -> str needs { Speech } {
+    "$context: ${owned(Speech.status_string(status))} (status $status)"
+}

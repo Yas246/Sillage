@@ -1,0 +1,1177 @@
+/// L'état de l'interface (`Ui`) et tout ce qui peut lui arriver. Les vues
+/// émettent des `Msg` ; `update` les applique et rend les `Effect` que l'app
+/// exécute. Aucun appel système dans ce paquet.
+namespace flash.view
+
+pub const MACHINE: str = if std.os.windows() { "ce PC" } else { "ce Mac" }
+pub const YOURS: str = if std.os.windows() { "ton PC" } else { "ton Mac" }
+/// Un agent (Claude Code, Codex…) nous parle par une prise que Blood n'ouvre pas
+/// encore sur Windows : là, on ne propose que la tête locale.
+pub const AGENTS: bool = !std.os.windows()
+/// Où l'app attend quand sa fenêtre est fermée.
+pub const CORNER: str = if std.os.windows() { "près de l'horloge" } else { "dans la barre des menus" }
+
+@derive(Copy, Eq, Show)
+pub enum Page { Home, History, Sessions, Models, Settings }
+
+@derive(Copy, Eq, Show)
+pub enum Tab { Dictate, Pilot, Text, Audio, Look, System, Help }
+
+@derive(Copy, Eq, Show)
+pub enum Hotkey { Record, Pause, Session, Dictate }
+
+/// Le raccourci qui dicte un texte.
+pub const DICTATES: Hotkey = Hotkey.Dictate
+
+/// Question posée avant une action irréversible.
+@derive(Copy, Eq, Show)
+pub enum Confirm { ClearHistory, ClearCollect, Reset }
+
+@derive(Eq)
+pub struct Download {
+    pub id: str = ""
+    pub done: u64 = 0
+    pub total: u64 = 0
+    pub paused: bool = false
+    /// Dépôt d'origine, pour reprendre.
+    pub repo: str = ""
+}
+
+@derive(Eq)
+pub struct SessionView {
+    pub running: bool = false
+    /// Arrêt demandé : les dernières secondes s'écrivent encore.
+    pub stopping: bool = false
+    pub diarizing: bool = false
+    /// Horloge de l'app (`Ui.now_ms`) au départ.
+    pub started: Option<u64> = Option.None
+    pub text: str = ""
+    pub error: Option<str> = Option.None
+    pub saved: Option<str> = Option.None
+}
+
+@derive(Eq)
+pub enum FileJob {
+    Idle
+    Running(str)
+    Done { name: str, text: str }
+    Failed { name: str, why: str }
+}
+
+@derive(Eq)
+pub struct Toast {
+    pub text: str
+    pub bad: bool
+    /// Horloge de l'app (`Ui.now_ms`) où il disparaît.
+    pub until: u64
+}
+
+/// Une dictée de l'historique, avec sa date en heure locale (l'app la calcule :
+/// ce paquet ne lit ni l'horloge ni le fuseau).
+@derive(Eq)
+pub struct Dictation {
+    pub entry: flash.core.HistoryEntry
+    pub at: Option<flash.core.Local> = Option.None
+}
+
+/// Les fichiers d'un dépôt Hugging Face, ou pourquoi on ne les a pas.
+@derive(Eq)
+pub struct RepoFiles {
+    pub repo: str
+    pub files: Vec<flash.core.HfFile>
+    pub why: Option<str> = Option.None
+}
+
+/// Pourquoi un téléchargement s'est arrêté.
+@derive(Eq)
+pub enum Stopped { Paused, Cancelled, Failed(str) }
+
+/// Ce que le raccourci doit faire pendant l'introduction.
+@derive(Copy, Eq, Show)
+pub enum Lesson {
+    None
+    /// L'appui est montré, rien n'est enregistré.
+    Press
+    /// Vraie dictée, mais le texte reste dans la page.
+    Rehearse
+}
+
+@derive(Copy, Eq, Show)
+pub enum Sound { Start, Stop, Done, Reject, Pause, Resume }
+
+@derive(Copy, Eq, Show)
+pub enum Folder { Data, Logs, Sessions }
+
+/// Une touche pressée pendant le choix d'un raccourci. `key` : « space », un
+/// caractère seul, « f9 », « enter », « escape », « up »…
+@derive(Eq)
+pub struct KeyPress {
+    pub key: str
+    pub ctrl: bool = false
+    pub shift: bool = false
+    pub alt: bool = false
+    pub logo: bool = false
+    pub cmd: bool = false
+}
+
+pub struct Ui {
+    pub s: flash.core.Settings
+    /// L'introduction, tant qu'elle n'est pas finie.
+    pub welcome: Option<Welcome> = Option.None
+    pub page: Page = Page.Home
+    pub tab: Tab = Tab.Dictate
+    pub state: flash.core.SystemState = flash.core.SystemState.Idle
+    pub preview: str = ""
+    /// Une conversation est ouverte (Mac).
+    pub talking: bool = false
+    pub last: str = ""
+    pub wave: flash.view.stage.Wave
+    pub probe: flash.view.stage.Wave
+    pub probing: bool = false
+    pub devices: Vec<str>
+    pub catalog: Vec<flash.core.CatalogEntry>
+    pub diarize_ready: bool = false
+    /// Le modèle de pilotage est sur la machine.
+    pub pilot_ready: bool = false
+    /// « Commencer » a été cliqué : les fichiers se suivent sans rien redemander.
+    pub setting_up: bool = false
+    /// Octets des fichiers déjà arrivés depuis ce clic.
+    pub got: u64 = 0
+    /// Triés par `id`.
+    pub downloads: Vec<Download>
+    /// La recherche Hugging Face est-elle dépliée ?
+    pub hf_shown: bool = false
+    pub hf_query: str = ""
+    pub hf_asked: str = ""
+    pub hf_loading: bool = false
+    pub hf: Option<Vec<flash.core.HfRepo>> = Option.None
+    pub hf_error: Option<str> = Option.None
+    pub hf_open: Option<str> = Option.None
+    pub hf_files: Vec<RepoFiles>
+    pub history: Vec<Dictation>
+    pub query: str = ""
+    pub expanded: Option<i64> = Option.None
+    /// Dictée dont on demande s'il faut vraiment la supprimer.
+    pub deleting: Option<i64> = Option.None
+    pub session: SessionView
+    pub sessions: Vec<flash.core.SessionEntry>
+    /// Session relue : (nom du fichier, texte).
+    pub session_open: Option<(str, str)> = Option.None
+    pub file: FileJob = FileJob.Idle
+    pub dropping: bool = false
+    pub capture: Option<Hotkey> = Option.None
+    /// Liste déroulante ouverte (sa clé).
+    pub select: Option<str> = Option.None
+    pub confirm: Option<Confirm> = Option.None
+    pub toast: Option<Toast> = Option.None
+    pub autostart: bool = false
+    pub can_type: bool = true
+    /// L'app à glisser dans la liste Accessibilité (app installée).
+    pub to_drag: Option<str> = Option.None
+    pub collect: flash.core.CollectStats
+    pub exporting: bool = false
+    pub logs: Vec<str>
+    pub today: flash.core.Local
+    /// Horloge monotone en millisecondes : l'app la met avant chaque `update`.
+    pub now_ms: u64 = 0
+    /// Le système est en mode sombre (réglage « Système »).
+    pub system_dark: bool = true
+    /// Niveaux reçus depuis le dernier battement de 50 ms.
+    priv level: Option<f32> = Option.None
+    priv probe_level: Option<f32> = Option.None
+    priv quiet: f32 = 0.0
+    priv probe_quiet: f32 = 0.0
+    /// Les réglages d'avant un curseur qu'on fait glisser.
+    priv unsaved: Option<flash.core.Settings> = Option.None
+    /// L'historique n'est pas encore arrivé : l'introduction se décide après.
+    priv greeting: bool = false
+    /// Effets en attente, rendus par `update`.
+    priv fx: Vec<Effect>
+}
+
+/// Ce que dit la vue, et ce que l'app lui rapporte.
+pub enum Msg {
+    // ---- Navigation et fenêtre ----
+    Go(Page)
+    OpenTab(Tab)
+    ToggleSelect(str)
+    CloseSelect
+    Ask(Confirm)
+    ConfirmNo
+    ConfirmYes
+    /// La croix d'un message d'erreur.
+    CloseToast
+    Quit
+    // ---- Dicter ----
+    ToggleRecording
+    CancelRecording
+    TalkOpen
+    TalkClose
+    TogglePause
+    AllowTyping
+    /// La tuile de l'app est tirée hors de la fenêtre (vers la liste Accessibilité).
+    DragApp
+    // ---- Texte ----
+    Copy(str)
+    /// Écrit ce texte dans la dernière app utilisée.
+    Reinsert(str)
+    // ---- Fichier audio ----
+    PickAudioFile
+    Transcribe(str)
+    Dropping(bool)
+    CloseFile
+    // ---- Modèles ----
+    SetModel(str)
+    /// Liste de la page Dictée : un modèle, ou « Autres modèles… ».
+    PickModel(str)
+    /// « Terminer l'installation » : ce qui manque pour agir.
+    FinishSetup
+    Download { repo: str, id: str }
+    PauseDownload
+    CancelDownload(str)
+    ShowHf(bool)
+    HfQuery(str)
+    SearchModels
+    OpenRepo(str)
+    // ---- Historique ----
+    Query(str)
+    ClearSearch
+    Expand(i64)
+    /// Flèches dans la liste : la dictée `id` prend le clavier, et s'ouvre si
+    /// `open` (deux colonnes).
+    MoveTo { id: i64, open: bool }
+    Collapse
+    AskDelete(i64)
+    KeepEntry
+    /// `roomy` : deux colonnes, la suivante s'ouvre.
+    Delete { id: i64, roomy: bool }
+    // ---- Sessions ----
+    SessionToggle
+    SessionStop
+    OpenPast(str)
+    ClosePast
+    /// Ferme le message de la page Sessions.
+    DismissNotice
+    /// « Fermer et oublier ce texte » (session qui n'a pas pu être enregistrée).
+    ForgetText
+    /// « Changer » de micro : Réglages, onglet Audio.
+    ChangeMic
+    /// Flèches d'une liste : la commande nommée prend le clavier.
+    FocusKey(str)
+    OpenSessionFile(str)
+    RevealSession(str)
+    OpenFolder(Folder)
+    // ---- Réglages ----
+    /// Change un réglage, l'enregistre et l'applique.
+    Change(Change)
+    /// Curseur qu'on fait glisser : visible tout de suite, enregistré au `Change`.
+    Adjust(Change)
+    BeginCapture(Hotkey)
+    CaptureKey(KeyPress)
+    EndCapture
+    ToggleProbe
+    ToggleAutostart
+    CopyAgentCommand(str)
+    PlaySound(Sound)
+    ExportCollect
+    // ---- Introduction ----
+    Welcome(WelcomeMsg)
+    /// Raccourci pressé pendant la leçon.
+    LessonPress
+    // ---- Moteur ----
+    EngineState { state: flash.core.SystemState, talking: bool }
+    Level(f32)
+    Done(str)
+    Error(str)
+    /// La dictée était un ordre : cette app vient d'être ouverte.
+    Opened(str)
+    /// Ordres exécutés ou demande faite.
+    Acted
+    Preview(str)
+    ModelMissing
+    TalkClosed
+    ProbeLevel(f32)
+    ProbeFailed(str)
+    // ---- Session ----
+    SessionRunning(bool)
+    SessionLevel(f32)
+    SessionText(str)
+    SessionDiarizing
+    SessionError(str)
+    SessionDone { text: str, name: Option<str>, path: Option<str> }
+    // ---- Téléchargements et fichiers ----
+    DownloadStarted { repo: str, id: str }
+    Progress { id: str, done: u64, total: u64 }
+    Downloaded(str)
+    DownloadStopped { id: str, why: Stopped }
+    FileDone { name: str, text: str }
+    FileFailed { name: str, why: str }
+    Repos(Vec<flash.core.HfRepo>)
+    ReposFailed(str)
+    RepoFiles { repo: str, files: Vec<flash.core.HfFile> }
+    RepoFilesFailed { repo: str, why: str }
+    ExportStarted
+    Exported(u64)
+    ExportFailed(str)
+    // ---- Réponses aux effets ----
+    /// Réglages modifiés ailleurs que dans la page (modèle activé…).
+    Settings(flash.core.Settings)
+    /// Refusés par le système (raccourci déjà pris…) : l'ancien est gardé.
+    SaveRefused { old: flash.core.Settings, why: str }
+    /// Un effet a échoué : le message s'affiche.
+    Failed(str)
+    Models { catalog: Vec<flash.core.CatalogEntry>, diarize_ready: bool }
+    /// Le modèle de pilotage est sur la machine (ou non).
+    PilotReady(bool)
+    History(Vec<Dictation>)
+    Sessions(Vec<flash.core.SessionEntry>)
+    SessionsFailed(str)
+    PastSession { name: str, text: str }
+    Devices(Vec<str>)
+    Collect(flash.core.CollectStats)
+    Logs(Vec<str>)
+    Autostart(bool)
+    /// Une fois par seconde. `today` : date et heure locales.
+    Tick { today: flash.core.Local, can_type: bool }
+    /// Toutes les 50 ms : le stylo avance.
+    Beat
+}
+
+/// Ce que l'app doit faire. Le commentaire dit le `Msg` qui répond.
+pub enum Effect {
+    /// Applique côté système puis enregistre. Refus : `Msg.SaveRefused`.
+    SaveSettings { old: flash.core.Settings, new: flash.core.Settings }
+    /// Coupe les raccourcis pendant qu'on en choisit un nouveau.
+    PauseHotkeys(bool)
+    /// Puis `Msg.Autostart`, et `Msg.Failed` si refusé.
+    SetAutostart(bool)
+    /// Ouvre la liste Accessibilité, avec l'app à y glisser juste en dessous.
+    Guide
+    EndGuide
+    /// `ui` ne sait pas faire sortir un fichier d'une fenêtre : à l'app de
+    /// lancer le glisser de ce chemin.
+    DragApp(str)
+    AskToType
+    OpenTypingSettings
+    OpenMicSettings
+    /// Catalogue + fichiers trouvés : `Msg.Models`.
+    LoadModels
+    /// `Msg.History`.
+    LoadHistory { query: str, limit: u64 }
+    /// `Msg.Sessions` ou `Msg.SessionsFailed`.
+    LoadSessions
+    /// `Msg.PastSession` ou `Msg.Failed`.
+    ReadSession(str)
+    /// `Msg.Devices`.
+    LoadDevices
+    /// `Msg.Collect`.
+    LoadCollect
+    /// 200 dernières lignes : `Msg.Logs`.
+    LoadLogs
+    /// Échec : `Msg.ProbeFailed`.
+    StartProbe
+    StopProbe
+    /// Arrête puis rouvre le micro, hors du fil de l'interface. Échec : `Msg.Error`.
+    RestartProbe
+    /// `Msg.DownloadStarted` ou `Msg.Failed`, puis `Progress`, `Downloaded`…
+    Download { repo: str, id: str }
+    PauseDownload
+    CancelDownload(str)
+    /// `Msg.Settings` ou `Msg.Failed`.
+    SetModel(str)
+    /// `Msg.Repos` ou `Msg.ReposFailed`.
+    SearchRepos(str)
+    /// `Msg.RepoFiles` ou `Msg.RepoFilesFailed`.
+    RepoFiles(str)
+    /// `Msg.FileDone` ou `Msg.FileFailed`.
+    TranscribeFile(str)
+    /// Choisir un fichier (voir `flash.view.home.AUDIO`), puis `Msg.Transcribe`.
+    PickAudioFile
+    ToggleRecording
+    CancelRecording
+    TalkOpen
+    TalkClose
+    TogglePause
+    SessionToggle
+    CopyText(str)
+    /// Rend le focus à l'app précédente, puis y écrit 350 ms plus tard.
+    Reinsert(str)
+    /// `Msg.Failed` si refusé.
+    DeleteEntry(i64)
+    ClearHistory
+    ClearCollect
+    /// Choisir où (nom proposé), puis `Msg.ExportStarted`, `Msg.Exported`.
+    ExportCollect { file_name: str }
+    OpenFolder(Folder)
+    /// Après le dessin : suivre la fin du défilement nommé (`kit.follow_end`).
+    ScrollToEnd(str)
+    OpenSession(str)
+    RevealSession(str)
+    /// Copie la commande qui branche cet agent (bridge::command_for).
+    CopyAgentCommand(str)
+    PlaySound(Sound)
+    /// La leçon du raccourci quand la fenêtre est devant ; `None` sinon.
+    Teach(Lesson)
+    /// Le raccourci a été pressé trop tôt dans l'introduction : le dire.
+    LessonRefused
+    /// Donne le focus à l'élément de cette clé (`flash.view.kit.focus_id`).
+    Focus(str)
+    Quit
+}
+
+/// Applique un message et rend ce que l'app doit faire.
+pub fn update(mut ui: Ui, move msg: Msg) -> Vec<Effect> {
+    ui.receive(move msg)
+    ui.take_effects()
+}
+
+pub fn Ui.new(s: flash.core.Settings) -> Ui {
+    let catalog: Vec<flash.core.CatalogEntry> = []
+    for info in flash.view.catalog.catalog() {
+        catalog.push(flash.core.CatalogEntry { info: info.clone() })
+    }
+    Ui {
+        s: s.clone()
+        wave: flash.view.stage.Wave.new()
+        probe: flash.view.stage.Wave.new()
+        devices: []
+        catalog
+        downloads: []
+        hf_files: []
+        history: []
+        session: SessionView {}
+        sessions: []
+        collect: flash.core.CollectStats {}
+        logs: []
+        today: flash.core.Local { year: 1970, month: 1, day: 1, hour: 0, minute: 0, second: 0 }
+        fx: []
+    }
+}
+
+/// Branche l'interface sur l'app : réglages déjà dans `s`. L'introduction se
+/// décide quand l'historique arrive.
+pub fn Ui.attach(mut ui: Ui, autostart: bool, to_drag: Option<str>) -> Vec<Effect> {
+    ui.autostart = autostart
+    ui.to_drag = to_drag.clone()
+    ui.greeting = true
+    ui.refresh_models()
+    ui.refresh_history()
+    ui.take_effects()
+}
+
+/// Les effets en attente (après un appel direct : `go`, `save`…).
+pub fn Ui.take_effects(mut ui: Ui) -> Vec<Effect> {
+    let out = move ui.fx
+    ui.fx = []
+    out
+}
+
+pub fn Ui.emit(mut ui: Ui, move e: Effect) {
+    ui.fx.push(move e)
+}
+
+// ---- Données ----
+
+pub fn Ui.dark(ui: Ui) -> bool {
+    flash.view.theme.is_dark(ui.s.theme, ui.system_dark)
+}
+
+pub fn Ui.model_ready(ui: Ui) -> bool {
+    for m in ui.catalog {
+        if m.installed && m.info.id == ui.s.model_name { return true }
+    }
+    false
+}
+
+pub fn Ui.model_name(ui: Ui, id: str) -> str {
+    for m in ui.catalog {
+        if m.info.id == id { return m.info.name.clone() }
+    }
+    flash.view.catalog.short(id)
+}
+
+pub fn Ui.download_of(ui: Ui, id: str) -> Option<u64> {
+    for i in 0..ui.downloads.len() {
+        if ui.downloads[i].id == id { return Option.Some(i) }
+    }
+    Option.None
+}
+
+/// L'entrée de ce téléchargement, créée à sa place si elle manque.
+fn Ui.download_entry(mut ui: Ui, id: str) -> u64 {
+    if ui.download_of(id) is .Some(i) { return i }
+    ui.downloads.push(Download { id: id.clone() })
+    let i = ui.downloads.len() - 1
+    while i > 0 && flash.view.catalog.before(id, ui.downloads[i - 1].id) {
+        ui.downloads.swap(i, i - 1)
+        i -= 1
+    }
+    i
+}
+
+fn Ui.drop_download(mut ui: Ui, id: str) {
+    ui.downloads.retain { d => d.id != id }
+}
+
+pub fn Ui.refresh_models(mut ui: Ui) {
+    ui.emit(Effect.LoadModels)
+}
+
+pub fn Ui.refresh_history(mut ui: Ui) {
+    let q = ui.query.trim()
+    // En recherche on parcourt tout l'historique, pas seulement la tête.
+    let limit: u64 = if q.is_empty() { 300 } else { 20_000 }
+    ui.emit(Effect.LoadHistory { query: q.clone(), limit })
+}
+
+pub fn Ui.refresh_sessions(mut ui: Ui) {
+    ui.emit(Effect.LoadSessions)
+}
+
+pub fn Ui.say(mut ui: Ui, text: str) {
+    ui.toast = Option.Some(Toast { text: text.clone(), bad: false, until: ui.now_ms + 2200 })
+}
+
+pub fn Ui.say_bad(mut ui: Ui, text: str) {
+    ui.toast = Option.Some(Toast { text: text.clone(), bad: true, until: ui.now_ms + 7000 })
+}
+
+/// Change un réglage, l'enregistre et l'applique.
+pub fn Ui.save(mut ui: Ui, move change: Change) {
+    let old = match move ui.unsaved.take() {
+        .Some(o) => o,
+        .None => ui.s.clone(),
+    }
+    change.apply(mut ui.s)
+    ui.emit(Effect.SaveSettings { old, new: ui.s.clone() })
+}
+
+// ---- Navigation ----
+
+pub fn Ui.go(mut ui: Ui, page: Page) {
+    ui.page = page
+    ui.select = Option.None
+    ui.leave_mic_test()
+    ui.end_capture()
+    match page {
+        .Home | .History => ui.refresh_history(),
+        .Sessions => {
+            ui.refresh_sessions()
+            ui.refresh_models()
+        }
+        .Models => ui.refresh_models(),
+        .Settings => {
+            let tab = ui.tab
+            ui.open_tab(tab)
+        }
+    }
+}
+
+pub fn Ui.open_tab(mut ui: Ui, tab: Tab) {
+    ui.tab = tab
+    ui.select = Option.None
+    ui.leave_mic_test()
+    ui.end_capture()
+    match tab {
+        .Audio => ui.emit(Effect.LoadDevices),
+        .Help => {
+            ui.emit(Effect.LoadCollect)
+            ui.emit(Effect.LoadLogs)
+        }
+        _ => {}
+    }
+}
+
+/// Un micro est ouvert et sa voix se dessine : l'app fait battre `beat`. Lu
+/// ici et nulle part ailleurs. Quand l'app tenait son propre état, le micro de
+/// l'introduction s'ouvrait sans battement : la voix arrivait, rien ne bougeait.
+pub fn Ui.listens(ui: Ui) -> bool {
+    ui.state == .Recording || ui.state == .Session || ui.probing
+}
+
+pub fn Ui.leave_mic_test(mut ui: Ui) {
+    if ui.probing {
+        ui.probing = false
+        ui.emit(Effect.StopProbe)
+        ui.probe.rest()
+        ui.probe_level = Option.None
+        ui.probe_quiet = 0.0
+    }
+}
+
+pub fn Ui.toggle_mic_test(mut ui: Ui) {
+    if ui.probing {
+        ui.leave_mic_test()
+    } else {
+        ui.probing = true
+        ui.emit(Effect.StartProbe)
+    }
+}
+
+// ---- Raccourcis ----
+
+pub fn Ui.begin_capture(mut ui: Ui, which: Hotkey) {
+    if ui.capture.is_none() { ui.emit(Effect.PauseHotkeys(true)) }
+    ui.capture = Option.Some(which)
+}
+
+pub fn Ui.end_capture(mut ui: Ui) {
+    if ui.capture.is_some() {
+        ui.capture = Option.None
+        ui.emit(Effect.PauseHotkeys(false))
+    }
+}
+
+/// Combinaison pressée, au format des réglages (« ctrl+shift+p »).
+pub fn combo(ev: KeyPress) -> Option<str> {
+    if !is_key_name(ev.key) { return Option.None }
+    let out = ""
+    if ev.ctrl { out.push("ctrl+") }
+    if ev.shift { out.push("shift+") }
+    if ev.alt { out.push("alt+") }
+    // Sur Mac, Cmd et la touche logo sont la même.
+    if ev.logo || ev.cmd { out.push("super+") }
+    out.push(ev.key)
+    Option.Some(move out)
+}
+
+/// Une touche qu'un raccourci peut porter (Échap n'en est pas une).
+priv fn is_key_name(k: str) -> bool {
+    match k {
+        "space" | "enter" | "tab" | "backspace" | "delete" | "insert" | "home" | "end" | "pageup" | "pagedown" | "up" | "down" | "left" | "right" => true,
+        _ => {
+            if k.len() == 1 {
+                let c = k.byte(0)
+                // a-z et 0-9
+                (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) || ",./;'".contains(k)
+            } else {
+                is_function_key(k)
+            }
+        }
+    }
+}
+
+priv fn is_function_key(k: str) -> bool {
+    if k.len() < 2 || k.len() > 3 || !k.starts_with("f") { return false }
+    for i in 1..k.len() {
+        let c = k.byte(i)
+        if c < 48u8 || c > 57u8 { return false }
+    }
+    true
+}
+
+/// Touche pressée pendant le choix d'un raccourci.
+pub fn Ui.capture_key(mut ui: Ui, ev: KeyPress) {
+    let .Some(which) = ui.capture else { return }
+    if ev.key == "escape" && !(ev.ctrl || ev.alt || ev.logo) {
+        ui.end_capture()
+        return
+    }
+    let .Some(keys) = combo(ev) else { return }
+    let bare = !keys.contains("+") && !keys.starts_with("f")
+    let shifted = keys.starts_with("shift+") && keys.split("+").len() == 2 && !keys.contains("+f")
+    if bare || shifted {
+        ui.say_bad("Ajoute ${if std.os.windows() { "Ctrl, Alt, Win" } else { "Cmd, Ctrl, Option" }} ou une touche F1 à F24, sinon cette touche ne s'écrirait plus nulle part.")
+        return
+    }
+    let taken = (which != .Record && ui.s.hotkey == keys)
+        || (which != .Pause && ui.s.hotkey_pause == keys)
+        || (which != .Session && ui.s.hotkey_session == keys)
+        || (which != .Dictate && ui.s.hotkey_dictate == keys)
+    if taken {
+        ui.say_bad("Ce raccourci sert déjà à autre chose dans ZeDriver.")
+        return
+    }
+    ui.capture = Option.None
+    // L'enregistrement réinscrit les raccourcis, avec le nouveau.
+    ui.save(match which {
+        .Record => Change.Hotkey(move keys),
+        .Pause => Change.HotkeyPause(move keys),
+        .Session => Change.HotkeySession(move keys),
+        .Dictate => Change.HotkeyDictate(move keys),
+    })
+    ui.say("Raccourci enregistré")
+    ui.emit(Effect.PauseHotkeys(false))
+}
+
+// ---- Modèles ----
+
+pub fn Ui.download(mut ui: Ui, repo: str, id: str) {
+    ui.emit(Effect.Download { repo: repo.clone(), id: id.clone() })
+}
+
+/// Le téléchargement a bien démarré.
+pub fn Ui.download_started(mut ui: Ui, repo: str, id: str) {
+    let i = ui.download_entry(id)
+    ui.downloads[i].paused = false
+    ui.downloads[i].repo = repo.clone()
+    // Choisi dans la liste, sans passer par le bouton de l'introduction.
+    if ui.welcome is .Some(w) {
+        let w = w.clone()
+        ui.welcome = Option.Some(Welcome { begun: true, ..move w })
+    }
+}
+
+pub fn Ui.cancel_download(mut ui: Ui, id: str) {
+    ui.emit(Effect.CancelDownload(id.clone()))
+    ui.drop_download(id)
+}
+
+pub fn Ui.search_models(mut ui: Ui) {
+    let q = ui.hf_query.trim()
+    if (ui.hf.is_none() && ui.hf_error.is_none()) || q != ui.hf_asked {
+        ui.hf_loading = true
+        ui.hf_asked = q.clone()
+        ui.emit(Effect.SearchRepos(q.clone()))
+    }
+}
+
+// ---- Fichier audio ----
+
+pub fn Ui.transcribe(mut ui: Ui, path: str) {
+    if ui.file is .Running(_) {
+        ui.say_bad("Un fichier est déjà en cours de transcription.")
+        return
+    }
+    let parts = (if std.os.windows() { path.replace("\\", "/") } else { path.clone() }).split("/")
+    let name = if parts.is_empty() { path.clone() } else { parts[parts.len() - 1].clone() }
+    ui.file = FileJob.Running(move name)
+    ui.emit(Effect.TranscribeFile(path.clone()))
+}
+
+pub fn Ui.copy_text(mut ui: Ui, text: str) {
+    ui.emit(Effect.CopyText(text.clone()))
+    ui.say("Copié")
+}
+
+pub fn Ui.allow_typing(mut ui: Ui) {
+    if ui.to_drag.is_some() { ui.emit(Effect.Guide) } else { ui.emit(Effect.AskToType) }
+}
+
+// ---- Temps ----
+
+/// Une fois par seconde : retire le message affiché, relit ce qui bouge.
+pub fn Ui.tick(mut ui: Ui, today: flash.core.Local, can_type: bool) {
+    if ui.toast is .Some(t) && t.until <= ui.now_ms { ui.toast = Option.None }
+    ui.can_type = can_type
+    if ui.page == .Settings && ui.tab == .Help { ui.emit(Effect.LoadLogs) }
+    ui.today = today
+    ui.tick_welcome()
+}
+
+/// Toutes les 50 ms, comme l'horloge de l'app Rust : la page et la bande
+/// écrivent la voix, et le test du micro aussi.
+pub fn Ui.beat(mut ui: Ui) {
+    let live = ui.state == .Recording || ui.state == .Session
+    if live {
+        ui.quiet = match ui.level {
+            .Some(v) => v,
+            .None => ui.quiet * 0.7,
+        }
+        ui.level = Option.None
+        let _ = ui.wave.push(ui.quiet)
+    } else if ui.quiet > 0.0 || !ui.wave.is_flat() {
+        ui.quiet = 0.0
+        ui.level = Option.None
+        ui.wave.rest()
+    }
+    if ui.probe_level.is_some() || ui.probe_quiet > 0.001 {
+        ui.probe_quiet = match ui.probe_level {
+            .Some(v) => v,
+            .None => ui.probe_quiet * 0.7,
+        }
+        ui.probe_level = Option.None
+        if ui.probe.push(ui.probe_quiet) { ui.on_voice() }
+    }
+}
+
+priv fn louder(now: Option<f32>, v: f32) -> Option<f32> {
+    match now {
+        .Some(old) if old >= v => Option.Some(old),
+        _ => Option.Some(v),
+    }
+}
+
+// ---- Messages ----
+
+fn Ui.receive(mut ui: Ui, move msg: Msg) {
+    match move msg {
+        .Go(p) => ui.go(p),
+        .OpenTab(t) => ui.open_tab(t),
+        .ToggleSelect(key) => {
+            let open = ui.select is .Some(k) && k == key
+            ui.select = if open { Option.None } else { Option.Some(move key) }
+        }
+        .CloseSelect => ui.select = Option.None,
+        .Ask(c) => {
+            ui.confirm = Option.Some(c)
+            // « Annuler » prend le clavier : Entrée ne détruit rien.
+            ui.emit(Effect.Focus("no"))
+        }
+        .ConfirmNo => ui.confirm = Option.None,
+        .ConfirmYes => ui.confirmed(),
+        .CloseToast => ui.toast = Option.None,
+        .Quit => ui.emit(Effect.Quit),
+        .ToggleRecording => ui.emit(Effect.ToggleRecording),
+        .CancelRecording => ui.emit(Effect.CancelRecording),
+        .TalkOpen => ui.emit(Effect.TalkOpen),
+        .TalkClose => ui.emit(Effect.TalkClose),
+        .TogglePause => ui.emit(Effect.TogglePause),
+        .AllowTyping => ui.allow_typing(),
+        .DragApp => if ui.to_drag is .Some(path) { ui.emit(Effect.DragApp(path.clone())) },
+        .Copy(t) => ui.copy_text(t),
+        .Reinsert(t) => ui.emit(Effect.Reinsert(move t)),
+        .PickAudioFile => ui.emit(Effect.PickAudioFile),
+        .Transcribe(path) => {
+            ui.dropping = false
+            ui.transcribe(path)
+        }
+        .Dropping(on) => ui.dropping = on,
+        .CloseFile => ui.file = FileJob.Idle,
+        .SetModel(id) => {
+            ui.select = Option.None
+            ui.emit(Effect.SetModel(move id))
+        }
+        .PickModel(id) => {
+            ui.select = Option.None
+            if id == flash.view.home.MORE { ui.go(.Models) } else { ui.emit(Effect.SetModel(move id)) }
+        }
+        .Download { repo, id } => ui.download(repo, id),
+        .FinishSetup => ui.fetch_head(),
+        .PauseDownload => ui.emit(Effect.PauseDownload),
+        .CancelDownload(id) => ui.cancel_download(id),
+        .ShowHf(on) => ui.hf_shown = on,
+        .HfQuery(q) => ui.hf_query = move q,
+        .SearchModels => {
+            // Après une panne, la même recherche doit pouvoir repartir.
+            ui.hf_error = Option.None
+            ui.search_models()
+        }
+        .OpenRepo(repo) => ui.open_repo(repo),
+        .Query(q) => {
+            ui.query = move q
+            // Une nouvelle recherche montre son premier résultat.
+            ui.expanded = Option.None
+            ui.refresh_history()
+        }
+        .ClearSearch => {
+            ui.query = ""
+            ui.refresh_history()
+            ui.emit(Effect.Focus("query"))
+        }
+        .Expand(id) => {
+            ui.expanded = Option.Some(id)
+            ui.deleting = Option.None
+            // Fenêtre étroite : le retour prend le clavier (absent sinon).
+            ui.emit(Effect.Focus("back"))
+        }
+        .MoveTo { id, open } => {
+            if open {
+                ui.expanded = Option.Some(id)
+                ui.deleting = Option.None
+            }
+            ui.emit(Effect.Focus("row-$id"))
+        }
+        .Collapse => {
+            if ui.expanded is .Some(id) { ui.emit(Effect.Focus("row-$id")) }
+            ui.expanded = Option.None
+            ui.deleting = Option.None
+        }
+        .AskDelete(id) => {
+            ui.deleting = Option.Some(id)
+            // « Annuler » prend le clavier : Entrée n'efface rien.
+            ui.emit(Effect.Focus("keep"))
+        }
+        .KeepEntry => {
+            ui.deleting = Option.None
+            ui.emit(Effect.Focus("delete"))
+        }
+        .Delete { id, roomy } => ui.delete_entry(id, roomy),
+        .SessionToggle => ui.emit(Effect.SessionToggle),
+        .SessionStop => {
+            ui.session.stopping = true
+            ui.emit(Effect.SessionToggle)
+        }
+        .OpenPast(name) => ui.emit(Effect.ReadSession(move name)),
+        .ClosePast => ui.session_open = Option.None,
+        .DismissNotice => {
+            ui.session.error = Option.None
+            if !ui.session.running { ui.session.started = Option.None }
+        }
+        .ForgetText => ui.session.text = "",
+        .ChangeMic => {
+            ui.tab = Tab.Audio
+            ui.go(Page.Settings)
+        }
+        .FocusKey(key) => ui.emit(Effect.Focus(move key)),
+        .OpenSessionFile(name) => ui.emit(Effect.OpenSession(move name)),
+        .RevealSession(name) => ui.emit(Effect.RevealSession(move name)),
+        .OpenFolder(f) => ui.emit(Effect.OpenFolder(f)),
+        .Change(c) => {
+            if c is .AudioDevice(_) { ui.leave_mic_test() }
+            ui.select = Option.None
+            ui.save(move c)
+        }
+        .Adjust(c) => {
+            if ui.unsaved.is_none() { ui.unsaved = Option.Some(ui.s.clone()) }
+            c.apply(mut ui.s)
+        }
+        // La case de capture prend la place du bouton pressé, sous la même
+        // clé : elle a déjà le focus.
+        .BeginCapture(which) => ui.begin_capture(which),
+        .CaptureKey(k) => ui.capture_key(k),
+        .EndCapture => ui.end_capture(),
+        .ToggleProbe => ui.toggle_mic_test(),
+        .ToggleAutostart => ui.emit(Effect.SetAutostart(!ui.autostart)),
+        .CopyAgentCommand(agent) => {
+            ui.emit(Effect.CopyAgentCommand(move agent))
+            ui.say("Commande copiée")
+        }
+        .PlaySound(s) => ui.emit(Effect.PlaySound(s)),
+        .ExportCollect => {
+            if !ui.exporting {
+                let who = ui.s.collect_contributor
+                ui.emit(Effect.ExportCollect { file_name: "zedriver-$who.zip" })
+            }
+        }
+        .Welcome(m) => ui.welcome_msg(move m),
+        .LessonPress => {
+            if !ui.pressed() {
+                ui.emit(Effect.PlaySound(.Reject))
+                ui.emit(Effect.LessonRefused)
+            }
+        }
+        .EngineState { state, talking } => {
+            if state == .Recording { ui.preview = "" }
+            ui.talking = talking
+            // Entre deux phrases, le micro se rouvre : la page ne clignote pas.
+            let between = talking && (state == .Idle || state == .Transcribing)
+            ui.state = if between { flash.core.SystemState.Recording } else { state }
+        }
+        .Level(v) => ui.level = louder(ui.level, v),
+        .SessionLevel(v) => ui.level = louder(ui.level, v),
+        .ProbeLevel(v) => {
+            ui.probe_level = louder(ui.probe_level, v)
+            ui.on_accepted()
+        }
+        .ProbeFailed(why) => {
+            if !ui.on_refused(why) {
+                ui.probing = false
+                ui.say_bad(why)
+            }
+        }
+        .Done(text) => {
+            ui.preview = ""
+            ui.on_said(text)
+            if !text.trim().is_empty() { ui.last = move text }
+            ui.refresh_history()
+        }
+        .Error(why) => {
+            ui.preview = ""
+            ui.say_bad(why)
+        }
+        .Opened(app) => {
+            ui.preview = ""
+            ui.on_opened(app)
+        }
+        .Acted => ui.preview = "",
+        .Preview(text) => {
+            // Les mots remplacent les boucles.
+            ui.wave.read()
+            ui.preview = move text
+        }
+        .ModelMissing => {
+            if ui.welcome.is_none() { ui.go(.Models) }
+        }
+        .TalkClosed => {
+            ui.talking = false
+            ui.state = flash.core.SystemState.Idle
+            ui.preview = ""
+        }
+        .SessionRunning(on) => {
+            ui.session.running = on
+            ui.session.stopping = false
+            if on { ui.session = SessionView { running: true, started: Option.Some(ui.now_ms) } }
+        }
+        .SessionText(t) => {
+            ui.session.text = move t
+            // La page reste sur les derniers mots, comme l'app d'origine.
+            ui.emit(Effect.ScrollToEnd("live-scroll"))
+        }
+        .SessionDiarizing => ui.session.diarizing = true,
+        .SessionError(why) => {
+            ui.session.stopping = false
+            ui.say_bad(why)
+            ui.session.error = Option.Some(move why)
+        }
+        .SessionDone { text, name, path } => {
+            ui.session.diarizing = false
+            // La page Sessions s'ouvre sur ce qui vient d'être écrit.
+            ui.session_open = match move name {
+                .Some(n) => Option.Some((move n, text.clone())),
+                .None => Option.None,
+            }
+            ui.session.text = move text
+            ui.session.saved = move path
+            ui.refresh_sessions()
+        }
+        .DownloadStarted { repo, id } => ui.download_started(repo, id),
+        .Progress { id, done, total } => {
+            let i = ui.download_entry(id)
+            ui.downloads[i].done = done
+            ui.downloads[i].total = total
+        }
+        .Downloaded(id) => ui.downloaded(id),
+        .DownloadStopped { id, why } => match move why {
+            .Paused => {
+                if ui.download_of(id) is .Some(i) { ui.downloads[i].paused = true }
+            }
+            .Cancelled => ui.drop_download(id),
+            .Failed(e) => {
+                // Le fichier partiel est gardé : « Reprendre » continue.
+                if ui.download_of(id) is .Some(i) { ui.downloads[i].paused = true }
+                ui.say_bad("Téléchargement interrompu : $e")
+            }
+        },
+        .FileDone { name, text } => ui.file = FileJob.Done { name: move name, text: move text },
+        .FileFailed { name, why } => ui.file = FileJob.Failed { name: move name, why: move why },
+        .Repos(r) => {
+            ui.hf_loading = false
+            ui.hf = Option.Some(move r)
+            ui.hf_error = Option.None
+        }
+        .ReposFailed(why) => {
+            ui.hf_loading = false
+            ui.hf = Option.None
+            ui.hf_error = Option.Some(move why)
+        }
+        .RepoFiles { repo, files } => ui.set_repo_files(RepoFiles { repo: move repo, files: move files }),
+        .RepoFilesFailed { repo, why } => ui.set_repo_files(RepoFiles { repo: move repo, files: [], why: Option.Some(move why) }),
+        .ExportStarted => ui.exporting = true,
+        .Exported(n) => {
+            ui.exporting = false
+            ui.say(if n > 1 { "$n enregistrements exportés" } else { "$n enregistrement exporté" })
+        }
+        .ExportFailed(why) => {
+            ui.exporting = false
+            ui.say_bad(why)
+        }
+        .Settings(s) => ui.s = move s,
+        .SaveRefused { old, why } => {
+            ui.s = move old
+            ui.say_bad(why)
+        }
+        .Failed(why) => ui.say_bad(why),
+        .PilotReady(ready) => ui.pilot_ready = ready,
+        .Models { catalog, diarize_ready } => {
+            ui.catalog = move catalog
+            ui.diarize_ready = diarize_ready
+        }
+        .History(rows) => {
+            ui.history = move rows
+            ui.history.truncate(300)
+            if ui.greeting {
+                ui.greeting = false
+                ui.greet()
+            }
+        }
+        .Sessions(list) => ui.sessions = move list,
+        .SessionsFailed(why) => ui.session.error = Option.Some(move why),
+        .PastSession { name, text } => ui.session_open = Option.Some((move name, move text)),
+        .Devices(d) => ui.devices = move d,
+        .Collect(c) => ui.collect = c,
+        .Logs(l) => ui.logs = move l,
+        .Autostart(on) => ui.autostart = on,
+        .Tick { today, can_type } => ui.tick(today, can_type),
+        .Beat => ui.beat(),
+    }
+}
+
+fn Ui.open_repo(mut ui: Ui, name: str) {
+    if ui.hf_open is .Some(open) && open == name {
+        ui.hf_open = Option.None
+        return
+    }
+    ui.hf_open = Option.Some(name.clone())
+    for f in ui.hf_files {
+        if f.repo == name && f.why.is_none() { return }
+    }
+    ui.emit(Effect.RepoFiles(name.clone()))
+}
+
+fn Ui.set_repo_files(mut ui: Ui, move files: RepoFiles) {
+    let at: Option<u64> = Option.None
+    for i in 0..ui.hf_files.len() {
+        if ui.hf_files[i].repo == files.repo { at = Option.Some(i) }
+    }
+    match at {
+        .Some(i) => ui.hf_files[i] = move files,
+        .None => ui.hf_files.push(move files),
+    }
+}
+
+/// Avec deux colonnes, la suivante s'ouvre ; sinon on revient à la liste.
+fn Ui.delete_entry(mut ui: Ui, id: i64, roomy: bool) {
+    ui.deleting = Option.None
+    let at: Option<u64> = Option.None
+    for i in 0..ui.history.len() {
+        if ui.history[i].entry.id == id { at = Option.Some(i) }
+    }
+    let next: Option<i64> = Option.None
+    if at is .Some(i) {
+        if i + 1 < ui.history.len() {
+            next = Option.Some(ui.history[i + 1].entry.id)
+        } else if i > 0 {
+            next = Option.Some(ui.history[i - 1].entry.id)
+        }
+    }
+    ui.emit(Effect.DeleteEntry(id))
+    ui.history.retain { d => d.entry.id != id }
+    ui.expanded = if roomy { next } else { Option.None }
+    ui.refresh_history()
+    ui.say("Dictée supprimée")
+    if next is .Some(n) { ui.emit(Effect.Focus("row-$n")) }
+}
+
+fn Ui.confirmed(mut ui: Ui) {
+    let .Some(c) = ui.confirm else { return }
+    ui.confirm = Option.None
+    match c {
+        .ClearHistory => {
+            ui.emit(Effect.ClearHistory)
+            ui.say("Historique effacé")
+            ui.history.clear()
+            ui.refresh_history()
+        }
+        .ClearCollect => {
+            ui.emit(Effect.ClearCollect)
+            ui.emit(Effect.LoadCollect)
+        }
+        .Reset => {
+            ui.save(.Reset)
+            ui.say("Réglages réinitialisés")
+        }
+    }
+}
+
+fn Ui.downloaded(mut ui: Ui, id: str) {
+    if ui.download_of(id) is .Some(i) { ui.got += ui.downloads[i].total }
+    ui.drop_download(id)
+    if id == flash.view.catalog.PILOT_FILE {
+        ui.setting_up = false
+    } else if ui.setting_up && flash.view.catalog.writes_voice(id) {
+        ui.fetch_head()
+    }
+    ui.refresh_models()
+    ui.teach()
+    // Dans l'introduction, la coche dans la marge suffit.
+    if ui.welcome.is_some() { return }
+    let name = if id == flash.view.catalog.DIARIZE_FILE {
+        "Le modèle d'intervenants"
+    } else if id == flash.view.catalog.PILOT_FILE {
+        "Tout"
+    } else {
+        ui.model_name(id)
+    }
+    ui.say("$name est prêt")
+}

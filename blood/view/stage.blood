@@ -1,0 +1,684 @@
+/// La signature de l'app : ta voix écrit des boucles, comme les lignes
+/// d'écriture de l'école, puis tes mots prennent leur place. Une syllabe
+/// forte fait un grand « l », une faible un petit « e », un silence lève le
+/// stylo. La même main écrit dans la page et dans la bande de l'overlay.
+namespace flash.view.stage
+
+/// Le volume est mesuré toutes les 50 ms.
+pub const STEP_MS: u64 = 50
+/// Une boucle toutes les 3 mesures : à peu près une par syllabe.
+pub const STEPS: u64 = 3
+/// En dessous, c'est la pièce qu'on entend, pas une voix.
+const QUIET: f32 = 0.3
+/// Boucles gardées quand un aperçu arrive : ce qui a été dit pendant qu'il
+/// se calculait.
+const LATE: u64 = 5
+const MOST: u64 = 160
+/// Mesures gardées pour la voix en direct : maintenant, puis 50 ms plus tôt…
+pub const RECENT: u64 = 6
+/// Traits de la voix en direct, du milieu vers le bord.
+const HALF: u64 = 4
+/// Points du champ de Net, du milieu vers le haut.
+const ROWS: u64 = 4
+/// Un trait de la voix en direct ne descend pas plus bas : il devient un point.
+pub const FLOOR: f32 = 0.125
+/// Boucles qui tiennent dans la marge ; ensuite, le stylo reprend à gauche.
+const IN_MARGIN: u64 = 4
+
+/// Une syllabe : sa hauteur de 0 à 1, et les mesures qui la composent. Une
+/// hauteur nulle : le stylo est levé.
+@derive(Copy)
+pub struct Syllable {
+    pub peak: f32 = 0.0
+    pub steps: [f32; 3] = [0.0, 0.0, 0.0]
+}
+
+/// La voix, partagée par la fenêtre et l'overlay.
+pub struct Wave {
+    loops: Vec<Syllable>
+    now: [f32; 3]
+    steps: u64
+    /// Boucles écrites depuis la page blanche, lues ou non.
+    written: u64
+    pub level: f32
+    /// Les dernières mesures, prêtes à étirer un trait (de `FLOOR` à 1).
+    pub recent: [f32; 6]
+}
+
+/// L'éclat d'un point du champ, à `row` points du milieu.
+pub fn glow(level: f32, row: u64) -> f32 {
+    std.num.min<f32>(std.num.max<f32>(level * (ROWS.to_f32() + 0.4) - row.to_f32(), 0.14), 1.0)
+}
+
+pub fn Wave.new() -> Wave {
+    Wave {
+        loops: Vec.new(), now: [0.0, 0.0, 0.0], steps: 0u64, written: 0u64, level: 0.0,
+        recent: [FLOOR, FLOOR, FLOOR, FLOOR, FLOOR, FLOOR],
+    }
+}
+
+/// Volume perçu : la voix normale (RMS 0,02 à 0,1) occupe toute l'échelle.
+pub fn Wave.height(rms: f32) -> f32 {
+    std.num.min<f32>(std.f32.sqrt(std.num.max<f32>(rms, 0.0) * 8.0), 1.0)
+}
+
+/// Nouvelle mesure. Vrai si le stylo a écrit : il faut redessiner.
+pub fn Wave.push(mut w: Wave, rms: f32) -> bool {
+    let h = Wave.height(rms)
+    w.level = h
+    loop (i = RECENT - 1u64) {
+        if i == 0u64 { break }
+        w.recent[i] = w.recent[i - 1u64]
+        continue(i - 1u64)
+    }
+    // Adouci en bas : le bruit de la pièce frémit à peine.
+    w.recent[0] = std.num.max<f32>(std.f32.pow(h, 1.6), FLOOR)
+    w.now[w.steps] = h
+    w.steps += 1u64
+    if w.steps < STEPS { return false }
+    w.steps = 0u64
+    let syllable = Syllable {}
+    loop (i = 0u64) {
+        if i >= STEPS { break }
+        let step = std.num.max<f32>((w.now[i] - QUIET) / (1.0 - QUIET), 0.0)
+        syllable.steps[i] = step
+        syllable.peak = std.num.max<f32>(syllable.peak, step)
+        continue(i + 1u64)
+    }
+    let up = syllable.peak == 0.0
+    let lifted = w.loops.len() == 0u64 || w.loops[w.loops.len() - 1u64].peak == 0.0
+    if up && lifted { return false }
+    w.loops.push(syllable)
+    w.written += 1u64
+    if w.loops.len() > MOST { w.loops.drop_front(MOST / 2u64) }
+    true
+}
+
+/// Un aperçu est arrivé : ses mots remplacent les boucles.
+pub fn Wave.read(mut w: Wave) {
+    if w.loops.len() > LATE {
+        let n = w.loops.len() - LATE
+        w.loops.drop_front(n)
+    }
+}
+
+/// Page blanche.
+pub fn Wave.rest(mut w: Wave) {
+    w.loops = Vec.new()
+    w.now = [0.0, 0.0, 0.0]
+    w.steps = 0u64
+    w.written = 0u64
+    w.level = 0.0
+    w.recent = [FLOOR, FLOOR, FLOOR, FLOOR, FLOOR, FLOOR]
+}
+
+/// Boucles écrites par une voix, silences non comptés.
+pub fn Wave.voiced(w: Wave) -> u64 {
+    loop (i = 0u64, n = 0u64) {
+        if i >= w.loops.len() { break n }
+        continue(i + 1u64, if w.loops[i].peak > 0.0 { n + 1u64 } else { n })
+    }
+}
+
+/// Pas le moindre bruit : le micro est coupé, pas la pièce silencieuse.
+pub fn Wave.is_flat_line(w: Wave) -> bool { w.level <= 0.00000012 }
+
+pub fn Wave.is_flat(w: Wave) -> bool { w.loops.len() == 0u64 && w.steps == 0u64 }
+
+/// Démonstration (captures) : une phrase qui se prononce.
+pub fn Wave.sample(n: u64) -> Wave {
+    // Attaque franche puis chute, comme une vraie syllabe.
+    let said: [[f32; 3]; 18] = [
+        [0.3, 0.5, 0.35], [0.9, 0.7, 0.5], [0.3, 0.12, 0.2], [0.55, 0.7, 0.3], [0.0, 0.0, 0.0],
+        [0.1, 0.25, 0.2], [0.8, 0.62, 0.7], [0.45, 0.2, 0.06], [0.0, 0.0, 0.0],
+        [0.35, 0.6, 0.55], [1.0, 0.85, 0.5], [0.35, 0.28, 0.1], [0.2, 0.05, 0.14], [0.75, 0.5, 0.2], [0.0, 0.0, 0.0],
+        [0.22, 0.4, 0.3], [0.65, 0.9, 0.6], [0.3, 0.15, 0.04],
+    ]
+    let w = Wave.new()
+    loop (i = 0u64) {
+        if i >= n { break }
+        let s = said[i % 18u64]
+        w.loops.push(Syllable { peak: std.num.max<f32>(s[0], std.num.max<f32>(s[1], s[2])), steps: s })
+        continue(i + 1u64)
+    }
+    w.written = n
+    w.level = 0.62
+    if n > 0u64 { w.recent = [0.78, 1.0, 0.42, 0.62, 0.3, 0.16] }
+    w
+}
+
+/// Les `max` dernières boucles, coupées en « mots » par les silences.
+fn Wave.words(w: Wave, max: u64) -> Vec<Vec<Syllable>> {
+    let from = if w.loops.len() > max { w.loops.len() - max } else { 0u64 }
+    cut(w.loops, from)
+}
+
+/// Ce que le stylo vient d'écrire dans la marge, depuis son dernier retour
+/// à gauche.
+fn Wave.margin(w: Wave) -> Vec<Vec<Syllable>> {
+    let n = if w.written == 0u64 { 0u64 } else { (w.written - 1u64) % IN_MARGIN + 1u64 }
+    w.words(n)
+}
+
+fn cut(loops: Vec<Syllable>, from: u64) -> Vec<Vec<Syllable>> {
+    let out: Vec<Vec<Syllable>> = Vec.new()
+    let word: Vec<Syllable> = Vec.new()
+    loop (i = from) {
+        if i >= loops.len() { break }
+        let s = loops[i]
+        if s.peak == 0.0 || word.len() >= 6u64 {
+            if word.len() > 0u64 {
+                out.push(move word)
+                word = Vec.new()
+            }
+        }
+        if s.peak != 0.0 { word.push(s) }
+        continue(i + 1u64)
+    }
+    if word.len() > 0u64 { out.push(move word) }
+    out
+}
+
+// ---------------------------------------------------------------- le tracé
+
+/// Largeur d'une boucle et du petit trait qui la suit, en interlignes.
+const LOOP: f32 = 0.86
+/// D'un trait à l'autre dans la forme d'onde, et épaisseur du trait.
+const PITCH: f32 = 0.4
+const BAR: f32 = 0.2
+
+const TAU: f32 = 6.2831855
+
+/// Épaisseur du trait de plume.
+pub fn stroke(u: f32) -> f32 { std.num.max<f32>(u * 0.13, 1.4) }
+
+fn pen(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND }
+}
+
+fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+/// La taille d'un mot tracé : (largeur, hauteur au-dessus de la ligne de base).
+fn word_size(t: flash.view.theme.Theme, syllables: u64, u: f32) -> (f32, f32) {
+    match t.style {
+        .Cahier => (u * LOOP * (syllables.to_f32() + 0.7), u * 2.6)
+        _ => (u * PITCH * (syllables * STEPS).to_f32(), u * 1.9)
+    }
+}
+
+/// Un mot de boucles liées (ou de traits, de points hors du cahier) posé à
+/// `x` sur la ligne de base `base`.
+fn paint_word(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, word: Vec<Syllable>, x: f32, base: f32, u: f32, color: ui.Color) {
+    match t.style {
+        .Cahier => paint_loops(mut c, word, x, base, u, color)
+        .Net => paint_points(mut c, word, x, base, u, color, t.dark)
+        .Contraste => paint_bars(mut c, word, x, base, u, color)
+    }
+}
+
+/// Des boucles liées, tracées d'un seul geste. `u` : un interligne.
+fn paint_loops(mut c: ui.canvas.Ctx, word: Vec<Syllable>, x0: f32, base: f32, u: f32, color: ui.Color) {
+    let st = pen(stroke(u), color)
+    let step = u * LOOP
+    // `top` : l'origine de la boîte, dont la ligne de base est à `up`.
+    let up = u * 2.6
+    let top = base - up
+    let prev = Option<ui.canvas.Pt>.None
+    loop (i = 0u64) {
+        if i >= word.len() { break }
+        let peak = std.num.min<f32>(std.num.max<f32>(word[i].peak, 0.0), 1.0)
+        let h = u * (0.95 + 1.95 * peak)
+        let wide = step * 0.24 + h * 0.07
+        loop (k = 0u64) {
+            if k >= 18u64 { break }
+            let a = k.to_f32() / 18.0 * TAU
+            let y = h * (1.0 - std.f32.cos(a)) / 2.0
+            // Le trait monte à droite, passe par le haut et redescend à
+            // gauche : la boucle d'un « l », un peu penchée.
+            let p = pt(x0 + step * (i.to_f32() + 0.25 + a / TAU) + wide * std.f32.sin(a) + y * 0.1, top + up - y)
+            if prev is .Some(q) { c.line(q, p, st) }
+            prev = .Some(p)
+            continue(k + 1u64)
+        }
+        continue(i + 1u64)
+    }
+    let end = step * (word.len().to_f32() + 0.25)
+    let p = pt(x0 + end, base)
+    if prev is .Some(q) { c.line(q, p, st) }
+    c.line(p, pt(x0 + end + step * 0.4, base - u * 0.18), st)
+}
+
+/// Hors du cahier : une forme d'onde, un trait par mesure de 50 ms. Un creux
+/// dans une syllabe se voit : le trait devient un point.
+fn paint_bars(mut c: ui.canvas.Ctx, word: Vec<Syllable>, x0: f32, base: f32, u: f32, color: ui.Color) {
+    let st = pen(u * BAR, color)
+    let pitch = u * PITCH
+    // Centré sur le milieu des minuscules.
+    let mid = base - u * 0.62
+    loop (i = 0u64) {
+        if i >= word.len() * STEPS { break }
+        let level = std.num.min<f32>(std.num.max<f32>(word[i / STEPS].steps[i % STEPS], 0.0), 1.0)
+        let x = x0 + pitch * (i.to_f32() + 0.5)
+        let half = std.num.max<f32>(u * 1.05 * level, 0.01)
+        c.line(pt(x, mid - half), pt(x, mid + half), st)
+        continue(i + 1u64)
+    }
+}
+
+/// Dans Net : les mêmes mesures en colonnes de points.
+fn paint_points(mut c: ui.canvas.Ctx, word: Vec<Syllable>, x0: f32, base: f32, u: f32, color: ui.Color, dark: bool) {
+    let dot = u * 0.23
+    let pitch = u * PITCH
+    let mid = base - u * 0.62
+    loop (i = 0u64) {
+        if i >= word.len() * STEPS { break }
+        let level = std.num.min<f32>(std.num.max<f32>(word[i / STEPS].steps[i % STEPS], 0.0), 1.0)
+        let x = x0 + pitch * (i.to_f32() + 0.5)
+        let most = std.f32.round(level * 2.6).to_u64()
+        loop (r = 0u64) {
+            if r > most * 2u64 { break }
+            let off = r.to_f32() - most.to_f32()
+            let y = mid + pitch * off
+            let alpha = if off == 0.0 { 1.0 } else { 1.0 - 0.22 * std.f32.abs(off) }
+            c.line(pt(x, y - 0.01), pt(x, y + 0.01), pen(dot, color.scale_alpha(flash.view.theme.linear_alpha(alpha, dark))))
+            continue(r + 1u64)
+        }
+        continue(i + 1u64)
+    }
+}
+
+/// La voix en direct dans Net : un petit écran de points. Le milieu est
+/// maintenant ; le son s'éloigne vers les bords. Au repos, une ligne luit.
+pub fn scope(mut v: ui.View<flash.view.Msg>, key: str, w: Wave, color: ui.Color) {
+    let DOT: f32 = 2.6
+    let GAP: f32 = 1.6
+    let cols = RECENT * 2u64 - 1u64
+    let rows = ROWS * 2u64 - 1u64
+    let size = ui.Size { w: DOT * cols.to_f32() + GAP * (cols - 1u64).to_f32(), h: DOT * rows.to_f32() + GAP * (rows - 1u64).to_f32() }
+    let recent = w.recent
+    v.canvas(key, size) { mut c, _ =>
+        loop (i = 0u64) {
+            if i >= cols * rows { break }
+            let col = i % cols
+            let row = i / cols
+            let ago = if col >= RECENT - 1u64 { col - (RECENT - 1u64) } else { RECENT - 1u64 - col }
+            let off = if row >= ROWS - 1u64 { row - (ROWS - 1u64) } else { ROWS - 1u64 - row }
+            let center = pt(col.to_f32() * (DOT + GAP) + DOT / 2.0, row.to_f32() * (DOT + GAP) + DOT / 2.0)
+            let ink = color.scale_alpha(flash.view.theme.linear_alpha(glow(recent[ago], off), true))
+            c.line(center, pt(center.x + 0.01, center.y), pen(DOT, ink))
+            continue(i + 1u64)
+        }
+    }
+}
+
+/// La voix en direct, sans rien d'autre : toujours à la même place, elle
+/// grandit quand on parle et se tasse en points dans le silence. Au milieu,
+/// maintenant ; vers les bords, les 150 dernières millisecondes.
+pub fn pulse(mut v: ui.View<flash.view.Msg>, key: str, w: Wave, h: f32, color: ui.Color) {
+    let thick = h * FLOOR
+    let bars = HALF * 2u64 - 1u64
+    let size = ui.Size { w: thick * (bars * 2u64 - 1u64).to_f32(), h }
+    let recent = w.recent
+    v.canvas(key, size) { mut c, _ =>
+        loop (i = 0u64) {
+            if i >= bars { break }
+            let ago = if i >= HALF - 1u64 { i - (HALF - 1u64) } else { HALF - 1u64 - i }
+            let tall = std.num.max<f32>(h * recent[ago], thick)
+            let x = thick * (i * 2u64).to_f32() + thick / 2.0
+            c.line(pt(x, (h - tall) / 2.0 + thick / 2.0), pt(x, (h + tall) / 2.0 - thick / 2.0 + 0.01), pen(thick, color))
+            continue(i + 1u64)
+        }
+    }
+}
+
+/// La même chose dans la marge du cahier : le stylo y écrit quelques boucles
+/// puis reprend à gauche, et sa pointe appuie autant que la voix. Le bas de la
+/// boîte est la ligne de base.
+pub fn scribble(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, w: Wave, u: f32, color: ui.Color) {
+    let words = w.margin()
+    let tip = u * 0.7
+    let written = loop (i = 0u64, x = 0.0) {
+        if i >= words.len() { break x }
+        let (width, _) = word_size(t, words[i].len(), u)
+        continue(i + 1u64, x + width)
+    }
+    let h = u * 2.6
+    let size = ui.Size { w: written + tip, h: h + tip * 0.3 }
+    let level = w.recent[0]
+    v.canvas(key, size) { mut c, _ =>
+        loop (i = 0u64, x = 0.0) {
+            if i >= words.len() { break }
+            paint_word(mut c, t, words[i], x, h, u, color)
+            let (width, _) = word_size(t, words[i].len(), u)
+            continue(i + 1u64, x + width)
+        }
+        let center = pt(written - u * 0.35 + tip / 2.0, h + tip * 0.3 - tip / 2.0)
+        c.line(center, pt(center.x + 0.01, center.y), pen(std.num.max<f32>(tip * level, 0.1), color))
+        c.line(center, pt(center.x + 0.01, center.y), pen(tip * 0.5, color))
+    }
+}
+
+/// La voix en simple barre de niveau.
+pub fn meter(mut v: ui.View<flash.view.Msg>, key: str, w: Wave, width: f32, t: flash.view.theme.Theme) {
+    let level = w.level
+    v.canvas(key, ui.Size { w: width, h: 6.0 }) { mut c, _ => paint_meter(mut c, t, level, 0.0, 0.0, width) }
+}
+
+fn paint_meter(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, level: f32, x: f32, y: f32, width: f32) {
+    c.line(pt(x + 3.0, y + 3.0), pt(x + width - 3.0, y + 3.0), pen(6.0, t.muted.scale_alpha(flash.view.theme.linear_alpha(0.28, t.dark))))
+    let full = width * std.num.min<f32>(level, 1.0)
+    if full > 0.5 {
+        c.line(pt(x + 3.0, y + 3.0), pt(x + std.num.max<f32>(full - 3.0, 3.01), y + 3.0), pen(6.0, t.accent))
+    }
+}
+
+// ---------------------------------------------------------------- la ligne
+
+/// Ce qu'il faut pour écrire une ligne dictée (la voix est passée à côté).
+pub struct Line {
+    pub state: flash.core.SystemState
+    /// Texte reconnu jusqu'ici (remplace le précédent, jamais concaténé).
+    pub preview: str
+    pub width: f32
+    /// Un interligne de la réglure, en points.
+    pub unit: f32
+    /// Nombre de lignes fortes offertes à l'écriture.
+    pub lines: u64
+    pub t: flash.view.theme.Theme
+    /// Barre de niveau à la place des boucles (réglage « Barre »).
+    pub meter_bar: bool = false
+    /// Sur une ligne : la place réelle, quand `width` annonce plus large (0 :
+    /// la même).
+    pub shown: f32 = 0.0
+}
+
+/// Ce qui est écrit, et si c'est du texte dicté (encre) ou un état (crayon).
+pub fn words(state: flash.core.SystemState, preview: str, voice: bool) -> (str, bool) {
+    match state {
+        .Recording => if preview.len() > 0u64 { (preview.clone(), true) }
+            else if voice { ("", true) }
+            else { ("Je t'écoute.", false) }
+        .Transcribing => if preview.len() > 0u64 { (preview.clone(), true) } else { ("J'écris…", false) }
+        .Session => ("Une session est en cours.", false)
+        .Paused => ("En pause.", false)
+        .Idle => ("Prêt. Parle quand tu veux.", false)
+    }
+}
+
+fn split_words(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let flat = s.replace("\n", " ").replace("\t", " ").replace("\r", " ")
+    for w in flat.split(" ") {
+        if w.len() > 0u64 { out.push(w.clone()) }
+    }
+    out
+}
+
+fn chars(s: str) -> u64 {
+    loop (i = 0u64, n = 0u64) {
+        if i >= s.len() { break n }
+        let b = s.byte(i)
+        continue(i + 1u64, if b >= 128u8 && b < 192u8 { n } else { n + 1u64 })
+    }
+}
+
+/// Les `n` derniers caractères.
+fn last_chars(s: str, n: u64) -> str {
+    let total = chars(s)
+    if total <= n { return s.clone() }
+    loop (i = 0u64, seen = 0u64) {
+        if i >= s.len() { break "" }
+        let b = s.byte(i)
+        let starts = b < 128u8 || b >= 192u8
+        if starts && seen == total - n { break s[i..s.len()].clone() }
+        continue(i + 1u64, if starts { seen + 1u64 } else { seen })
+    }
+}
+
+/// Les derniers mots entiers d'un long texte.
+fn tail(s: str, max: u64) -> str {
+    let all = split_words(s)
+    let from = loop (i = all.len(), n = 0u64) {
+        if i == 0u64 { break 0u64 }
+        let n = n + chars(all[i - 1u64]) + 1u64
+        if n > max && i < all.len() { break i }
+        continue(i - 1u64, n)
+    }
+    let out = ""
+    loop (i = from) {
+        if i >= all.len() { break }
+        if i > from { out = "$out " }
+        out = "$out${all[i]}"
+        continue(i + 1u64)
+    }
+    last_chars(out, max)
+}
+
+/// Ce qui suit le texte sur la ligne.
+enum Mark {
+    Word(Vec<Syllable>)
+    Meter
+    Caret
+}
+
+fn mark_width(m: Mark, t: flash.view.theme.Theme, u: f32) -> f32 {
+    match m {
+        .Word(w) => {
+            let (width, _) = word_size(t, w.len(), u)
+            width
+        }
+        .Meter => u * 9.0
+        .Caret => u * 0.5
+    }
+}
+
+/// Une marque seule dans son canevas. Un canevas est limité à 256 traits :
+/// plusieurs mots dans le même les perdaient.
+fn paint_mark(mut c: ui.canvas.Ctx, l: Line, mark: Mark, base: f32, level: f32) {
+    let t = l.t
+    let u = l.unit
+    match mark {
+        .Word(word) => paint_word(mut c, t, word, 0.0, base, u, t.accent)
+        .Meter => paint_meter(mut c, t, level, u * 0.5, base - u * 0.5 - 3.0, u * 8.0)
+        .Caret => {
+            let wide = std.num.max<f32>(u / 5.0, 1.5)
+            let ink = if l.state is .Paused { t.muted } else { t.accent }
+            let st = ui.canvas.StrokeStyle { width: wide, ink }
+            c.line(pt(wide / 2.0, base - u * 1.9), pt(wide / 2.0, base), st)
+        }
+    }
+}
+
+/// Les marques `from..to`, à la suite.
+fn marks_row(mut v: ui.View<flash.view.Msg>, key: str, l: Line, marks: Vec<Mark>, from: u64, to: u64, base: f32, height: f32, level: f32) {
+    let width = loop (i = from, x = 0.0) {
+        if i >= to { break x }
+        continue(i + 1u64, x + mark_width(marks[i], l.t, l.unit) + l.unit * 0.3)
+    }
+    if width <= 0.0 { return }
+    v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, gap: l.unit * 0.3 }) { mut v =>
+        for i in from..to {
+            v.row_ix(i, ui.Box { w: .Hug }) { mut v =>
+                v.canvas("mark", ui.Size { w: mark_width(marks[i], l.t, l.unit), h: height }) { mut c, _ => paint_mark(mut c, l, marks[i], base, level) }
+            }
+        }
+    }
+}
+
+/// Le texte dicté, posé sur la réglure, suivi des boucles pas encore lues.
+pub fn write(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave) {
+    write_on(mut v, key, l, wave, l.unit * 4.0)
+}
+
+/// La même, avec sa hauteur de ligne : 4 interlignes sur la réglure, moins
+/// là où il n'y a pas de lignes à suivre.
+pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, height: f32) {
+    let t = l.t
+    let u = l.unit
+    let font = t.hand(u / flash.view.theme.X_HEIGHT, height)
+    let listening = l.state is .Recording
+    let one = l.lines == 1u64
+    // Largeur moyenne d'un signe : une demi-hauteur de police.
+    let fits = std.f32.floor(l.width / (font.size_pt * 0.52)).to_u64() * l.lines
+    let room = if one && l.preview.len() == 0u64 {
+        // De quoi remplir la ligne et sortir par la gauche.
+        std.f32.floor(l.width / (u * (if t.ruled() { LOOP } else { PITCH * STEPS.to_f32() }))).to_u64() + 1u64
+    } else if one {
+        fits / 3u64
+    } else {
+        fits / 2u64
+    }
+    let voice: Vec<Vec<Syllable>> = if listening && !l.meter_bar { wave.words(room) } else { Vec.new() }
+    // Trois traits prennent plus de place qu'une boucle.
+    let wide = if t.ruled() { 1.0 } else { PITCH * STEPS.to_f32() / LOOP }
+    let syllables = loop (i = 0u64, n = 0u64) {
+        if i >= voice.len() { break n }
+        continue(i + 1u64, n + voice[i].len() + 1u64)
+    }
+    let drawn = std.f32.floor(syllables.to_f32() * wide).to_u64()
+    let (said, spoken) = words(l.state, l.preview, drawn > 0u64)
+    let taken = drawn + 2u64 * l.lines
+    let most = if one { fits * 3u64 / 2u64 } else { std.num.max<u64>(if fits > taken { fits - taken } else { 0u64 }, 8u64) }
+    let said = tail(said, most)
+    let full = chars(said) + taken >= fits
+    let color = if spoken { t.ink } else { t.muted }
+    let marks: Vec<Mark> = Vec.new()
+    for word in move voice { marks.push(Mark.Word(move word)) }
+    if listening && l.meter_bar { marks.push(Mark.Meter) }
+    marks.push(Mark.Caret)
+    let base = t.baseline(font)
+    let level = wave.level
+    let all = split_words(said)
+    let st = v.style(ui.Style { font, color: .Some(color) })
+    let space = v.measure_text("a a", font) - v.measure_text("aa", font)
+    if one {
+        // Trop long, ce qui est ancien sort par la gauche.
+        let after = loop (i = 0u64, x = 0.0) {
+            if i >= marks.len() { break x }
+            continue(i + 1u64, x + mark_width(marks[i], t, u) + u * 0.3)
+        }
+        let first = loop (i = 0u64) {
+            if i >= all.len() { break i }
+            if v.measure_text(join(all, i, all.len()), font) + space + after <= l.width { break i }
+            continue(i + 1u64)
+        }
+        let text = join(all, first, all.len())
+        // Trop long, ce qui est ancien sort par la gauche ; le plus récent reste.
+        let width = if l.shown > 0.0 { l.shown } else { l.width }
+        let over = first > 0u64 || v.measure_text(text, font) + space + after > width
+        let clip = v.style(ui.Style { clip_children: over })
+        v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: clip, justify: if over { .End } else { .Start }, gap: space }) { mut v =>
+            if text.len() > 0u64 {
+                flash.view.kit.leaf(mut v, "said", text, font, st, .Hug)
+            }
+            marks_row(mut v, "marks", l, marks, 0u64, marks.len(), base, height, level)
+        }
+        return
+    }
+    // Plusieurs lignes : les mots puis les marques vont à la ligne à la main.
+    let rows: Vec<Row> = Vec.new()
+    let row = Row { words: (0u64, 0u64), marks: (0u64, 0u64) }
+    let x = 0.0
+    loop (i = 0u64) {
+        if i >= all.len() { break }
+        let width = v.measure_text(all[i], font)
+        let next = if row.words.1 == row.words.0 { width } else { x + space + width }
+        if next > l.width && row.words.1 > row.words.0 {
+            rows.push(row)
+            row = Row { words: (i, i + 1u64), marks: (0u64, 0u64) }
+            x = width
+        } else {
+            row.words = (row.words.0, i + 1u64)
+            x = next
+        }
+        continue(i + 1u64)
+    }
+    loop (i = 0u64) {
+        if i >= marks.len() { break }
+        let width = mark_width(marks[i], t, u)
+        let empty = row.marks.1 == row.marks.0 && row.words.1 == row.words.0
+        let next = if empty { width } else { x + u * 0.3 + width }
+        if next > l.width && !empty {
+            rows.push(row)
+            row = Row { words: (all.len(), all.len()), marks: (i, i + 1u64) }
+            x = width
+        } else {
+            if row.marks.1 == row.marks.0 { row.marks = (i, i + 1u64) } else { row.marks = (row.marks.0, i + 1u64) }
+            x = next
+        }
+        continue(i + 1u64)
+    }
+    rows.push(row)
+    // Page pleine : on voit la fin ; sinon le texte part du haut.
+    let first = if full && rows.len() > l.lines { rows.len() - l.lines } else { 0u64 }
+    let shown = std.num.min<u64>(rows.len() - first, l.lines)
+    v.col(key, ui.Box { w: .Fixed { pt: l.width }, h: .Fixed { pt: height * l.lines.to_f32() }, justify: if full { .End } else { .Start } }) { mut v =>
+        loop (n = 0u64) {
+            if n >= shown { break }
+            let r = rows[first + n]
+            v.row_ix(n, ui.Box { h: .Fixed { pt: height }, gap: space }) { mut v =>
+                if r.words.1 > r.words.0 {
+                    flash.view.kit.leaf(mut v, "said", join(all, r.words.0, r.words.1), font, st, .Hug)
+                }
+                marks_row(mut v, "marks", l, marks, r.marks.0, r.marks.1, base, height, level)
+            }
+            continue(n + 1u64)
+        }
+    }
+}
+
+@derive(Copy)
+struct Row {
+    words: (u64, u64)
+    marks: (u64, u64)
+}
+
+fn join(all: Vec<str>, from: u64, to: u64) -> str {
+    let out = ""
+    loop (i = from) {
+        if i >= to { break }
+        if i > from { out = "$out " }
+        out = "$out${all[i]}"
+        continue(i + 1u64)
+    }
+    out
+}
+
+fn snap(y: f32) -> f32 { std.f32.round(y * 2.0) / 2.0 }
+
+/// La réglure Seyès, peinte dans une boîte `w` × `h` dont une ligne forte est
+/// à `base`. Rien hors du cahier.
+pub fn ruling(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, w: f32, h: f32, unit: f32, base: f32, squares: bool) {
+    if !t.ruled() { return }
+    let px = 0.5
+    v.canvas(key, ui.Size { w, h }) { mut c, _ =>
+        let first = -std.f32.ceil(base / unit).to_i64()
+        let last = std.f32.floor((h - base) / unit + 0.05).to_i64()
+        // Les interlignes, puis les verticales, puis les lignes fortes.
+        loop (i = first) {
+            if i > last { break }
+            if i % 4i64 != 0i64 {
+                let y = snap(base + i.to_f32() * unit) + px / 2.0
+                c.line(pt(0.0, y), pt(w, y), ui.canvas.StrokeStyle { width: px, ink: t.fine })
+            }
+            continue(i + 1i64)
+        }
+        if squares {
+            let n = std.f32.floor(w / (unit * 4.0)).to_u64()
+            loop (i = 1u64) {
+                if i > n { break }
+                let x = snap(i.to_f32() * unit * 4.0) + px / 2.0
+                c.line(pt(x, 0.0), pt(x, h), ui.canvas.StrokeStyle { width: px, ink: t.fine })
+                continue(i + 1u64)
+            }
+        }
+        loop (i = first) {
+            if i > last { break }
+            if i % 4i64 == 0i64 {
+                let y = snap(base + i.to_f32() * unit) + px
+                c.line(pt(0.0, y), pt(w, y), ui.canvas.StrokeStyle { width: px * 2.0, ink: t.line })
+            }
+            continue(i + 1i64)
+        }
+    }
+}

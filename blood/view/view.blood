@@ -1,0 +1,4 @@
+namespace flash.view
+
+/// Marque du paquet, le temps du portage.
+pub const PACKAGE: str = "flash.view"

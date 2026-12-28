@@ -1,0 +1,48 @@
+# Rejoue `blood/gel.ps1` sur une app déjà construite par windows.yml.
+name: Windows, ouvrir et fermer
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Numéro du passage de windows.yml qui a construit l'app
+        required: true
+      fois:
+        default: '25'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gel:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: blood
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZeDriver-Windows
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          path: blood/build/app
+      - name: Modèles légers
+        run: |
+          New-Item -ItemType Directory -Force build/modeles | Out-Null
+          curl.exe -fsSL -o build/modeles/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+          $n = 'nemotron-3.5-asr-streaming-0.6b'
+          curl.exe -fsSL -o "build/modeles/$n-Q8_0.gguf" "https://huggingface.co/handy-computer/$n-gguf/resolve/main/$n-Q8_0.gguf"
+      - run: |
+          Expand-Archive build/app/*.zip build/app/ouverte
+          ./gel.ps1 'build/app/ouverte/ZeDriver' ${{ inputs.fois }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gel-${{ matrix.essai }}
+          path: blood/build/gel
+          retention-days: 7

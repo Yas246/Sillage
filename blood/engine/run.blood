@@ -1,0 +1,468 @@
+/// Les fils du moteur. `Controller.run` en ouvre cinq à côté du sien : le
+/// modèle, les mains (frappe, presse-papier), le disque, le web et les
+/// téléchargements.
+namespace flash.engine
+
+// ---- Les mains ----
+
+/// Agit sur les autres apps. Faux : il faut s'arrêter.
+pub fn hands_handle(move job: HandJob, links: Links) -> bool needs { Desk, std.sys.Clock, Pipe } {
+    match job {
+        .Insert { id, text, stopped_ns } => {
+            let inserter = SystemInserter { settings: links.settings() }
+            let error: Option<str> = try {
+                inserter.insert(text, std.perf.now_ns() - stopped_ns)?
+                .None
+            } catch {
+                flash.mac.Failed { why } => .Some(why.clone())
+            }
+            links.post(.Hands(HandReply.Inserted { id, error: move error }))
+        }
+        .CarryOut { id, orders } => {
+            let result: Result<(str, str), str> = try {
+                .Ok(Desk.carry_out(orders.view_of())?)
+            } catch {
+                flash.mac.Failed { why } => .Err(why.clone())
+            }
+            links.post(.Hands(HandReply.Carried { id, result: move result, orders: orders.clone() }))
+        }
+        .Again { text } => {
+            let inserter = SystemInserter { settings: links.settings() }
+            try {
+                inserter.insert(text, 0)?
+            } catch {
+                flash.mac.Failed { why } => links.engine(.Error(why.clone()))
+            }
+        }
+        .Quit => return false,
+    }
+    true
+}
+
+priv fn hands_loop(links: Links) needs { Desk, std.sys.Clock, Pipe } {
+    while true {
+        let job: HandJob = try { links.hands.recv()? } catch { std.sync.ChannelClosed => HandJob.Quit }
+        if !hands_handle(move job, links) { break }
+    }
+}
+
+// ---- Le disque ----
+
+pub fn chores_handle(move job: Chore, links: Links, home: str, dump: Option<str>) -> bool
+    needs { Desk, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, Pipe }
+{
+    match job {
+        .Apps => links.post(.Apps(Desk.list_apps(home))),
+        .Collect { dir, sample } => {
+            try {
+                let _ = flash.core.collect.save(dir, sample)?
+            } catch { std.sys.IoError { kind, path } => std.Log.warn("collecte : $kind $path") }
+        }
+        .Decode { path } => {
+            let parts = (if std.os.windows() { path.replace("\\", "/") } else { path.clone() }).split("/")
+            let name = if parts.is_empty() { path.clone() } else { parts[parts.len() - 1].clone() }
+            let audio: Result<Vec<f32>, str> = try {
+                .Ok(flash.speech.audio.decode_file_to_16k(path)?)
+            } catch {
+                flash.speech.audio.AudioError { message } => .Err(message.clone())
+            }
+            links.post(.File { name: move name, audio: move audio })
+        }
+        .Export { dir, dest } => {
+            let done: Result<u64, str> = try {
+                .Ok(flash.core.collect.export_zip(dir, dest)?)
+            } catch {
+                flash.core.collect.ExportError { message } => .Err(message.clone())
+            }
+            links.emit(AppEvent.Exported(move done))
+        }
+        // Diagnostic sur demande seulement.
+        .Dump { audio } => {
+            if dump is .Some(path) {
+                try {
+                    std.sys.Fs.write(path, flash.mac.audio.pcm16_wav(audio.view_of(), 16000u32))?
+                    std.Log.info("audio du repli écrit dans $path")
+                } catch { std.sys.IoError { kind, .. } => std.Log.warn("audio du repli non écrit : ${kind.message()}") }
+            }
+        }
+        .Quit => return false,
+    }
+    true
+}
+
+priv fn chores_loop(links: Links, home: str, dump: Option<str>)
+    needs { Desk, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, Pipe }
+{
+    while true {
+        let job: Chore = try { links.chores.recv()? } catch { std.sync.ChannelClosed => Chore.Quit }
+        if !chores_handle(move job, links, home, dump) { break }
+    }
+}
+
+// ---- Le web ----
+
+priv fn web_loop(links: Links) needs { flash.mac.Mac, Pipe } {
+    while true {
+        let job: WebJob = try { links.web.recv()? } catch { std.sync.ChannelClosed => WebJob.Quit }
+        match job {
+            .Search { query } => {
+                let found: Result<Vec<flash.core.HfRepo>, str> = try {
+                    .Ok(flash.mac.models.search_repos(query)?)
+                } catch {
+                    flash.mac.Failed { why } => .Err(why.clone())
+                }
+                links.emit(AppEvent.Repos(move found))
+            }
+            .Files { repo } => {
+                let result: Result<Vec<flash.core.HfFile>, str> = try {
+                    .Ok(flash.mac.models.repo_files(repo)?)
+                } catch {
+                    flash.mac.Failed { why } => .Err(why.clone())
+                }
+                links.emit(AppEvent.Files { repo: repo.clone(), result: move result })
+            }
+            .Quit => break,
+        }
+    }
+}
+
+// ---- Les téléchargements ----
+
+/// 64 Ko par tour : on ne prévient l'interface que 10 fois par seconde.
+priv fn progress(links: Links, id: str, last: std.sync.Atomic<u64>, done: u64, total: u64) {
+    let now = std.perf.now_ns()
+    let before = last.load(std.sync.Ordering.Relaxed)
+    if done >= total || before == 0 || now - before >= 100_000_000 {
+        last.store(now, std.sync.Ordering.Relaxed)
+        links.post(.Progress { id: id.clone(), done, total })
+    }
+}
+
+priv fn fetch_model(c: Controller, model: flash.core.ModelInfo, base: str)
+    needs { flash.mac.Mac, std.sys.Fs }
+    fails { flash.mac.models.DownloadError }
+{
+    let last = std.sync.Atomic.new(0u64)
+    let dir = c.paths.models()
+    if model.kind == "streaming" {
+        let _ = flash.mac.models.download_dir(dir, model.clone(), { done, total => progress(c.links, model.id, last, done, total) }, c.links.cancel, c.links.pause)?
+    } else {
+        let url = "$base/${model.repo}/resolve/main/${model.id}"
+        let dest = std.path.join(dir, model.id)
+        flash.mac.models.fetch(url, dest, model.size_mb * 1024 * 1024, { done, total => progress(c.links, model.id, last, done, total) }, c.links.cancel, c.links.pause)?
+    }
+}
+
+/// Premier modèle téléchargé alors que le modèle choisi est absent : il devient
+/// le modèle actif, sinon les dictées resteraient refusées.
+priv fn activate_if_first(c: Controller, id: str)
+    needs { Desk, Pipe, std.sys.Fs, std.Log, flash.core.logging.Control }
+{
+    if !flash.core.models.writes_voice(id) || c.model_ready() { return }
+    std.Log.info("$id devient le modèle actif")
+    try {
+        c.set_model(id)?
+    } catch { Refused { why } => std.Log.warn("activation de $id impossible : $why") }
+}
+
+priv fn download_loop(c: Controller, base: str)
+    needs { Desk, Pipe, flash.mac.Mac, std.sys.Fs, std.Log, flash.core.logging.Control }
+{
+    while true {
+        let job: DownloadJob = try { c.links.downloads.recv()? } catch { std.sync.ChannelClosed => DownloadJob.Quit }
+        let .Get { model } = job else { break }
+        let failed: Option<str> = try {
+            fetch_model(c, model, base)?
+            .None
+        } catch {
+            flash.mac.models.DownloadError { why } => .Some(why.clone())
+        }
+        c.links.downloading.store(false, std.sync.Ordering.Release)
+        match failed {
+            .None => {
+                activate_if_first(c, model.id)
+                c.links.post(.Downloaded(model.id.clone()))
+            }
+            .Some(why) => {
+                let stopped = match why {
+                    "paused" => Stopped.Paused,
+                    "annulé" => Stopped.Cancelled,
+                    "annule" => Stopped.Cancelled,
+                    other => Stopped.Failed(other.clone()),
+                }
+                c.links.post(.Stopped { id: model.id.clone(), why: move stopped })
+            }
+        }
+    }
+}
+
+// ---- Le moteur ----
+
+/// Ce qui n'appartient qu'au fil du moteur.
+struct Conductor {
+    engine: DictationEngine
+    session: SessionManager
+    probe: Option<flash.mac.audio.AudioCapture>
+}
+
+priv fn Conductor.model_ready(k: Conductor, links: Links) -> bool needs { std.sys.Fs } {
+    k.engine.model_installed(links.settings().model_name)
+}
+
+priv fn Conductor.start(mut k: Conductor, links: Links, listen: bool)
+    needs { Desk, flash.mac.Mac, std.sys.Fs, std.Log, Pipe }
+{
+    try {
+        k.engine.request_start(links)?
+    } catch {
+        Refused { why } => {
+            std.Log.debug("dictée refusée : $why")
+            if listen { links.emit(AppEvent.ListenFailed) }
+        }
+    }
+}
+
+priv fn Conductor.stop(mut k: Conductor, links: Links)
+    needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
+{
+    try { k.engine.request_stop(links)? } catch { Refused { why } => std.Log.debug("arrêt : $why") }
+}
+
+priv fn Conductor.toggle_pause(mut k: Conductor, links: Links)
+    needs { Desk, std.sys.Fs, std.Log, Pipe }
+{
+    match k.engine.state() {
+        .Paused => {
+            Desk.play(.Resume)
+            k.engine.mark_resumed(links)
+            // Prêt avant la prochaine dictée.
+            if k.model_ready(links) { k.engine.reload_model(links, false) }
+        }
+        .Idle => {
+            Desk.play(.Pause)
+            k.engine.mark_paused(links)
+            k.engine.unload_model(links)
+        }
+        // Une dictée ou une session en cours n'est jamais coupée.
+        _ => Desk.play(.Reject),
+    }
+}
+
+priv fn Conductor.session_toggle(mut k: Conductor, c: Controller)
+    needs { Desk, flash.mac.Mac, std.sys.Fs, std.sys.Clock, std.Log, Pipe }
+{
+    if k.engine.is_paused() {
+        Desk.play(.Reject)
+        c.links.emit(AppEvent.Session(SessionEvent.Error("ZeDriver est en pause.")))
+        return
+    }
+    let s = c.links.settings()
+    if !k.session.is_running() && !k.model_ready(c.links) {
+        Desk.play(.Reject)
+        c.links.engine(.ModelMissing)
+        return
+    }
+    let diarize: Option<DiarizeConfig> = if s.session_diarize && c.diarize_installed() {
+        .Some(DiarizeConfig { model: c.shelf().resolve(flash.core.diarize.FILE), backend: s.engine_backend.clone() })
+    } else {
+        .None
+    }
+    // Sur Mac, seule la voix du micro peut être captée.
+    try {
+        k.session.toggle(mut k.engine, c.links, s.audio_device, move diarize)?
+    } catch { Refused { why } => c.links.emit(AppEvent.Session(SessionEvent.Error(why.clone()))) }
+}
+
+priv fn Conductor.probe_on(mut k: Conductor, links: Links, on: bool) needs { flash.mac.Mac, Pipe } {
+    let running = std.mem.replace(mut k.probe, .None)
+    if !on {
+        if running is .Some(capture) { capture.cancel() }
+        return
+    }
+    if running is .Some(capture) {
+        k.probe = .Some(move capture)
+        return
+    }
+    let device = links.settings().audio_device.clone()
+    let opened: Result<flash.mac.audio.AudioCapture, str> = match k.engine.mic {
+        .System => {
+            try {
+                .Ok(flash.mac.audio.AudioCapture.start(device)?)
+            } catch {
+                flash.mac.Failed { why } => .Err(why.clone())
+            }
+        }
+        .Fake => .Ok(flash.mac.audio.AudioCapture.loopback(16000u32)),
+        .Broken(why) => .Err(why.clone()),
+    }
+    match opened {
+        .Ok(capture) => k.probe = .Some(capture.clone()),
+        .Err(why) => links.emit(AppEvent.ProbeFailed(why.clone())),
+    }
+}
+
+priv fn Conductor.tick_probe(mut k: Conductor, links: Links) needs { flash.mac.Mac, Pipe } {
+    let running = std.mem.replace(mut k.probe, .None)
+    let .Some(capture) = running else { return }
+    if k.engine.mic is .Fake && k.engine.rec.is_none() {
+        while links.tape.try_recv() is .Ok(chunk) { capture.feed(chunk.view_of(), 1) }
+    }
+    let loudest: f32 = -1.0
+    while capture.next() is .Some(chunk) {
+        if chunk.rms > loudest { loudest = chunk.rms }
+    }
+    if loudest >= 0.0 { links.emit(AppEvent.Probe(loudest)) }
+    k.probe = .Some(move capture)
+}
+
+/// Traite un message. Faux : il faut s'arrêter.
+priv fn Conductor.handle(mut k: Conductor, c: Controller, move msg: Msg) -> bool
+    needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
+{
+    match msg {
+        .Start { ask, listen } => {
+            if listen && k.engine.state() != .Idle { return true }
+            k.engine.ask(c.links, ask)
+            k.start(c.links, listen)
+        }
+        .Stop => k.stop(c.links),
+        .Toggle => {
+            if k.engine.state() == .Recording {
+                k.stop(c.links)
+            } else {
+                k.engine.ask(c.links, false)
+                k.start(c.links, false)
+            }
+        }
+        .Cancel => {
+            // Rien à annuler : rien à dire (la conversation annule à tout hasard).
+            try { k.engine.request_cancel(c.links)? } catch { Refused { why } => std.Log.debug("annulation : $why") }
+        }
+        .Escape => k.engine.escape(c.links),
+        .TogglePause => k.toggle_pause(c.links),
+        .Reload => k.engine.reload_model(c.links, true),
+        .WarmStart => {
+            k.engine.learn_apps(c.links)
+            if k.model_ready(c.links) { k.engine.reload_model(c.links, true) }
+        }
+        .SessionToggle => k.session_toggle(c),
+        .File { name, audio } => {
+            match audio {
+                .Ok(samples) => {
+                    if samples.is_empty() {
+                        c.links.emit(AppEvent.File { name: name.clone(), result: .Err("Ce fichier ne contient pas de son lisible.") })
+                    } else {
+                        k.engine.transcribe_samples(c.links, name.clone(), samples.clone())
+                    }
+                }
+                .Err(why) => c.links.emit(AppEvent.File { name: name.clone(), result: .Err(why.clone()) }),
+            }
+        }
+        .Probe(on) => k.probe_on(c.links, on),
+        .Progress { id, done, total } => c.links.emit(AppEvent.Progress { id: id.clone(), done, total }),
+        .Downloaded(id) => c.links.emit(AppEvent.Downloaded(id.clone())),
+        .Stopped { id, why } => c.links.emit(AppEvent.DownloadStopped { id: id.clone(), why: why.clone() }),
+        .Apps(apps) => k.engine.learned(apps.clone()),
+        .Voice(reply) => {
+            match reply {
+                .Timed { .. } => k.session.on_voice(mut k.engine, c.links, move reply),
+                .Diarize { .. } => k.session.on_voice(mut k.engine, c.links, move reply),
+                _ => k.engine.on_voice(c.links, move reply),
+            }
+        }
+        .Hands(reply) => k.engine.on_hands(c.links, move reply),
+        .Preview { id, text } => k.engine.on_preview(c.links, id, text.clone()),
+        .Quit => return false,
+    }
+    true
+}
+
+priv fn receive(inbox: std.sync.Channel<Msg>, ns: u64) -> Option<Msg> {
+    match inbox.recv_timeout(ns) {
+        .Ok(msg) => .Some(move msg),
+        .Err(_) => .None,
+    }
+}
+
+priv fn conduct(c: Controller)
+    needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
+{
+    let history: Option<flash.core.history.HistoryStore> = .Some(c.history.clone())
+    let k = Conductor {
+        engine: DictationEngine.new(c.shelf(), c.paths.collect(), move history, c.setup.mic.clone(), c.links),
+        session: SessionManager.new(c.paths.sessions()),
+        probe: .None,
+    }
+    k.engine.tuning = c.setup.tuning
+    let tick_ns = TICK_MS * 1_000_000
+    let idle_ns = c.setup.tuning.unload_check_ms * 1_000_000
+    let next_tick = std.perf.now_ns()
+    let next_idle = next_tick + idle_ns
+    while true {
+        let now = std.perf.now_ns()
+        let busy = k.engine.rec.is_some() || k.engine.pending.is_some() || k.session.busy() || k.probe.is_some()
+        let until = if busy { std.num.min(next_tick, next_idle) } else { next_idle }
+        let wait = if until > now { until - now } else { 0 }
+        if wait > 0 || !busy {
+            if receive(c.links.inbox, std.num.max(wait, 1_000_000u64)) is .Some(msg) {
+                if !k.handle(c, msg.clone()) { break }
+            }
+        } else {
+            while c.links.inbox.try_recv() is .Ok(msg) {
+                if !k.handle(c, move msg) { return_after(mut k, c.links); return }
+            }
+        }
+        if std.perf.now_ns() >= next_tick {
+            next_tick = std.perf.now_ns() + tick_ns
+            k.engine.watch(c.links)
+            k.engine.watch_stream(c.links)
+            k.session.tick(mut k.engine, c.links)
+            k.tick_probe(c.links)
+        }
+        if std.perf.now_ns() >= next_idle {
+            next_idle = std.perf.now_ns() + idle_ns
+            k.engine.check_idle(c.links)
+        }
+    }
+    return_after(mut k, c.links)
+}
+
+priv fn return_after(mut k: Conductor, links: Links) needs { flash.mac.Mac, flash.speech.Speech } {
+    k.engine.shut_down(links)
+    k.session.shut_down()
+    k.probe_close()
+}
+
+priv fn Conductor.probe_close(mut k: Conductor) needs { flash.mac.Mac } {
+    let running = std.mem.replace(mut k.probe, .None)
+    if running is .Some(capture) { capture.cancel() }
+}
+
+/// La boucle du moteur : bloque jusqu'à `quit`. À lancer dans une tâche, sous
+/// `std.tasks.PoolTasks`, pendant que l'interface tourne sur le fil principal.
+pub fn Controller.run(c: Controller)
+    needs { Desk, Pipe, flash.mac.Mac, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, flash.core.logging.Control, std.tasks.Tasks }
+{
+    let factory = c.setup.factory.clone()
+    let base = c.setup.downloads.clone()
+    scope {
+        let voice = fork { voice_loop(factory.clone(), c.links) }
+        let hands = fork { hands_loop(c.links) }
+        let chores = fork { chores_loop(c.links, c.setup.home, c.setup.dump) }
+        let web = fork { web_loop(c.links) }
+        let downloads = fork { download_loop(c, base) }
+        conduct(c)
+        // Un téléchargement en cours se met en pause : le `.part` reste.
+        c.links.pause.store(true, std.sync.Ordering.Relaxed)
+        let _ = c.links.jobs.send(VoiceJob.Quit)
+        let _ = c.links.hands.send(HandJob.Quit)
+        let _ = c.links.chores.send(Chore.Quit)
+        let _ = c.links.web.send(WebJob.Quit)
+        let _ = c.links.downloads.send(DownloadJob.Quit)
+        std.tasks.Task.join_ok(move voice)
+        std.tasks.Task.join_ok(move hands)
+        std.tasks.Task.join_ok(move chores)
+        std.tasks.Task.join_ok(move web)
+        std.tasks.Task.join_ok(move downloads)
+    }
+}

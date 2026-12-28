@@ -1,0 +1,37 @@
+namespace flash.core.session_audio
+
+priv fn near(x: f32, want: f32) -> bool {
+    x - want < 0.000001 && want - x < 0.000001
+}
+
+test "mix_waits_for_small_skew" {
+    let a: Vec<f32> = Vec.filled(100, 0.1)
+    let b: Vec<f32> = Vec.filled(60, 0.2)
+    let out = mix_drain(mut a, mut b)
+    assert out.len() == 60
+    assert near(out[0], 0.3)
+    assert a.len() == 40 // l'avance reste en attente
+    assert b.is_empty()
+}
+
+test "mix_pads_silent_stream_when_skew_is_large" {
+    // Loopback muet : le micro ne doit pas rester bloqué.
+    let pc: Vec<f32> = []
+    let mic: Vec<f32> = Vec.filled(MAX_SKEW + 4_000, 0.5)
+    let out = mix_drain(mut pc, mut mic)
+    assert out.len() == MAX_SKEW + 4_000 - MAX_SKEW / 2
+    assert near(out[0], 0.5)
+}
+
+test "mix_clamps" {
+    let a: Vec<f32> = Vec.filled(10, 0.9)
+    let b: Vec<f32> = Vec.filled(10, 0.9)
+    for s in mix_drain(mut a, mut b) { assert s <= 1.0 }
+}
+
+test "source_parse" {
+    // Sur Mac, le son de l'ordinateur n'est pas capté.
+    assert SessionSource.parse("both") == .Mic
+    assert SessionSource.parse("pc") == .Mic
+    assert SessionSource.parse("") == .Mic
+}

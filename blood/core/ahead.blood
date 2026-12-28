@@ -1,0 +1,182 @@
+/// L'avance : transcrire pendant les pauses, pour que le texte soit déjà prêt
+/// quand on arrête.
+///
+/// Un modèle batch paie presque le même prix pour 3 ou 20 secondes d'audio.
+/// Attendre la fin pour commencer, c'est donc faire attendre pour rien : à
+/// chaque pause, tout ce qui a été dit est transcrit. Si rien n'a été dit
+/// depuis, l'arrêt n'a plus rien à calculer.
+namespace flash.core.ahead
+
+priv const RATE: u64 = 16_000
+/// Un silence de cette durée lance une transcription.
+pub const PAUSE: u64 = RATE / 5
+/// Trame de mesure du niveau : 30 ms.
+priv const FRAME: u64 = RATE * 30 / 1000
+/// Au-delà, une phrase finie est acquise et n'est plus relue.
+priv const SETTLE: u64 = 12 * RATE
+/// Au-delà, on fige même au milieu d'une phrase : Whisper lit par 30 s.
+priv const FORCE: u64 = 24 * RATE
+
+priv struct Ready {
+    upto: u64
+    text: str
+}
+
+/// La transcription en cours. Le fil d'exécution appartient à l'appelant, qui
+/// le nomme par `job` et dit quand il a fini.
+@derive(Copy)
+priv struct Running {
+    upto: u64
+    job: u64
+    finished: bool
+}
+
+pub struct Ahead {
+    /// Texte acquis, et l'échantillon où il s'arrête.
+    priv settled: str = ""
+    priv done_upto: u64 = 0
+    /// Texte de `done_upto` jusqu'à cet échantillon, relu à chaque pause.
+    priv ready: Option<Ready> = .None
+    /// Transcription en cours, et l'échantillon où elle s'arrête.
+    priv running: Option<Running> = .None
+    /// Le dernier aperçu montré.
+    priv shown: str = ""
+    /// La dictée est finie : plus rien ne doit partir.
+    priv over: bool = false
+}
+
+priv fn loud_frame(audio: [f32], at: u64, limit: f32) -> bool {
+    let end = std.num.min(at + FRAME, audio.len())
+    let sum: f32 = 0.0
+    for i in at..end { sum += audio[i] * audio[i] }
+    !(sum / (end - at).to_f32() < limit * limit)
+}
+
+/// Aucune trame de `audio` n'atteint `limit`.
+pub fn quiet(audio: [f32], limit: f32) -> bool {
+    loop (at: u64 = 0) {
+        if at >= audio.len() { break true }
+        if loud_frame(audio, at, limit) { break false }
+        continue(at + FRAME)
+    }
+}
+
+priv fn suffix_quiet(audio: [f32], from: u64, limit: f32) -> bool {
+    quiet(audio[std.num.min(from, audio.len())..audio.len()], limit)
+}
+
+/// La voix sans le silence autour, une demi-seconde de marge comprise. Après
+/// quelques secondes de silence, Whisper répond « ... » au lieu des mots.
+pub fn voiced(audio: [f32], limit: f32) -> [f32] from { audio } {
+    let frames = (audio.len() + FRAME - 1) / FRAME
+    let first: u64 = frames
+    let last: u64 = 0
+    for i in 0..frames {
+        if loud_frame(audio, i * FRAME, limit) {
+            if first == frames { first = i }
+            last = i
+        }
+    }
+    if first == frames { return audio[0..audio.len()] }
+    let start = (first * FRAME).saturating_sub(RATE / 2)
+    audio[start..std.num.min((last + 1) * FRAME + RATE / 2, audio.len())]
+}
+
+/// Le niveau sous lequel on parle de silence. Plus bas que le seuil réglé, et
+/// plafonné : dans le doute, un mot soufflé est retranscrit, jamais perdu.
+pub fn hush(vad_threshold: f32) -> f32 {
+    let half = vad_threshold / 2.0
+    if half < 0.0075 { half } else { 0.0075 }
+}
+
+pub fn join(a: str, b: str) -> str {
+    if a.is_empty() { return b.clone() }
+    if b.is_empty() { return a.clone() }
+    "$a $b"
+}
+
+/// Les champs sont privés : les autres paquets passent par ici.
+pub fn Ahead.new() -> Ahead { Ahead {} }
+
+/// Début de ce qu'il reste à transcrire.
+pub fn Ahead.from(a: Ahead) -> u64 {
+    a.done_upto
+}
+
+pub fn Ahead.done(a: Ahead) -> str {
+    a.settled.clone()
+}
+
+/// Relu, un passage revient parfois raccourci d'un coup : des mots déjà lus
+/// disparaîtraient puis reviendraient. On garde alors l'aperçu d'avant.
+pub fn Ahead.steady(mut a: Ahead, text: str) -> str {
+    if flash.core.text.count(text) * 10 >= flash.core.text.count(a.shown) * 7 {
+        a.shown = text.clone()
+    }
+    a.shown.clone()
+}
+
+pub fn Ahead.closed(a: Ahead) -> bool {
+    a.over
+}
+
+pub fn Ahead.close(mut a: Ahead) {
+    a.over = true
+}
+
+/// Faut-il transcrire maintenant ? Oui si on vient de se taire après avoir
+/// dit quelque chose de nouveau, et que rien ne tourne déjà.
+pub fn Ahead.due(a: Ahead, audio: [f32], limit: f32) -> bool {
+    let busy = match a.running {
+        .Some(r) => !r.finished,
+        .None => false,
+    }
+    if a.over || busy || audio.len() < PAUSE { return false }
+    let seen: u64 = match a.ready {
+        .Some(r) => r.upto,
+        .None => a.done_upto,
+    }
+    quiet(audio[audio.len() - PAUSE..audio.len()], limit) && !suffix_quiet(audio, seen, limit)
+}
+
+pub fn Ahead.started(mut a: Ahead, upto: u64, job: u64) {
+    a.running = .Some(Running { upto, job, finished: false })
+}
+
+/// La transcription `job` est terminée.
+pub fn Ahead.finished(mut a: Ahead, job: u64) {
+    if a.running is .Some(r) {
+        if r.job == job {
+            let upto = r.upto
+            a.running = .Some(Running { upto, job, finished: true })
+        }
+    }
+}
+
+/// Texte de `done_upto..upto`. Un long passage terminé est acquis : l'arrêt
+/// n'aura jamais plus d'une trentaine de secondes à lire.
+pub fn Ahead.store(mut a: Ahead, upto: u64, text: str) {
+    let long = upto.saturating_sub(a.done_upto)
+    let ended = text.ends_with(".") || text.ends_with("?") || text.ends_with("!") || text.ends_with("…")
+    if long >= FORCE || (long >= SETTLE && ended) {
+        a.settled = join(a.settled, text)
+        a.done_upto = upto
+        a.ready = .Some(Ready { upto, text: "" })
+    } else {
+        a.ready = .Some(Ready { upto, text: text.clone() })
+    }
+}
+
+/// Une transcription en cours couvre-t-elle déjà tout ce qui a été dit ?
+/// Si oui, l'attendre est plus court que recommencer.
+pub fn Ahead.take_useful(mut a: Ahead, audio: [f32], limit: f32) -> Option<u64> {
+    let taken = std.mem.replace(mut a.running, .None)
+    let .Some(r) = taken else { return .None }
+    if suffix_quiet(audio, r.upto, limit) { .Some(r.job) } else { .None }
+}
+
+/// Le texte complet, si rien n'a été dit depuis la dernière transcription.
+pub fn Ahead.complete(a: Ahead, audio: [f32], limit: f32) -> Option<str> {
+    let .Some(r) = a.ready else { return .None }
+    if suffix_quiet(audio, r.upto, limit) { .Some(join(a.settled, r.text)) } else { .None }
+}

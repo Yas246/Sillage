@@ -1,0 +1,113 @@
+namespace flash.mac.platform
+
+test "ascii and accents encode to utf16" {
+    let ca = to_utf16_units("ca")
+    assert ca.len() == 2 && ca[0] == 99u16 && ca[1] == 97u16
+    assert to_utf16_units("ça").len() == 2
+    assert to_utf16_units("").len() == 0
+}
+
+test "emoji becomes one surrogate pair" {
+    let pair = to_utf16_units("🎉")
+    assert pair.len() == 2 && pair[0] == 0xD83Cu16 && pair[1] == 0xDF89u16
+    let groups = whole_chars(to_utf16_units("é🎉a"))
+    assert groups.len() == 3
+    assert groups[0].len() == 1 && groups[0][0] == 0xE9u16
+    assert groups[1].len() == 2 && groups[1][0] == 0xD83Cu16 && groups[1][1] == 0xDF89u16
+    assert groups[2].len() == 1 && groups[2][0] == 97u16
+}
+
+test "local time is plausible" {
+    provide { flash.mac.Mac } {
+        let t = local_now()
+        assert t.year >= 2025 && t.month >= 1 && t.month <= 12 && t.hour < 24
+        // 2026-01-15 12:00:00 UTC : à moins d'un jour près partout sur Terre.
+        let l = utc_to_local(1768478400)
+        assert l.year == 2026 && l.month == 1
+        assert l.day >= 14 && l.day <= 16
+    }
+}
+
+test "le paquet qui contient un exécutable" {
+    let found = bundle_of("/Applications/ZeDriver.app/Contents/MacOS/zedriver") ?? ""
+    assert found == "/Applications/ZeDriver.app"
+    assert bundle_of("/Users/x/target/debug/zedriver").is_none()
+    assert bundle_of("/x/.app/y").is_none()
+}
+
+test "le geste de glisser existe avant macOS 27.3" {
+    assert drops_before(26, 0) && drops_before(27, 2) && drops_before(15, 6)
+    assert !drops_before(27, 3) && !drops_before(28, 0)
+}
+
+test "accord et fenetres se lisent sans rien demander" {
+    provide { flash.mac.Mac } {
+        // Hors d'un paquet : rien à glisser, et rien n'est au premier plan.
+        assert app_bundle().is_none()
+        assert app_to_drag().is_none()
+        assert !in_front()
+        let _ = can_type()
+        let _ = mouse_down()
+        let first = settings_window()
+        assert first == first
+        assert Settings.Closed != Settings.Front([1.0f64, 2.0f64, 3.0f64, 4.0f64])
+    }
+}
+
+test "les apps d'un dossier, un niveau de sous-dossier compris" {
+    provide { std.sys.Host } {
+        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-apps")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        std.sys.Fs.make_dir_all(tmp.join("Zed.app/Contents"))?
+        std.sys.Fs.make_dir_all(tmp.join("Outils/Nimble Notes.app"))?
+        std.sys.Fs.make_dir_all(tmp.join("Outils/profond/Cache.app"))?
+        std.sys.Fs.make_dir_all(tmp.join("Vide"))?
+        let dirs: Vec<str> = [tmp.path().clone(), "/nulle/part"]
+        let found = apps_in(dirs)
+        assert found.len() == 2
+        assert found[0].name == "Nimble Notes" && found[1].name == "Zed"
+        assert found[1].target == std.path.join(tmp.path(), "Zed.app")
+    }
+}
+
+test "les apps du Mac, avec leurs noms français" {
+    if std.os.windows() { return }
+    provide { std.sys.Host } {
+        let apps = provide { flash.mac.Mac } { list_apps("") }
+        assert apps.len() > 5
+        assert apps[0].name == "Finder" && apps[0].target == "/System/Library/CoreServices/Finder.app"
+        let calculator = ""
+        for a in apps {
+            if a.target == "/System/Applications/Calculator.app" { calculator = a.shown() }
+        }
+        assert calculator == "Calculatrice"
+    }
+}
+
+test "le menu Démarrer sans ses notices ni ses désinstalleurs" {
+    let found = listed_apps("Calculatrice\tMicrosoft.WindowsCalculator_8wekyb3d8bbwe!App\nUninstall Zed\tC:/Zed/unins.exe\nZed\t{6D80}\\Zed\\Zed.exe\nAide\thttps://exemple.fr\nLisez-moi\t{6D80}\\Zed\\lisez.TXT\nParamètres\twindows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel\n\nseul")
+    assert found.len() == 3
+    assert found[0].name == "Calculatrice" && found[0].target == "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+    assert found[1].name == "Zed" && found[2].name == "Paramètres"
+}
+
+test "aucun ordre, rien ne se passe" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        let none: Vec<flash.core.command.Order> = []
+        let (what, how) = carry_out(none)?
+        assert what == "" && how == ""
+    }
+}
+
+// Le verrou est dans un dossier à nous.
+test "une seconde copie est refusée" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-instance")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        assert claim_instance("essai.flash", tmp.path())
+        assert !claim_instance("essai.flash", tmp.path())
+        flash.mac.Mac.instance_release()
+        assert claim_instance("essai.flash", tmp.path())
+        flash.mac.Mac.instance_release()
+    }
+}

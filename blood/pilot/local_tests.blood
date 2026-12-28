@@ -1,0 +1,107 @@
+namespace flash.pilot.local
+
+test "the_grammar_offers_only_what_is_on_screen" {
+    let apps: Vec<str> = ["Mail", "Notes \"x\""]
+    let none: Vec<str> = []
+    let bare = grammar(none, flash.pilot.View {})
+    assert !bare.contains("cliquer") && !bare.contains("ecrire") && !bare.contains("ouvrir") && bare.contains("touche")
+    let full = grammar(apps, flash.pilot.View { clicks: [1u64, 12u64], fields: [3u64] })
+    assert full.contains(r#"app ::= "\"Mail\"" | "\"Notes \\\"x\\\"\"""#)
+    assert full.contains("clic ::= \"1\" | \"12\"\n") && full.contains("champ ::= \"3\"\n")
+    assert full.contains(r#""{\"geste\": \"cliquer\", \"numero\": " clic "}""#)
+}
+
+priv fn of(action: str) -> Option<Choice> { chosen("{\"reflexion\":\"x\",\"tout_est_fait\":false,\"action\":$action}") }
+
+test "a_choice_is_read_or_refused" {
+    assert of(r#"{"geste":"ouvrir","app":"Réglages Système"}"#) == Option<Choice>.Some(Choice.Do(flash.pilot.Act.Open("Réglages Système")))
+    assert of(r#"{"geste":"cliquer","numero":12}"#) == Option<Choice>.Some(Choice.Do(flash.pilot.Act.Click(12)))
+    assert of(r#"{"geste":"ecrire","numero":3,"texte":"J'arrive \"à\" 15 h"}"#) == Option<Choice>.Some(Choice.Do(flash.pilot.Act.Write("J'arrive \"à\" 15 h", .Some(3))))
+    assert of(r#"{"geste":"fini","reponse":"C'est envoyé."}"#) == Option<Choice>.Some(Choice.Done("C'est envoyé."))
+    for bad in [r#"{"geste":"cliquer"}"#, r#"{"geste":"danser"}"#, "12"] { assert of(bad).is_none() }
+    assert chosen("").is_none() && chosen("{\"reflexion\":\"coup").is_none()
+}
+
+test "the_screen_is_lighter_and_says_the_same" {
+    let screen = "App : Telegram\nFenêtre : Paul\n[0] champ « Rechercher » (vide)\n[1] ligne « Paul, 14:02 »\n[7] bouton « Envoyer »\n[8] mot de passe « Code »\n[vu] à 14 h\n"
+    assert lighter(screen) == "App : Telegram\nFenêtre : Paul\n[0] champ « Rechercher » (vide)\n[1] ligne Paul, 14:02\n[7] Envoyer\n[8] mot de passe « Code »\n[vu] à 14 h\n"
+}
+
+test "the_body_is_plain_json" {
+    assert body("s", "u\n\"é\"", "root ::= \"a\"", 5) == r#"{"chat_template_kwargs":{"enable_thinking":false},"grammar":"root ::= \"a\"","max_tokens":5,"messages":[{"content":"s","role":"system"},{"content":"u\n\"é\"","role":"user"}],"temperature":0}"#
+    assert quoted("a\u{1b}\t\\") == r#""a\u001b\t\\""#
+}
+
+test "a_reply_is_read_whole_or_refused" {
+    let head = read_head("HTTP/1.1 503 Loading\r\nContent-Length: 12\r\nTransfer-Encoding: chunked")
+    assert head.status == 503 && head.chunked && head.length == Option<u64>.Some(12)
+    assert dechunk("2\r\nab\r\n2\r\né\r\n0\r\n\r\n") == "abé"
+}
+
+priv fn serve_once(listener: std.os.Fd) needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.accept(listener)?
+    defer std.sys.Net.close_quiet(move fd)
+    let seen = std.bytes.Bytes.new()
+    loop {
+        let n = std.sys.Net.recv_upto(fd, mut seen, 4096)?
+        if n == 0 || (head_end(seen).is_some() && seen.view_of()[seen.len() - 1] == '}') { break }
+    }
+    std.sys.Net.send(fd, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n{\"é\"}")?
+}
+
+test "the_server_answers_over_plain_http" {
+    provide { std.tasks.PoolTasks, std.sys.Net.Live, std.sys.Clock.Live } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+        defer std.sys.Net.close_quiet(move listener)
+        let port = std.sys.Net.local_port(listener)?
+        let quit = std.sync.Shared.new_atomic<bool>(false)
+        defer std.sync.Shared.release_atomic(move quit)
+        scope {
+            let served = fork {
+                let _ = try serve_once(listener)
+            }
+            let answer = try http(port, "POST", "/v1/chat/completions", "k", "{}", 5, quit)
+            served.join_ok()
+            match answer {
+                .Ok(a) => {
+                    assert a.0 == 200
+                    assert a.1 == "{\"é\""
+                }
+                .Err(_) => assert false,
+            }
+        }
+    }
+}
+
+test "the_same_text_is_not_written_twice" {
+    let screen = "App : Notes\n[2] ligne « Courses »\n[4] champ « Texte de la note » contient « Idées de vacances, Lisbonne »\n[14] champ « Titre » (vide)\n"
+    assert already_there(screen, .Write("Idées de  vacances", .Some(4)))
+    assert !already_there(screen, .Write("Courses", .Some(4)))
+    // Le nom du champ n'est pas son contenu.
+    assert !already_there(screen, .Write("Texte de la note", .Some(4)))
+    assert !already_there(screen, .Write("Idées de vacances", .Some(14)))
+    assert !already_there(screen, .Click(4))
+}
+
+test "a_name_in_the_request_is_a_recipient" {
+    for ask in ["Écris à Marc sur Telegram que je suis en retard", "Dis à Marc que j'arrive", "Can you write to Marc that I am coming?", "Envoie un message à Marc."] {
+        assert recipient(ask) == Option<str>.Some("Marc")
+    }
+    for ask in ["Cherche la météo à Cotonou dans Chrome", "Réponds à l'équipe produit", "Ouvre Telegram", "Écris à"] {
+        assert recipient(ask).is_none()
+    }
+    let screen = "[1] ligne « Paul Mensah, 14:02 »\n[6] champ « Écrire un message » contient « Je suis en retard »\n[7] bouton « Envoyer »"
+    assert shows(screen, "paul") && !shows(screen, "marc")
+    assert shows("[1] ligne « Mark, 14:02 »", "marc")
+    assert sends(screen, .Click(7)) && sends(screen, .Press("entree")) && !sends(screen, .Click(1)) && !sends(screen, .Press("tab"))
+}
+
+test "an_app_already_in_front_is_not_opened_again" {
+    assert in_front("App : Notes\nFenêtre : Courses\n", .Open("Notes"))
+    assert !in_front("App : Notes\nFenêtre : Courses\n", .Open("Telegram")) && !in_front("App : Notes\n", .Click(1))
+}
+
+test "a_verdict_is_an_order_or_nothing" {
+    assert ordered("{\"ordre\": true, \"demande\": \"« Ouvre Notes »\"}") == Option<str>.Some("Ouvre Notes")
+    assert ordered("{\"ordre\": false}").is_none() && ordered("{\"reflexion\": \"x\", \"ordre\": false}").is_none() && ordered("").is_none()
+}

@@ -1,0 +1,5 @@
+/// ZeDriver, en Blood. Un paquet par domaine ; `app` les relie.
+Workspace {
+    members: ["core", "mac", "speech", "engine", "pilot", "view", "app", "snap"]
+    toolchain: "0.0.24"
+}

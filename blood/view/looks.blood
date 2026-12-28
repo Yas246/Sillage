@@ -1,0 +1,232 @@
+/// Le choix de l'apparence : trois aperçus dessinés avec les vraies pièces de
+/// l'app. Servi par l'introduction et par Réglages > Apparence.
+namespace flash.view.looks
+
+const GAP: f32 = 16.0
+
+fn words(style: flash.view.theme.Style) -> str {
+    match style {
+        .Net => "Sobre et discret, comme un outil de tous les jours. Ta voix allume des points."
+        .Cahier => "Une page d'écolier, écrite à la main. Ta voix fait des boucles."
+        .Contraste => "Plus grand, en noir et blanc. Facile à lire de loin."
+    }
+}
+
+/// Largeur d'un aperçu quand les trois tiennent côte à côte.
+fn third(room: f32) -> f32 { std.f32.floor((room - GAP * 2.0) / 3.0) }
+
+fn room(l: flash.view.kit.Look) -> f32 {
+    std.num.min<f32>(l.width - l.pad() * 2.0, flash.view.kit.MEASURE)
+}
+
+/// Largeur prise par `picker`, pour aligner ce qui va dessous.
+pub fn width(l: flash.view.kit.Look) -> f32 { third(room(l)) * 3.0 + GAP * 2.0 }
+
+/// La clé de la carte d'une apparence. Celle qui est prise porte la clé « on » :
+/// le focus du clavier reste ainsi sur le choix quand les flèches en changent.
+pub fn card_key(style: flash.view.theme.Style, now: flash.view.theme.Style) -> str {
+    if style == now { "on" } else { style.id() }
+}
+
+/// Le message qui prend l'apparence `steps` crans après celle d'aujourd'hui.
+fn turn(now: flash.view.theme.Style, steps: u64) -> flash.view.Msg {
+    let at = loop (i = 0u64) {
+        if i >= flash.view.theme.ALL.len() || flash.view.theme.ALL[i] == now { break i }
+        continue(i + 1u64)
+    }
+    let next = flash.view.theme.ALL[(at + steps) % flash.view.theme.ALL.len()]
+    flash.view.Msg.Change(flash.view.Change.Look(next.id()))
+}
+
+/// Bloc pleine largeur, posé dans une page de largeur `l.width` avec les
+/// marges `pad` : trois colonnes, ou trois rangées quand c'est étroit.
+pub fn picker(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let now = flash.view.theme.Style.from_id(s.s.look)
+    let room = room(l)
+    let wide = room >= 480.0
+    let w: f32 = if wide { third(room) } else { 212.0 }
+    let h: f32 = if wide { std.f32.round(std.num.min<f32>(std.num.max<f32>(w * 0.76, 150.0), 184.0)) } else { 112.0 }
+    if wide {
+        v.row(key, ui.Box { gap: GAP }) { mut v =>
+            for i in 0..flash.view.theme.ALL.len() { card(mut v, s, l, flash.view.theme.ALL[i], now, w, h, room, true) }
+        }
+    } else {
+        v.col(key, ui.Box { gap: 12.0 }) { mut v =>
+            for i in 0..flash.view.theme.ALL.len() { card(mut v, s, l, flash.view.theme.ALL[i], now, w, h, room, false) }
+        }
+    }
+}
+
+fn card(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, style: flash.view.theme.Style, now: flash.view.theme.Style, w: f32, h: f32, room: f32, wide: bool) {
+    let t = l.t
+    let on = style == now
+    let key = card_key(style, now)
+    let pick = flash.view.Msg.Change(flash.view.Change.Look(style.id()))
+    let about_w = if wide { w } else { room - w - 18.0 }
+    if wide {
+        v.col(key, ui.Box { w: .Fixed { pt: w }, gap: 12.0 }) { mut v =>
+            picture(mut v, s, t, style, on, w, h)
+            about(mut v, t, style, on, about_w)
+        }
+    } else {
+        v.row(key, ui.Box { gap: 18.0, align: .Center }) { mut v =>
+            picture(mut v, s, t, style, on, w, h)
+            about(mut v, t, style, on, about_w)
+        }
+    }
+    v.on_click(move pick)
+    v.on_key(.Right, ui.Mods {}, turn(now, 1u64))
+    v.on_key(.Down, ui.Mods {}, turn(now, 1u64))
+    v.on_key(.Left, ui.Mods {}, turn(now, 2u64))
+    v.on_key(.Up, ui.Mods {}, turn(now, 2u64))
+    v.describe_click_label(style.name())
+    v.describe_radio(on)
+}
+
+fn picture(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, t: flash.view.theme.Theme, style: flash.view.theme.Style, on: bool, w: f32, h: f32) {
+    // Même épaisseur choisi ou non : rien ne bouge quand on change.
+    let frame = v.style(ui.Style {
+        radius: t.radius, border_w: 2.0, border: .Some(if on { t.accent } else { t.line }),
+        hover_border: .Some(if on { t.accent } else { t.muted }),
+    })
+    v.col("picture", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: frame, pad: ui.Insets.all(2.0) }) { mut v =>
+        let clip = v.style(ui.Style { radius: std.num.max<f32>(t.radius - 2.0, 1.0), clip_children: true })
+        v.col("in", ui.Box { w: .Fixed { pt: w - 4.0 }, h: .Fixed { pt: h - 4.0 }, style: clip }) { mut v =>
+            preview(mut v, "mini", s, t.dark, style, w - 4.0, h - 4.0)
+        }
+    }
+    v.decorative()
+}
+
+fn about(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, style: flash.view.theme.Style, on: bool, width: f32) {
+    v.col("about", ui.Box { w: .Fixed { pt: width }, gap: 2.0 }) { mut v =>
+        v.row("name", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            let ring = if on { t.accent } else { t.muted }
+            v.canvas("mark", ui.Size { w: 16.0, h: 16.0 }) { mut c, _ =>
+                let center = ui.canvas.Pt.new(8.0, 8.0)
+                c.arc(center, 7.25, 0.0, 6.2831855, ui.canvas.StrokeStyle { width: 1.5, ink: ring })
+                if on {
+                    c.line(center, ui.canvas.Pt.new(8.01, 8.0), ui.canvas.StrokeStyle { width: 8.0, ink: ring, caps: ui.CAP_ROUND })
+                }
+            }
+            flash.view.kit.txt(mut v, "t", style.name(), t.strong(), t.ink)
+        }
+        flash.view.kit.para(mut v, "words", words(style), t.small(), t.muted, width)
+    }
+}
+
+/// Clair, sombre, ou comme le système.
+pub fn lighting(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look) {
+    let current: u64 = if s.s.theme == "light" { 1u64 } else if s.s.theme == "dark" { 2u64 } else { 0u64 }
+    flash.view.kit.segmented(mut v, key, l, ["Système", "Clair", "Sombre"], current, { i =>
+        flash.view.Msg.Change(flash.view.Change.Theme(theme_id(i)))
+    })
+}
+
+/// La largeur prise par `lighting`.
+pub fn lighting_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) -> f32 {
+    segments(mut v, l, ["Système", "Clair", "Sombre"])
+}
+
+/// La largeur d'un `kit.segmented` portant ces mots.
+pub fn segments(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, labels: [str]) -> f32 {
+    flash.view.kit.segment_width(mut v, l.t, labels) * labels.len().to_f32()
+}
+
+fn theme_id(i: u64) -> str {
+    if i == 1u64 { "light" } else if i == 2u64 { "dark" } else { "system" }
+}
+
+/// La page Dictée en petit, dans l'apparence `style` : la ligne où ta voix
+/// s'écrit, le bouton, le raccourci, une dictée passée.
+fn preview(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, dark: bool, style: flash.view.theme.Style, w: f32, h: f32) {
+    let t = flash.view.theme.Theme.new(style, dark, s.s.accent)
+    let l = flash.view.kit.Look { t, width: w }
+    let rail: f32 = 30.0
+    let pad: f32 = 12.0
+    let g = t.gutter * 0.6
+    let inner = w - rail - pad * 2.0 - g
+    let small = inner < 140.0
+    let u: f32 = if small { 7.5 } else { 8.5 }
+    let font = t.hand(u / flash.view.theme.X_HEIGHT, u * 4.0)
+    let day = t.hand(u * 1.6, u * 4.0)
+    let base = t.baseline(font)
+    let edge: f32 = if t.ruled() { 1.5 } else { t.edge }
+    let fill = v.style(ui.Style { bg: .Some(if g > 0.0 { t.rail } else { t.page }) })
+    v.row(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: fill }) { mut v =>
+        let side = v.style(ui.Style { bg: .Some(t.rail) })
+        v.col("rail", ui.Box { w: .Fixed { pt: rail }, h: .Fixed { pt: h }, style: side, gap: 12.0, align: .Center, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            flash.view.kit.glyph(mut v, "home", flash.view.icons.HOME, 14.0, t.accent)
+            flash.view.kit.glyph(mut v, "history", flash.view.icons.HISTORY, 14.0, t.muted)
+            flash.view.kit.glyph(mut v, "models", flash.view.icons.MODELS, 14.0, t.muted)
+            flash.view.kit.glyph(mut v, "settings", flash.view.icons.SETTINGS, 14.0, t.muted)
+        }
+        if g == 0.0 {
+            let red = v.style(ui.Style { bg: .Some(if t.ruled() { t.margin } else { t.line }) })
+            v.rect("margin", ui.Box { w: .Fixed { pt: edge }, h: .Fixed { pt: h }, style: red })
+            sheet(mut v, "page", s, l, w - rail - edge, h, u, base, font, day, small)
+        } else {
+            v.col("in", ui.Box { w: .Fixed { pt: w - rail }, h: .Fixed { pt: h }, pad: ui.Insets { left: 0.0, top: g, right: g, bottom: 0.0 } }) { mut v =>
+                let paper = v.style(ui.Style { bg: .Some(t.page), radius: t.round, border_w: 1.0, border: .Some(t.line), clip_children: true })
+                v.col("paper", ui.Box { w: .Fixed { pt: w - rail - g }, h: .Fixed { pt: h - g }, style: paper }) { mut v =>
+                    sheet(mut v, "page", s, l, w - rail - g, h - g, u, base, font, day, small)
+                }
+            }
+        }
+    }
+}
+
+fn sheet(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, w: f32, h: f32, u: f32, base: f32, font: ui.Font, day: ui.Font, small: bool) {
+    let t = l.t
+    let pad: f32 = 12.0
+    let sheet_h = u * 4.0 + base + u * 2.0
+    let inner = l.width - 30.0 - pad * 2.0 - t.gutter * 0.6
+    v.col(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+        v.stack("sheet", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: sheet_h } }) { mut v =>
+            flash.view.stage.ruling(mut v, "ruling", t, w, sheet_h, u, base, true)
+            let drop = std.num.max<f32>(base - t.baseline(day), 0.0)
+            v.col("day", ui.Box { pad: ui.Insets { left: pad, top: drop, right: 0.0, bottom: 0.0 } }) { mut v =>
+                // Dans une boîte d'une ligne entière : la base tombe sur la réglure.
+                let st = v.style(ui.Style { font: day, color: .Some(t.muted) })
+                flash.view.kit.leaf(mut v, "t", "Samedi 26", day, st, .Hug)
+            }
+            v.col("line", ui.Box { pad: ui.Insets { left: pad, top: u * 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                let line = flash.view.stage.Line {
+                    state: flash.core.SystemState.Recording,
+                    preview: if small { "Salut" } else { "On se voit" },
+                    width: inner,
+                    unit: u,
+                    lines: 1u64,
+                    t,
+                }
+                flash.view.stage.write(mut v, "write", line, flash.view.stage.Wave.sample(if small { 4u64 } else { 8u64 }))
+            }
+        }
+        v.row("acts", ui.Box { gap: 10.0, align: .Center, pad: ui.Insets.xy(pad, 0.0) }) { mut v =>
+            let small_font = t.small()
+            let word_w = std.f32.ceil(v.measure_text("Dicter", small_font)) + 1.0
+            let pill = v.style(ui.Style { bg: .Some(t.primary), radius: t.round })
+            v.row("go", ui.Box { w: .Fixed { pt: word_w + 22.0 }, h: .Fixed { pt: 26.0 }, style: pill, align: .Center, justify: .Center }) { mut v =>
+                flash.view.kit.txt(mut v, "t", "Dicter", small_font, t.on_primary)
+            }
+            if !small { flash.view.kit.keycaps(mut v, "caps", l, s.s.hotkey, t.ink, t.line, t.page) }
+        }
+        let room = w - pad * 2.0
+        v.col("list", ui.Box { pad: ui.Insets { left: pad, top: pad, right: pad, bottom: 0.0 } }) { mut v =>
+            v.col("in", ui.Box { w: .Fixed { pt: room } }) { mut v =>
+                flash.view.kit.panel(mut v, "rows", l) { mut v =>
+                    past(mut v, "a", t, if small { "Réunion" } else { "Livraison à 14 h." }, room)
+                    flash.view.kit.hline(mut v, "rule", 1.0, t.line)
+                    past(mut v, "b", t, "Rappeler Kossi.", room)
+                }
+            }
+        }
+    }
+}
+
+fn past(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, words: str, room: f32) {
+    let px: f32 = if t.ruled() { 0.0 } else { 10.0 }
+    v.col(key, ui.Box { w: .Fixed { pt: room }, pad: ui.Insets.xy(px, 7.0) }) { mut v =>
+        flash.view.kit.line(mut v, "t", words, t.small(), t.ink)
+    }
+}

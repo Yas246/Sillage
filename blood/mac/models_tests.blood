@@ -1,0 +1,192 @@
+namespace flash.mac.models
+
+// Un petit serveur local avec Range, coupé par son propre réveil au bout d'une
+// minute. Les essais ne touchent jamais à Internet.
+priv const SERVER: str = "import http.server, os, threading, time\nthreading.Timer(60, os._exit, [0]).start()\nDATA = bytes((i * 7) % 251 for i in range(300000))\nclass H(http.server.BaseHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n    def do_GET(self):\n        if self.path == '/missing':\n            self.send_error(404)\n            return\n        if self.path == '/redirect':\n            self.send_response(302)\n            self.send_header('Location', '/file')\n            self.send_header('Content-Length', '0')\n            self.end_headers()\n            return\n        start = 0\n        wanted = self.headers.get('Range')\n        if wanted and self.path != '/norange':\n            start = int(wanted[6:].split('-')[0])\n            self.send_response(206)\n        else:\n            self.send_response(200)\n        self.send_header('Content-Length', str(len(DATA) - start))\n        self.end_headers()\n        try:\n            if self.path == '/slow':\n                for at in range(start, len(DATA), 10000):\n                    self.wfile.write(DATA[at:at + 10000])\n                    self.wfile.flush()\n                    time.sleep(0.1)\n            else:\n                self.wfile.write(DATA[start:])\n        except OSError:\n            pass\ns = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)\ns.daemon_threads = True\nprint(s.server_address[1], flush=True)\ns.serve_forever()\n"
+
+priv const SIZE: u64 = 300000
+
+// Le serveur dit son port sur sa première ligne ; vide s'il ne dit rien.
+priv fn first_line(mut child: std.sys.IoChild) -> str {
+    let into = std.bytes.Bytes.with_capacity(64)
+    let line = ""
+    while !line.contains("\n") {
+        let n = try { child.read_stdout_within(mut into, 20_000_000_000u64)? } catch { std.sys.IoError { .. } => 0u64 }
+        if n == 0u64 { break }
+        line = flash.mac.written(into.view_of(), into.len())
+    }
+    line
+}
+
+priv fn serve(dir: str) -> (std.sys.IoChild, str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let script = std.path.join(dir, "srv.py")
+    let code = std.bytes.of_str(SERVER)
+    put(script, code)?
+    let cmd = std.sys.command(if std.os.windows() { "python" } else { "/usr/bin/python3" })
+    cmd.args.push("-I")
+    cmd.args.push(script.clone())
+    let child: std.sys.IoChild = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    let line = first_line(mut child)
+    let port = line.trim().clone()
+    (move child, "http://127.0.0.1:$port")
+}
+
+priv fn expected(i: u64) -> u8 { ((i * 7) % 251).to_u8() }
+
+priv fn read_back(path: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read(path)?
+}
+
+priv fn is_whole(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let got = read_back(path)?
+    if got.len() != SIZE { return false }
+    for i in 0..SIZE { if got[i] != expected(i) { return false } }
+    true
+}
+
+priv fn put(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path, bytes)?
+}
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let _ = std.sys.Fs.stat(path)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+priv fn why_of(outcome: Result<(), DownloadError>) -> str {
+    match outcome {
+        .Ok(_) => "ok",
+        .Err(e) => e.why.clone(),
+    }
+}
+
+test "lire une page du serveur local" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-http")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let (server, base) = serve(tmp.path())?
+        defer server.abort()
+        let body = http_get("$base/file")?
+        assert body.len() == SIZE && body[0] == 0u8 && body[299999] == expected(299999)
+        let moved = http_get("$base/redirect")?
+        assert moved.len() == SIZE
+        let missing = try http_get("$base/missing")
+        match missing {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.why.contains("404"),
+        }
+    }
+}
+
+test "télécharger, reprendre, repartir de zéro" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-dl")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let (server, base) = serve(tmp.path())?
+        defer server.abort()
+        let cancel: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+        let pause: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+        let seen: Vec<u64> = [0, 0]
+
+        let dest = std.path.join(tmp.path(), "a.bin")
+        fetch("$base/file", dest, 1, |done: u64, total: u64| { seen[0] = done
+            seen[1] = total }, cancel, pause)?
+        assert is_whole(dest)?
+        assert seen[0] == SIZE && seen[1] == SIZE
+        assert !there("$dest.part")
+
+        // La reprise garde le début déjà là (ici volontairement faux).
+        let resumed = std.path.join(tmp.path(), "b.bin")
+        let start: Vec<u8> = Vec.filled(1000, 'X')
+        put("$resumed.part", start)?
+        fetch("$base/redirect", resumed, 1, |done: u64, total: u64| { seen[0] = done
+            seen[1] = total }, cancel, pause)?
+        let got = read_back(resumed)?
+        assert got.len() == SIZE && got[0] == 'X' && got[999] == 'X' && got[1000] == expected(1000)
+        assert seen[0] == SIZE && seen[1] == SIZE
+
+        // Un serveur qui ignore le Range : on repart de zéro.
+        let again = std.path.join(tmp.path(), "c.bin")
+        put("$again.part", start)?
+        fetch("$base/norange", again, 1, |done: u64, total: u64| { seen[0] = done
+            seen[1] = total }, cancel, pause)?
+        assert is_whole(again)?
+
+        let gone = std.path.join(tmp.path(), "d.bin")
+        let missing = try fetch("$base/missing", gone, 1, |done: u64, total: u64| { seen[0] = done
+            seen[1] = total }, cancel, pause)
+        let why = why_of(missing)
+        assert why.starts_with("Requête HF: ") && why.contains("404")
+        assert !there(gone) && !there("$gone.part")
+    }
+}
+
+test "la pause garde le .part, la reprise le finit, l'annulation l'efface" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-pause")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let (server, base) = serve(tmp.path())?
+        defer server.abort()
+        let cancel: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+        let pause: std.sync.Atomic<bool> = std.sync.Atomic.new(false)
+        let dest = std.path.join(tmp.path(), "m.bin")
+
+        let first = try fetch("$base/slow", dest, 1, |done: u64, _total: u64| { if done >= 20000 { pause.store(true, std.sync.Ordering.Relaxed) } }, cancel, pause)
+        assert why_of(first) == "paused"
+        // Le drapeau est rendu à faux pour la reprise.
+        assert !pause.load(std.sync.Ordering.Relaxed)
+        assert !there(dest)
+        let kept = read_back("$dest.part")?
+        assert kept.len() >= 20000 && kept.len() < SIZE
+
+        fetch("$base/file", dest, 1, |_done: u64, _total: u64| {}, cancel, pause)?
+        assert is_whole(dest)?
+
+        let other = std.path.join(tmp.path(), "n.bin")
+        let second = try fetch("$base/slow", other, 1, |done: u64, _total: u64| { if done >= 20000 { cancel.store(true, std.sync.Ordering.Relaxed) } }, cancel, pause)
+        assert why_of(second) == "annulé"
+        assert !there(other) && !there("$other.part")
+    }
+}
+
+test "les adresses de recherche" {
+    assert urlencode("whisper large-v3_fr.~") == "whisper%20large-v3_fr.~"
+    assert urlencode("é/&") == "%C3%A9%2F%26"
+    assert search_url("  ") == "https://huggingface.co/api/models?limit=25&sort=downloads&direction=-1"
+    assert search_url(" a b ") == "https://huggingface.co/api/models?search=a%20b&limit=25&sort=downloads&direction=-1"
+}
+
+test "les réponses de Hugging Face se lisent" {
+    let found = std.bytes.of_str("[{\"modelId\":\"a/b\",\"downloads\":12,\"likes\":3},{\"id\":\"c/d\"},{\"downloads\":1}]")
+    let repos = repos_in(found.view_of())?
+    assert repos.len() == 2
+    assert repos[0].repo == "a/b" && repos[0].downloads == 12 && repos[0].likes == 3
+    assert repos[1].repo == "c/d" && repos[1].downloads == 0
+
+    let tree = std.bytes.of_str("[{\"path\":\"big.GGUF\",\"size\":3145728},{\"path\":\"notes.txt\",\"size\":10},{\"path\":\"small.bin\",\"size\":2097152},{\"path\":\"tiny.ggml\",\"size\":5}]")
+    let files = files_in(tree.view_of(), "a/b")?
+    assert files.len() == 3
+    assert files[0].file == "tiny.ggml" && files[0].size_mb == 0
+    assert files[1].file == "small.bin" && files[1].size_mb == 2
+    assert files[2].file == "big.GGUF" && files[2].size_mb == 3 && files[2].repo == "a/b"
+
+    let dir = std.bytes.of_str("[{\"type\":\"directory\",\"path\":\"m/x\"},{\"type\":\"file\",\"path\":\"m/a.onnx\",\"size\":4}]")
+    let listed = dir_files_in(dir.view_of())?
+    assert listed.len() == 1 && listed[0].name == "m/a.onnx" && listed[0].size == 4
+    let empty = std.bytes.of_str("[]")
+    let nothing = try dir_files_in(empty.view_of())
+    match nothing {
+        .Ok(_) => assert false,
+        .Err(e) => assert e.why == "aucun fichier dans le dossier",
+    }
+    let object = std.bytes.of_str("{}")
+    let wrong = try dir_files_in(object.view_of())
+    match wrong {
+        .Ok(_) => assert false,
+        .Err(e) => assert e.why == "tree invalide",
+    }
+}

@@ -1,0 +1,153 @@
+/// La page Sessions : les tests de l'app d'origine, puis chaque geste. Le banc
+/// est dans `history_tests.blood`.
+namespace flash.view.pages.tests
+
+test "a_turn_gives_who_and_when" {
+    let turn = flash.view.sessions.label("[1:03:12] Intervenant 2 : Oui : à 14 h.")
+    assert turn == flash.view.sessions.Turn { at: "1:03:12", who: "Intervenant 2", said: "Oui : à 14 h." }
+    assert flash.view.sessions.label("[00:05] Musique.").said == "Musique."
+    assert flash.view.sessions.label("[note] Rappel : rien").said == "[note] Rappel : rien"
+}
+
+test "a_long_session_is_cut_between_sentences_and_loses_nothing" {
+    let long = "Voilà une phrase déjà bien assez longue pour compter. ".repeat(40u64)
+    let said = long.trim().clone()
+    let parts = flash.view.sessions.paragraphs(said)
+    assert parts.len() > 3u64
+    let joined = ""
+    for i in 0..parts.len() {
+        assert parts[i].ends_with(".") && parts[i].len() < 520u64
+        if i > 0u64 { joined.push(" ") }
+        joined.push(parts[i])
+    }
+    assert joined == said
+    let one = flash.view.sessions.paragraphs("ok")
+    assert one.len() == 1u64 && one[0u64] == "ok"
+}
+
+// `ui` n'a pas de texte sélectionnable : « tout sélectionner » puis copier
+// devient un clic sur le texte puis Cmd+C, qui copie tout.
+test "selecting_everything_copies_who_and_when" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("session-past"), 1040.0, 720.0)
+        click_text(mut sc, mut a, "Oui.")
+        copy_key(mut sc, mut a)
+        let all = copies(a)
+        assert all.len() == 1u64
+        assert all[0u64].starts_with("[00:00] Intervenant 1 : Bon, on commence.")
+        assert all[0u64].contains("\n\n[00:14] Intervenant 2 : Oui.\n\n[00:16] Intervenant 3 : Moi")
+    }
+}
+
+test "sizes_and_times_read_like_french" {
+    assert flash.view.sessions.size(12890u64, 8u64) == "12\u{202f}890 mots, 8 voix"
+    assert flash.view.sessions.size(1u64, 0u64) == "1 mot"
+    assert flash.view.sessions.clock(247u64) == "04:07"
+    assert flash.view.sessions.clock(3729u64) == "1:02:09"
+    assert flash.view.sessions.glued("Alors ? « Oui : ça » !") == "Alors\u{a0}? «\u{a0}Oui\u{a0}: ça\u{a0}»\u{a0}!"
+}
+
+test "a_past_session_opens_reads_and_closes" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("sessions"), 1040.0, 720.0)
+        let name = a.ui.sessions[1u64].name.clone()
+        click(mut sc, mut a, name)
+        let read = false
+        for e in a.log {
+            if e is .ReadSession(n) && n == name { read = true }
+        }
+        assert read
+        receive(mut sc, mut a, .PastSession { name: name.clone(), text: "Test du micro, un deux." })
+        assert page(sc).contains("Test du micro, un deux.") && page(sc).contains("14:30, 87 mots")
+        click_text(mut sc, mut a, "Copier")
+        assert copies(a)[0u64] == "Test du micro, un deux."
+        click(mut sc, mut a, "open")
+        click(mut sc, mut a, "reveal")
+        click(mut sc, mut a, "folder")
+        let (opened, revealed, folder) = (false, false, false)
+        for e in a.log {
+            if e is .OpenSession(n) && n == name { opened = true }
+            if e is .RevealSession(n) && n == name { revealed = true }
+            if e is .OpenFolder(_) { folder = true }
+        }
+        assert opened && revealed && folder
+        click(mut sc, mut a, "close")
+        assert a.ui.session_open.is_none()
+        // sans lecture, on revoit ce qui sera écouté
+        assert page(sc).contains("Ce qui est écouté")
+    }
+}
+
+test "narrow_window_shows_the_session_instead_of_the_list" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("session-past"), 680.0, 520.0)
+        assert page(sc).contains("Intervenant 1") && !page(sc).contains("Sessions passées")
+        click(mut sc, mut a, "close")
+        assert page(sc).contains("Sessions passées")
+    }
+}
+
+test "start_and_stop_are_at_the_same_place" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("sessions"), 1040.0, 720.0)
+        let before = rect(sc, "toggle")
+        click(mut sc, mut a, "toggle")
+        let toggled = false
+        for e in a.log {
+            if e is .SessionToggle { toggled = true }
+        }
+        assert toggled
+        receive(mut sc, mut a, .SessionRunning(true))
+        assert page(sc).contains("Session en cours") && page(sc).contains("J'écoute.")
+        let after = rect(sc, "toggle")
+        assert after.x + after.w == before.x + before.w
+        click(mut sc, mut a, "toggle")
+        assert a.ui.session.stopping
+        assert page(sc).contains("Je termine…") && !shows(sc, "toggle")
+    }
+}
+
+test "live_text_can_be_copied_and_stays_on_the_last_words" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("session"), 680.0, 520.0)
+        click_text(mut sc, mut a, "Copier")
+        assert copies(a)[0u64] == a.ui.session.text
+        let long = a.ui.session.text.clone()
+        for _k in 0..3u64 { long.push("\nEncore une phrase pour remplir la page.") }
+        for _k in 0..8u64 {
+            long.push("\nEncore une phrase pour remplir la page, et une autre.")
+            receive(mut sc, mut a, .SessionText(long.clone()))
+        }
+        let view = rect(sc, "live-scroll")
+        let sheet = rect(sc, "transcript")
+        // la fin du texte est à l'écran
+        assert sheet.y < view.y && sheet.y + sheet.h <= view.y + view.h + 1.0
+    }
+}
+
+test "the_notice_and_the_unsaved_text_can_be_dismissed" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("sessions-empty"), 1040.0, 720.0)
+        assert page(sc).contains("ZeDriver est en pause.")
+        click(mut sc, mut a, "dismiss")
+        assert a.ui.session.error.is_none() && !page(sc).contains("ZeDriver est en pause.")
+        let (s2, b) = start(demo("session-unsaved"), 1040.0, 720.0)
+        assert page(s2).contains("Dernière session")
+        click(mut s2, mut b, "close")
+        assert b.ui.session.text == "" && !page(s2).contains("Dernière session")
+    }
+}
+
+test "what_will_be_heard_can_be_changed" {
+    provide { std.sys.Host } {
+        let (sc, a) = start(demo("sessions"), 1040.0, 720.0)
+        click(mut sc, mut a, "get")
+        let asked = false
+        for e in a.log {
+            if e is .Download { repo, id } && repo == flash.view.catalog.DIARIZE_REPO && id == flash.view.catalog.DIARIZE_FILE { asked = true }
+        }
+        assert asked
+        click(mut sc, mut a, "mic")
+        assert a.ui.page == flash.view.Page.Settings && a.ui.tab == flash.view.Tab.Audio
+    }
+}

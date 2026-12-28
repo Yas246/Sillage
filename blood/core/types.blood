@@ -1,0 +1,118 @@
+/// Types partagés par tous les paquets. Portage de settings.rs, state.rs et des
+/// structures publiques de models.rs, history.rs, session.rs, controller.rs.
+namespace flash.core
+
+@derive(Copy, Eq, Show)
+pub enum InsertionMode { Direct, ClipboardPaste, ClipboardOnly }
+
+@derive(Copy, Eq, Show)
+pub enum RecordMode { Vad, Manual, PushToTalk }
+
+@derive(Copy, Eq, Show)
+pub enum SystemState { Idle, Recording, Transcribing, Paused, Session }
+
+/// Le raccourci principal sur Mac : jamais Ctrl + Espace. Sur Windows, ceux que
+/// l'app a toujours eus.
+pub const HOTKEY: str = if std.os.windows() { "ctrl+space" } else { "shift+super+space" }
+pub const HOTKEY_SESSION: str = if std.os.windows() { "ctrl+shift+space" } else { "ctrl+shift+s" }
+pub const APP_ID: str = "com.zecreator.zedriver"
+pub const APP_NAME: str = "ZeDriver"
+/// Le système n'échoue pas quand l'accord manque : il livre du silence. On le
+/// dit, au lieu de laisser croire que la voix n'a pas été entendue.
+pub const MIC_REFUSED: str = if std.os.windows() {
+    "Ton PC refuse le micro à ZeDriver. Active-le dans Paramètres > Confidentialité et sécurité > Microphone."
+} else {
+    "Ton Mac refuse le micro à ZeDriver. Active-le dans Réglages Système > Confidentialité et sécurité > Micro."
+}
+pub const VERSION: str = "0.4.8"
+
+/// Réglages, au même format JSON que l'app Rust (mêmes clés, mêmes valeurs).
+@derive(Eq)
+pub struct Settings {
+    pub hotkey: str = HOTKEY
+    pub hotkey_pause: str = "ctrl+shift+p"
+    pub hotkey_session: str = HOTKEY_SESSION
+    pub hotkey_dictate: str = "ctrl+shift+a"
+    pub pilot_brain: str = "local"
+    pub pilot_door: bool = false
+    pub session_source: str = "pc"
+    pub session_diarize: bool = false
+    pub record_mode: RecordMode = .Manual
+    pub insertion_mode: InsertionMode = .ClipboardPaste
+    pub restore_clipboard: bool = false
+    pub sounds_enabled: bool = true
+    pub sound_volume: u32 = 10
+    pub close_to_tray: bool = true
+    pub overlay_position: str = "bottom-center"
+    pub session_pill_position: str = "bottom-center"
+    pub meter_style: str = "wave"
+    pub start_minimized: bool = true
+    pub data_collection: bool = false
+    pub collect_contributor: str = ""
+    pub look: str = "cahier"
+    pub welcomed: bool = false
+    pub voice_commands: bool = true
+    pub partial_preview: bool = true
+    pub accent: str = "blue"
+    pub theme: str = "system"
+    pub engine_backend: str = "auto"
+    pub log_level: str = "off"
+    pub insert_delay_ms: u32 = 120
+    pub silence_duration_ms: u32 = 1500
+    pub vad_threshold: f32 = 0.015
+    pub audio_device: str = ""
+    pub language: str = "fr"
+    pub model_name: str = "ggml-large-v3-turbo-q5_0.bin"
+    pub max_recording_s: u32 = 0
+    pub auto_unload_minutes: u32 = 5
+}
+
+@derive(Eq)
+pub struct ModelInfo {
+    pub id: str
+    pub repo: str
+    pub name: str
+    pub description: str
+    pub size_mb: u64
+    pub kind: str
+}
+
+@derive(Eq)
+pub struct CatalogEntry { pub info: ModelInfo, pub installed: bool = false }
+
+@derive(Eq)
+pub struct HistoryEntry {
+    pub id: i64
+    pub text: str
+    pub created_at: str
+    pub duration_ms: u64
+    pub model: str
+}
+
+@derive(Eq)
+pub struct SessionEntry {
+    pub name: str
+    pub words: u64
+    pub speakers: u64
+    pub preview: str
+}
+
+@derive(Eq)
+pub struct HfRepo { pub repo: str, pub downloads: u64 = 0, pub likes: u64 = 0 }
+
+@derive(Eq)
+pub struct HfFile { pub file: str, pub size_mb: u64 = 0, pub repo: str = "" }
+
+@derive(Copy)
+pub struct CollectStats { pub count: u64 = 0, pub seconds: f64 = 0.0, pub bytes: u64 = 0 }
+
+/// Date et heure locales.
+@derive(Copy, Eq)
+pub struct Local {
+    pub year: i32
+    pub month: u32
+    pub day: u32
+    pub hour: u32
+    pub minute: u32
+    pub second: u32
+}

@@ -1,0 +1,8 @@
+/// Le pilotage : regarder l'écran, décider, agir, regarder encore.
+Package {
+    name: "flash.pilot"
+    deps: [
+        Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "flash.mac", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio], allow_ffi: true }
+    ]
+}
