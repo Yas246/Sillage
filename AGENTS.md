@@ -342,7 +342,8 @@ certaines notes ci-dessous citent.
   page en panneau posé dessus, bouton principal jaune, le jaune toujours en surface et
   jamais en encre sur fond clair, titres en Gabarito, la route là où quelque chose avance.
   Rétro vit dans l'introduction et sur les pages vides, jamais dans les Réglages. En bas
-  de la navigation, sa signature : filet, version, « Quitter », « Fait avec Blood ».
+  de la navigation, sa signature : filet, version, « Quitter ». Pas de « Fait avec Blood » (Alade, 2026-12-28 :
+  « Retire fait avec Blood »).
   - Six couleurs au choix, jaune d'origine. Les versions d'avant écrivaient `blue` à chaque
     enregistrement, choisi ou non : `blue` se lit « jamais choisi » et devient jaune. Le
     bleu choisi aujourd'hui s'écrit `bleu`.

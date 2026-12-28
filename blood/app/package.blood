@@ -1,7 +1,7 @@
 /// Le programme : fenêtre, bande flottante, barre des menus, raccourcis.
 Package {
     name: "flash.app"
-    version: "0.4.10"
+    version: "0.4.11"
     entry: "flash.app.main"
     windows: Windows { icon: "assets/icons/icon.ico", product: "ZeDriver", description: "ZeDriver" }
     deps: [

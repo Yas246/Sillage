@@ -24,7 +24,7 @@ pub const MIC_REFUSED: str = if std.os.windows() {
 } else {
     "Ton Mac refuse le micro à ZeDriver. Active-le dans Réglages Système > Confidentialité et sécurité > Micro."
 }
-pub const VERSION: str = "0.4.10"
+pub const VERSION: str = "0.4.11"
 
 /// Réglages, au même format JSON que l'app Rust (mêmes clés, mêmes valeurs).
 @derive(Eq)

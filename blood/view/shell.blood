@@ -149,8 +149,8 @@ fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-/// La signature de Net, en bas de la navigation : un filet, la version, quitter,
-/// et avec quoi l'app est faite. `w` : largeur de la navigation.
+/// La signature de Net, en bas de la navigation : un filet, la version, quitter.
+/// `w` : largeur de la navigation.
 pub fn signature(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, w: f32) {
     let t = l.t
     if !(t.gutter > 0.0) { return }
@@ -167,10 +167,6 @@ pub fn signature(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, w: f32)
                 }
                 v.on_click(.Quit)
                 v.describe_click_label("Quitter ZeDriver")
-            }
-            v.row("made", ui.Box { gap: 4.0, pad: ui.Insets { left: 0.0, top: 3.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                flash.view.kit.txt(mut v, "with", "Fait avec", t.small(), t.muted)
-                flash.view.kit.txt(mut v, "blood", "Blood", ui.Font { face: flash.view.theme.FACE_INTER_SEMIBOLD, ..t.small() }, t.muted)
             }
         }
     }
