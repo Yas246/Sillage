@@ -172,10 +172,13 @@ Mesuré en mode sûr hors écran (`FLASH_SAFE`, `FLASH_SAFE_HEADLESS`), avec les
 et du pilote joués par un script, sans modèle chargé, les deux versions côte à côte. Le temps est celui
 que compte le noyau (`proc_pid_rusage`). Hors écran, ce que macOS dépense à composer la fenêtre n'y est pas.
 
-Le dessin n'en est qu'une petite part. `ui` 0.0.24 rend chaque réveil de la boucle à la fenêtre de
-devant et la refait, même si rien n'a changé : micro ouvert, une quarantaine de fois par seconde.
-Pour baisser le coût, réveille moins souvent ; alléger le dessin n'y change presque rien. L'ancienne
-bande se refaisait 80 fois par seconde.
+La bande en fait entre un tiers et deux cinquièmes. Une copie dont elle ne dessine rien, lancée en même
+temps que la vraie, dépense encore 0,8 à 1 % micro ouvert (la vraie : 1,1 à 1,7 % ce jour-là) : c'est la
+boucle, réveillée par le micro.
+
+`ui` 0.0.24 rend chaque réveil de la boucle à la fenêtre de devant et la refait, même si rien n'a
+changé : micro ouvert, la bande est redessinée 40 fois par seconde, 66 quand quelqu'un parle (l'ancienne :
+80 dans tous les cas). Pour baisser le coût, réveiller moins souvent compte donc double.
 
 ## Regarder, avant de dire que c'est fini
 
@@ -186,10 +189,12 @@ bande se refaisait 80 fois par seconde.
     /tmp/snap --scene note --look net --size 1280x720 --headless-render note.png --frames 3
 
 La première montre tous les moments, la deuxième un instant du film (`--motion reduced`, `--edge top`),
-la troisième l'attente d'une phrase qui n'est pas encore lue, la dernière le plus long texte que la note accepte. Rien ne s'ouvre à l'écran.
+la troisième l'attente d'une phrase qui n'est pas encore lue, la dernière le plus long texte que la
+note accepte. Rien ne s'ouvre à l'écran.
 
 `blood test view` tient les règles d'en haut. Les noms disent la règle : `the_words_never_move`,
-`the_truth_is_never_late`, `what_was_heard_is_not_asked_again`, `dots_mean_the_microphone`, `a_consent_is_never_half_shown`,
+`the_truth_is_never_late`, `what_was_heard_is_not_asked_again`, `dots_mean_the_microphone`,
+`a_consent_is_never_half_shown`,
 `the_longest_sentences_are_whole`, `the_road_only_grows_and_the_last_dash_waits`,
 `silence_draws_nothing`, `less_motion_puts_everything_in_place`. Si l'un d'eux gêne, c'est la règle
 qu'on change, avec Alade, pas le test.
