@@ -50,3 +50,32 @@ test "the_tail_keeps_the_last_whole_words" {
     assert t.ends_with("sept") && !t.contains("un ") && v.measure_text(t, police()) <= 80.0
     assert flash.view.kit.tail(mut v, "un deux", police(), 400.0) == "un deux"
 }
+
+test "nothing_is_wider_than_its_line" {
+    let adresse = "Voir https://exemple.tg/boutique/inventaire/2026/decembre/liste-complete-des-articles-a-compter.pdf demain"
+    let nom = "Aux soins de Jean-Baptiste-Emmanuel-Marie Kouassi-N'Guessan-Amoussou-Bossou-Adjovi"
+    for s in [adresse, nom] {
+        let large: f32 = 0.0
+        let tout = ""
+        flash.view.letters.tests.measured() { mut v =>
+            large = 0.0
+            tout = ""
+            for l in flash.view.kit.lines(mut v, s, police(), 200.0, 9u64) {
+                large = std.num.max<f32>(large, v.measure_text(l, police()))
+                tout = "$tout$l"
+            }
+        }
+        assert large > 100.0 && large <= 200.0
+        // Rien n'a disparu.
+        assert tout.replace(" ", "") == s.replace(" ", "")
+    }
+}
+
+test "the_guess_is_never_too_small" {
+    for s in ["« Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. »", "COMMANDE WAGNER : MMM, œuvre, 14 000 F à 9 h 30", "Un\n\nDeux", ""] {
+        let vrai = 0u64
+        flash.view.letters.tests.measured() { mut v => vrai = flash.view.kit.lines_of(mut v, s, police(), 180.0).len() }
+        let devine = flash.view.kit.lines_at_most(s, 15.0, 180.0)
+        assert devine >= vrai && devine <= vrai + 2u64
+    }
+}

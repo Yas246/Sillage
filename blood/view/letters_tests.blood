@@ -1,0 +1,110 @@
+/// Les vraies largeurs des lettres, pour les essais : `ui.OutlineText` donne la même à
+/// toutes, et un nom ne se coupe alors pas où il se coupera à l'écran. Lues dans les polices
+/// livrées, en millièmes du corps ; Inter en SemiBold, la plus large des trois.
+namespace flash.view.letters.tests
+
+/// De l'espace à « ~ », puis de l'espace dure à « ÿ ».
+const INTER: [f32; 191] = [
+    252.0, 321.0, 523.0, 644.0, 650.0, 1004.0, 663.0, 326.0, 373.0, 373.0, 540.0, 673.0, 319.0, 465.0, 319.0, 379.0,
+    660.0, 423.0, 623.0, 636.0, 666.0, 612.0, 640.0, 576.0, 640.0, 640.0, 319.0, 329.0, 673.0, 673.0, 673.0, 543.0,
+    999.0, 728.0, 659.0, 737.0, 722.0, 605.0, 588.0, 749.0, 746.0, 277.0, 580.0, 703.0, 565.0, 922.0, 759.0, 769.0,
+    645.0, 773.0, 652.0, 650.0, 660.0, 736.0, 728.0, 1020.0, 720.0, 713.0, 652.0, 373.0, 379.0, 373.0, 481.0, 469.0,
+    351.0, 574.0, 624.0, 583.0, 624.0, 591.0, 389.0, 625.0, 612.0, 262.0, 262.0, 569.0, 262.0, 900.0, 612.0, 609.0,
+    624.0, 624.0, 397.0, 549.0, 353.0, 612.0, 587.0, 839.0, 569.0, 588.0, 566.0, 455.0, 359.0, 455.0, 673.0, 252.0,
+    321.0, 583.0, 629.0, 749.0, 563.0, 316.0, 568.0, 612.0, 914.0, 460.0, 634.0, 673.0, 1000.0, 664.0, 452.0, 458.0,
+    673.0, 454.0, 463.0, 351.0, 614.0, 600.0, 319.0, 332.0, 324.0, 487.0, 634.0, 831.0, 870.0, 907.0, 543.0, 728.0,
+    728.0, 728.0, 728.0, 728.0, 728.0, 1013.0, 737.0, 605.0, 605.0, 605.0, 605.0, 277.0, 277.0, 277.0, 277.0, 751.0,
+    759.0, 769.0, 769.0, 769.0, 769.0, 769.0, 673.0, 769.0, 736.0, 736.0, 736.0, 736.0, 713.0, 658.0, 644.0, 574.0,
+    574.0, 574.0, 574.0, 574.0, 574.0, 913.0, 583.0, 591.0, 591.0, 591.0, 591.0, 262.0, 262.0, 262.0, 262.0, 594.0,
+    612.0, 609.0, 609.0, 609.0, 609.0, 609.0, 673.0, 609.0, 612.0, 612.0, 612.0, 612.0, 588.0, 624.0, 588.0,
+]
+const GABARITO: [f32; 191] = [
+    260.0, 286.0, 389.0, 687.0, 555.0, 778.0, 644.0, 199.0, 352.0, 352.0, 441.0, 670.0, 287.0, 369.0, 281.0, 494.0,
+    562.0, 365.0, 517.0, 531.0, 585.0, 536.0, 560.0, 499.0, 550.0, 559.0, 281.0, 287.0, 670.0, 670.0, 670.0, 543.0,
+    859.0, 654.0, 590.0, 696.0, 661.0, 535.0, 513.0, 715.0, 678.0, 266.0, 550.0, 631.0, 495.0, 863.0, 708.0, 742.0,
+    579.0, 742.0, 600.0, 569.0, 574.0, 668.0, 643.0, 989.0, 671.0, 608.0, 577.0, 333.0, 494.0, 329.0, 670.0, 554.0,
+    560.0, 508.0, 571.0, 511.0, 571.0, 534.0, 338.0, 574.0, 554.0, 254.0, 260.0, 512.0, 270.0, 840.0, 553.0, 562.0,
+    571.0, 571.0, 367.0, 451.0, 397.0, 554.0, 521.0, 761.0, 528.0, 549.0, 479.0, 328.0, 259.0, 328.0, 670.0, 260.0,
+    286.0, 522.0, 536.0, 580.0, 571.0, 259.0, 547.0, 560.0, 668.0, 374.0, 596.0, 670.0, 1000.0, 667.0, 560.0, 394.0,
+    670.0, 357.0, 351.0, 560.0, 554.0, 703.0, 281.0, 560.0, 247.0, 425.0, 596.0, 892.0, 874.0, 983.0, 512.0, 654.0,
+    654.0, 654.0, 654.0, 654.0, 654.0, 856.0, 696.0, 535.0, 535.0, 535.0, 535.0, 266.0, 266.0, 266.0, 266.0, 701.0,
+    708.0, 742.0, 742.0, 742.0, 742.0, 742.0, 670.0, 742.0, 668.0, 668.0, 668.0, 668.0, 608.0, 579.0, 596.0, 508.0,
+    508.0, 508.0, 508.0, 508.0, 508.0, 797.0, 511.0, 534.0, 534.0, 534.0, 534.0, 254.0, 254.0, 254.0, 254.0, 562.0,
+    553.0, 562.0, 562.0, 562.0, 562.0, 562.0, 670.0, 568.0, 554.0, 554.0, 554.0, 554.0, 549.0, 571.0, 549.0,
+]
+
+@derive(Copy)
+pub struct Letters {}
+
+fn wide(c: u32, face: u8) -> f32 {
+    let i = if c >= 32u32 && c < 127u32 { c - 32u32 } else if c >= 160u32 && c < 256u32 { c - 65u32 } else {
+        // Le tiret long, « … », œ, le reste.
+        return if c == 8217u32 { 290.0 } else { 1010.0 }
+    }
+    if face == flash.view.theme.FACE_GABARITO { GABARITO[i.to_u64()] } else { INTER[i.to_u64()] }
+}
+
+/// Le caractère qui commence en `i`. Sans rien réserver : `ui` l'interdit ici.
+fn char_at(bytes: Vec<u8>, i: u64) -> u32 {
+    let b = bytes[i].to_u32()
+    if b < 0x80u32 { return b }
+    if b < 0xE0u32 { return ((b & 0x1Fu32) << 6u32) | suite(bytes, i + 1u64) }
+    if b < 0xF0u32 { return ((b & 0x0Fu32) << 12u32) | (suite(bytes, i + 1u64) << 6u32) | suite(bytes, i + 2u64) }
+    0x1F600u32
+}
+
+fn suite(bytes: Vec<u8>, i: u64) -> u32 { if i < bytes.len() { bytes[i].to_u32() & 0x3Fu32 } else { 0u32 } }
+
+/// La largeur du texte, et ses lignes dans `width`.
+fn set(font: ui.Font, bytes: Vec<u8>, at: u32, len: u32, width: f32) -> (f32, u64) {
+    let size = font.effective_pt() / 1000.0
+    let (x, mot, best): (f32, f32, f32) = (0.0, 0.0, 0.0)
+    let lignes = 1u64
+    for i in at.to_u64()..(at.to_u64() + len.to_u64()) {
+        if !ui.utf8_is_lead(bytes[i]) { continue }
+        let c = char_at(bytes, i)
+        if c == 10u32 || c == 32u32 {
+            x += mot + (if c == 32u32 { wide(c, font.face) * size } else { 0.0 })
+            mot = 0.0
+            if c == 10u32 {
+                best = std.num.max<f32>(best, x)
+                x = 0.0
+                lignes += 1u64
+            }
+            continue
+        }
+        mot += wide(c, font.face) * size
+        if x > 0.0 && x + mot > width + 0.01 {
+            best = std.num.max<f32>(best, x)
+            x = 0.0
+            lignes += 1u64
+        }
+    }
+    (std.num.max<f32>(best, x + mot), lignes)
+}
+
+fn metrics(font: ui.Font, w: f32, lignes: u64) -> ui.engine.GlyphMetrics {
+    let pt = font.effective_pt()
+    let pas = if font.line_height > 0.0 { font.line_height } else { pt * 1.21 }
+    ui.engine.GlyphMetrics { w, h: pas * lignes.to_f32(), base: pas / 2.0 + pt * 0.364, cap: pt * 0.727 }
+}
+
+impl ui.engine.TextSystem for Letters {
+    fn line(_t: Letters, font: ui.Font, bytes: Vec<u8>, at: u32, len: u32) -> ui.engine.GlyphMetrics {
+        let (w, _) = set(font, bytes, at, len, 1_000_000.0)
+        metrics(font, w, 1u64)
+    }
+    fn wrap(_t: Letters, font: ui.Font, bytes: Vec<u8>, at: u32, len: u32, width: f32) -> ui.engine.GlyphMetrics {
+        let (w, n) = set(font, bytes, at, len, width)
+        metrics(font, w, n)
+    }
+    fn empty(_t: Letters, font: ui.Font) -> ui.engine.GlyphMetrics { metrics(font, 0.0, 1u64) }
+}
+
+/// Un essai qui mesure avec les vraies lettres : `body` reçoit la vue comme un dessin.
+pub fn measured(body: |mut ui.View<flash.view.Msg>| -> ()) {
+    let sc = ui.Scene.open<flash.view.Msg>(4096u64, 600.0, 400.0)
+    sc.prefer(.Instant)
+    let sh = ui.FakeShell {}
+    let _ = sc.step_with(0u64, mut sh, Letters {}, |_s: u64, mut v: ui.View<flash.view.Msg>| body(mut v))
+}

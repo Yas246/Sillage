@@ -12,6 +12,8 @@ pub const SIZE: (f32, f32) = (52.0, 52.0)
 pub const TIP: (f32, f32) = (14.0, 13.0)
 pub const NOTE: (f32, f32) = (396.0, 320.0)
 pub const EDGE: f32 = 18.0
+/// L'écran d'un petit portable.
+const ECRAN: (f32, f32) = (1440.0, 900.0)
 /// Les pas du trajet, répartis sur `flash.pilot` « REACH ».
 pub const STEPS: u32 = 12
 
@@ -21,6 +23,10 @@ pub struct Mark {
     pub system_dark: bool = true
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
     pub said: str = ""
+    /// Le texte auquel la personne va dire oui : la note grandit pour le montrer en entier.
+    pub entier: bool = false
+    /// La largeur et la hauteur de l'écran où elle est posée.
+    pub ecran: (f32, f32) = ECRAN
 }
 
 pub fn Mark.new() -> Mark {
@@ -66,22 +72,105 @@ pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme)
     }
 }
 
+/// La largeur du texte dans une colonne, le blanc entre deux, et celui du bord de la carte.
+const COLONNE: f32 = NOTE.0 - EDGE * 2.0 - 36.0
+const ENTRE: f32 = 26.0
+const BORD: (f32, f32) = (18.0, 15.0)
+/// Ce qu'une note entière laisse libre en hauteur : la bande, sur le même côté ou en face.
+pub const LAISSE: f32 = 282.0
+
+/// Comment se pose un texte entier : ses lettres, ses colonnes, et combien de lignes chacune.
+@derive(Copy)
+struct Pose { font: ui.Font, colonnes: u64, lignes: u64, tout: bool }
+
+/// La première qui le montre en entier : une colonne, puis deux ou trois, puis des lettres
+/// de 13 points, jamais moins. `au_plus` compte les lignes d'un texte.
+fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font| -> u64) -> Pose {
+    let grand = flash.view.theme.Theme.new(look, true, "blue").label()
+    let petit = flash.view.theme.ui_font(13.0, 18.0, 500u32)
+    let dedans = std.num.max<f32>(ecran.1 - LAISSE - BORD.1 * 2.0, 40.0)
+    let place = ((ecran.0 - EDGE * 2.0 - BORD.0 * 2.0 + ENTRE) / (COLONNE + ENTRE)).to_u64()
+    let max = std.num.min<u64>(std.num.max<u64>(place, 1u64), 3u64)
+    let out = Pose { font: petit, colonnes: max, lignes: (dedans / petit.line_height).to_u64(), tout: false }
+    for font in [grand, petit] {
+        let n = au_plus(font)
+        let lignes = (dedans / font.line_height).to_u64()
+        for c in 1u64..(max + 1u64) {
+            if n <= lignes * c {
+                return Pose { font, colonnes: c, lignes: std.num.min<u64>(n, lignes), tout: true }
+            }
+        }
+    }
+    out
+}
+
+/// La note montre-t-elle tout ce texte sur un écran de cette taille, dans les deux
+/// apparences ? Compté sans rien dessiner, et jamais trop peu : à « oui », rien n'est coupé.
+pub fn note_tient(texte: str, ecran: (f32, f32)) -> bool {
+    for look in flash.view.theme.ALL {
+        if !pose(look, ecran, |f: ui.Font| flash.view.kit.lines_at_most(texte, f.size_pt, COLONNE)).tout { return false }
+    }
+    true
+}
+
+/// La taille de la fenêtre de la note : `NOTE`, ou ce qu'il faut à un texte entier.
+pub fn note_taille(s: Mark) -> (f32, f32) {
+    if !s.entier { return NOTE }
+    let p = pose(s.look, s.ecran, |f: ui.Font| flash.view.kit.lines_at_most(s.said, f.size_pt, COLONNE))
+    let c = p.colonnes.to_f32()
+    (COLONNE * c + ENTRE * (c - 1.0) + (BORD.0 + EDGE) * 2.0, p.lignes.to_f32() * p.font.line_height + (BORD.1 + EDGE) * 2.0)
+}
+
 /// La fenêtre de la note.
 pub fn note(mut v: ui.View<flash.view.Msg>, s: Mark) {
-    page(mut v, "page", s.palette(), s.said)
+    if s.entier { whole(mut v, "page", s) } else { page(mut v, "page", s.palette(), s.said) }
+}
+
+fn sheet(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(t.surface), radius: std.num.max<f32>(t.radius, 3.0),
+        border_w: std.num.max<f32>(t.edge, 1.0), border: .Some(t.line),
+        shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
+    })
+}
+
+/// Le texte entier d'un accord, posé comme `note_taille` l'a prévu, à droite de sa fenêtre.
+pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
+    let t = s.palette()
+    let p = pose(s.look, s.ecran, |f: ui.Font| flash.view.kit.lines_at_most(s.said, f.size_pt, COLONNE))
+    let all = flash.view.kit.lines_of(mut v, s.said, p.font, COLONNE)
+    let place = p.lignes * p.colonnes
+    if all.len() > place {
+        // Trop long, malgré tout : elle le dit, au lieu de couper en silence.
+        while all.len() >= std.num.max<u64>(place, 2u64) { let _ = all.pop() ?? "" }
+        all.push("[…] La suite ne tient pas ici.")
+    }
+    let colonnes = std.num.max<u64>((all.len() + p.lignes - 1u64) / p.lignes, 1u64)
+    let c = colonnes.to_f32()
+    let width = COLONNE * c + ENTRE * (c - 1.0) + BORD.0 * 2.0
+    let st = sheet(mut v, t)
+    let ink = v.style(ui.Style { font: p.font, color: .Some(t.ink) })
+    v.row(key, ui.Box { h: .Fill, justify: .End, align: .Start, pad: ui.Insets.all(EDGE) }) { mut v =>
+        v.row("note", ui.Box { w: .Fixed { pt: width }, style: st, gap: ENTRE, align: .Start, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
+            for k in 0..colonnes {
+                v.col_ix(k, ui.Box { w: .Fixed { pt: COLONNE } }) { mut v =>
+                    for i in (k * p.lignes)..std.num.min<u64>((k + 1u64) * p.lignes, all.len()) {
+                        v.row_ix(i, ui.Box {}) { mut v => flash.view.kit.leaf(mut v, "t", all[i], p.font, ink, .Fixed { pt: COLONNE }) }
+                    }
+                }
+            }
+        }
+        v.describe_live_polite()
+    }
 }
 
 /// La note : au plus dix lignes, dans la largeur de `NOTE`.
 pub fn page(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, said: str) {
     let width = NOTE.0 - EDGE * 2.0
     v.col(key, ui.Box { w: .Fixed { pt: NOTE.0 }, pad: ui.Insets.all(EDGE) }) { mut v =>
-        let st = v.style(ui.Style {
-            bg: .Some(t.surface), radius: std.num.max<f32>(t.radius, 3.0),
-            border_w: std.num.max<f32>(t.edge, 1.0), border: .Some(t.line),
-            shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.3,
-        })
-        v.col("note", ui.Box { w: .Fixed { pt: width }, style: st, pad: ui.Insets.xy(18.0, 15.0) }) { mut v =>
-            flash.view.kit.clamp(mut v, "said", said, t.label(), t.ink, width - 36.0, 10u64)
+        let st = sheet(mut v, t)
+        v.col("note", ui.Box { w: .Fixed { pt: width }, style: st, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
+            flash.view.kit.clamp(mut v, "said", said, t.label(), t.ink, width - BORD.0 * 2.0, 10u64)
         }
         v.describe_live_polite()
     }

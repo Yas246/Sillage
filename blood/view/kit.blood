@@ -205,42 +205,147 @@ fn petit_mot(s: str) -> bool {
     n <= 2u64 && !s.ends_with("»") && !s.ends_with("?") && !s.ends_with("!") && !s.ends_with(",") && !s.ends_with(".")
 }
 
-/// Des morceaux en lignes d'au plus `width` points, jamais plus de `max` : la dernière
-/// porte alors tout le reste, à couper par `fit`. Un morceau trop long reste seul.
-fn remplis(mut v: ui.View<flash.view.Msg>, mots: Vec<str>, font: ui.Font, width: f32, max: u64) -> Vec<str> {
-    let out: Vec<str> = []
-    let espace = v.measure_text("a a", font) - v.measure_text("aa", font)
-    let ligne: Vec<str> = []
-    let x: f32 = 0.0
-    for mot in mots {
-        let w = v.measure_text(mot, font)
-        if ligne.is_empty() || x + espace + w <= width || out.len() + 1u64 == max {
-            x = if ligne.is_empty() { w } else { x + espace + w }
-            ligne.push(mot.clone())
+/// Un texte prêt à être mis en lignes : ses morceaux et leur largeur.
+struct Mots {
+    mots: Vec<str>
+    w: Vec<f32>
+    espace: f32
+}
+
+/// Où commence chaque ligne d'au plus `width` points, jamais plus de `max` lignes : la
+/// dernière porte alors tout le reste.
+fn Mots.lignes(m: Mots, width: f32, max: u64) -> Vec<u64> {
+    let n = m.w.len()
+    if n == 0u64 { return [] }
+    let out: Vec<u64> = [0u64]
+    let x = m.w[0]
+    let debut = 0u64
+    for i in 1u64..n {
+        let e = x + m.espace + m.w[i]
+        if e <= width || out.len() == max {
+            x = e
             continue
         }
-        let traine: Vec<str> = []
-        if ligne.len() > 2u64 && petit_mot(ligne[ligne.len() - 1u64]) {
-            traine.push(ligne.pop() ?? "")
+        // Un petit mot suit le sien, si les deux tiennent sur la ligne d'après.
+        let deux = m.w[i - 1u64] + m.espace + m.w[i]
+        if i - debut > 2u64 && petit_mot(m.mots[i - 1u64]) && deux <= width {
+            debut = i - 1u64
+            x = deux
+        } else {
+            debut = i
+            x = m.w[i]
         }
-        out.push(std.text.join(ligne, " "))
-        ligne = move traine
-        x = if ligne.is_empty() { 0.0 } else { v.measure_text(ligne[0], font) + espace }
-        x = if ligne.is_empty() { w } else { x + w }
-        ligne.push(mot.clone())
+        out.push(debut)
     }
-    out.push(std.text.join(ligne, " "))
     out
 }
 
-/// Coupe `s` en lignes d'au plus `width` points (les retours à la ligne sont gardés). Un
-/// mot trop long est laissé seul sur sa ligne.
+/// La plus longue de ces lignes.
+fn Mots.large(m: Mots, lignes: Vec<u64>) -> f32 {
+    let best: f32 = 0.0
+    for k in 0..lignes.len() {
+        let fin = if k + 1u64 < lignes.len() { lignes[k + 1u64] } else { m.w.len() }
+        let x: f32 = 0.0
+        for i in lignes[k]..fin { x += m.w[i] + (if i > lignes[k] { m.espace } else { 0.0 }) }
+        best = std.num.max<f32>(best, x)
+    }
+    best
+}
+
+fn Mots.textes(m: Mots, lignes: Vec<u64>) -> Vec<str> {
+    let out: Vec<str> = []
+    for k in 0..lignes.len() {
+        let fin = if k + 1u64 < lignes.len() { lignes[k + 1u64] } else { m.w.len() }
+        out.push(std.text.join(m.mots.slice(lignes[k], fin), " "))
+    }
+    out
+}
+
+/// Les morceaux de `s`, mesurés. Aucun n'est plus long qu'une ligne : un nom trop long se
+/// coupe entre ses mots, une adresse où elle peut.
+fn mots_de(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Mots {
+    let out = Mots { mots: [], w: [], espace: v.measure_text("a a", font) - v.measure_text("aa", font) }
+    for morceau in glue(s) {
+        let w = v.measure_text(morceau, font)
+        if w <= width {
+            out.mots.push(morceau.clone())
+            out.w.push(w)
+            continue
+        }
+        for mot in morceau.split(DUR) {
+            let reste = mot.clone()
+            while !reste.is_empty() {
+                let n = reste.len()
+                while n > 1u64 && v.measure_text(reste[0u64..n], font) > width { n = reste.floor_char_boundary(n - 1u64) }
+                n = std.num.max<u64>(n, premier(reste))
+                let bout = reste[0u64..n].clone()
+                out.w.push(v.measure_text(bout, font))
+                out.mots.push(move bout)
+                reste = reste[n..reste.len()].clone()
+            }
+        }
+    }
+    out
+}
+
+/// La longueur de sa première lettre, en octets.
+fn premier(s: str) -> u64 {
+    let n = 1u64
+    while n < s.len() && !s.is_char_boundary(n) { n += 1u64 }
+    n
+}
+
+/// Coupe `s` en lignes d'au plus `width` points (les retours à la ligne sont gardés).
 pub fn lines_of(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Vec<str> {
     let out: Vec<str> = []
     for paragraph in s.split("\n") {
-        for row in remplis(mut v, glue(paragraph), font, width, std.u64.MAX) { out.push(libre(row)) }
+        let m = mots_de(mut v, paragraph, font, width)
+        if m.w.is_empty() { out.push("") }
+        for row in m.textes(m.lignes(width, std.u64.MAX)) { out.push(libre(row)) }
     }
     out
+}
+
+/// Une lettre d'Inter n'est jamais plus large que cela, en parts de son corps, de Regular à
+/// SemiBold. Ce qu'Inter n'a pas (chinois, émojis) est compté large.
+fn au_plus(c: u32) -> f32 {
+    match c {
+        32u32 | 33u32 | 39u32 | 44u32 | 46u32 | 58u32 | 59u32 | 73u32 | 105u32 | 106u32 | 108u32 | 160u32 | 8216u32 | 8217u32 => 0.34
+        34u32 | 40u32 | 41u32 | 45u32 | 47u32 | 91u32 | 93u32 | 102u32 | 114u32 | 116u32 | 8211u32 => 0.53
+        87u32 | 37u32 | 64u32 | 198u32 | 230u32 | 338u32 | 339u32 | 372u32 | 8212u32 | 8230u32 => 1.03
+        77u32 | 109u32 | 119u32 | 169u32 | 373u32 => 0.93
+        _ => if c >= 97u32 && c <= 122u32 || c >= 48u32 && c <= 57u32 || c >= 223u32 && c <= 255u32 || c == 171u32 || c == 187u32 {
+            0.68
+        } else if c >= 33u32 && c <= 126u32 || c >= 192u32 && c <= 222u32 {
+            0.81
+        } else {
+            1.8
+        }
+    }
+}
+
+/// La largeur de `s` en Inter `size`, jamais moins que la vraie : pour décider sans dessiner.
+pub fn wide_at_most(s: str, size: f32) -> f32 {
+    let x: f32 = 0.0
+    for c in s.chars() { x += au_plus(c) }
+    x * size
+}
+
+/// Combien de lignes de `width` points `s` prend au plus, sans dessiner.
+pub fn lines_at_most(s: str, size: f32, width: f32) -> u64 {
+    let n = 0u64
+    for paragraph in s.split("\n") {
+        let m = Mots { mots: glue(paragraph), w: [], espace: 0.34 * size }
+        // Ce qui est plus long qu'une ligne se coupe : au plus une ligne perdue autour.
+        let longs = 0u64
+        for i in 0..m.mots.len() {
+            let w = wide_at_most(m.mots[i], size)
+            if w > width { longs += (w / (width - 1.8 * size)).to_u64() + 1u64 }
+            m.w.push(std.num.min<f32>(w, width))
+        }
+        n += std.num.max<u64>(m.lignes(width, std.u64.MAX).len(), 1u64) + longs
+    }
+    n
 }
 
 /// `s` sur une ligne de `width` points : coupé entre deux mots, « … » à la fin, et le
@@ -302,23 +407,22 @@ fn sans_ponctuation(s: str) -> str {
 /// Au plus `max` lignes, équilibrées : le même nombre de lignes dans la largeur la plus
 /// étroite qui le permet. La dernière finit par « … » s'il reste du texte.
 pub fn lines(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32, max: u64) -> Vec<str> {
-    let mots = glue(s)
-    let plein = remplis(mut v, mots, font, width, max)
+    let m = mots_de(mut v, s.replace("\n", " "), font, width)
+    let plein = m.lignes(width, max)
     let n = plein.len()
-    if v.measure_text(plein[n - 1u64], font) > width {
-        plein[n - 1u64] = fit(mut v, plein[n - 1u64], font, width)
-        return libres(plein)
+    if n > 0u64 && m.large(plein) > width {
+        let out = m.textes(plein)
+        out[n - 1u64] = fit(mut v, out[n - 1u64], font, width)
+        return libres(out)
     }
-    if n < 2u64 { return libres(plein) }
+    if n < 2u64 { return libres(m.textes(plein)) }
     let (a, b): (f32, f32) = (width * 0.5, width)
     for _k in 0..7 {
         let mi = (a + b) / 2.0
-        let essai = remplis(mut v, mots, font, mi, 9u64)
-        let tient = essai.len() <= n
-        for l in essai { if v.measure_text(l, font) > mi { tient = false } }
-        if tient { b = mi } else { a = mi }
+        let essai = m.lignes(mi, n + 1u64)
+        if essai.len() <= n && m.large(essai) <= mi { b = mi } else { a = mi }
     }
-    libres(remplis(mut v, mots, font, b, max))
+    libres(m.textes(m.lignes(b, max)))
 }
 
 fn libres(all: Vec<str>) -> Vec<str> {

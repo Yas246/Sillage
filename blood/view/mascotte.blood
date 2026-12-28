@@ -193,6 +193,12 @@ pub fn anime(v: Visage, t: f32, avant: Pose, but: Pose) -> Pose {
     }
 }
 
+/// Il ouvre les yeux avec le micro : un œil, puis l'autre. 340 ms.
+pub fn reveil(t: f32, but: Pose) -> Pose {
+    let p = entre_deux(pose(.Dort), but, 1.0, freiner((t - 60.0) / 280.0))
+    Pose { g: p.g * rouler(t / 160.0), d: p.d * rouler((t - 90.0) / 160.0), ..p }
+}
+
 /// « Réduire les animations », et « Contraste » : la même, déjà arrivée.
 pub fn posee(v: Visage) -> Pose {
     let t = match v {
