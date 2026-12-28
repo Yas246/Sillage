@@ -8,24 +8,6 @@ pub const IN_BAND: u64 = 110
 /// Ce que fait celui qui pilote reste affiché au plus ce temps (ms).
 pub const WORKING_MS: u64 = 90_000
 
-// Ce que la personne accepte doit se lire en entier. Au-delà de ces longueurs
-// (en lettres), la bande le coupe et la note porte le tout.
-/// Le geste et la fenêtre, sur une ligne.
-pub const ASK_WHERE: u64 = 48
-/// Le texte qui part.
-pub const ASK_TEXT: u64 = 100
-/// Ce que la note montre : des lignes, et des lettres par ligne.
-priv const NOTE_LINES: u64 = 10
-priv const NOTE_LINE: u64 = 40
-
-/// La note montre ce texte en entier. Dix lignes courtes tiennent plus de place
-/// que leurs lettres ne le disent. Sinon, rien n'est accepté.
-pub fn note_holds(text: str) -> bool {
-    let lines: u64 = 0
-    for line in text.split("\n") { lines += length(line) / NOTE_LINE + 1 }
-    lines <= NOTE_LINES
-}
-
 /// La note a ce temps pour s'ouvrir (ms) : un petit ordi est lent quand le modèle
 /// tourne. D'ici là, aucun « oui » ne compte.
 pub const NOTE_MS: u64 = 3_000
@@ -36,6 +18,9 @@ pub const ARRIVED_MS: u64 = 1200
 pub const QUIET_MS: u64 = 8_000
 pub const SLOW_MS: u64 = 20_000
 
+
+/// L'écran d'un petit portable.
+priv const ECRAN: (f32, f32) = (1440.0, 900.0)
 
 /// Ce que la conversation voit du reste, au moment de décider.
 @derive(Copy)
@@ -52,6 +37,8 @@ pub struct Around {
     /// La question ne tient pas dans la bande, et la note qui la porte en entier
     /// n'est pas à l'écran : aucun « oui » ne compte.
     pub unread: bool = false
+    /// Largeur et hauteur de l'écran où la note s'ouvrirait.
+    pub ecran: (f32, f32) = ECRAN
 }
 
 /// Ce que l'app doit faire, dans l'ordre.
@@ -85,8 +72,9 @@ pub enum Act {
     Pense
     /// Le seul réveil du silence : dans `ms`, `Conversation.silent(id)`.
     Silence { id: u64, ms: u64 }
-    /// La note porte la question entière : il faut l'avoir à l'écran pour dire oui.
-    MustRead
+    /// La note porte ce qui part, entier et tel quel : il faut l'avoir à l'écran
+    /// pour dire oui.
+    MustRead(str)
     /// Comment répondre, quand ce n'est pas en le disant.
     Reponse(str)
     /// Ce qui attend son tour, et combien d'autres après.
@@ -570,39 +558,22 @@ priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
     if !talking { out.push(.NoteAway(20_000)) }
 }
 
-/// Ce à quoi la personne dit oui, entier. Trop long pour la bande, il s'y coupe
-/// et la note porte le tout : la bande le dit.
-priv fn Conversation.question(mut c: Conversation, geste: str, lieu: str, texte: str, keys: str, mut out: Vec<Act>) {
+/// Ce à quoi la personne dit oui, entier et tel quel. Trop long pour la bande, qui
+/// le coupe et le dit, il se lit dans la note.
+priv fn Conversation.question(mut c: Conversation, geste: str, lieu: str, texte: str, keys: str, around: Around, mut out: Vec<Act>) {
     let haut = if lieu.is_empty() { geste.clone() } else { "$geste dans « $lieu »" }
-    let said = if texte.is_empty() { "" } else { "« $texte »" }
-    let long = length(haut) > ASK_WHERE || length(texte) > ASK_TEXT || texte.contains("\n")
-    let whole = if said.is_empty() { haut.clone() } else { "$haut\n\n$said" }
-    if long {
-        c.asking_note = true
-        out.push(.Note(whole.clone()))
-        let start = if said.is_empty() { "" } else { "« ${shortened(texte)} » " }
-        said = "${start}Tout le texte est en haut à droite."
-    }
-    out.push(says(.Demande, haut, said, WORKING_MS))
+    out.push(says(.Demande, haut, texte, WORKING_MS))
     if !c.talk.on() { out.push(.Reponse("$keys : oui. Échap : non.")) }
-    if long {
-        out.push(.MustRead)
-        // Même la note ne le montrerait pas en entier.
-        if !note_holds(whole) {
-            for a in move c.unreadable() { out.push(move a) }
-        }
+    if !flash.view.overlay.deborde(haut, texte) { return }
+    // Le geste lui-même est coupé : la note le porte aussi.
+    let whole = if texte.is_empty() { haut } else if flash.view.overlay.deborde(haut, "") { "$haut\n\n$texte" } else { texte.clone() }
+    c.asking_note = true
+    if flash.view.pointer.note_tient(whole, around.ecran) {
+        out.push(.MustRead(move whole))
+        return
     }
-}
-
-/// Le début d'un texte trop long, coupé entre deux mots.
-priv fn shortened(text: str) -> str {
-    let kept = ""
-    for word in flash.core.text.words(text) {
-        if length(kept) + length(word) + 2 > ASK_TEXT / 2 { break }
-        if !kept.is_empty() { kept.push(" ") }
-        kept.push(word)
-    }
-    "$kept…"
+    // Même la note ne le montrerait pas en entier.
+    for a in move c.unreadable() { out.push(move a) }
 }
 
 /// Ce que fait celui qui pilote se lit toujours dans la bande. `keys` : le
@@ -656,7 +627,7 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             out.push(.Play(.Resume))
             for a in move c.ask(around) { out.push(move a) }
             out.push(.Etapes(c.steps))
-            c.question(geste, lieu, texte, keys, mut out)
+            c.question(geste, lieu, texte, keys, around, mut out)
             out.push(.Watch)
             return out
         }

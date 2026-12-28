@@ -120,9 +120,14 @@ pub fn Hud.suis(mut h: Hud, _now: u64) {
         .Compris => how = "J'ai compris : « ${h.texte} »"
         .Corrige => how = "Je corrige : « ${h.texte} »"
         .Demande => {
-            let said = if h.texte.is_empty() { h.haut.clone() } else { "${h.haut} : ${h.texte}" }
             let how_to = if h.reponse.is_empty() { "Dis « c'est d'accord », ou non." } else { h.reponse.clone() }
-            how = "$said ? $how_to"
+            how = if deborde(h.haut, h.texte) {
+                "À lire en entier en haut à droite. $how_to"
+            } else if h.texte.is_empty() {
+                "${h.haut} ? $how_to"
+            } else {
+                "${h.haut} : « ${h.texte} » ? $how_to"
+            }
         }
         .Fait_etape => {}
         _ => if !h.haut.is_empty() { how = "${h.haut} ${h.texte}" }

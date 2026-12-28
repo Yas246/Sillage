@@ -46,6 +46,8 @@ pub enum Job {
     Silence { id: u64, late: bool }
     /// La note qui porte une question a eu le temps de s'ouvrir.
     NoteCheck(u64)
+    /// Un tour de plus : la question vient d'être dessinée.
+    Drawn
     /// Ce qui attendait que « On y est » soit lu.
     Unhold
     /// La bande s'efface : il a fermé les yeux.
@@ -309,7 +311,7 @@ pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
         sh.window_with(.Pointer, POINTER_TITLE, hud_spec(flash.view.pointer.SIZE, app.hand, true, true, theme))
     }
     if app.answer.up {
-        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.NOTE, app.answer, true, true, theme))
+        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.note_taille(app.note), app.answer, true, true, theme))
     }
     app_fd(mut sh, app.engine_fd)
     app_fd(mut sh, app.mac_fd)

@@ -525,6 +525,9 @@ pub layer FakeDesk(mac: std.sync.Shared<std.sync.Mutex<Mac>>): Desk {
             }
         }
     }
+    fn text() -> Option<str> {
+        std.sync.Shared.with_mutex(mac) { mut m => if m.cursor { .Some(m.fields[m.focus].clone()) } else { .None } }
+    }
     fn insert(text: str) fails { flash.mac.Failed } {
         std.sync.Shared.with_mutex(mac) { mut m => m.typed(text) }
     }

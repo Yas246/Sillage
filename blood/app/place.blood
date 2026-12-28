@@ -20,6 +20,8 @@ pub struct Screen {
 pub const MARGIN: f32 = 20.0
 pub const INSET: f32 = 16.0
 pub const NOTE_MARGIN: f32 = 30.0
+/// La même, quand elle porte une question et que la bande est en haut : dessous.
+pub const NOTE_UNDER: f32 = 218.0
 /// Entre la bande du guide et le coin de la fenêtre des réglages.
 pub const GUIDE_GAP: f32 = 14.0
 

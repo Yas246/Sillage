@@ -322,6 +322,7 @@ priv fn turn(
 {
     app.collect()
     app.drain(c, pilot)
+    let asking = if app.must_read { app.noted } else { 0 }
     c.drain_wake()
     while c.next_event() is .Some(e) {
         let tag = engine_tag(e)
@@ -359,8 +360,13 @@ priv fn turn(
     app.clocks()
     windows(mut r, mut app)
     // La note qui porte la question : ouverte pour de vrai, pas seulement voulue.
+    // Celle d'avant y est peut-être encore : la question ne se dessine qu'après ce tour.
     if app.must_read && app.read_from.is_none() && app.answer.up && app.answer.leaving.is_none() && r.window_handle(.Note) != 0 {
-        app.read_from = .Some(std.sys.Clock.now())
+        if asking == app.noted {
+            app.read_from = .Some(std.sys.Clock.now())
+        } else if !(app.pending { j => j is .Drawn }) {
+            app.later(40, .Drawn)
+        }
     }
     app.truth(pilot)
     if app.band_only {
@@ -466,7 +472,8 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
             let acts = app.talk.silent(id, late, brain(c.settings().pilot_brain) == .Local, around)
             app.perform(c, pilot, move acts)
         }
-        .NoteCheck(id) => if app.must_read && app.read_from.is_none() && app.noted == id && pilot.hands.waiting() {
+        .Drawn => {}
+        .NoteCheck(id) => if app.unread() && app.noted == id && pilot.hands.waiting() {
             let acts = app.talk.unreadable()
             app.perform(c, pilot, move acts)
         }

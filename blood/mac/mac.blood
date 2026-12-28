@@ -62,6 +62,8 @@ pub shareable extern service Mac {
     fn ax_epoch() = "flash_ax_epoch"
     fn ax_live() -> u64 = "flash_ax_live"
     fn ax_string(element: u64, name: [u8], mut out: [u8]) -> i64 = "flash_ax_string"
+    /// Tout ce que contient un champ ; rend sa vraie longueur.
+    fn ax_text(element: u64, mut out: [u8]) -> i64 = "flash_ax_text"
     fn ax_children(element: u64, name: [u8], mut out: [u64]) -> u64 = "flash_ax_children"
     fn ax_frame(element: u64, mut out: [f64]) -> u32 = "flash_ax_frame"
     fn ax_press(element: u64, action: [u8]) -> u32 = "flash_ax_press"

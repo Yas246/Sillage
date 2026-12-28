@@ -12,6 +12,12 @@
 namespace flash.view.overlay
 
 /// Avec la place de l'ombre autour.
+/// La bande ne montre pas ces deux textes en entier : ce que la personne accepte se
+/// lit alors dans la note. À remplacer avec le dessin, qui sait mesurer.
+pub fn deborde(haut: str, texte: str) -> bool {
+    texte.contains("\n") || flash.core.text.count(haut) > 48 || flash.core.text.count(texte) > 100
+}
+
 pub const SIZE: (f32, f32) = (520.0, 88.0)
 pub const PILL: (f32, f32) = (140.0, 60.0)
 pub const EDGE: f32 = 18.0

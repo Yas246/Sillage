@@ -97,7 +97,7 @@ test "sending_waits_for_the_person_and_no_means_no" {
         assert answered(b, .Click(7), false) == "NON $REFUSED"
         assert b.effects().is_empty()
         let events = b.said()
-        assert events.len() == 2 && events[0] == "main" && events[1] == "accord « Envoyer » | Telegram | "
+        assert events.len() == 2 && events[0] == "main" && events[1] == "accord « Envoyer » | Telegram | bonsoir"
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let done = b.effects()
         assert done.len() == 1 && done[0] == "envoi:Paul"
@@ -588,4 +588,65 @@ priv fn asked_again(b: Bench) -> str needs { Desk, std.sys.Clock } {
             .Err(e) => "NON ${e.why}",
         }
     }
+}
+
+/// Des blancs doublés, des lignes, un blanc à la fin : rien n'est arrangé.
+priv const TEL_QUEL: str = "Bonjour Paul,\n\n  le devis est  prêt :\n- 3 pagnes\n- livraison « mardi »\nRappelle-moi ;-) "
+
+test "the_question_carries_the_field_exactly_as_it_is" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        // Un brouillon de la personne, auquel il ajoute un mot.
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = TEL_QUEL.clone() }
+        assert tried(b.hands, .Write("Merci", .None)) == "Écrit « Merci »"
+        let _ = b.said()
+        assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
+        let asked = b.said()
+        assert asked[1] == "accord « Envoyer » | Paul | ${TEL_QUEL}Merci"
+        // Ce qui est parti est ce qui a été montré, à la lettre.
+        std.sync.Shared.with_mutex(b.mac) { mut m => assert m.sent[0].1 == "${TEL_QUEL}Merci" }
+    }
+    b.close()
+}
+
+test "enter_shows_the_field_too_and_a_delete_does_not" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        assert answered(b, .Press("entree"), false) == "NON $REFUSED"
+        assert b.said() == ["accord Appuyer sur Entrée | Telegram | bonsoir"]
+        // Supprimer n'envoie pas ce qui est dans le champ.
+        assert answered(b, .Click(8), false) == "NON $REFUSED"
+        assert b.said().contains("accord « Supprimer le compte » | Telegram | ")
+    }
+    b.close()
+}
+
+/// Écrit dans le champ pendant la question, puis dit oui.
+priv fn rewrite_then_yes(b: Bench) needs { std.sys.Clock } {
+    for _ in 0..400 {
+        if b.hands.waiting() {
+            std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = "autre chose" }
+            b.hands.answer(true)
+            return
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+    }
+}
+
+test "a_text_changed_during_the_question_does_not_go" {
+    let b = bench(in_telegram())
+    provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
+        b.hands.begin()
+        let done = scope {
+            let person = fork { rewrite_then_yes(b) }
+            let done = tried(b.hands, .Click(7))
+            person.join_ok()
+            done
+        }
+        assert done == "NON $MOVED"
+        assert b.effects().is_empty()
+    }
+    b.close()
 }

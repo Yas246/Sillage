@@ -21,7 +21,7 @@ fn kind(a: Act) -> str {
         .Apart(said) => "à part $said",
         .Pense => "réfléchit",
         .Silence { id: _, ms } => "silence $ms",
-        .MustRead => "à lire",
+        .MustRead(whole) => "à lire $whole",
         .Suite { texte, autres } => if texte.is_empty() { "suite" } else { "suite $texte + $autres" },
         .ClearPreview => "efface",
         .Point(x, y) => "pointe $x $y",
@@ -252,7 +252,7 @@ test "a_question_reopens_the_mic_for_the_answer" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         assert told(c.on_pilot(sending("J'arrive"), "Maj + Cmd + Espace", recording())) == [
-            "son Sound.Resume", "jette", "étapes 0", "Moment.Demande « Envoyer » dans « Paul Mensah » : « J'arrive »", "guette",
+            "son Sound.Resume", "jette", "étapes 0", "Moment.Demande « Envoyer » dans « Paul Mensah » : J'arrive", "guette",
         ]
         // Hors conversation le micro est fermé : on répond avec les touches.
         let _ = c.close(idle())
@@ -262,22 +262,34 @@ test "a_question_reopens_the_mic_for_the_answer" {
     }
 }
 
-test "a_long_text_is_whole_in_the_note_and_the_band_says_so" {
+/// Des blancs doublés, des lignes, un blanc à la fin : rien n'est arrangé. Le même
+/// que dans `pilot/hands_tests`, qui le suit du champ jusqu'à la question.
+const TEL_QUEL: str = "Bonjour Paul,\n\n  le devis est  prêt :\n- 3 pagnes\n- livraison « mardi »\nRappelle-moi ;-) "
+
+test "what_leaves_is_what_the_note_shows_to_the_letter" {
     provide { std.sys.Clock.Test } {
         let c = opened()
         let mail = "Bonjour Awa, le pagne bleu est arrivé ce matin. ".repeat(5)
-        let acts = told(c.on_pilot(sending(mail), "", idle()))
-        assert acts[3] == "note « Envoyer » dans « Paul Mensah »\n\n« $mail »"
-        assert acts[4].starts_with("Moment.Demande « Envoyer » dans « Paul Mensah » : « Bonjour Awa") && acts[4].ends_with("… » Tout le texte est en haut à droite.")
-        assert acts[5] == "à lire"
-        // Un nom de fenêtre trop long pour la bande s'y lit aussi.
-        let long: flash.pilot.PilotEvent = .Confirm { geste: "« Envoyer le message »", lieu: "Suivi des ventes et des stocks de Lomé", texte: "" }
-        let acts = told(c.on_pilot(long, "", idle()))
-        assert acts[3] == "note « Envoyer le message » dans « Suivi des ventes et des stocks de Lomé »"
-        assert acts[4].ends_with(": Tout le texte est en haut à droite.") && acts[5] == "à lire"
-        // Court, mais sur plusieurs lignes : la bande n'en montrerait qu'une.
-        let acts = told(c.on_pilot(sending("Bonjour\nmerci"), "", idle()))
-        assert acts[5] == "à lire"
+        for texte in [TEL_QUEL, mail] {
+            let acts = told(c.on_pilot(sending(texte), "", idle()))
+            assert acts[3] == "Moment.Demande « Envoyer » dans « Paul Mensah » : $texte"
+            assert acts[4] == "à lire $texte"
+        }
+    }
+}
+
+fn long(texte: str) -> flash.pilot.PilotEvent {
+    .Confirm { geste: "« Envoyer le message »", lieu: "Suivi des ventes et des stocks de Lomé", texte: texte.clone() }
+}
+
+test "a_long_window_name_is_whole_in_the_note_too" {
+    provide { std.sys.Clock.Test } {
+        let c = opened()
+        let whole = "« Envoyer le message » dans « Suivi des ventes et des stocks de Lomé »"
+        assert told(c.on_pilot(long(""), "", idle()))[4] == "à lire $whole"
+        assert told(c.on_pilot(long("J'arrive"), "", idle()))[4] == "à lire $whole\n\nJ'arrive"
+        // Court : la bande suffit, rien d'autre ne s'ouvre.
+        assert !says_one(told(c.on_pilot(sending("J'arrive"), "", idle())), "à lire")
     }
 }
 
@@ -326,16 +338,28 @@ test "a_note_that_never_opens_sends_nothing" {
     }
 }
 
-test "a_text_too_tall_for_the_note_is_refused_at_once" {
+test "a_text_too_long_for_the_note_is_refused_at_once" {
     provide { std.sys.Clock.Test } {
-        let c = opened()
-        // Peu de lettres, mais douze lignes.
-        let list = "riz\n".repeat(12)
-        assert length(list) < ASK_TEXT && !note_holds(list) && note_holds("riz\nmil\nsel")
-        let acts = told(c.on_pilot(sending(list), "", idle()))
-        assert says_one(acts, "non") && says_one(acts, "Moment.Bloque Je ne peux pas te montrer tout le texte")
-        assert says_one(told(c.on_pilot(sending("é".repeat(500)), "", idle())), "non")
+        let small = Around { ecran: (1280.0, 720.0) }
+        // Peu de lettres mais bien des lignes, puis un très long mail.
+        for texte in ["riz\n".repeat(200), "Bonjour Awa. ".repeat(800)] {
+            let c = opened()
+            let acts = told(c.on_pilot(sending(texte), "", small))
+            assert says_one(acts, "non") && says_one(acts, "Moment.Bloque Je ne peux pas te montrer tout le texte")
+            assert !says_one(acts, "à lire")
+        }
+        // Un mail ordinaire et une longue liste passent : le refus reste rare.
+        for texte in ["riz\n".repeat(40), "Bonjour Awa. ".repeat(100)] {
+            let c = opened()
+            assert says_one(told(c.on_pilot(sending(texte), "", small)), "à lire")
+        }
     }
+}
+
+/// Le champ le plus long qu'on lise (`flash.mac.screen`) est coupé là : aucun écran
+/// ne doit croire le montrer.
+test "a_field_cut_while_reading_never_fits" {
+    assert !flash.view.pointer.note_tient("iiii ".repeat(262_144 / 5), (7680.0, 4320.0))
 }
 
 test "a_short_yes_is_said_and_changes_nothing" {
@@ -463,7 +487,7 @@ test "a_question_or_a_stop_never_waits" {
         let _ = passed(mut h, c.on_pilot(.Step("J'écris « Bonsoir »"), "", busy()), .Arrive, 2)
         // La route est juste, et l'étape d'avant n'est pas remontrée.
         assert passed(mut h, c.on_pilot(sending("Bonsoir"), "", busy()), .Arrive, 3) == [
-            "route Écris à Maman", "étapes 0", "son Sound.Resume", "jette", "étapes 1", "Moment.Demande « Envoyer » dans « Paul Mensah » : « Bonsoir »", "guette",
+            "route Écris à Maman", "étapes 0", "son Sound.Resume", "jette", "étapes 1", "Moment.Demande « Envoyer » dans « Paul Mensah » : Bonsoir", "guette",
         ]
         assert h.due() is .None
         let _ = passed(mut h, c.on_pilot(.Done("C'est envoyé."), "", idle()), .Fait_etape, 0)

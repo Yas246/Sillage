@@ -151,6 +151,22 @@ int64_t flash_ax_string(uint64_t element, const uint8_t *name, size_t len, uint8
     return n;
 }
 
+// Tout ce que contient un champ : sa longueur en octets, même si `out` n'en reçoit
+// que le début. -1 : rien de lisible.
+int64_t flash_ax_text(uint64_t element, uint8_t *out, size_t cap) {
+    CFTypeRef v = copy(element, (const uint8_t *)"AXValue", 7);
+    CFIndex need = -1;
+    if (v != NULL && CFGetTypeID(v) == CFStringGetTypeID()) {
+        CFRange all = CFRangeMake(0, CFStringGetLength((CFStringRef)v));
+        CFIndex put = 0;
+        need = 0;
+        CFStringGetBytes((CFStringRef)v, all, kCFStringEncodingUTF8, '?', false, NULL, 0, &need);
+        CFStringGetBytes((CFStringRef)v, all, kCFStringEncodingUTF8, '?', false, out, (CFIndex)cap, &put);
+    }
+    if (v != NULL) CFRelease(v);
+    return (int64_t)need;
+}
+
 static uint64_t keep_all(CFTypeRef v, uint64_t *out, size_t cap) {
     if (v == NULL || CFGetTypeID(v) != CFArrayGetTypeID()) return 0;
     CFArrayRef list = (CFArrayRef)v;

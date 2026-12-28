@@ -329,6 +329,27 @@ int64_t flash_ax_string(uint64_t element, const uint8_t *name, size_t len, uint8
     return n;
 }
 
+// Tout ce que contient un champ : sa longueur en octets, même si `out` n'en reçoit
+// que le début. -1 : rien de lisible, ou un mot de passe.
+int64_t flash_ax_text(uint64_t element, uint8_t *out, size_t cap) {
+    IUIAutomationElement *e;
+    if (borrow(element, &e, NULL) != ELEMENT) {
+        if (e != NULL) IUIAutomationElement_Release(e);
+        return -1;
+    }
+    VARIANT v;
+    VariantInit(&v);
+    int64_t n = -1;
+    if (!flag(e, UIA_IsPasswordPropertyId) && takes_text(role_of(e)) && SUCCEEDED(IUIAutomationElement_GetCachedPropertyValue(e, UIA_ValueValuePropertyId, &v)) && v.vt == VT_BSTR) {
+        int need = v.bstrVal == NULL ? 0 : WideCharToMultiByte(CP_UTF8, 0, v.bstrVal, -1, NULL, 0, NULL, NULL);
+        n = need > 1 ? need - 1 : 0;
+        if (n > 0) (void)flash_win_put(v.bstrVal, out, cap);
+    }
+    VariantClear(&v);
+    IUIAutomationElement_Release(e);
+    return n;
+}
+
 uint64_t flash_ax_get(uint64_t element, const uint8_t *name, size_t len) {
     IUIAutomationElement *e;
     DWORD pid = 0;

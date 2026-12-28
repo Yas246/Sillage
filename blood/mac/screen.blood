@@ -601,19 +601,54 @@ pub fn menu(pid: i32, name: str, press: bool) -> Option<str> needs { flash.mac.M
     .Some(f.label.clone())
 }
 
-/// Le champ où se trouve le curseur : son nom, et s'il sert à chercher.
-pub fn focused() -> Option<(str, bool)> needs { flash.mac.Mac } {
-    let .Some(found) = front() else { return .None }
+/// Le champ où se trouve le curseur (à rendre), et ce qu'il est ; zéro : aucun,
+/// ou un mot de passe.
+priv fn cursor() -> (u64, str) needs { flash.mac.Mac } {
+    let .Some(found) = front() else { return (0, "") }
     let (pid, _) = found
     let app = application(pid)
-    if app == 0 { return .None }
+    if app == 0 { return (0, "") }
     let e = attribute(app, "AXFocusedUIElement")
     flash.mac.Mac.ax_free(app)
-    if e == 0 { return .None }
-    defer flash.mac.Mac.ax_free(e)
+    if e == 0 { return (0, "") }
     let is_field = match kind(words(e, "AXRole")) { .Some(k) => k == "champ", .None => false }
     let subrole = words(e, "AXSubrole")
-    if !is_field || subrole == "AXSecureTextField" { return .None }
+    if !is_field || subrole == "AXSecureTextField" {
+        flash.mac.Mac.ax_free(e)
+        return (0, "")
+    }
+    (e, move subrole)
+}
+
+/// Aucun écran ne montre autant de texte d'un coup, en octets.
+priv const LONGEST_FIELD: u64 = 262_144
+
+/// Un retour à la ligne s'écrit de cinq façons selon les apps : ici, une seule.
+/// Rien d'autre ne change.
+pub fn one_break(text: str) -> str {
+    text.replace("\r\n", "\n").replace("\r", "\n").replace("\u{2028}", "\n").replace("\u{2029}", "\n")
+}
+
+/// Ce que contient en ce moment le champ où est le curseur, entier et tel quel.
+/// `.None` : l'app ne le dit pas.
+pub fn field_text() -> Option<str> needs { flash.mac.Mac } {
+    let (e, _) = cursor()
+    if e == 0 { return .None }
+    defer flash.mac.Mac.ax_free(e)
+    let buf: Vec<u8> = Vec.filled(LONGEST_FIELD, 0u8)
+    let len = flash.mac.Mac.ax_text(e, mut buf)
+    if len < 0i64 { return .None }
+    let text = one_break(flash.mac.written(buf, len.to_u64()))
+    // Vide, certaines apps donnent le texte d'attente.
+    let hint = words(e, "AXPlaceholderValue")
+    .Some(if !hint.is_empty() && text.trim() == hint { "" } else { move text })
+}
+
+/// Le champ où se trouve le curseur : son nom, et s'il sert à chercher.
+pub fn focused() -> Option<(str, bool)> needs { flash.mac.Mac } {
+    let (e, subrole) = cursor()
+    if e == 0 { return .None }
+    defer flash.mac.Mac.ax_free(e)
     let name = ""
     for n in ["AXTitle", "AXDescription", "AXPlaceholderValue"] {
         name = words(e, n)

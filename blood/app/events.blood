@@ -8,13 +8,22 @@ pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot
     if app.must_read && asked_at is .Some(t) && app.read_from is .Some(seen) && seen > t { asked_at = .Some(seen) }
     Around {
         waiting: pilot.hands.waiting(),
-        unread: app.must_read && app.read_from.is_none(),
+        unread: app.unread(),
+        ecran: app.note_screen(),
         asked_at,
         running: pilot.running(),
         state: c.state(),
         obeyed: c.just_obeyed(),
     }
 }
+
+/// La question ne se lit que dans la note, et celle-ci n'est pas à l'écran, ou
+/// l'écran a changé et ne la montre plus toute.
+pub fn App.unread(app: App) -> bool {
+    app.must_read && (app.read_from.is_none() || !flash.view.pointer.note_tient(app.note.said, app.note.ecran))
+}
+
+pub fn App.note_screen(app: App) -> (f32, f32) { (app.screen.w.to_f32(), app.screen.h.to_f32()) }
 
 /// La tête choisie dans les réglages.
 pub fn brain(name: str) -> flash.pilot.Brain {
@@ -50,13 +59,18 @@ pub fn engine_sound(s: flash.view.Sound) -> flash.mac.sounds.SoundKind {
 
 // ---- La bande ----
 
-/// Un écran à jour, puis les places des fenêtres flottantes.
-pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
+/// L'écran où est la personne : c'est là que tout s'ouvre.
+pub fn App.find_screen(mut app: App) needs { Native } {
     let seen: Vec<f64> = Vec.filled(5, 0.0f64)
     Native.screen(mut seen)
     if seen[3] > 0.0 {
         app.screen = Screen { main_height: seen[0], x: seen[1], y: seen[2], w: seen[3], h: seen[4] }
     }
+}
+
+/// Un écran à jour, puis les places des fenêtres flottantes.
+pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
+    app.find_screen()
     let s = c.settings()
     let (bord, align) = flash.view.overlay.placement(s.overlay_position)
     app.hud.bord = bord
@@ -84,7 +98,9 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.note.look = app.hud.look
     put(mut app.band, at_edge(app.screen, s.overlay_position, flash.view.overlay.SIZE, MARGIN, INSET))
     put(mut app.session, at_edge(app.screen, s.session_pill_position, flash.view.overlay.PILL, MARGIN, INSET))
-    put(mut app.answer, at_edge(app.screen, "top-right", flash.view.pointer.NOTE, NOTE_MARGIN, 0.0))
+    app.note.ecran = app.note_screen()
+    let under = if app.note.entier && bord is .Top { NOTE_UNDER } else { NOTE_MARGIN }
+    put(mut app.answer, at_edge(app.screen, "top-right", flash.view.pointer.note_taille(app.note), under, 0.0))
     app.dirty = true
 }
 
@@ -233,6 +249,17 @@ pub fn App.pointer_away(mut app: App) needs { Native, std.sys.Clock } {
     app.hud.main = .None
 }
 
+/// Pose la note. `entier` : elle porte ce que la personne va accepter, et
+/// grandit jusqu'à le montrer tout.
+priv fn App.show_note(mut app: App, c: flash.engine.Controller, move said: str, entier: bool) needs { Native } {
+    app.noted += 1
+    app.note.said = move said
+    app.note.entier = entier
+    // Déjà là, sa taille change quand même.
+    app.place(c)
+    show_float(mut app.answer, NOTE_TITLE)
+}
+
 /// Range la note après `ms`, sauf si une autre est arrivée.
 pub fn App.note_away(mut app: App, ms: u64) needs { Native, std.sys.Clock } {
     if ms == 0 {
@@ -315,12 +342,7 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
             .ClearPreview => app.heard_it(),
             .Point(x, y) => app.point((x, y)),
             .NoteAway(ms) => app.note_away(ms),
-            .Note(said) => {
-                app.noted += 1
-                app.note.said = move said
-                if !app.answer.up { app.place(c) }
-                show_float(mut app.answer, NOTE_TITLE)
-            }
+            .Note(said) => app.show_note(c, move said, false),
             .Escape(on) => app.capture_escape(on),
             .Watch => {
                 app.guard += 1
@@ -336,7 +358,8 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
                 app.unplan { j => j is .Silence { .. } }
                 app.later(ms, .Silence { id, late: ms != QUIET_MS })
             }
-            .MustRead => {
+            .MustRead(whole) => {
+                app.show_note(c, move whole, true)
                 app.must_read = true
                 app.read_from = .None
                 app.later(NOTE_MS, .NoteCheck(app.noted))
@@ -573,6 +596,8 @@ pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot
         }
     }
     let keys = shown_keys(c.settings().hotkey)
+    // Ce que la note peut montrer dépend de l'écran où elle va s'ouvrir.
+    if e is .Confirm { .. } { app.find_screen() }
     let around = app.around(c, pilot)
     let acts = app.talk.on_pilot(e, keys, around)
     app.perform(c, pilot, move acts)

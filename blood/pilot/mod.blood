@@ -247,10 +247,32 @@ priv fn one_line(text: str) -> str { std.text.join(flash.core.text.words(text), 
 
 /// Où le geste tombe, et le texte qui part, entiers. « Envoyer ? » seul laissait
 /// partir un message chez quelqu'un d'autre, et un texte coupé faisait dire oui
-/// à ce qu'on n'avait pas lu.
-priv fn at_stake(h: Hands, app: str) -> (str, str) {
+/// à ce qu'on n'avait pas lu. `going` : ce geste envoie. Ce qui part est alors ce
+/// que le champ contient, pas ce qu'on croit y avoir écrit : un brouillon y était
+/// peut-être déjà. Demande l'accord, qui ne vaut que pour l'app et le texte
+/// montrés : la personne a pu bouger ou écrire pendant la question.
+priv fn ask_first(h: Hands, geste: str, app: str, pid: i32, going: bool) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (title, written) = std.sync.Shared.with_mutex(h.state) { mut s => (s.title.clone(), s.written.clone()) }
-    (one_line(if title.is_empty() { app.clone() } else { move title }), move written)
+    let held: Option<str> = if going { Desk.text() } else { .None }
+    let lieu = one_line(if title.is_empty() { app.clone() } else { move title })
+    let texte = match held {
+        .Some(all) => if all.trim().is_empty() { move written } else { all.clone() },
+        .None => move written,
+    }
+    h.confirm(geste, lieu, texte)?
+    let (now, _) = front()?
+    if now != pid || (going && Desk.text() != held) { fail flash.mac.Failed { why: MOVED } }
+}
+
+/// Ce bouton fait partir ce qui est écrit.
+priv fn sends(label: str) -> bool {
+    for w in flash.core.command.plain(label).split(" ") {
+        match w {
+            "envoyer" | "envoi" | "send" | "publier" | "publish" | "post" | "submit" | "soumettre" => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 pub fn Hands.waiting(h: Hands) -> bool {
@@ -546,14 +568,17 @@ priv fn press(h: Hands, name: str) -> str needs { Desk, std.sys.Clock } fails { 
     let searching = searches(field)
     let said = key_said(name)
     // Entrée envoie, Effacer jette, Espace appuie sur le bouton choisi.
-    let sends = name == "entree" && !searching
-    if sends || ((name == "effacer" || name == "espace") && field.is_none()) {
+    let going = name == "entree" && !searching
+    if going || ((name == "effacer" || name == "espace") && field.is_none()) {
         let (_, app) = here(h)?
-        let (lieu, texte): (str, str) = if sends { at_stake(h, app) } else { (move app, "") }
         let (pid, _) = front()?
-        h.confirm("Appuyer sur $said", lieu, texte)?
-        let (now, _) = front()?
-        if now != pid { fail flash.mac.Failed { why: MOVED } }
+        if name == "effacer" {
+            h.confirm("Appuyer sur $said", app, "")?
+            let (now, _) = front()?
+            if now != pid { fail flash.mac.Failed { why: MOVED } }
+        } else {
+            ask_first(h, "Appuyer sur $said", app, pid, going)?
+        }
     }
     step(h, "J'appuie sur $said")
     unless_stopped(h)?
@@ -605,11 +630,7 @@ priv fn open(h: Hands, name: str) -> str needs { Desk } fails { flash.mac.Failed
 priv fn allowed(h: Hands, label: str) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     if !flash.core.command.risky(label) { return }
     let (pid, app) = here(h)?
-    let (lieu, texte) = at_stake(h, app)
-    h.confirm("« ${one_line(label)} »", lieu, texte)?
-    // Répondre ne prend pas le focus, mais la personne a pu bouger.
-    let (now, _) = front()?
-    if now != pid { fail flash.mac.Failed { why: MOVED } }
+    ask_first(h, "« ${one_line(label)} »", app, pid, sends(label))?
 }
 
 /// Un fichier qui, ouvert, exécute ou installe quelque chose.

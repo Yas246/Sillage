@@ -151,3 +151,19 @@ test "chaque touche d'une opération est sur le pavé numérique" {
     for k in std.bytes.of_str("0123456789.+-*/=") { assert number_key(k).is_some() }
     assert number_key('0') == Option<u32>.Some(82u32) && number_key('7') == Option<u32>.Some(89u32) && number_key('8') == Option<u32>.Some(91u32) && number_key('(').is_none()
 }
+
+test "un retour à la ligne en reste un, et rien d'autre ne change" {
+    assert one_break("a\r\nb\rc\u{2028}d\u{2029}e\nf") == "a\nb\nc\nd\ne\nf"
+    assert one_break("  deux  blancs ;-) ") == "  deux  blancs ;-) "
+}
+
+// Rien à lire dans une app qui n'existe pas : ni texte, ni plantage.
+test "le texte entier d'un élément sans texte" {
+    provide { flash.mac.Mac } {
+        let app = flash.mac.Mac.ax_app(99999)
+        let buf: Vec<u8> = Vec.filled(16, 0u8)
+        assert flash.mac.Mac.ax_text(app, mut buf) == -1i64
+        assert flash.mac.Mac.ax_text(0, mut buf) == -1i64
+        flash.mac.Mac.ax_free(app)
+    }
+}

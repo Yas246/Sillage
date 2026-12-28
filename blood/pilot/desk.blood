@@ -45,6 +45,8 @@ pub shareable service Desk {
     fn forget();
     /// Le champ où est le curseur : son nom, et s'il sert à chercher.
     fn focused() -> Option<(str, bool)>;
+    /// Tout ce que ce champ contient, tel quel ; `.None` si l'app ne le dit pas.
+    fn text() -> Option<str>;
     fn insert(text: str) fails { flash.mac.Failed };
     fn press(key: flash.core.command.Key) fails { flash.mac.Failed };
     /// Un chiffre ou un signe, du pavé numérique, dans l'app `pid` seulement.
@@ -129,6 +131,7 @@ pub layer MacDesk(last: std.sync.Shared<std.sync.Mutex<LastSeen>>, home: str): D
         std.sync.Shared.with_mutex(last) { mut l => l.seen = .None }
     }
     fn focused() -> Option<(str, bool)> { flash.mac.screen.focused() }
+    fn text() -> Option<str> { flash.mac.screen.field_text() }
     fn insert(text: str) fails { flash.mac.Failed } { flash.mac.platform.insert_direct(text)? }
     fn press(key: flash.core.command.Key) fails { flash.mac.Failed } { flash.mac.screen.press(key)? }
     fn number(pid: i32, key: u8) fails { flash.mac.Failed } { flash.mac.screen.number(pid, key)? }

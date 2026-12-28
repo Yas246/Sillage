@@ -93,3 +93,19 @@ test "the_file_dialog_takes_the_page_extensions" {
     assert audio_list() == "wav,mp3,m4a,ogg,flac,aac,mp4"
     assert brain("claude") == .Claude && brain("local") == .Local && brain("?") == .Local
 }
+
+test "a_question_in_the_note_stays_on_screen_and_off_the_band" {
+    let texte = "Bonjour Awa. ".repeat(100)
+    let mark = flash.view.pointer.Mark.new()
+    mark.said = texte.clone()
+    mark.entier = true
+    let s = screen()
+    mark.ecran = (s.w.to_f32(), s.h.to_f32())
+    assert flash.view.pointer.note_tient(texte, mark.ecran)
+    let size = flash.view.pointer.note_taille(mark)
+    assert size.1 > flash.view.pointer.NOTE.1 || size.0 > flash.view.pointer.NOTE.0
+    for margin in [NOTE_MARGIN, NOTE_UNDER] {
+        let (x, y) = at_edge(s, "top-right", size, margin, 0.0)
+        assert x >= s.x.to_f32() && y >= s.y.to_f32()
+    }
+}
