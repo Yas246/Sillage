@@ -72,12 +72,10 @@ pub struct Hud {
     pub bord: ScreenEdge = ScreenEdge.Bottom
     pub align: ui.Align = ui.Align.Center
 
-    pub accent: str = "blue"
     /// Réglage « Thème ».
     pub theme: str = "system"
     pub system_dark: bool = true
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
-    pub meter_bar: bool = false
     pub wave: flash.view.stage.Wave
 
     /// Ce qu'elle disait il y a un instant : `suis` l'avance, le dessin s'y lit.

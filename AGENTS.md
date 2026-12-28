@@ -280,7 +280,7 @@ certaines notes ci-dessous citent.
 - **Échap de l'app ne passe pas par le clavier du système** (`post_key_in`,
   2026-12-27) : pendant le pilotage Échap est « stop », et l'app s'arrêtait
   elle-même en l'appuyant.
-- **On voit sa main** : un curseur à lui va sur ce qu'il touche avant de le
+- **On voit sa main** : un disque à lui va sur ce qu'il touche avant de le
   toucher. Une réponse longue se pose à droite de l'écran jusqu'à la suite.
 - **Le garde-fou est dans les mains, pas dans la tête** : envoyer, payer,
   supprimer, ou Entrée hors d'un champ de recherche, attendent l'accord de la

@@ -75,11 +75,9 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     let (bord, align) = flash.view.overlay.placement(s.overlay_position)
     app.hud.bord = bord
     app.hud.align = align
-    app.hud.accent = s.accent.clone()
     app.hud.theme = s.theme.clone()
     app.hud.system_dark = app.dark
     app.hud.look = flash.view.theme.Style.from_id(s.look)
-    app.hud.meter_bar = s.meter_style == "bar"
     app.pill.theme = s.theme.clone()
     app.pill.system_dark = app.dark
     app.pill.look = app.hud.look
