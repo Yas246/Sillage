@@ -152,9 +152,12 @@ priv struct HandsState {
     written: str = ""
     /// Dernier texte écrit et pas encore parti.
     draft: str = ""
-    /// Celui d'une demande arrêtée en route : la suivante le remplace au lieu
-    /// d'écrire à la suite. Un texte de la personne n'est jamais remplacé.
+    /// Celui d'une demande arrêtée ou refusée, tant qu'il est dans son champ : la
+    /// suivante le remplace au lieu d'écrire à la suite. Un texte de la personne
+    /// n'est jamais remplacé.
     redo: str = ""
+    /// La personne n'a pas voulu de ce qui vient d'être proposé.
+    refused: bool = false
     /// La fenêtre lue en dernier : où le geste va tomber.
     title: str = ""
     ask: Option<Answer> = .None
@@ -200,7 +203,8 @@ pub fn Hands.tell(h: Hands, move event: PilotEvent) {
 /// Une nouvelle demande : un ancien « stop » et un ancien texte ne valent plus.
 pub fn Hands.begin(h: Hands) {
     std.sync.Shared.with_mutex(h.state) { mut s =>
-        s.redo = if s.stop { s.draft.clone() } else { "" }
+        if (s.stop || s.refused) && !s.draft.is_empty() { s.redo = s.draft.clone() }
+        s.refused = false
         s.draft = ""
         s.stop = false
         s.stopped_at = .None
@@ -435,6 +439,7 @@ pub fn Hands.confirm(h: Hands, geste: str, lieu: str, texte: str, reserve: str) 
     let (yes, silent) = std.sync.Shared.with_mutex(h.state) { mut s =>
         let given = s.ask == Option<Answer>.Some(Answer.Yes)
         s.unanswered = s.ask == Option<Answer>.Some(Answer.Waiting)
+        s.refused = !given
         s.ask = .None
         (given, s.unanswered)
     }
@@ -660,6 +665,7 @@ priv fn press(h: Hands, name: str) -> str needs { Desk, std.sys.Clock } fails { 
             std.sync.Shared.with_mutex(h.state) { mut s =>
                 s.written = ""
                 s.draft = ""
+                if going { s.redo = "" }
             }
         }
         "tab" => Desk.press(.Tab)?,
@@ -770,6 +776,7 @@ priv fn click(h: Hands, id: u64) -> str needs { Desk, std.sys.Clock } fails { fl
         std.sync.Shared.with_mutex(h.state) { mut s =>
             s.written = ""
             s.draft = ""
+            s.redo = ""
         }
     }
     "Cliqué sur « $label »"
@@ -989,8 +996,11 @@ priv fn write(h: Hands, text: str, id: Option<u64>) -> str needs { Desk, std.sys
     unless_stopped(h)?
     if id is .Some(field) {
         let ours = std.sync.Shared.with_mutex(h.state) { mut s =>
-            let old = flash.mac.screen.cut(std.mem.replace(mut s.redo, ""), 300)
-            !old.is_empty() && s.screen.split("\n").any { line => line.starts_with("[$field] champ ") && line.ends_with(" contient « $old »") }
+            let old = flash.mac.screen.cut(s.redo, 300)
+            let there = !old.is_empty() && s.screen.split("\n").any { line => line.starts_with("[$field] champ ") && line.ends_with(" contient « $old »") }
+            // Écrire d'abord dans la recherche ne le fait pas oublier.
+            if there { s.redo = "" }
+            there
         }
         if ours { Desk.shortcut(.SelectAll)? }
     }

@@ -314,8 +314,12 @@ certaines notes ci-dessous citent.
   décide. Un texte où d'autres mots changent n'est jamais touché. À mesurer avec
   `blood test pilot -k the_words_of_the_person` et `FLASHSTT_PILOT_MODEL`.
 - **Reprendre la souris arrête tout** (2026-12-27), comme Skydive. Et « Non,
-  plutôt… », « Finalement… » corrigent la demande en cours (`Said.Rather`) ;
-  « Non, pas ça » tout seul ne fait toujours rien.
+  plutôt… », « Finalement… » corrigent la demande en cours (`Said.Rather`).
+  « Non » tout seul arrête, comme « stop » (2026-12-28) : il était entendu, puis ignoré.
+- **Un message refusé laisse sa place au suivant** (2026-12-28). Il reste dans son champ
+  après « non », et la demande d'après le remplace au lieu d'écrire à la suite
+  (`HandsState.redo`), tant que la personne n'y a pas touché. Entrée ne l'envoie pas pour
+  une autre demande (`local.stale`).
 - **On n'attend pas un temps fixe après un geste** (2026-12-27) : on relit l'écran
   jusqu'à ce qu'il ait changé et ne bouge plus (`calm_screen`), 900 ms au plus.
 - **Un agent se branche par `zedriver mcp`** (`pilot/bridge.rs`). Fermé par

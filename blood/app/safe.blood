@@ -65,6 +65,8 @@ pub struct SafeMac {
     pub fields: Vec<str> = ["", ""]
     pub focus: u64 = 0
     pub cursor: bool = false
+    /// Tout le champ est sélectionné : ce qu'on écrit le remplace.
+    pub selected: bool = false
     pub sent: Vec<(str, str)> = []
     pub notes: Vec<str> = ["Courses, lait et oeufs", "Idées de vacances, Lisbonne"]
     pub open_note: Option<u64> = .None
@@ -165,6 +167,7 @@ pub fn SafeMac.send(mut m: SafeMac) {
 }
 
 pub fn SafeMac.click(mut m: SafeMac, what: str) {
+    m.selected = false
     if what == "f0" || what == "f1" {
         m.focus = if what == "f1" { 1 } else { 0 }
         m.cursor = true
@@ -204,7 +207,8 @@ pub fn SafeMac.click(mut m: SafeMac, what: str) {
 }
 
 pub fn SafeMac.typed(mut m: SafeMac, text: str) {
-    let value = m.fields[m.focus].clone()
+    let value = if m.selected { "" } else { m.fields[m.focus].clone() }
+    m.selected = false
     value.push(text)
     m.fields[m.focus] = move value
     if m.app == "Notes" {
@@ -293,6 +297,7 @@ pub layer SafeHands(mac: std.sync.Shared<std.sync.Mutex<SafeMac>>): flash.pilot.
     fn shortcut(what: flash.core.command.Shortcut) fails { flash.mac.Failed } {
         std.sync.Shared.with_mutex(mac) { mut m =>
             if what is .NewWindow && m.app == "Notes" { m.click("new") }
+            if what is .SelectAll { m.selected = true }
         }
         std.Log.info("safe: raccourci clavier")
     }

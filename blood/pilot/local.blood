@@ -721,16 +721,46 @@ priv fn sends(screen: str, act: flash.pilot.Act) -> bool {
 
 /// Ce champ montre déjà ce texte. Chaque écriture change l'écran : sans cela,
 /// un modèle perdu réécrit la même chose dans une note jusqu'à la dernière étape.
-priv fn already_there(screen: str, act: flash.pilot.Act) -> bool {
+/// `whole` : un message est tout ce que contient son champ, « J'arrive » n'est pas
+/// déjà dans « J'arrive dans dix minutes ».
+priv fn already_there(screen: str, act: flash.pilot.Act, whole: bool) -> bool {
     let .Write(text, .Some(id)) = act else { return false }
     let wanted = std.text.join(flash.core.text.words(text), " ")
     if wanted.is_empty() { return false }
     for line in screen.split("\n") {
         if !line.starts_with("[$id] champ ") { continue }
+        if whole { return if held(line) is .Some(now) { flash.core.command.plain(now) == flash.core.command.plain(text) } else { false } }
         let parts = line.split(" contient « ")
         return parts.len() > 1 && line[parts[0].len()..line.len()].contains(wanted)
     }
     false
+}
+
+/// Ce que contient le champ de cette ligne de l'écran.
+priv fn held(line: str) -> Option<str> {
+    let parts = line.split(" contient « ")
+    if parts.len() < 2 || !line.ends_with(" »") { return .None }
+    .Some(line[parts[0].len() + " contient « ".len()..line.len() - " »".len()].clone())
+}
+
+priv fn is_search(line: str) -> bool {
+    let low = flash.core.command.plain(line.split(" contient « ")[0])
+    low.contains("recherche") || low.contains("search")
+}
+
+/// Il enverrait sans avoir rien écrit, et le champ contient autre chose que ce
+/// message : un ancien, refusé ou commencé.
+priv fn stale(request: str, screen: str, act: flash.pilot.Act, did: [str]) -> bool {
+    if flash.pilot.message.told(request).is_none() || !sends(screen, act) || did.any({ d => d.contains("Écrit « ") }) { return false }
+    let other = false
+    for line in screen.split("\n") {
+        if !line.contains("] champ ") || is_search(line) { continue }
+        if held(line) is .Some(now) && !now.is_empty() {
+            if flash.pilot.message.is_it(request, now) { return false }
+            other = true
+        }
+    }
+    other
 }
 
 priv const MISSED: str = "Raté : "
@@ -806,10 +836,7 @@ priv fn misplaced(request: str, screen: str, act: flash.pilot.Act) -> Option<str
     let .Write(text, .Some(id)) = act else { return .None }
     if flash.pilot.message.is_the_request(request, text) { return .Some("c'est la demande, pas le message. Écris seulement ce qui est à dire") }
     if !flash.pilot.message.is_it(request, text) { return .None }
-    let search = screen.split("\n").any { line =>
-        let low = flash.core.command.plain(line.split(" contient « ")[0])
-        line.starts_with("[$id] champ ") && (low.contains("recherche") || low.contains("search"))
-    }
+    let search = screen.split("\n").any { line => line.starts_with("[$id] champ ") && is_search(line) }
     if search { .Some("c'est le champ de recherche. Ouvre d'abord la bonne discussion") } else { .None }
 }
 
@@ -865,7 +892,7 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
             if times > 2 { fail failed(lost(who, screen, "Je ne trouve pas comment faire, je m'arrête")) }
         }
         // Le même geste sur le même écran ne donnera rien de plus.
-        let written = already_there(screen, act)
+        let written = already_there(screen, act, flash.pilot.message.told(request).is_some())
         let again = written || there || (if last is .Some(l) { l.0 == act && l.1 == screen } else { false })
         if again {
             let useless: u64 = 0
@@ -889,6 +916,8 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
         let astray = misplaced(request, screen, act)
         let result = if astray is .Some(why) {
             "Raté : $why"
+        } else if stale(request, screen, act, did) {
+            "Raté : le champ contient un autre message. Écris d'abord celui de la demande"
         } else if stranger is .Some(name) {
             "Raté : « $name » n'est pas à l'écran, ce serait pour quelqu'un d'autre. Cherche « $name », ou dis « impossible »"
         } else if there {

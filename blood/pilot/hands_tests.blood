@@ -416,6 +416,34 @@ test "a_correction_replaces_our_own_text_and_no_other" {
     b.close()
 }
 
+// Vécu : « J'arrive dans 10 minutes.Je suis en retard. »
+test "a_refused_text_gives_its_place_to_the_next" {
+    let b = bench(Mac.new("Telegram"))
+    provide { FakeDesk(b.mac), std.sys.Clock.Test } {
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.click("Paul") }
+        let shown = b.mac
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        assert tried(b.hands, .Write("J'arrive dans dix minutes.", .Some(6))).starts_with("Écrit")
+        // Personne ne répond : c'est un non.
+        assert tried(b.hands, .Press("entree")) == "NON $REFUSED"
+        // Une autre demande entre les deux, et la recherche d'abord : il ne l'oublie pas.
+        b.hands.begin()
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        assert tried(b.hands, .Write("Paul", .Some(0))).starts_with("Écrit")
+        assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "J'arrive dans dix minutes."
+        assert tried(b.hands, .Write("Je suis en retard.", .Some(6))).starts_with("Écrit")
+        assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "Je suis en retard."
+        // Accepté ou pas demandé, un texte reste : la suite s'y ajoute.
+        b.hands.begin()
+        match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
+        assert tried(b.hands, .Write(", bisous", .Some(6))).starts_with("Écrit")
+        assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "Je suis en retard., bisous"
+    }
+    b.close()
+}
+
 // ── La calculatrice ──
 
 priv fn calculator() -> Mac { Mac.new("Calculatrice") }

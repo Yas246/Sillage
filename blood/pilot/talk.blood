@@ -125,6 +125,8 @@ pub fn hear(text: str, asked: Option<bool>, busy: bool) -> Said {
             return if after { .Yes } else { .Nothing }
         }
     }
+    // « Non » pendant qu'il travaille : au pire, on redemande.
+    if busy && asked.is_none() && listed(NO, said) { return .Stop }
     if listed(END, said) { return .End }
     // Un oui mal entendu (« oui, my break ») n'est pas une nouvelle demande.
     if listed(SHORT, said) || (asked.is_some() && said.starts_with("oui") && n <= 4) { return .Nothing }

@@ -27,6 +27,8 @@ test "a_no_is_heard_at_once" {
     assert hear("Stop !", LATE, true) == Said.Stop
     assert hear("Attends.", .None, true) == Said.Stop
     assert hear("Stop", .None, false) == Said.Nothing
+    assert hear("Non.", .None, true) == Said.Stop && hear("Non, non.", .None, true) == Said.Stop
+    assert hear("Non.", .None, false) == Said.Nothing && hear("Non, pas ça", .None, true) == Said.Nothing
 }
 
 test "talking_over_its_work_is_not_an_order" {
