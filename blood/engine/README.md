@@ -67,7 +67,9 @@ sentence ends, the engine sends `Reading` and keeps recording while it reads. Th
 is `Asked { text, began }` (`began`: `std.perf.now_ns` when that sentence started; a yes
 counts only if it began after the question). Nothing else is concluded until the app has
 called `set_piloted` and then `heard()`: otherwise an order said right after a request
-would run before the guard is up. `leave()` closes the microphone and drops every
+would run before the guard is up. The open microphone hears the app's own sounds: play them
+with `c.play(kind)` only. What lies wholly inside a sound (plus 0.35 s for the room) is
+dropped without an event; anything beyond it is kept whole. `leave()` closes the microphone and drops every
 sentence not read yet.
 
 The app owns the global shortcuts:

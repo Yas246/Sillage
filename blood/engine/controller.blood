@@ -329,7 +329,7 @@ pub fn Controller.just_obeyed(c: Controller) -> bool {
     at != 0 && std.perf.now_ns() - at < 1_200_000_000
 }
 
-pub fn Controller.play(_c: Controller, kind: flash.mac.sounds.SoundKind) needs { Desk } { Desk.play(kind) }
+pub fn Controller.play(c: Controller, kind: flash.mac.sounds.SoundKind) needs { Desk } { c.links.play(kind) }
 
 /// Réinsère un texte de l'historique, là où la personne regarde.
 pub fn Controller.reinsert(c: Controller, text: str) {

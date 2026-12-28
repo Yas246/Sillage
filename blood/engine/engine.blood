@@ -109,6 +109,8 @@ pub struct ActiveSession {
     pub late: bool
     /// Tout ce qui a été capté, à 16 kHz.
     pub heard: Vec<f32>
+    /// Où l'on s'entend soi-même, dans `heard` (`mark_ours`).
+    pub ours: Vec<(u64, u64)>
     pub ahead: flash.core.ahead.Ahead
     pub partial_ns: u64
     /// Streaming natif (Nemotron GGUF cache-aware) : présent quand le modèle
@@ -297,7 +299,7 @@ pub fn DictationEngine.capture_escape(mut e: DictationEngine, links: Links, on: 
 /// En conversation, le micro se rouvre après chaque phrase : seuls le début
 /// et la fin de la conversation s'entendent.
 priv fn chime(links: Links, kind: flash.mac.sounds.SoundKind) needs { Desk } {
-    if !links.asking() { Desk.play(kind) }
+    if !links.asking() { links.play(kind) }
 }
 
 pub fn DictationEngine.rehearse(mut _e: DictationEngine, links: Links, on: bool) {
@@ -404,6 +406,8 @@ priv fn DictationEngine.pump_mic(e: DictationEngine, mut rec: ActiveSession, lin
         while links.tape.try_recv() is .Ok(chunk) { rec.capture.feed(chunk.view_of(), 1) }
     }
     let loudest: f32 = -1.0
+    let base = rec.heard.len()
+    let now = std.perf.now_ns()
     while rec.capture.next() is .Some(chunk) {
         rec.last_rms = chunk.rms
         if chunk.rms > loudest { loudest = chunk.rms }
@@ -411,6 +415,8 @@ priv fn DictationEngine.pump_mic(e: DictationEngine, mut rec: ActiveSession, lin
         if rec.stream is .Some(s) { stream_feed(links, s.slot, chunk.samples.clone()) }
         for x in chunk.samples { rec.heard.push(x) }
     }
+    let end = rec.heard.len()
+    if end > base { links.sounding.with { mut all => mark_ours(all.view_of(), base, end, now, mut rec.ours) } }
     if loudest >= 0.0 { links.engine(.Level(loudest)) }
 }
 
@@ -422,14 +428,14 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
     // Modèle absent (ex. jamais téléchargé) : ne pas faire parler la personne
     // pour rien, on l'envoie le télécharger.
     if !e.model_installed(settings.model_name) {
-        Desk.play(.Reject)
+        links.play(.Reject)
         links.engine(.ModelMissing)
         fail Refused { why: "Modèle non téléchargé : ${settings.model_name}" }
     }
     if !e.transition(links, .Recording) {
         let msg = busy(e.fsm.state())
         links.engine(.Error(msg.clone()))
-        Desk.play(.Reject)
+        links.play(.Reject)
         fail Refused { why: move msg }
     }
     let asked = links.asking()
@@ -462,6 +468,7 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
                 asked,
                 late: false,
                 heard: [],
+                ours: [],
                 ahead: flash.core.ahead.Ahead.new(),
                 partial_ns: now,
                 stream: move stream,
@@ -487,7 +494,7 @@ pub fn DictationEngine.request_stop(mut e: DictationEngine, links: Links)
     let .Some(rec) = taken else { fail Refused { why: "Aucun enregistrement en cours" } }
     e.pump_mic(mut rec, links)
     let now = std.perf.now_ns()
-    let ActiveSession { capture, vad: _, last_rms: _, saw_speech: _, vad_enabled: _, started_ns, asked, late: _, heard, ahead, partial_ns: _, stream, after } = move rec
+    let ActiveSession { capture, vad: _, last_rms: _, saw_speech: _, vad_enabled: _, started_ns, asked, late: _, heard, ahead, partial_ns: _, stream, after, ours: _ } = move rec
     // La dictée complète, telle que le micro la rend à la fermeture ; ce qui
     // est arrivé depuis le dernier passage va aussi au stream.
     let all = capture.stop()
@@ -527,30 +534,54 @@ pub fn DictationEngine.cut(mut e: DictationEngine, links: Links)
     let taken = std.mem.replace(mut e.rec, .None)
     let .Some(rec) = taken else { return }
     e.pump_mic(mut rec, links)
-    let ActiveSession { capture, vad: _, last_rms, saw_speech: _, vad_enabled: _, started_ns, asked, late: _, heard, ahead, partial_ns: _, stream, after } = move rec
+    let ActiveSession { capture, vad: _, last_rms, saw_speech: _, vad_enabled: _, started_ns, asked, late: _, heard, ahead, partial_ns: _, stream, after, ours: _ } = move rec
     let all = capture.cut()
     let now = std.perf.now_ns()
     feed_rest(links, stream, heard.len(), all.view_of())
     if stream is .Some(s) { stream_stop(links, s.slot) }
     e.ended.push(Ended { audio: move all, ahead: move ahead, stream: move stream, after, asked, began: started_ns, stopped_ns: now })
+    e.keep_on(links, move capture, last_rms, now)
+    links.obeyed_at.store(now, std.sync.Ordering.Release)
+    links.engine(.Reading)
+    e.advance(links)
+}
+
+/// Le micro reste ouvert : la phrase suivante commence ici.
+priv fn DictationEngine.keep_on(mut e: DictationEngine, links: Links, move capture: flash.mac.audio.AudioCapture, last_rms: f32, now: u64) {
     e.rec = .Some(ActiveSession {
         capture: move capture,
-        vad: ear(links.settings(), asked),
+        vad: ear(links.settings(), true),
         last_rms,
         saw_speech: false,
         vad_enabled: true,
         started_ns: now,
-        asked,
+        asked: true,
         late: true,
         heard: [],
+        ours: [],
         ahead: flash.core.ahead.Ahead.new(),
         partial_ns: now,
         stream: .None,
         after: e.last_job,
     })
-    links.obeyed_at.store(now, std.sync.Ordering.Release)
-    links.engine(.Reading)
-    e.advance(links)
+}
+
+/// Ce qu'on vient d'entendre n'était que nos propres sons : rien ne se lit, rien ne
+/// se dit, et le micro ne se ferme pas.
+priv fn DictationEngine.skip(mut e: DictationEngine, links: Links) needs { flash.mac.Mac, flash.speech.Speech, std.Log } {
+    let taken = std.mem.replace(mut e.rec, .None)
+    let .Some(rec) = taken else { return }
+    let ActiveSession { capture, last_rms, stream, .. } = move rec
+    let _ = capture.cut()
+    if e.alone() { e.cancel_inference(links) }
+    if stream is .Some(s) { stream_stop(links, s.slot) }
+    e.keep_on(links, move capture, last_rms, std.perf.now_ns())
+    std.Log.debug("le micro n'a entendu que nos sons")
+}
+
+/// Jusqu'ici, cette phrase n'est que nos propres sons.
+priv fn ActiveSession.only_ours(rec: ActiveSession) -> bool {
+    rec.asked && only_ours(rec.heard.view_of(), rec.ours.view_of(), rec.vad.threshold())
 }
 
 /// Rien d'avant n'attend : la phrase en cours a le modèle pour elle. Tant que c'est
@@ -767,7 +798,7 @@ priv fn DictationEngine.placed(mut e: DictationEngine, links: Links, move text: 
 {
     std.Log.info("texte écrit ${(std.perf.now_ns() - e.stopped_ns) / 1_000_000} ms après l'arrêt")
     e.force(links, .Idle, "done")
-    Desk.play(.Done)
+    links.play(.Done)
     if e.history is .Some(h) {
         let model = links.settings().model_name.clone()
         try {
@@ -803,7 +834,7 @@ pub fn DictationEngine.request_cancel(mut e: DictationEngine, links: Links)
     let taken = std.mem.replace(mut e.rec, .None)
     let .Some(rec) = taken else { fail Refused { why: "Aucun enregistrement en cours" } }
     e.capture_escape(links, false)
-    let ActiveSession { capture, ahead, stream, vad: _, last_rms: _, saw_speech: _, vad_enabled: _, started_ns: _, asked: _, late: _, heard: _, partial_ns: _, after: _ } = move rec
+    let ActiveSession { capture, ahead, stream, vad: _, last_rms: _, saw_speech: _, vad_enabled: _, started_ns: _, asked: _, late: _, heard: _, partial_ns: _, after: _, ours: _ } = move rec
     ahead.close()
     // Une phrase d'avant se lit encore : elle n'est pas jetée avec celle-ci.
     if e.alone() { e.cancel_inference(links) }
@@ -869,7 +900,7 @@ priv fn DictationEngine.ordered(e: DictationEngine, links: Links, rec: ActiveSes
     let .Some(text) = said else { return false }
     let found = e.order(links, text)
     let .Some(all) = found else { return false }
-    !(!all.is_empty() && all[all.len() - 1].open_ended())
+    !(!all.is_empty() && all[all.len() - 1].open_ended()) && !rec.only_ours()
 }
 
 /// Une seconde et demie de silence, à 16 kHz.
@@ -888,6 +919,12 @@ pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec:
     let pause = over && rec.ahead.due(rec.heard.view_of(), limit)
     let late = preview && !slow && rec.saw_speech && std.perf.now_ns() - rec.partial_ns > PREVIEW_NS && n > rec.ahead.from() + 48_000
     if !pause && !late { return }
+    // Nos sons ne se lisent pas ; ils ne se redemandent pas non plus.
+    if rec.only_ours() {
+        rec.partial_ns = std.perf.now_ns()
+        if pause { rec.ahead.store(n, "") }
+        return
+    }
     // Le modèle est pris (aperçu précédent, chargement) : au prochain tour.
     if e.outstanding > 0 { return }
     let from = rec.ahead.from()
@@ -944,8 +981,11 @@ pub fn DictationEngine.watch(mut e: DictationEngine, links: Links)
     if rec.last_rms >= rec.vad.threshold() { rec.saw_speech = true }
     let ended = rec.saw_speech && rec.vad_enabled && event == .SpeechEnded
     let keeps_on = rec.asked && !rehearsed && e.ended.len() < MOST_ENDED
+    let nobody = (ended || capped) && rec.only_ours()
     e.rec = .Some(move rec)
-    if keeps_on && (obeyed || capped || ended) {
+    if nobody {
+        e.skip(links)
+    } else if keeps_on && (obeyed || capped || ended) {
         e.cut(links)
     } else if obeyed || rehearsed {
         e.stop_alone(links)
@@ -1005,9 +1045,11 @@ pub fn DictationEngine.on_preview(mut e: DictationEngine, links: Links, id: u64,
             let slot: u64 = if rec.stream is .Some(s) { s.slot } else { 1 }
             rec.stream = .Some(StreamRun { id, slot, seen: text.clone() })
         }
+        // Ce que le modèle croit lire dans nos sons ne s'affiche pas.
+        let ours = mine && rec.only_ours()
         e.rec = .Some(move rec)
         if mine {
-            links.engine(.Preview(move text))
+            if !ours { links.engine(.Preview(move text)) }
             return
         }
     }
@@ -1188,7 +1230,7 @@ pub fn DictationEngine.on_hands(mut e: DictationEngine, links: Links, move reply
                 .Ok(done) => {
                     let (what, how) = done
                     std.Log.info("${orders.len()} ordre(s) exécuté(s) ${(std.perf.now_ns() - e.stopped_ns) / 1_000_000} ms après l'arrêt")
-                    Desk.play(.Done)
+                    links.play(.Done)
                     let last = orders.len().saturating_sub(1)
                     if !orders.is_empty() && orders[last] is .Open(app) {
                         links.engine(.Opened(app.name.clone()))

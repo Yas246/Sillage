@@ -242,18 +242,18 @@ priv fn Conductor.toggle_pause(mut k: Conductor, links: Links)
 {
     match k.engine.state() {
         .Paused => {
-            Desk.play(.Resume)
+            links.play(.Resume)
             k.engine.mark_resumed(links)
             // Prêt avant la prochaine dictée.
             if k.model_ready(links) { k.engine.reload_model(links, false) }
         }
         .Idle => {
-            Desk.play(.Pause)
+            links.play(.Pause)
             k.engine.mark_paused(links)
             k.engine.unload_model(links)
         }
         // Une dictée ou une session en cours n'est jamais coupée.
-        _ => Desk.play(.Reject),
+        _ => links.play(.Reject),
     }
 }
 
@@ -261,13 +261,13 @@ priv fn Conductor.session_toggle(mut k: Conductor, c: Controller)
     needs { Desk, flash.mac.Mac, std.sys.Fs, std.sys.Clock, std.Log, Pipe }
 {
     if k.engine.is_paused() {
-        Desk.play(.Reject)
+        c.links.play(.Reject)
         c.links.emit(AppEvent.Session(SessionEvent.Error("ZeDriver est en pause.")))
         return
     }
     let s = c.links.settings()
     if !k.session.is_running() && !k.model_ready(c.links) {
-        Desk.play(.Reject)
+        c.links.play(.Reject)
         c.links.engine(.ModelMissing)
         return
     }

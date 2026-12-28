@@ -133,7 +133,7 @@ pub fn SessionManager.start(mut m: SessionManager, mut e: DictationEngine, links
 {
     if m.is_running() { return }
     if !e.transition(links, .Session) {
-        Desk.play(.Reject)
+        links.play(.Reject)
         fail Refused { why: busy(e.state()) }
     }
     let opened: Result<SessionCapture, str> = try {
@@ -143,7 +143,7 @@ pub fn SessionManager.start(mut m: SessionManager, mut e: DictationEngine, links
     }
     match opened {
         .Ok(capture) => {
-            Desk.play(.Start)
+            links.play(.Start)
             m.run = .Some(SessionRun {
                 capture: SessionCapture { handle: capture.handle, to16k: capture.to16k.clone() },
                 buf: [],
@@ -158,7 +158,7 @@ pub fn SessionManager.start(mut m: SessionManager, mut e: DictationEngine, links
         }
         .Err(why) => {
             e.force(links, .Idle, "session capture failed")
-            Desk.play(.Reject)
+            links.play(.Reject)
             fail Refused { why: why.clone() }
         }
     }
@@ -172,7 +172,7 @@ pub fn SessionManager.stop(mut m: SessionManager, mut e: DictationEngine, links:
     let taken = std.mem.replace(mut m.run, .None)
     let .Some(run) = taken else { return }
     if run.phase is .Capturing {
-        Desk.play(.Stop)
+        links.play(.Stop)
         run.capture.hear(e.mic, links)
         run.capture.stop(mut run.buf)
         run.phase = .Closing
@@ -244,7 +244,7 @@ priv fn SessionManager.conclude(mut _m: SessionManager, mut e: DictationEngine, 
 {
     e.force(links, .Idle, "session ended")
     SessionManager.tell(links, .Running(false))
-    if !text.is_empty() { Desk.play(.Done) }
+    if !text.is_empty() { links.play(.Done) }
     SessionManager.tell(links, .Done { text: move text, path: move path })
 }
 

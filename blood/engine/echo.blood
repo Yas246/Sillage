@@ -1,0 +1,89 @@
+/// Nos sons, entendus par notre micro. En conversation il reste ouvert : le petit
+/// air de « c'est fait » ou d'une question y rentre, et se lisait comme une phrase.
+/// On sait quand chaque son part et combien il dure ; ce qui se tient tout entier
+/// dedans n'est pas une phrase. Au moindre mot en dehors, tout est gardé.
+namespace flash.engine
+
+/// Le haut-parleur part un peu tard, et la pièce résonne après la fin du son.
+pub const TAIL_MS: u64 = 350
+/// Un son plus vieux n'a plus rien dans le micro.
+priv const FORGET_NS: u64 = 60_000_000_000
+/// Trame de mesure : 30 ms.
+priv const FRAME: u64 = 480
+/// Un échantillon à 16 kHz.
+priv const SAMPLE_NS: u64 = 62_500
+
+/// De quand à quand un de nos sons peut s'entendre (`std.perf.now_ns`).
+@derive(Copy)
+pub struct Sounding { pub from: u64, pub to: u64 }
+
+/// Joue un son, et retient quand. Tout son de l'app passe par ici.
+pub fn Links.play(links: Links, kind: flash.mac.sounds.SoundKind) needs { Desk } {
+    let (on, volume) = links.settings.with { mut s => (s.sounds_enabled, s.sound_volume) }
+    if on && volume > 0 {
+        let (_, _, ms) = flash.mac.sounds.sweep(kind)
+        links.sounds_for(ms.to_u64())
+    }
+    Desk.play(kind)
+}
+
+/// L'app va s'entendre pendant `ms`. À dire AVANT de jouer. Une réponse lue à voix
+/// haute devrait passer par ici aussi (aucune ne l'est aujourd'hui).
+pub fn Links.sounds_for(links: Links, ms: u64) {
+    let now = std.perf.now_ns()
+    links.sounding.with { mut all =>
+        let kept: Vec<Sounding> = []
+        for one in all.view_of() {
+            if one.to + FORGET_NS > now { kept.push(one) }
+        }
+        kept.push(Sounding { from: now, to: now + (ms + TAIL_MS) * 1_000_000 })
+        all = move kept
+    }
+}
+
+/// Les échantillons `base..end`, dont le dernier vient d'arriver (`now`), où un de
+/// nos sons s'entend : ajoutés à `ours`.
+pub fn mark_ours(sounding: [Sounding], base: u64, end: u64, now: u64, mut ours: Vec<(u64, u64)>) {
+    for one in sounding {
+        let from = std.num.max(end.saturating_sub(now.saturating_sub(one.from) / SAMPLE_NS), base)
+        let to = std.num.max(end.saturating_sub(now.saturating_sub(one.to) / SAMPLE_NS), base)
+        // Tout ce lot est arrivé avant le son.
+        if one.from >= now || from >= to { continue }
+        let n = ours.len()
+        if n > 0 && ours[n - 1].1 >= from && ours[n - 1].0 <= from {
+            if to > ours[n - 1].1 { ours[n - 1] = (ours[n - 1].0, to) }
+        } else {
+            ours.push((from, to))
+        }
+    }
+}
+
+/// Rien d'autre que nos sons dans `audio`. Faux dès qu'on entend quelque chose hors
+/// d'eux : une voix assez forte pour l'oreille (`threshold`), ou un mot soufflé qui
+/// dépasse nettement le bruit de la pièce.
+pub fn only_ours(audio: [f32], ours: [(u64, u64)], threshold: f32) -> bool {
+    if ours.is_empty() { return false }
+    let levels: Vec<f64> = []
+    for f in 0..(audio.len() + FRAME - 1) / FRAME {
+        let sum: f32 = 0.0
+        let n: u64 = 0
+        for i in f * FRAME..std.num.min((f + 1) * FRAME, audio.len()) {
+            if inside(ours, i) { continue }
+            sum += audio[i] * audio[i]
+            n += 1
+        }
+        if n >= FRAME / 3 { levels.push(std.f32.sqrt(sum / n.to_f32()).to_f64()) }
+    }
+    if levels.is_empty() { return true }
+    std.perf.stats.sort_f64(mut levels)
+    let room = levels[levels.len() / 4].to_f32()
+    let most = std.num.min(threshold, std.num.max(flash.core.ahead.hush(threshold), 3.0 * room))
+    levels[levels.len() - 1].to_f32() < most
+}
+
+priv fn inside(ours: [(u64, u64)], i: u64) -> bool {
+    for one in ours {
+        if i >= one.0 && i < one.1 { return true }
+    }
+    false
+}

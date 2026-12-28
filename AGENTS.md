@@ -254,6 +254,9 @@ certaines notes ci-dessous citent.
   la précédente (`Controller.heard`) : sinon un ordre dit juste après une demande partirait
   avant le garde-fou. Le micro se ferme quand même quand une question se pose (ce qui se
   disait s'oublie, un oui commence après la question) et si quatre phrases attendent.
+  Il entend donc nos propres sons : tout son passe par `Links.play`, qui retient quand,
+  et ce qui se tient tout entier dedans (0,35 s de plus pour la pièce) se jette en silence
+  (`engine/echo.blood`). Une réponse lue à voix haute devra le dire aussi (`sounds_for`).
 - **Une phrase n'est pas un ordre tant qu'on ne l'a pas décidé** (2026-12-26).
   Le micro entend tout. Sans tri, « Non, pas ça » renvoyait le message d'avant.
   `local::meant` tranche avant tout geste, et dans le doute ne fait rien ; un
