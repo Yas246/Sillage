@@ -15,8 +15,6 @@ priv struct Word {
 /// Ceux qui peuvent parler de l'autre, donc à tourner. « le train » en est
 /// aussi : rien ici ne dit si « le » est le train ou Paul.
 priv const THIRD: [str; 14] = ["il", "ils", "elle", "elles", "le", "la", "les", "l", "lui", "leur", "leurs", "son", "sa", "ses"]
-/// Ceux qui parlent sûrement de quelqu'un.
-priv const SOMEONE: [str; 9] = ["il", "ils", "elle", "elles", "lui", "leurs", "son", "sa", "ses"]
 /// Les autres mots de personne. « ne » en est : le modèle le remet, à raison.
 priv const OTHERS: [str; 27] = [
     "je", "j", "me", "m", "moi", "tu", "te", "t", "toi", "nous", "vous", "on", "se", "s", "mon", "ma", "mes", "ton", "ta", "tes", "notre", "nos", "votre", "vos", "eux", "ne", "n",
