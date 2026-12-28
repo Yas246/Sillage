@@ -1,12 +1,13 @@
 ---
-// Le film : ZeDriver au travail, d'un seul tenant. Les ordres s'y lisent. Il tourne
-// sans le son ; un bouton le remet au début avec la musique.
+// Le film : une demi-minute, en boucle. Les ordres s'y lisent. Il tourne sans le son ;
+// un bouton le remet au début avec la musique. Sa première image est aussi son affiche.
 import { SITE } from "../site";
 ---
 
 <figure class="film">
-  <video autoplay muted loop playsinline preload="metadata" width="1600" height="1000" poster={SITE.film.poster} aria-label="ZeDriver obéit à la voix, sur un ordinateur">
+  <video autoplay muted loop playsinline preload="metadata" width="1920" height="1200" poster={SITE.film.poster} aria-label="À la voix, ZeDriver fait un calcul, répond à un message, demande ton feu vert avant de l'envoyer, puis passe l'écran en mode sombre">
     <source src={SITE.film.url} type="video/mp4" />
+    <track kind="captions" srclang="fr" label="Français" src={SITE.film.captions} />
   </video>
   <button type="button" hidden>Mettre le son</button>
 </figure>
