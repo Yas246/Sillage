@@ -21,9 +21,8 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
-; Une mise à jour ferme l'app ouverte : ses fichiers sont pris.
-CloseApplications=force
-RestartApplications=no
+; `PrepareToInstall` s'en charge, sans page de plus.
+CloseApplications=no
 SetupIconFile=app\assets\icons\icon.ico
 UninstallDisplayIcon={app}\zedriver.exe
 WizardStyle=modern
@@ -58,6 +57,24 @@ Filename: "{app}\zedriver.exe"; Flags: nowait
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /t /im zedriver.exe"; Flags: runhidden; RunOnceId: "fermer"
 
 [Code]
+// Une copie ouverte tient ses fichiers. Et la nouvelle, la voyant, ne s'ouvrirait pas,
+// même si l'ancienne vient d'un dossier extrait ailleurs.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /t /im zedriver.exe', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+    Sleep(1000);
+  Result := '';
+end;
+
+// Sans autre page, Inno montre quand même « Prêt à installer » : on passe.
+procedure CurPageChanged(Page: Integer);
+begin
+  if Page = wpReady then
+    WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
+
 // Les modèles pèsent 3 Go : ils ne restent pas sans qu'on le dise.
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var

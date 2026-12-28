@@ -44,7 +44,7 @@ $first = Get-App
 if ($first -and $first.Path -ne (Resolve-Path "$dir/zedriver.exe").Path) { $failures += "l'app ouverte n'est pas celle installée : $($first.Path)" }
 
 Write-Output "== 2. Par-dessus, pendant que l'app tourne"
-'ancien' | Set-Content "$dir/llama/vieux.txt"
+if (Test-Path "$dir/llama") { 'ancien' | Set-Content "$dir/llama/vieux.txt" }
 $two = Start-Process $Setup -PassThru
 if (-not $two.WaitForExit(120000)) { $failures += 'la mise à jour attend quelque chose'; Save-Screen 'mise-a-jour-bloquee'; $two.Kill() }
 elseif ($two.ExitCode -ne 0) { $failures += "la mise à jour a échoué (code $($two.ExitCode))" }
@@ -54,8 +54,7 @@ if (Test-Path "$dir/llama/vieux.txt") { $failures += 'un fichier de la version d
 Write-Output "== 3. Désinstaller, app ouverte et inscrite au démarrage"
 Set-ItemProperty $run ZeDriver "`"$dir\zedriver.exe`" --autostart"
 $data = Join-Path $env:APPDATA 'ZeDriver'
-$gone = Start-Process "$dir/unins000.exe" '/VERYSILENT' -PassThru
-$gone.WaitForExit(60000) | Out-Null
+if (Test-Path "$dir/unins000.exe") { (Start-Process "$dir/unins000.exe" '/VERYSILENT' -PassThru).WaitForExit(60000) | Out-Null }
 if (-not (Wait-Until 20 { -not (Test-Path "$dir/zedriver.exe") })) { $failures += "l'app est restée après la désinstallation" }
 foreach ($p in $menu, $desktop) { if (Test-Path $p) { $failures += "resté : $p" } }
 if (Get-Process zedriver -ErrorAction SilentlyContinue) { $failures += "l'app tourne encore" }
