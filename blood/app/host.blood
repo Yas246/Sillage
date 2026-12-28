@@ -263,7 +263,10 @@ pub fn App.anchored(app: App) -> bool {
     !app.main_open && !app.session.up && !app.guide_win.up && !app.hand.up && !app.answer.up
 }
 
-priv fn hud_spec(size: (f32, f32), at: Float, visible: bool, ignores_mouse: bool, theme: ui.tokens.Theme) -> ui.app.WindowSpec {
+/// Ce que le système demande : `v.spring` va alors droit au but.
+pub fn App.motion(app: App) -> ui.MotionPref { if app.hud.reduit { .Reduced } else { .Full } }
+
+priv fn hud_spec(size: (f32, f32), at: Float, visible: bool, ignores_mouse: bool, theme: ui.tokens.Theme, motion: ui.MotionPref) -> ui.app.WindowSpec {
     ui.app.WindowSpec {
         kind: .OverlayHud {
             size: ui.app.Size.new(size.0, size.1),
@@ -272,6 +275,7 @@ priv fn hud_spec(size: (f32, f32), at: Float, visible: bool, ignores_mouse: bool
             visible,
         },
         theme,
+        motion,
     }
 }
 
@@ -289,6 +293,7 @@ pub fn host_msg(tag: str) -> flash.view.Msg {
 
 pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
     let theme: ui.tokens.Theme = if app.ui.dark() { .Dark } else { .Light }
+    let motion = app.motion()
     if app.main_open {
         sh.window_with(.Main, MAIN_TITLE, ui.app.WindowSpec {
             kind: .Standard {
@@ -296,6 +301,7 @@ pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
                 min: .Some(ui.app.Size.new(680.0, 520.0)),
             },
             theme,
+            motion,
             // Un historique de 300 lignes fait près de 3 700 nœuds.
             capacity: 8192,
         })
@@ -304,19 +310,19 @@ pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
     // Sur Windows, jamais sans fenêtre : la dernière emporterait le dessin, et sans
     // carte graphique Windows se fige parfois en le défaisant (`d3d10warp`).
     if app.band.up || app.anchored() || std.os.windows() {
-        sh.window_with(.Band, BAND_TITLE, hud_spec(flash.view.overlay.SIZE, app.band, app.band.up, true, theme))
+        sh.window_with(.Band, BAND_TITLE, hud_spec(flash.view.overlay.SIZE, app.band, app.band.up, true, theme, motion))
     }
     if app.session.up {
-        sh.window_with(.Session, SESSION_TITLE, hud_spec(flash.view.overlay.PILL, app.session, true, true, theme))
+        sh.window_with(.Session, SESSION_TITLE, hud_spec(flash.view.overlay.PILL, app.session, true, true, theme, motion))
     }
     if app.guide_win.up {
-        sh.window_with(.Guide, GUIDE_TITLE, hud_spec(flash.view.guide.SIZE, app.guide_win, true, false, theme))
+        sh.window_with(.Guide, GUIDE_TITLE, hud_spec(flash.view.guide.SIZE, app.guide_win, true, false, theme, motion))
     }
     if app.hand.up {
-        sh.window_with(.Pointer, POINTER_TITLE, hud_spec(flash.view.pointer.SIZE, app.hand, true, true, theme))
+        sh.window_with(.Pointer, POINTER_TITLE, hud_spec(flash.view.pointer.SIZE, app.hand, true, true, theme, motion))
     }
     if app.answer.up {
-        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.note_taille(app.note), app.answer, true, true, theme))
+        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.note_taille(app.note), app.answer, true, true, theme, motion))
     }
     app_fd(mut sh, app.engine_fd)
     app_fd(mut sh, app.mac_fd)

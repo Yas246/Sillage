@@ -20,6 +20,7 @@ pub enum Event {
     TrayMenu { id: str },
     /// Une seconde copie a été lancée, ou l'app rouverte depuis le Finder.
     SecondLaunch,
+    /// Le mode sombre ou les animations ont changé (`reduced_motion` se relit).
     Appearance { dark: bool },
     /// L'app a fini de démarrer : par le Mac (ouverture de session) ou non.
     Launched { by_login: bool },
@@ -270,7 +271,11 @@ pub fn watch_launch() needs { flash.mac.Mac } { flash.mac.Mac.watch_launch() }
 
 pub fn system_dark() -> bool needs { flash.mac.Mac } { flash.mac.Mac.system_dark() == 1u32 }
 
-/// Les changements arrivent en `Appearance`.
+/// La personne a demandé moins d'animations (« Réduire les animations » sur Mac,
+/// « Effets d'animation » sur Windows).
+pub fn reduced_motion() -> bool needs { flash.mac.Mac } { flash.mac.Mac.reduced_motion() == 1u32 }
+
+/// Les changements de l'un ou de l'autre arrivent en `Appearance`.
 pub fn watch_appearance() needs { flash.mac.Mac } { flash.mac.Mac.watch_appearance() }
 
 /// Faux : plus d'icône dans le Dock, seulement la barre des menus.

@@ -259,6 +259,7 @@ priv fn boot(mut app: App, start: Start, c: flash.engine.Controller, pilot: flas
     app.ui.now_ms = now_ms()
     app.dark = flash.mac.host.system_dark()
     app.ui.system_dark = app.dark
+    app.hud.reduit = flash.mac.host.reduced_motion()
     flash.mac.host.watch_appearance()
     app.engine_fd = c.wake_fd()
     app.mac_fd = flash.mac.host.events_fd()

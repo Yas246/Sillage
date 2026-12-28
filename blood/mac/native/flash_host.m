@@ -479,9 +479,17 @@ uint32_t flash_system_dark(void) {
     }
 }
 
+// « Réduire les animations », dans Accessibilité.
+uint32_t flash_reduced_motion(void) {
+    @autoreleasepool {
+        return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1u : 0u;
+    }
+}
+
 void flash_watch_appearance(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
+        [NSWorkspace.sharedWorkspace.notificationCenter addObserver:signals() selector:@selector(appearance:) name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
         [NSDistributedNotificationCenter.defaultCenter addObserver:signals() selector:@selector(appearance:) name:@"AppleInterfaceThemeChangedNotification" object:nil];
     });
 }

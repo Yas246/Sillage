@@ -64,3 +64,15 @@ test "a_sentence_is_read_with_the_microphone_open" {
         }
     }
 }
+
+test "less_motion_reaches_every_window" {
+    let app = app_of()
+    assert app.motion() is .Full
+    app.hud.reduit = true
+    assert app.motion() is .Reduced
+    let at = Float {}
+    for up in [true, false] {
+        let spec = hud_spec((10.0, 10.0), at, up, true, .Dark, app.motion())
+        assert spec.motion is .Reduced
+    }
+}

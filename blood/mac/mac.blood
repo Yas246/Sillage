@@ -113,6 +113,7 @@ pub shareable extern service Mac {
     fn watch_reopen() = "flash_watch_reopen"
     fn watch_appearance() = "flash_watch_appearance"
     fn system_dark() -> u32 = "flash_system_dark"
+    fn reduced_motion() -> u32 = "flash_reduced_motion"
     fn instance_claim(lock: [u8], name: [u8]) -> u32 = "flash_instance_claim"
     fn instance_release() = "flash_instance_release"
     fn set_dock_visible(visible: u32) = "flash_set_dock_visible"

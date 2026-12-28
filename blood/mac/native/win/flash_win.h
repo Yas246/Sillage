@@ -17,6 +17,10 @@
 
 enum { EVENT_HOTKEY = 1, EVENT_TRAY = 2, EVENT_MENU = 3, EVENT_SECOND = 4, EVENT_APPEARANCE = 5, EVENT_LAUNCHED = 6 };
 
+// L'apparence du système, lue par `flash_win_host.c`.
+uint32_t flash_system_dark(void);
+uint32_t flash_reduced_motion(void);
+
 // Range un événement pour Blood et réveille l'interface.
 void flash_push_event(uint32_t kind, uint32_t a, uint32_t b, const char *text, size_t len);
 

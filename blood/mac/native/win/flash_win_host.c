@@ -319,12 +319,13 @@ static LRESULT CALLBACK on_message(HWND window, UINT what, WPARAM w, LPARAM l) {
             else if (LOWORD(l) == WM_CONTEXTMENU) tray_menu();
             return 0;
         case WM_SETTINGCHANGE:
-            if (l != 0 && wcscmp((const wchar_t *)l, L"ImmersiveColorSet") == 0) {
-                uint32_t flash_system_dark(void);
-                static uint32_t last = 2;
-                uint32_t dark = flash_system_dark();
-                if (dark != last) flash_push_event(EVENT_APPEARANCE, dark, 0, NULL, 0);
-                last = dark;
+            // Le thème s'annonce par son nom, les animations par leur numéro.
+            if (w == SPI_SETCLIENTAREAANIMATION || (l != 0 && wcscmp((const wchar_t *)l, L"ImmersiveColorSet") == 0)) {
+                static uint32_t last_dark = 2, last_still = 2;
+                uint32_t dark = flash_system_dark(), still = flash_reduced_motion();
+                if (dark != last_dark || still != last_still) flash_push_event(EVENT_APPEARANCE, dark, 0, NULL, 0);
+                last_dark = dark;
+                last_still = still;
             }
             return 0;
         default:
@@ -551,6 +552,13 @@ uint32_t flash_system_dark(void) {
     DWORD light = 1, size = sizeof light;
     RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size);
     return light == 0 ? 1u : 0u;
+}
+
+// « Effets d'animation », dans Accessibilité > Effets visuels.
+uint32_t flash_reduced_motion(void) {
+    BOOL moves = TRUE;
+    if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0)) return 0;
+    return moves ? 0u : 1u;
 }
 
 void flash_watch_appearance(void) { (void)host_window(); }

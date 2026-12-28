@@ -218,6 +218,7 @@ pub fn App.on_mac(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.P
         .Appearance { dark } => {
             app.dark = dark
             app.ui.system_dark = dark
+            app.hud.reduit = flash.mac.host.reduced_motion()
             app.place(c)
         }
         // Lancé à l'ouverture de session : rien à montrer.

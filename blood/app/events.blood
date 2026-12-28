@@ -227,7 +227,9 @@ pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
         }
         .Some(a) => {
             show_float(mut app.hand, POINTER_TITLE)
-            app.later(0, .Glide { from: a, to, step: 1 })
+            // Sans animations, elle se pose sans traverser l'écran.
+            let step = if app.hud.reduit { flash.view.pointer.STEPS.to_u64() } else { 1 }
+            app.later(0, .Glide { from: a, to, step })
         }
     }
     app.dirty = true

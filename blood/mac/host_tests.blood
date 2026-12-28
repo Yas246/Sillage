@@ -107,5 +107,6 @@ test "l'état du démarrage automatique et l'apparence se lisent" {
         assert status != .Enabled
         assert !autostart()
         assert system_dark() == system_dark()
+        assert reduced_motion() == reduced_motion()
     }
 }
