@@ -1,0 +1,158 @@
+# L'identité de ZeDriver
+
+**Tu dis où, il conduit : chaque mot que tu prononces devient un trait de la route.**
+
+Un conducteur écoute, répète la destination, roule, s'arrête quand il le faut et dit
+quand on est arrivé. L'app fait la même chose dans le même ordre. On le montre par la
+route et par sa façon de parler, jamais par un visage : une app qui ouvre le micro et
+lit l'écran ne doit pas avoir l'air de surveiller.
+
+Proposée le 28 décembre 2026, à valider par Alade. Le dessin est dans
+`website/src/marque.ts`, les variables du site dans `website/src/styles/identite.css`.
+
+## Les mots
+
+« Quoi » est ce que dirait un conducteur, en quatre mots au plus. « Comment » dit la
+même chose sans image. L'un ne va jamais sans l'autre.
+
+| État | Quoi | Comment (exemple) |
+|---|---|---|
+| Il écoute | **On va où ?** | Je t'écoute. |
+| Tu parles | *(tes mots, à mesure)* | |
+| Il a compris | **On y va.** | « Réponds à Paul que j'arrive » |
+| Il agit | **On y va.** | J'ouvre Telegram |
+| Il attend ton accord | **Ton feu vert ?** | Envoyer « J'arrive » à Paul Mensah. Dis « c'est d'accord », ou non. |
+| C'est fait | **On y est.** | Le message est envoyé à Paul. |
+| Tu as refusé | **On n'y va pas.** | Rien n'est envoyé. |
+| Tu l'as arrêté | **Je m'arrête.** | Rien de plus n'est fait. |
+| Il n'y arrive pas | **Ça bloque.** | Je ne trouve pas Marc. Rien n'est parti. |
+| Mal entendu | **Pardon ?** | J'ai mal entendu, redis-le. |
+| Pas une demande | **Je n'ai pas bougé.** | J'ai entendu « … ». Dis-moi quoi faire en une phrase. |
+| Tu corriges | **On change de route.** | « … » |
+| La suite attend | **Ensuite.** | « … » |
+| En pause | **En pause.** | Ctrl + Maj + P pour reprendre |
+| Fin | **À la prochaine.** | |
+
+- L'accord se dit toujours « c'est d'accord », pas « feu vert » (mesuré, voir `AGENTS.md`).
+- La dictée n'est pas une course : « Je t'écoute. », « J'écris… », sans route.
+- Un lecteur d'écran dit la phrase simple : « ZeDriver t'écoute », pas « On va où ? ».
+- Le site garde « Dis-le, ton ordi le fait. » et dit de l'accord : « Rien ne part sans
+  ton feu vert. »
+
+## La marque
+
+Un Z qui est une route, vue par celui qui conduit : fine au loin, large à ses pieds.
+Elle sort de l'icône à droite, on est déjà dessus. Ses trois traits sont « On va où ».
+
+Sur une grille de 512 :
+
+- la barre du haut fait 56 d'épaisseur, celle du bas 130 : toujours 1 pour 2,3 ;
+- la tuile est jaune, coins de 112 ; la route est nuit ; les traits sont blancs, bouts ronds ;
+- à 16, 24 et 32 px, un autre dessin, calé sur les pixels, garde les deux traits du bas.
+
+| Fichier (`website/public/marque/`) | Pour |
+|---|---|
+| `icone.svg`, `icone-petite.svg` | l'icône, au-dessus et jusqu'à 32 px |
+| `marque.svg`, `marque-une-couleur.svg` | la route sans tuile ; en une couleur, les traits sont découpés |
+| `nom.svg` | le nom seul, dès 14 px de haut |
+| `signature.svg` | le nom posé sur la route : fin de film, bas de page, affiche. 200 px de large au moins |
+
+Autour, laisse la hauteur de la barre du haut. Quand la signature touche un bord, la
+route va jusqu'au bord. Tout se refait par `node icons.mjs`, dans `website/`.
+
+Dans la barre des menus, chaque état change la couleur **et** la forme : jaune (prêt),
+rouge avec un feu allumé (le micro est ouvert), gris avec deux barres (en pause).
+
+## Les couleurs
+
+| Nom | Valeur | Son travail | Contraste |
+|---|---|---|---|
+| Jaune | `#FFC91F` | l'app, et la route déjà faite | 10,5 avec la nuit ; 1,5 sur blanc |
+| Nuit | `#161B4D` | la route, la bande, l'encre | 16,2 avec le blanc |
+| Blanc | `#FFFFFF` | les traits, les mots sur la nuit | 16,2 sur la nuit |
+| Corail | `#FF7A63` | l'arrêt : il t'attend, ou il est bloqué | 6,3 avec la nuit |
+| Vert | `#2FD08A` | ton oui, une demi-seconde | 8,1 avec la nuit |
+| Ciel | `#8AB6FF` | ce qui n'est pas ZeDriver : ton écran | 7,9 avec la nuit |
+| Nuit douce | `#B9BDE0` | « comment », sur la nuit | 8,8 |
+| Nuit qui reste | `#6B72B0` | la route à faire. Des traits, jamais des mots | 3,6 |
+| Rouge, gris | `#D92D3A`, `#6B6F86` | la barre des menus seulement | 4,8 et 5,0 avec le blanc |
+
+- **Sur du clair**, on écrit en nuit. Le jaune n'y est qu'un fond, jamais un mot ni un trait.
+- **Sur du sombre**, la bande garde un liseré blanc à 16 % : sur un écran noir, la nuit
+  seule ne se voit pas (1,3).
+- Le corail ne décore pas. S'il est là, on attend quelqu'un.
+- Dans l'app, la route prend la couleur choisie dans les Réglages ; le jaune devient
+  celle par défaut. Le corail de l'arrêt ne change jamais. « Contraste » garde le même
+  dessin en noir et blanc.
+
+## Les lettres
+
+Toutes en licence OFL, toutes déjà là.
+
+- **Gabarito** : ce qu'il dit. 900 pour le nom et les titres, 700 pour « quoi »
+  (`blood/app/assets/fonts/Gabarito-Bold.ttf`, à ajouter à `theme.fonts()`). Ce fichier
+  n'a que le latin de base : n'y écris ni un nom de personne ni des mots dictés.
+- **Figtree** : le reste du site, 500 et 600.
+- **Inter** : le reste de l'app, et tes mots dans la bande.
+
+## Les formes
+
+- **Un mot, un trait.** Sa longueur est celle du mot, un mot d'une lettre est un point
+  (`traits()` dans `marque.ts`). Au-delà de 24 mots, deux voisins font un seul trait.
+- L'écart entre deux traits vaut deux fois leur épaisseur. Bouts toujours ronds.
+- La voix reste en points. Un point, c'est ta voix ; un trait, c'est la route.
+- Une route est horizontale ou suit la diagonale du Z. Elle s'épaissit vers le bas.
+- **La bande** : 484 x 60, coins de 20, fond nuit. À gauche, dans 62 : la voix ou le feu
+  (disque de 26, avec un signe dedans). Au milieu : « quoi » en 18, « comment » en 14.
+  En bas, à 9 du bord et sur 440 de large : la route, en traits de 4. Sans route, le
+  texte est centré.
+- Boutons : coins de 16. Pas de pilule, elle ressemble à un trait.
+
+## Le mouvement
+
+Rouler `cubic-bezier(0.65, 0, 0.35, 1)`, freiner `cubic-bezier(0.23, 1, 0.32, 1)`.
+Rien ne rebondit : un bon conducteur freine tôt.
+
+1. **Un mot arrive** : son trait se pose dessous, de gauche à droite. 160 ms, freiner.
+   Quand la phrase dépasse la bande, seuls les mots visibles ont leur trait.
+2. **On y va** : les mots s'effacent (120 ms), les traits s'écartent sur toute la largeur.
+   320 ms, rouler.
+3. **Une étape finit** : un tiers de ce qui reste s'allume, au trait près, 240 ms par
+   trait, rouler. Le dernier trait ne s'allume qu'à « On y est. »
+4. **Il réfléchit** : une lueur courte parcourt le trait en cours, 1,2 s, régulière.
+5. **Ton feu vert ?** : tout s'arrête en 120 ms, le trait suivant devient corail, et plus
+   rien ne bouge. L'immobilité est le signal.
+6. **Tu dis oui** : le feu est vert 500 ms, puis ça repart.
+7. **On y est** : les traits qui restent s'allument à 40 ms d'écart, 400 ms en tout.
+8. **La bande** entre en 160 ms et sort en 120 ms, de 8 points depuis son bord.
+
+Avec « réduire les animations », les couleurs changent et rien ne se déplace.
+
+## Le son
+
+Calme, court, jamais un bruit de voiture. « On y va » se dit long, court, long : c'est
+la signature, trois notes douces (90, 45 et 90 ms) qui montent au départ et se posent à
+l'arrivée. « Ton feu vert ? » est deux notes qui restent en l'air, « Ça bloque » une
+seule, grave. Même timbre partout, proche d'un piano électrique feutré. Dans le film, la
+musique reste dessous et les trois notes tombent sur les trois traits de la signature.
+
+## Interdit
+
+- Volant, moteur, compteur, damier, lignes de vitesse, klaxon, flèche de curseur.
+- Des yeux, un visage, une mascotte.
+- Un vrai panneau de route, l'allure d'une marque de voiture ou d'une compagnie de taxi.
+- Lueur, dégradé, ombre dure, papier, écriture à la main.
+- Déguiser quelqu'un en conducteur, ou imiter un accent par écrit.
+- Une image de conduite sans la phrase simple à côté.
+
+## Le zémidjan
+
+À Cotonou, le conducteur de tous les jours est le zémidjan, le taxi-moto, en chemise
+jaune ([Afrik.com](https://www.afrik.com/benin-a-la-decouverte-des-zemidjans),
+[Le Petit Journal](https://lepetitjournal.com/cotonou/zem-les-taxis-moto-du-benin-299763)).
+La couleur change d'une ville à l'autre. Le mot veut dire à peu près « emmène-moi vite »,
+en fon selon Afrik.com ; d'autres sources parlent du gungbe.
+
+Notre jaune en est voisin et cela suffit. **On n'écrit nulle part que le nom ou la
+couleur viennent de là** : Alade ne l'a pas dit. On ne reprend ni la chemise, ni le
+numéro, ni la moto.

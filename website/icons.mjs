@@ -1,35 +1,72 @@
-// Dessine l'icône de l'app, celles de la zone de notification et le logo du
-// site à partir du même tracé. À relancer après une retouche : node icons.mjs
+// Dessine l'icône de l'app, celles de la zone de notification, le logo du site et
+// les fichiers de la marque, tous à partir de `src/marque.ts`. À relancer après une
+// retouche : node icons.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
+import { COULEURS, MOYENNE, NOM, PETITE, route, signature, SOL, traits } from "./src/marque.ts";
 
 const APP = new URL("../blood/app/assets/icons/", import.meta.url).pathname;
 const SITE = new URL("./public/", import.meta.url).pathname;
-/** Ta voix, une colonne par instant : le nombre de points de chacune. */
-const VOICE = [3, 7, 1, 5, 3];
-const SILENCE = [1, 1, 1, 1, 1];
+const { jaune, nuit, blanc, rouge, gris } = COULEURS;
 
-/** Un carré arrondi plein, et la voix en points blancs, comme dans l'app.
- *  Petit, les points se touchent et tombent sur la grille de 16 pixels. */
-function mark(fill, { small = false, voice = VOICE } = {}) {
-  const across = small ? 96 : 84;
-  const down = small ? 64 : 52;
-  const dot = small ? 62 : 42;
-  const dots = voice.flatMap((count, col) =>
-    Array.from({ length: count }, (_, row) => {
-      const x = 256 + (col - (voice.length - 1) / 2) * across;
-      const y = 256 + (row - (count - 1) / 2) * down;
-      return `<circle cx="${x}" cy="${y}" r="${dot / 2}"/>`;
-    }),
+const svg = (box, inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">\n  ${inner}\n</svg>\n`;
+const bar = ([x, y, w, h]) => `<path d="M${x} ${y}h${w}v${h}h${-w}Z"/>`;
+const sol = SOL.map(({ de, a, large }) => `<path d="M${de.join(" ")}L${a.join(" ")}" stroke-width="${large}"/>`).join("");
+
+/** La route sur sa tuile. Elle sort du cadre à droite : on est déjà dessus. */
+function tile(inner, fond) {
+  return svg(
+    "0 0 512 512",
+    `<clipPath id="tuile"><rect width="512" height="512" rx="112"/></clipPath>
+  <g clip-path="url(#tuile)">
+    <rect width="512" height="512" fill="${fond}"/>
+    ${inner}
+  </g>`,
   );
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="${fill}"/>
-  <g fill="#fff">${dots.join("")}</g>
-</svg>`;
 }
 
-const png = (svg, size) => sharp(Buffer.from(svg), { density: 300 }).resize(size, size).png().toBuffer();
+const big = tile(`<path d="${route(640)}" fill="${nuit}"/>\n    <g stroke="${blanc}" stroke-linecap="round">${sol}</g>`, jaune);
+const lines = (from, color) => `<g fill="${color}">${from.sol.map(bar).join("")}</g>`;
+const simple = (from) => tile(`<path d="${from.route}" fill="${nuit}"/>${lines(from, blanc)}`, jaune);
+const small = simple(PETITE);
+
+/** Un trait au sol en contour fermé, pour le découper dans la route. */
+function hole({ de, a, large }) {
+  const r = large / 2;
+  const long = Math.hypot(a[0] - de[0], a[1] - de[1]);
+  const nx = (-(a[1] - de[1]) / long) * r;
+  const ny = ((a[0] - de[0]) / long) * r;
+  const p = ([x, y], k) => `${(x + nx * k).toFixed(1)} ${(y + ny * k).toFixed(1)}`;
+  return `M${p(de, 1)}A${r} ${r} 0 0 1 ${p(de, -1)}L${p(a, -1)}A${r} ${r} 0 0 1 ${p(a, 1)}Z`;
+}
+
+/** Sans tuile, la route s'arrête net et son dernier trait raccourcit. */
+const END = 452;
+const lone = SOL.map((t) => (t.a[0] > 512 ? { ...t, a: [END - 46, t.a[1]] } : t));
+const BOX = `84 104 ${END - 84} 316`;
+const name = NOM.z + NOM.suite;
+const under = traits("On va où", 3650, 44)
+  .map(({ de, a }) => `<path d="M${142 + de} 149H${98 + a}"/>`)
+  .join("");
+const brand = {
+  icone: big,
+  "icone-petite": small,
+  marque: svg(
+    BOX,
+    `<path d="${route(END)}" fill="${nuit}"/>\n  <g stroke="${blanc}" stroke-linecap="round">${lone
+      .map(({ de, a, large }) => `<path d="M${de.join(" ")}L${a.join(" ")}" stroke-width="${large}"/>`)
+      .join("")}</g>`,
+  ),
+  "marque-une-couleur": svg(BOX, `<path fill="currentColor" fill-rule="evenodd" d="${route(END)}${lone.map(hole).join("")}"/>`),
+  nom: svg(`32 -750 3794 760`, `<path fill="${nuit}" d="${name}"/>`),
+  signature: svg(
+    `-30 -760 4060 1014`,
+    `<path fill="${nuit}" d="${signature(4030)}"/>\n  <path fill="${nuit}" transform="translate(60)" d="${NOM.suite}"/>\n  <g stroke="${blanc}" stroke-width="44" stroke-linecap="round">${under}</g>`,
+  ),
+};
+
+const png = (art, size) => sharp(Buffer.from(art), { density: 300 }).resize(size, size).png().toBuffer();
 
 /** Un .ico est une table suivie des PNG. */
 function ico(images) {
@@ -50,28 +87,49 @@ function ico(images) {
   return Buffer.concat([head, ...images.map((i) => i.data)]);
 }
 
-const BLUE = "#3b5bf0";
-const big = mark(BLUE);
-const small = mark(BLUE, { small: true });
-const art = (size) => png(size <= 64 ? small : big, size);
+const drawn = (size) => (size === 24 ? simple(MOYENNE) : size <= 32 ? small : big);
+const art = (size) => png(drawn(size), size);
 
+mkdirSync(`${SITE}marque`, { recursive: true });
+for (const [file, drawing] of Object.entries(brand)) {
+  writeFileSync(`${SITE}marque/${file}.svg`, drawing);
+}
 writeFileSync(`${SITE}mark.svg`, big);
 writeFileSync(`${SITE}logo.png`, await art(256));
 const sizes = await Promise.all([16, 24, 32, 48, 64, 128, 256].map(async (size) => ({ size, data: await art(size) })));
 writeFileSync(`${APP}icon.ico`, ico(sizes));
-writeFileSync(new URL("./public/favicon.ico", import.meta.url), ico(sizes.slice(0, 4)));
+writeFileSync(`${SITE}favicon.ico`, ico(sizes.slice(0, 4)));
 
-const tray = { normal: small, rec: mark("#c2142f", { small: true }), pause: mark("#6b7080", { small: true, voice: SILENCE }) };
-for (const [name, svg] of Object.entries(tray)) {
-  writeFileSync(`${APP}tray-${name}.png`, await png(svg, 64));
+// Un état change la couleur et la forme : il se lit aussi sans les couleurs.
+const { feu, pause } = PETITE;
+const tray = {
+  normal: small,
+  rec: tile(
+    `<g fill="${blanc}"><path d="${PETITE.serree}"/><circle cx="${feu.x}" cy="${feu.y}" r="${feu.rayon}"/></g>${lines(PETITE, rouge)}`,
+    rouge,
+  ),
+  pause: tile(`<g fill="${blanc}"><path d="${PETITE.serree}"/>${pause.map(bar).join("")}</g>`, gris),
+};
+for (const [state, drawing] of Object.entries(tray)) {
+  writeFileSync(`${APP}tray-${state}.png`, await png(drawing, 64));
+}
+
+/** Sur Mac, une icône laisse une marge (100 points sur 1024) : pleine, elle paraît
+ *  plus grosse que ses voisines jusqu'à macOS 15. macOS 26 affiche les deux pareil. */
+async function mac(size) {
+  const edge = Math.floor((size * 100) / 1024);
+  const background = { r: 0, g: 0, b: 0, alpha: 0 };
+  const inner = size - edge * 2;
+  const drawing = await png(drawn(size), inner);
+  return sharp(drawing).extend({ top: edge, bottom: edge, left: edge, right: edge, background }).png().toBuffer();
 }
 
 if (process.platform === "darwin") {
   const set = `${APP}icon.iconset`;
   mkdirSync(set, { recursive: true });
   for (const size of [16, 32, 128, 256, 512]) {
-    writeFileSync(`${set}/icon_${size}x${size}.png`, await art(size));
-    writeFileSync(`${set}/icon_${size}x${size}@2x.png`, await art(size * 2));
+    writeFileSync(`${set}/icon_${size}x${size}.png`, await mac(size));
+    writeFileSync(`${set}/icon_${size}x${size}@2x.png`, await mac(size * 2));
   }
   execFileSync("iconutil", ["-c", "icns", set, "-o", `${APP}icon.icns`]);
   rmSync(set, { recursive: true });

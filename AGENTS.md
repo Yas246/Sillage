@@ -19,6 +19,8 @@ certaines notes ci-dessous citent.
   système livré. Linux vient après.
 - **Une identité de conducteur** (Alade, 2026-12-28) : « We need a driver like identity ».
   Tout la suit : l'app, le site, le film de lancement.
+  - Elle est écrite dans `IDENTITE.md` : la route, les phrases de la bande, les couleurs,
+    le mouvement. C'est une proposition, Alade ne l'a pas encore vue.
   - « The dark bar that display the message of our agent » se dessine avec soin, états et
     petits mouvements compris.
   - « The landing page should change and follow accordingly to the driver them. » Cela
@@ -158,9 +160,11 @@ certaines notes ci-dessous citent.
   sa cursive et ses polices : n'en remets rien dans l'app. Qui l'avait choisi retrouve
   l'app en Net. Pas de lueur, pas de dégradé, pas de cartes empilées. TerpPilot est la
   référence à dépasser, pas à copier.
-- **L'icône est la voix en points blancs sur un carré bleu** `#3B5BF0` (2026-12-28), le
-  dessin de Net. Pas de flèche de curseur : un concurrent a déjà un disque bleu à flèche
-  blanche. Elle est dessinée dans `website/icons.mjs` et, pour l'app, `view/guide.blood`.
+- **L'icône est un Z qui est une route**, nuit sur jaune (2026-12-28), à la place de la
+  voix en points blancs sur un carré bleu. Pas de flèche de curseur : un concurrent a
+  déjà un disque bleu à flèche blanche. Le dessin est dans `website/src/marque.ts`, et
+  `website/icons.mjs` en tire tous les fichiers. `view/guide.blood` trace encore
+  l'ancienne : à refaire avec la bande.
 - **La bande par-dessus les apps** laisse passer les clics et ne prend jamais
   le clavier. Elle ne se déplace donc pas à la souris : six places au choix.
 - **Le texte est prêt à l'arrêt** (2026-12-26). `app/src/ahead.rs` transcrit à
