@@ -5,7 +5,6 @@
   --jaune: #ffc91f;
   /* La route, la bande, et l'encre sur toutes les couleurs. */
   --nuit: #161b4d;
-  --encre: var(--nuit);
   /* Les traits au sol, les mots sur la nuit. */
   --blanc: #fff;
   /* L'arrêt, et rien d'autre : il attend ta réponse, ou il est bloqué. */
@@ -20,13 +19,8 @@
   --nuit-doux: #b9bde0;
   --nuit-reste: #6b72b0;
 
-  --titre: "Gabarito Variable", "Arial Rounded MT Bold", system-ui, sans-serif;
-  --texte: "Figtree Variable", system-ui, sans-serif;
-
-  /* La route : elle s'épaissit en venant vers toi, de 1 à 2,3. Le trait au sol fait
-     un quart de sa largeur, et l'écart entre deux traits deux fois son épaisseur. */
-  --route-loin: clamp(2.5rem, 5.1vw, 6.5rem);
-  --route-pres: calc(var(--route-loin) * 2.3);
+  --titre: "Gabarito", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --texte: "Figtree", system-ui, sans-serif;
 
   /* La bande, et ce qui se touche : le même coin, un tiers de la hauteur. */
   --coin-bande: 20px;

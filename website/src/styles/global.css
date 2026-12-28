@@ -1,24 +1,26 @@
-/* Une seule palette, de jour comme de nuit. Le bleu est l'encre : la voix, les
-   mots, l'écran. Le corail, c'est toi : ta tête, et ce que toi seul décides. */
-:root {
-  --jaune: #ffc91f;
-  --encre: #1c2a8c;
-  --corail: #ff7a63;
-  --blanc: #fff;
-  --ciel: #8ab6ff;
-  --brume: #e4edff;
+/* Réduites par `polices.py` : juste les graisses et les lettres du site. */
+@font-face {
+  font-family: "Gabarito";
+  font-weight: 900;
+  font-display: swap;
+  src: url("../fonts/gabarito.woff2") format("woff2");
+}
 
-  --titre: "Gabarito Variable", "Arial Rounded MT Bold", system-ui, sans-serif;
-  --texte: "Figtree Variable", system-ui, sans-serif;
-
-  --bord: clamp(1.25rem, 4.45vw, 6rem);
-  --sortie: cubic-bezier(0.23, 1, 0.32, 1);
+@font-face {
+  font-family: "Figtree";
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("../fonts/figtree.woff2") format("woff2");
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+:root {
+  --bord: clamp(1.25rem, 4.45vw, 6rem);
 }
 
 html {
@@ -30,7 +32,7 @@ html {
 body {
   margin: 0;
   background: var(--jaune);
-  color: var(--encre);
+  color: var(--nuit);
   font: 500 1.125rem/1.55 var(--texte);
   -webkit-font-smoothing: antialiased;
 }
@@ -41,10 +43,12 @@ h3,
 p,
 ol,
 ul,
-dl,
-dd {
+form,
+figure,
+fieldset {
   margin: 0;
   padding: 0;
+  border: 0;
 }
 
 ol,
@@ -63,7 +67,7 @@ h3 {
 }
 
 h2 {
-  font-size: clamp(2.9rem, 8.4vw, 11rem);
+  font-size: clamp(2.75rem, 7.2vw, 9rem);
 }
 
 p {
@@ -83,21 +87,13 @@ a {
 }
 
 ::selection {
-  background: var(--encre);
+  background: var(--nuit);
   color: var(--blanc);
 }
 
 svg {
   display: block;
   overflow: visible;
-}
-
-kbd {
-  display: inline-block;
-  padding: 0.05em 0.5em 0.1em;
-  border: 2px solid;
-  border-radius: 0.4em;
-  font: 700 0.9em/1.4 var(--texte);
 }
 
 /* Lu par un lecteur d'écran, invisible à l'œil. */
@@ -116,8 +112,8 @@ kbd {
   top: 0.75rem;
   left: 0.75rem;
   padding: 0.75rem 1.25rem;
-  border-radius: 0.75rem;
-  background: var(--encre);
+  border-radius: var(--coin-bouton);
+  background: var(--nuit);
   color: var(--blanc);
   font-weight: 700;
 }
@@ -126,14 +122,27 @@ kbd {
   transform: translateY(-200%);
 }
 
-.pan {
-  padding: clamp(5rem, 10vw, 10rem) var(--bord);
+/* La page est le Z de la marque : tout s'y mesure en part de sa largeur. */
+.page {
+  container-type: inline-size;
+  overflow: clip;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
+/* Une partie : un aplat de couleur, la route qui la traverse, puis ce qu'elle dit. */
+.partie {
+  position: relative;
+}
+
+.dit {
+  position: relative;
+}
+
+/* La phrase simple, juste après le titre. */
+.simple {
+  margin-top: 1.5rem;
+  font-size: clamp(1.2rem, 1.75vw, 2.1rem);
+  font-weight: 600;
+  line-height: 1.45;
 }
 
 /* Un lien dans une phrase : 44 px à toucher, sans écarter les lignes. */
@@ -144,15 +153,50 @@ kbd {
   font-weight: 700;
 }
 
-/* Le texte qui suit un grand titre. */
-.grandes {
-  max-width: 44rem;
-  margin-top: 1.75rem;
-  font-size: clamp(1.2rem, 1.75vw, 1.75rem);
-  font-weight: 600;
-  line-height: 1.55;
+/* Un trait de la route. Il est fait (jaune) tant que rien ne dit le contraire : sans
+   script, ou dans un navigateur qui ne suit pas le défilement, la route est allumée. */
+.trait {
+  --reste: var(--nuit-reste);
+
+  position: absolute;
+  border-radius: 99em;
+  background: linear-gradient(var(--jaune) 0 0) 0 0 / 100% 100% no-repeat var(--reste);
 }
 
-.touches {
-  white-space: nowrap;
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* La route s'allume là où tu en es : une ligne à 62 % de l'écran, que chaque trait
+   traverse. C'est toi qui avances, elle ne bouge jamais seule. */
+@supports (animation-timeline: view()) {
+  /* Propriété par propriété, exprès : la compression du CSS glisse la ligne de temps
+     dans le raccourci `animation`, et les navigateurs refusent alors toute la règle. */
+  .trait {
+    animation-name: allume;
+    animation-duration: 1ms;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: view(block 61.9% 38%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .trait {
+      animation-timing-function: steps(1, jump-start);
+    }
+  }
+}
+
+@keyframes allume {
+  from {
+    background-size: 100% 0;
+  }
+}
+
+@keyframes allume-droite {
+  from {
+    background-size: 0 100%;
+  }
 }

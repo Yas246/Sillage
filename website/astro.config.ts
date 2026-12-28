@@ -8,4 +8,6 @@ export default defineConfig({
   // Adresse officielle, pour les aperçus de partage et les moteurs de recherche.
   site: "https://zedriver.zecreator.com",
   outDir: "./out",
+  // Une classe par composant : plus court dans la page qu'un attribut.
+  scopedStyleStrategy: "class",
 });

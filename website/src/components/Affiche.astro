@@ -1,25 +1,60 @@
 ---
-// L'affiche : la phrase, le bouton, et le film où l'on voit l'ordinateur obéir.
+// L'affiche : la phrase, la route qui naît dessous, un trait par mot, et le film.
+import { traits } from "../marque";
+import { EXPRESSIONS, versLaMain } from "../mascotte";
+import { DEPART, DEPART_PETIT } from "../trace";
 import Film from "./Film.astro";
+import Mascotte from "./Mascotte.astro";
 import Prendre from "./Prendre.astro";
+import Route from "./Route.astro";
 
 const here = Astro.site?.host ?? "";
+const PHRASE = "Dis-le, ton ordi le fait.";
+const words = PHRASE.split(" ");
+// Sur un téléphone, la phrase a deux lignes et la route n'en a qu'une : les traits se
+// partagent alors sa longueur.
+const PETIT = { de: 21, place: 326, large: 9 };
+const small = traits(PHRASE, PETIT.place, PETIT.large);
 ---
 
-<section class="affiche">
+<section class="affiche partie">
+  <Mascotte class="logo" pose={EXPRESSIONS.entend} />
+  <Mascotte class="guide" pose={{ ...versLaMain(100, 300), tige: 0.3 }} />
+
   <header class="haut">
     <a class="haut__nom" href="/">ZeDriver</a>
     <nav aria-label="Dans cette page">
-      <a href="#installer">Installer</a>
-      <a href="#questions">Questions</a>
+      <a class="haut__plus" href="#questions"><span>Questions</span></a>
+      <a href="#installer"><span>Installer</span></a>
     </nav>
   </header>
 
-  <h1><span>Dis-le,</span> <span>ton ordi le fait.</span></h1>
+  <h1>
+    {
+      words.map((word, i) => (
+        <>
+          <span class="mot">
+            {word}
+            <i class="trait trait--mot" style={`--i:${i}`} aria-hidden="true" />
+          </span>{" "}
+        </>
+      ))
+    }
+  </h1>
+
+  <div class="depart" aria-hidden="true">
+    <svg class="depart__large" viewBox={`0 0 ${DEPART.large} ${DEPART.barre}`}><path d={DEPART.d}></path></svg>
+    <svg class="depart__petit" viewBox={`0 0 ${DEPART_PETIT.large} ${DEPART_PETIT.barre}`}><path d={DEPART_PETIT.d}></path></svg>
+    {small.map(({ de, a }, i) => <i class="trait trait--mot" style={`--i:${i};--x:${PETIT.de + de};--w:${a - de}`} />)}
+  </div>
 
   <div class="scene">
+    <Route
+      grand={{ phrase: "ouvre tes apps, clique, écrit", haut: 650, large: 23 }}
+      petit={{ phrase: "ouvre tes apps, clique et écrit à ta place", haut: 640, large: 11 }}
+    />
     <div class="appel">
-      <p class="appel__quoi">ZeDriver ouvre tes apps, clique et écrit à ta place. Toi, tu parles.</p>
+      <p class="appel__quoi">ZeDriver ouvre tes apps, clique et écrit à ta place. Toi,&nbsp;tu dis où on va.</p>
       <Prendre />
       <p class="appel__faut">Gratuit, et sans compte.</p>
       <p class="appel__faut appel__tel">Tu es sur un téléphone&nbsp;? Ouvre cette page sur ton ordinateur&nbsp;: <b>{here}</b></p>
@@ -30,12 +65,27 @@ const here = Astro.site?.host ?? "";
 
 <style>
   .affiche {
-    container-type: inline-size;
-    overflow: clip;
+    --logo: 3.75rem;
+
     background: var(--jaune);
   }
 
+  /* Le logo : lui et le nom. La page est jaune comme sa tuile, il pend donc à son bord
+     du haut. Sur un téléphone, il n'y a que lui, et c'est lui qui suit la route. Sur un
+     écran large, il reste un portrait, et le grand travaille dans le creux du titre. */
+  .affiche > :global(.guide),
+  .affiche > :global(.logo) {
+    --taille: var(--logo);
+
+    left: calc(var(--bord) - var(--taille) * 0.25);
+  }
+
+  .affiche > :global(.logo) {
+    display: none;
+  }
+
   .haut {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -45,6 +95,7 @@ const here = Astro.site?.host ?? "";
   .haut a {
     display: inline-flex;
     align-items: center;
+    min-width: 2.75rem;
     min-height: 2.75rem;
     font-weight: 700;
     text-decoration: none;
@@ -52,55 +103,109 @@ const here = Astro.site?.host ?? "";
 
   .haut nav {
     display: flex;
-    gap: clamp(1.1rem, 2.5vw, 2.25rem);
+    gap: clamp(1rem, 2.5vw, 2.25rem);
   }
 
   .haut .haut__nom {
-    font: 900 1.5rem/1 var(--titre);
+    padding-left: calc(var(--logo) + 0.55rem);
+    font: 900 1.6rem/1 var(--titre);
+  }
+
+  /* Sur un petit téléphone, le nom et le téléchargement d'abord. */
+  @media (max-width: 379px) {
+    .haut .haut__plus {
+      display: none;
+    }
+  }
+
+  /* On pointe un mot : son trait se pose dessous. */
+  .haut nav span {
+    padding-block: 0.3rem;
+    background: linear-gradient(var(--nuit) 0 0) 0 100% / 0 3px no-repeat;
+    transition: background-size var(--pose) var(--freiner);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .haut nav a:hover {
-      text-decoration: underline;
-      text-decoration-thickness: 0.15em;
+    .haut nav a:hover span {
+      background-size: 100% 3px;
     }
   }
 
   h1 {
     --u: calc(100cqw / 390);
-    padding: calc(14 * var(--u)) calc(17 * var(--u)) 0;
-  }
 
-  h1 span {
-    display: block;
+    padding: calc(12 * var(--u)) calc(17 * var(--u)) 0;
+    font-size: calc(51 * var(--u));
     line-height: 0.86;
     white-space: nowrap;
   }
 
-  h1 span:first-child {
+  .mot:first-child {
+    display: block;
+    margin-bottom: calc(10 * var(--u));
     font-size: calc(122 * var(--u));
     letter-spacing: -0.02em;
   }
 
-  h1 span:last-child {
-    margin-top: calc(12 * var(--u));
-    font-size: calc(51 * var(--u));
+  .mot .trait {
+    display: none;
+  }
+
+  .depart {
+    --u: calc(100cqw / 390);
+
+    position: relative;
+    margin-top: calc(13 * var(--u));
+  }
+
+  .depart svg {
+    width: 100%;
+    fill: var(--nuit);
+  }
+
+  .depart__large {
+    display: none;
+  }
+
+  .trait--mot {
+    --reste: var(--blanc);
+
+    background-size: 0 100%;
+  }
+
+  .depart .trait {
+    top: calc(13.5 * var(--u));
+    left: calc(var(--x) * var(--u));
+    width: calc(var(--w) * var(--u));
+    height: calc(9 * var(--u));
   }
 
   .scene {
+    --pas: 28px;
+    --route-haut: calc(34 / 390 * 100cqw - 1px);
+    --x0: calc(339 / 390 * 100cqw);
+    --x1: calc(339 / 390 * 100cqw);
+    --l0: calc(42 / 390 * 100cqw);
+    --l1: calc(42 / 390 * 100cqw);
+
+    position: relative;
     display: flex;
     flex-direction: column-reverse;
-    gap: 1.75rem;
-    padding: 1.75rem 0.75rem 3.5rem;
+    gap: 1.6rem;
+    padding: 0.75rem 0.75rem 3.5rem;
+  }
+
+  .scene > :global(:not(.route)) {
+    position: relative;
   }
 
   .appel {
-    padding-inline: calc(var(--bord) - 0.75rem);
+    padding: 0 var(--droite) 0 calc(var(--bord) - 0.75rem);
   }
 
   .appel__quoi {
     max-width: 34rem;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.4rem;
     font-size: 1.3rem;
     font-weight: 600;
     line-height: 1.4;
@@ -108,44 +213,216 @@ const here = Astro.site?.host ?? "";
 
   .appel__faut {
     max-width: 30rem;
-    margin-top: 1.25rem;
+    margin-top: 1.1rem;
     font-size: 1rem;
     line-height: 1.5;
   }
 
-  @media (min-width: 1000px) {
-    h1 {
-      --u: calc(100cqw / 1440);
-      padding: calc(18 * var(--u)) calc(60 * var(--u)) 0;
-      font-size: calc(131 * var(--u));
-      white-space: nowrap;
+  @media (min-width: 600px) {
+    .affiche {
+      --logo: clamp(3rem, 3.7vw, 4.25rem);
     }
 
-    h1 span:nth-child(n) {
-      display: inline;
+    .affiche > :global(.logo) {
+      display: block;
+    }
+
+    .haut .haut__nom {
+      font-size: clamp(1.5rem, 1.95vw, 2.25rem);
+    }
+
+    .affiche > :global(.guide) {
+      /* Son bas s'arrête au-dessus des petites lettres, quelle que soit la largeur. */
+      --taille: calc((3.5rem + 68 / 1440 * 100cqw) / 0.673);
+
+      left: calc(686 / 1440 * 100cqw - var(--taille) * 0.75);
+    }
+
+    h1 {
+      --u: calc(100cqw / 1440);
+
+      position: relative;
+      z-index: 1;
+      padding: calc(40 * var(--u)) calc(64 * var(--u)) 0;
+      font-size: calc(131 * var(--u));
+      line-height: 1;
+    }
+
+    .mot,
+    .mot:first-child {
+      position: relative;
+      display: inline-block;
+      margin: 0;
       font-size: 1em;
       letter-spacing: -0.01em;
     }
 
+    /* Un mot, un trait : aussi long que lui, au milieu de la route. */
+    .mot .trait {
+      display: block;
+      top: calc(172 * var(--u));
+      right: calc(3 * var(--u));
+      left: calc(3 * var(--u));
+      height: calc(18 * var(--u));
+    }
+
+    .depart {
+      --u: calc(100cqw / 1440);
+
+      margin-top: calc(13 * var(--u));
+    }
+
+    .depart__petit,
+    .depart .trait {
+      display: none;
+    }
+
+    .depart__large {
+      display: block;
+    }
+
     .scene {
-      display: grid;
-      grid-template-columns: minmax(0, 21fr) minmax(0, 60fr);
-      gap: 3.4vw;
-      align-items: start;
-      padding: 3vw var(--bord) 4.5vw;
+      --route-haut: calc(67 / 1440 * 100cqw - 1px);
+      --x0: var(--b0);
+      --l0: calc(92 / 1440 * 100cqw);
+
+      padding: 1.25rem var(--bord) 4rem;
     }
 
     .appel {
-      padding: 0.3rem 0 0;
+      padding-left: 0;
     }
 
     .appel__quoi {
-      font-size: clamp(1.2rem, 1.7vw, 2.1rem);
+      font-size: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1000px) {
+    .scene {
+      --pas: 55px;
+      --x1: var(--b1);
+      --l1: var(--w1);
+
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) min(59.4cqw, max(42cqw, (100svh - 23.3cqw - 1.25rem) * 1.6));
+      gap: 2.5cqw;
+      align-items: start;
+      /* La place du film quand il est le plus grand : la partie garde sa hauteur sur un
+         écran bas, et la route reste droite. */
+      min-height: calc(59.4cqw / 1.6 + 8cqw);
+      padding: 3cqw 10.8cqw 5cqw var(--bord);
+    }
+
+    .appel {
+      padding: 0.2rem 0 0;
+    }
+
+    .appel__quoi {
+      font-size: clamp(1.15rem, 1.75vw, 2.1rem);
       line-height: 1.35;
+    }
+
+    .appel__faut {
+      font-size: clamp(1rem, 1.1vw, 1.35rem);
     }
 
     .appel__tel {
       display: none;
+    }
+  }
+
+  /* On entre : la route sort de sous le titre et chaque mot y pose son trait, dans
+     l'ordre où on le dirait. Puis elle tourne et descend. Lui la suit des yeux. */
+  @media (prefers-reduced-motion: no-preference) {
+    .depart svg {
+      animation: naitre 820ms var(--rouler) backwards;
+    }
+
+    .trait--mot {
+      animation: poser var(--pose) var(--freiner) calc(340ms + var(--i) * 110ms) backwards;
+    }
+
+    .scene > :global(.route) {
+      animation: descendre 520ms var(--freiner) 760ms backwards;
+    }
+
+    .affiche > :global(.guide) {
+      animation: entrer 420ms var(--freiner) backwards;
+    }
+  }
+
+  /* Au premier tour de roue, les mots du titre sont la route déjà faite. */
+  @supports (animation-timeline: view()) {
+    .trait--mot {
+      animation-name: avancer;
+      animation-timeline: scroll(root);
+      animation-range: calc(var(--i) * 28px + 8px) calc(var(--i) * 28px + 36px);
+    }
+
+    /* La suite, dans l'ordre : après les mots, avant la partie d'après. */
+    .scene :global(.trait) {
+      animation-timeline: scroll(root);
+      animation-range: calc(var(--i) * var(--pas) + 150px) calc((var(--i) + 1) * var(--pas) + 150px);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .trait--mot {
+        animation-timing-function: steps(1, jump-start);
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .trait--mot {
+        animation-name: poser, avancer;
+        animation-duration: var(--pose), 1ms;
+        animation-timing-function: var(--freiner), linear;
+        animation-delay: calc(340ms + var(--i) * 110ms), 0s;
+        animation-fill-mode: backwards, both;
+        animation-timeline: auto, scroll(root);
+        animation-range:
+          normal,
+          calc(var(--i) * 28px + 8px) calc(var(--i) * 28px + 36px);
+      }
+    }
+  }
+
+  @keyframes naitre {
+    from {
+      clip-path: inset(0 100% -100cqw 0);
+    }
+    to {
+      clip-path: inset(0 0 -100cqw 0);
+    }
+  }
+
+  @keyframes poser {
+    from {
+      clip-path: inset(0 100% 0 0 round 99em);
+    }
+    to {
+      clip-path: inset(0 0 0 0 round 99em);
+    }
+  }
+
+  @keyframes descendre {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+
+  @keyframes avancer {
+    to {
+      background-size: 100% 100%;
+    }
+  }
+
+  @keyframes entrer {
+    from {
+      transform: translateY(-100%);
     }
   }
 </style>

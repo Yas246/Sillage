@@ -51,7 +51,7 @@ import { SITE } from "../site";
     height: auto;
     aspect-ratio: 16 / 10;
     border-radius: clamp(0.9rem, 1.7vw, 2rem);
-    background: var(--encre);
+    background: var(--nuit);
     object-fit: cover;
   }
 
@@ -62,29 +62,48 @@ import { SITE } from "../site";
     min-height: 2.75rem;
     padding: 0.4rem 1.15rem 0.5rem;
     border: 0;
-    border-radius: 99em;
+    border-radius: var(--coin-bouton);
     background: var(--blanc);
-    color: var(--encre);
-    font: 800 1.05rem/1 var(--titre);
+    color: var(--nuit);
+    font: 900 1.05rem/1 var(--titre);
     cursor: pointer;
-    transition: transform 160ms var(--sortie);
+    transition: transform var(--pose) var(--freiner);
   }
 
   button:focus-visible {
-    border-radius: 99em;
-    outline-color: var(--jaune);
+    border-radius: var(--coin-bouton);
+    outline-color: var(--nuit);
+    outline-offset: -6px;
   }
 
   button:active {
     transform: scale(0.97);
   }
 
-  /* Sur un téléphone, il cacherait le film. */
+  /* Sur un téléphone, il cacherait le film : il passe dessous, à gauche de la route. */
   @media (max-width: 999px) {
-    button:not([hidden]) {
+    button {
       position: static;
+      margin: 0.75rem 0 0;
+    }
+
+    button:not([hidden]) {
       display: block;
-      margin: 0.75rem 0.5rem 0 auto;
+    }
+
+    /* Sa place est prise dès le départ : quand il arrive, rien ne descend. */
+    @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+      button[hidden] {
+        display: block;
+        visibility: hidden;
+      }
+    }
+  }
+
+  /* Le film déborde un peu du texte : le bouton, lui, s'aligne dessus. */
+  @media (max-width: 599px) {
+    button {
+      margin-left: calc(var(--bord) - 0.75rem);
     }
   }
 

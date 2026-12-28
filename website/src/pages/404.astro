@@ -1,23 +1,75 @@
 ---
-import Parle from "../components/Parle.astro";
+import Mascotte from "../components/Mascotte.astro";
+import Prendre from "../components/Prendre.astro";
 import Page from "../layouts/Page.astro";
+import { posee } from "../mascotte";
 ---
 
 <Page title="Page introuvable : ZeDriver">
-  <main>
-    <div class="pan">
-      <h1>Cette page n'existe pas.</h1>
+  <main class="perdu">
+    <Mascotte class="pardon" pose={posee("pardon")} />
+    <h1>Pas de route ici.</h1>
+    <div class="bout" aria-hidden="true">
+      <i class="trait"></i>
+      <i class="trait"></i>
+      <i class="trait"></i>
     </div>
-    <Parle href="/" text="Revenir à l'accueil" />
+    <p>Cette page n'existe pas.</p>
+    <Prendre href="/" text="Revenir à l'accueil" />
   </main>
 </Page>
 
 <style>
-  h1 {
-    font-size: clamp(2.9rem, 8.4vw, 11rem);
+  .perdu {
+    position: relative;
+    container-type: inline-size;
+    min-height: 100svh;
+    padding: 0 var(--bord) 3rem;
   }
 
-  .pan {
-    padding-bottom: 0;
+  .perdu > :global(.pardon) {
+    --taille: clamp(8.5rem, 20cqw, 20rem);
+
+    left: calc(var(--bord) - var(--taille) * 0.25);
+  }
+
+  h1 {
+    padding-top: calc(clamp(8.5rem, 20cqw, 20rem) * 0.89 + 1.5rem);
+    font-size: clamp(2.6rem, 9.2cqw, 11rem);
+  }
+
+  /* La route s'arrête là. */
+  .bout {
+    display: flex;
+    gap: 5%;
+    align-items: center;
+    width: min(100%, 60cqw + 4rem);
+    height: clamp(2.25rem, 5cqw, 5.5rem);
+    margin: 1.75rem 0 1.75rem calc(var(--bord) * -1);
+    padding: 0 6% 0 var(--bord);
+    border-radius: 0 0.9rem 0.9rem 0;
+    background: var(--nuit);
+  }
+
+  .bout .trait {
+    position: static;
+    flex: 4;
+    height: 25%;
+    background-size: 100% 100%;
+    animation: none;
+  }
+
+  .bout .trait:nth-child(2) {
+    flex: 2;
+  }
+
+  .bout .trait:nth-child(3) {
+    background-size: 100% 0;
+  }
+
+  p {
+    margin-bottom: 1.5rem;
+    font-size: 1.3rem;
+    font-weight: 600;
   }
 </style>

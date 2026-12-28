@@ -1,72 +1,77 @@
 ---
-// La voix ne sort pas de la page : elle reste chez toi.
-import Onde from "./Onde.astro";
+// Ce qui reste chez toi. Il a les yeux fermés : tant que tu ne l'appelles pas, il ne
+// regarde ni n'écoute.
+import { posee } from "../mascotte";
+import Mascotte from "./Mascotte.astro";
+import Route from "./Route.astro";
 ---
 
-<section class="chez">
-  <div class="pan">
-    <h2>Tout reste chez toi.</h2>
-  </div>
-  <div class="voix"><Onde columns={96} /></div>
-  <div class="pan deux">
-    <div>
-      <h3>Elle réfléchit sur ton ordinateur</h3>
-      <p>De base, ta voix, tes messages et ton écran n'en sortent pas.</p>
-    </div>
-    <div>
-      <h3>Aucune photo de ton écran</h3>
-      <p>Elle lit le nom des boutons et le texte de la fenêtre devant toi, seulement quand tu lui parles.</p>
-    </div>
+<section class="chez partie apres">
+  <Route
+    grand={{ phrase: "reste sur ton ordi", haut: 670, large: 40 }}
+    petit={{ phrase: "Tout reste sur ton ordi", haut: 530, large: 14 }}
+  />
+  <Mascotte class="dormeur" pose={posee("dort")} />
+  <div class="dit">
+    <h2>Tout reste sur ton&nbsp;ordi.</h2>
+    <h3>Il réfléchit sur ton ordinateur</h3>
+    <p>De base, ta voix, tes messages et ton écran n'en sortent pas.</p>
+    <h3>Aucune photo de ton écran</h3>
+    <p>
+      Il lit le nom des boutons et le texte de la fenêtre devant toi, seulement quand tu lui parles. Le reste du temps, Rétro, son
+      rétroviseur, dort.
+    </p>
   </div>
 </section>
 
 <style>
   .chez {
+    --x0: calc(11 / 390 * 100cqw);
+    --x1: calc(9 / 390 * 100cqw);
+    --l0: calc(54 / 390 * 100cqw);
+    --l1: calc(57 / 390 * 100cqw);
+
     overflow: clip;
-    background: var(--encre);
-    color: var(--blanc);
+    padding: clamp(3.5rem, 7cqw, 8rem) var(--bord) clamp(3.5rem, 6cqw, 7rem) var(--gauche);
+    background: var(--blanc);
   }
 
-  .pan:first-child {
-    padding-bottom: clamp(2.5rem, 5vw, 5rem);
-  }
-
-  .voix {
-    padding-inline: var(--bord);
-    color: var(--jaune);
-  }
-
-  /* Sur un téléphone, moins de mots, plus gros. */
-  .voix :global(.onde) {
-    width: 230%;
-  }
-
-  @media (min-width: 760px) {
-    .voix :global(.onde) {
-      width: 100%;
-    }
-  }
-
-  .deux {
-    display: grid;
-    gap: 3rem clamp(3rem, 7vw, 8rem);
-    padding-top: clamp(3rem, 6vw, 6rem);
+  .chez > :global(.dormeur) {
+    display: none;
   }
 
   h3 {
-    font-size: clamp(1.6rem, 2.6vw, 2.75rem);
+    margin-top: 2.25rem;
+    font-size: clamp(1.5rem, 2.3cqw, 2.9rem);
+    line-height: 1.05;
   }
 
-  .deux p {
-    max-width: 36rem;
-    margin-top: 1rem;
-    font-size: clamp(1.125rem, 1.35vw, 1.4rem);
-    line-height: 1.6;
+  p {
+    max-width: 38rem;
+    margin-top: 0.7rem;
+    font-size: clamp(1.125rem, 1.4cqw, 1.75rem);
+    line-height: 1.55;
   }
 
-  @media (min-width: 860px) {
-    .deux {
-      grid-template-columns: 1fr 1fr;
+  @media (min-width: 1000px) {
+    .chez {
+      --x0: var(--b4);
+      --x1: var(--b5);
+      --l0: var(--w4);
+      --l1: var(--w5);
+
+      padding-left: 50cqw;
+    }
+
+    .chez > :global(.dormeur) {
+      --taille: 14cqw;
+
+      left: calc(6cqw - var(--taille) * 0.25);
+      display: block;
+    }
+
+    p {
+      max-width: 40cqw;
     }
   }
 </style>

@@ -1,0 +1,53 @@
+---
+// Ce qu'on dit, dans la bande de l'app : un trait sous chaque mot.
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+<p class="bande">
+  {
+    text.split(" ").map((word) => (
+      <>
+        <span class="mot">
+          {word}
+          <i aria-hidden="true" data-trait={/[\p{L}\p{N}]/u.test(word) ? "" : undefined} />
+        </span>{" "}
+      </>
+    ))
+  }
+</p>
+
+<style>
+  .bande {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em 0.36em;
+    padding: 0.85em 1.1em 0.95em;
+    border-radius: 0.8em;
+    background: var(--nuit);
+    color: var(--blanc);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .mot {
+    position: relative;
+    padding-bottom: 0.32em;
+  }
+
+  .mot i {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 0.18em;
+    border-radius: 99em;
+  }
+
+  .mot i[data-trait] {
+    background: linear-gradient(var(--jaune) 0 0) 0 0 / 100% 100% no-repeat var(--blanc);
+  }
+</style>

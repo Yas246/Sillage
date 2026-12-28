@@ -1,23 +1,66 @@
 ---
 import Accord from "../components/Accord.astro";
 import Affiche from "../components/Affiche.astro";
+import Arrivee from "../components/Arrivee.astro";
 import Chez from "../components/Chez.astro";
-import Exemples from "../components/Exemples.astro";
-import Fin from "../components/Fin.astro";
-import Installer from "../components/Installer.astro";
+import Demandes from "../components/Demandes.astro";
 import Questions from "../components/Questions.astro";
 import Page from "../layouts/Page.astro";
 ---
 
 <Page title="ZeDriver : dis-le, ton ordi le fait">
   <a class="saut" href="#contenu">Aller au contenu</a>
-  <main id="contenu">
+  <main id="contenu" class="page">
     <Affiche />
-    <Exemples />
+    <Demandes />
     <Accord />
     <Chez />
-    <Installer />
     <Questions />
+    <Arrivee />
   </main>
-  <Fin />
 </Page>
+
+<script>
+  import { demandes } from "../demandes";
+  import { content, dormeur, guide, temoin } from "../regard";
+
+  guide();
+  demandes();
+  temoin();
+  dormeur();
+  content();
+</script>
+
+<style is:global>
+  /* La diagonale, d'une partie à la suivante : son bord gauche et sa largeur à chaque
+     passage, écrits par `ligne.mjs`. Sur un écran étroit, elle longe le texte à
+     droite, traverse à l'arrêt, puis le longe à gauche. */
+  .page {
+    --droite: calc(70 / 390 * 100cqw);
+    --gauche: calc(82 / 390 * 100cqw);
+    --b0: calc(1292.8 / 1440 * 100cqw);
+    --w0: calc(92 / 1440 * 100cqw);
+    --b1: calc(1095.8 / 1440 * 100cqw);
+    --w1: calc(107.8 / 1440 * 100cqw);
+    --b2: calc(737.8 / 1440 * 100cqw);
+    --w2: calc(136.5 / 1440 * 100cqw);
+    --b3: calc(627.8 / 1440 * 100cqw);
+    --w3: calc(145.3 / 1440 * 100cqw);
+    --b3b: calc(555.2 / 1440 * 100cqw);
+    --w3b: calc(151.1 / 1440 * 100cqw);
+    --b4: calc(486.5 / 1440 * 100cqw);
+    --w4: calc(156.6 / 1440 * 100cqw);
+    --b5: calc(259 / 1440 * 100cqw);
+    --w5: calc(174.8 / 1440 * 100cqw);
+    --b6: calc(69.7 / 1440 * 100cqw);
+    --w6: calc(190 / 1440 * 100cqw);
+  }
+
+  /* Après l'arrêt, la route attend ton oui. */
+  @supports (animation-timeline: view()) {
+    .page:not(:has([value="oui"]:checked)) .apres .trait {
+      background-size: 100% 0;
+      animation-name: none;
+    }
+  }
+</style>

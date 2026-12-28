@@ -1,0 +1,261 @@
+---
+// On y est : la barre du bas du Z. Ses trois traits sont les trois gestes, longs comme
+// leur mot, et le premier porte le téléchargement.
+import { posee } from "../mascotte";
+import { SITE } from "../site";
+import { PENTE, pied } from "../trace";
+import Bande from "./Bande.astro";
+import Mascotte from "./Mascotte.astro";
+
+const LARGE = pied({ large: 1440, bord: 46, route: 190, pente: PENTE, haut: 70, bas: 60 });
+const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16 });
+---
+
+<section id="installer" class="arrivee partie">
+  <svg class="pied pied--large" viewBox="0 0 1440 60" aria-hidden="true"><path d={LARGE}></path></svg>
+  <svg class="pied pied--petit" viewBox="0 0 390 16" aria-hidden="true"><path d={PETIT}></path></svg>
+
+  <div class="base">
+    <Mascotte class="content" pose={posee("arrive")} nuit />
+    <h2>On y est.</h2>
+    <p class="simple">Trois gestes, et c'est lui qui conduit.</p>
+
+    <ol>
+      <li>
+        <i class="trait" aria-hidden="true"></i>
+        <h3>Télécharge</h3>
+        <p>Choisis ton ordinateur.</p>
+        <div class="systemes">
+          <a href={SITE.mac.url}><b>Mac</b>Puce Apple</a>
+          <a href={SITE.windows.url}><b>Windows</b>La dictée</a>
+          <span><b>Linux</b>Bientôt</span>
+        </div>
+      </li>
+      <li>
+        <i class="trait" aria-hidden="true"></i>
+        <h3>Ouvre</h3>
+        <p>L'app te guide, une question à la fois.</p>
+      </li>
+      <li>
+        <i class="trait" aria-hidden="true"></i>
+        <h3>Parle</h3>
+        <Bande text="Ouvre la calculatrice" />
+      </li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <span>ZeDriver, logiciel libre sous licence MIT.</span>
+  <a href={SITE.githubUrl}>Code source</a>
+</footer>
+
+<style>
+  .arrivee {
+    background: var(--jaune);
+  }
+
+  .pied {
+    position: relative;
+    width: 100%;
+    margin-bottom: -1px;
+    fill: var(--nuit);
+  }
+
+  .pied--large {
+    display: none;
+  }
+
+  .base {
+    position: relative;
+    margin-left: calc(8 / 390 * 100cqw);
+    padding: 2rem var(--bord) 3.5rem 1.25rem;
+    border-bottom-left-radius: 2.25rem;
+    background: var(--nuit);
+    color: var(--blanc);
+  }
+
+  /* Arrivé, il est content, et il regarde le téléchargement. */
+  .base > :global(.content) {
+    --taille: min(6.25rem, 46cqw - 5.6rem);
+
+    top: calc(-16 / 390 * 100cqw);
+    right: 0;
+  }
+
+  h2 {
+    color: var(--jaune);
+    font-size: clamp(3.4rem, 11cqw, 14rem);
+  }
+
+  ol {
+    display: grid;
+    gap: 2.75rem;
+    margin-top: 2.5rem;
+  }
+
+  ol .trait {
+    position: static;
+    display: block;
+    height: clamp(1rem, 2.6cqw, 3rem);
+  }
+
+  li:nth-child(n + 2) .trait {
+    width: 50%;
+  }
+
+  h3 {
+    margin-top: 1.1rem;
+    font-size: clamp(1.75rem, 2.7cqw, 3.4rem);
+  }
+
+  li p:not(:global(.bande)) {
+    margin-top: 0.6rem;
+    font-size: clamp(1.125rem, 1.4cqw, 1.75rem);
+    line-height: 1.5;
+  }
+
+  .systemes {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+  }
+
+  .systemes > * {
+    display: grid;
+    gap: 0.35rem;
+    align-content: center;
+    min-height: 5rem;
+    padding: 0.9rem 1.5rem 1rem;
+    border: 3px solid var(--jaune);
+    border-radius: var(--coin-bouton);
+    font: 600 1rem/1.2 var(--texte);
+    text-decoration: none;
+  }
+
+  .systemes b {
+    justify-self: start;
+    font: 900 1.6rem/1.15 var(--titre);
+  }
+
+  .systemes a {
+    background: var(--jaune);
+    color: var(--nuit);
+    transition: transform var(--pose) var(--freiner);
+  }
+
+  .systemes a b {
+    background: linear-gradient(var(--nuit) 0 0) 0 100% / 0 4px no-repeat;
+    transition: background-size var(--pose) var(--freiner);
+  }
+
+  .systemes span {
+    border-color: var(--nuit-reste);
+    color: var(--nuit-doux);
+  }
+
+  .systemes a:focus-visible {
+    border-radius: var(--coin-bouton);
+    outline-color: var(--blanc);
+  }
+
+  .systemes a:active {
+    transform: scale(0.97);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .systemes a:hover b {
+      background-size: 100% 4px;
+    }
+  }
+
+  .arrivee :global(.bande) {
+    justify-self: start;
+    padding: 0.4em 0 0;
+    margin-top: 0.4rem;
+    border-radius: 0;
+    font-size: clamp(1.2rem, 1.6cqw, 2rem);
+  }
+
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.25rem var(--bord) 1.5rem;
+    background: var(--jaune);
+    font-size: 1rem;
+  }
+
+  footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    font-weight: 700;
+  }
+
+  @media (min-width: 600px) and (max-width: 999px) {
+    .systemes {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+
+  @media (min-width: 1000px) {
+    .pied--large {
+      display: block;
+    }
+
+    .pied--petit {
+      display: none;
+    }
+
+    .base {
+      margin-left: calc(46 / 1440 * 100cqw);
+      padding: 1.5cqw var(--bord) 6cqw 7cqw;
+      border-bottom-left-radius: 3.6cqw;
+    }
+
+    .base > :global(.content) {
+      --taille: 17cqw;
+
+      top: calc(-60 / 1440 * 100cqw);
+      right: 5cqw;
+    }
+
+    /* Dix lettres, cinq, cinq : la place de chaque geste est celle de son mot. */
+    ol {
+      grid-template-columns: 10fr 5fr 5fr;
+      gap: 3.4cqw;
+      margin-top: 4.5cqw;
+    }
+
+    li:nth-child(n + 2) .trait {
+      width: auto;
+    }
+
+    .systemes {
+      grid-template-columns: repeat(3, 1fr);
+      margin-top: 1.6cqw;
+    }
+  }
+
+  /* On arrive : les trois derniers traits s'allument, l'un après l'autre. */
+  @supports (animation-timeline: view()) {
+    ol .trait {
+      animation-name: allume-droite;
+      animation-timeline: view(block 0 12%);
+      animation-range: cover 0% cover 14%;
+    }
+
+    @media (min-width: 1000px) {
+      li:nth-child(2) .trait {
+        animation-range: cover 10% cover 18%;
+      }
+
+      li:nth-child(3) .trait {
+        animation-range: cover 15% cover 23%;
+      }
+    }
+  }
+</style>

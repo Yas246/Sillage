@@ -66,8 +66,8 @@ certaines notes ci-dessous citent.
   https://github.com/Yas246/Sillage. Nous allons l'appeler zedriver. » Le nom dit que
   l'app conduit l'ordinateur de la personne. On n'ajoute plus rien à Flash-STT.
 - **On garde le site actuel et Blood** (Alade, 2026-12-28) : « Keep the current website
-  and blooad usage plz. » La page est la même, au nom et à l'adresse près. L'app reste
-  la version Blood.
+  and blooad usage plz. » Le site reste ce projet Astro, à la même adresse ; son allure
+  suit depuis l'identité de conducteur (plus haut). L'app reste la version Blood.
 - **ZeDriver reprend ce que Flash STT avait** (2026-12-28) : au premier lancement, le
   dossier « Flash STT » (modèles, réglages, historique) devient « ZeDriver »
   (`Paths.under`). L'identifiant est `com.zecreator.zedriver` : Mac redemande donc le
@@ -82,10 +82,24 @@ certaines notes ci-dessous citent.
   trop) : on n'écrit nulle part « mieux que Skydive » sans un chiffre à nous.
 - **La page du site doit être simple et comprise par tous ceux qui y arrivent**
   (2026-12-27) : on y parle à quelqu'un qui ne sait pas ce qu'est un modèle.
-  Une seule idée : on parle, l'ordinateur obéit. Six parties, un seul bouton, un aplat
-  de couleur par partie, Gabarito et Figtree. Depuis le 2026-12-28, plus de cursive ni de
-  trait de stylo : la voix y est en points, comme dans la bande de l'app (`Onde.astro`),
-  et ce qu'on dit s'écrit dans une bande bleue (`Barre.astro`).
+  Une seule idée : tu dis où aller, il t'y conduit. Six parties, un seul bouton, un aplat
+  de couleur par partie, Gabarito et Figtree. Plus de cursive ni de trait de stylo.
+- **Une seule route traverse toute la page** (2026-12-28) : la page est le Z de ZeDriver.
+  La barre du haut naît sous le titre, un trait par mot ; la diagonale passe dans chaque
+  partie (`Route.astro`, ses traits sont les mots d'une phrase) ; la barre du bas porte le
+  téléchargement, « On y est. » Les traits s'allument quand on descend, en CSS.
+  - À « Rien ne part sans ton feu vert. », la route s'arrête : la suite ne s'allume que si
+    le visiteur répond « C'est d'accord » (`Accord.astro`, deux cases à cocher et du CSS).
+  - La mascotte (`Mascotte.astro`, animée par `regard.ts`) a quatre moments : elle suit la
+    route qui naît puis le film, te regarde à l'arrêt, dort là où le micro est fermé, est
+    contente à l'arrivée. Une seule bouge à la fois ; au repos, rien ne tourne. En haut de
+    page, elle et le nom font le logo : la page est jaune comme sa tuile, elle pend donc à
+    son bord. Sur un téléphone, ce logo est la seule du premier écran.
+  - Tout est complet sans script et avec « réduire les animations ».
+  - La diagonale est droite parce que ses passages sont mesurés. Après un texte ou une
+    hauteur changés : `npm run build && node ligne.mjs && npm run build`.
+  - `animation-timeline` s'écrit propriété par propriété, jamais à côté du raccourci
+    `animation` : la compression du CSS les fusionne et les navigateurs refusent la règle.
 - **Le film du site ne ment pas** (2026-12-28) : il ouvre la page (`Film.astro`) et ne
   montre que des ordres que l'app sait faire. Il tourne sans le son, un bouton met la musique.
 - **Le site vend, il ne liste pas les limites** (Alade, 2026-12-27) : « You oversell and
@@ -99,8 +113,8 @@ certaines notes ci-dessous citent.
   engineer. » Ni commande, ni Terminal, ni nom de modèle, sur le site comme dans
   l'introduction. Ce qu'il faut installer, l'introduction l'installe.
 - **Le site montre le pilotage, pas la dictée** (2026-12-26). « Ce n'est pas une app
-  de dictée » : l'ouverture, la démonstration et l'image de partage montrent un
-  ordinateur qui obéit. La dictée n'a qu'une réponse dans les questions. Le site est en Astro.
+  de dictée » : l'ouverture et la démonstration montrent un ordinateur qui obéit, et
+  l'image de partage le dit. La dictée n'a qu'une réponse dans les questions. Le site est en Astro.
 - **L'app passe en Blood** (2026-12-26), le langage d'Anomaly (blood-lang.org). Le
   portage est dans `blood/`, un paquet par domaine (`core`, `mac`, `speech`, `engine`,
   `pilot`, `view`, `app`), compilateur fixé à 0.0.24 dans `workspace.blood`. L'app Rust
@@ -361,7 +375,9 @@ en sombre et en 680 x 520.
 
 `website/src/site.ts` porte les liens des fichiers réellement servis : à changer au
 moment où l'installeur change, pas avant. Le site n'a pas de
-captures : tout y est dessiné, le film aussi (Motion Studio, `zedriver-demo`). Les icônes se refont avec `node icons.mjs`. Avant de
+captures : tout y est dessiné, le film aussi (Motion Studio, `zedriver-demo`). Les icônes se refont avec `node icons.mjs`,
+l'image des liens partagés avec `node partage.mjs`, les deux polices, réduites aux graisses
+et aux lettres du site, avec `polices.py`. Avant de
 pousser le site : `npm run lint`, `npm run typecheck`, `npm run build` dans `website/`.
 
 ## Déployer le site

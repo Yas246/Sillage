@@ -12,13 +12,13 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@fontsource-variable/figtree": "^6.0.0",
-    "@fontsource-variable/gabarito": "^6.0.0",
     "astro": "^7.5.3"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@cloudflare/oxlint-config": "^0.1.0",
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/gabarito": "^6.0.0",
     "@types/node": "^26.6.12",
     "oxlint": "^1.99.0",
     "sharp": "^0.35.6",

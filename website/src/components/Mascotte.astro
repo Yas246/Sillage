@@ -1,0 +1,49 @@
+---
+// Le rétroviseur de ZeDriver, dessiné par `mascotte.ts`. La page l'a posé là où il finit :
+// sans script, ou sans animations, il est complet. Il a quatre moments, et c'est tout :
+// il suit la route qui naît, il te regarde quand c'est à toi, il dort quand le micro est
+// fermé, il est content quand on arrive. Entre deux, il ne bouge pas, et il n'y en a
+// jamais deux à l'écran.
+import type { Couleurs, Pose } from "../mascotte";
+import { dessine, SUR } from "../mascotte";
+
+interface Props {
+  class: string;
+  pose: Pose;
+  /** Il pend sur la nuit : un liseré l'en détache. */
+  nuit?: boolean;
+}
+
+const { class: name, pose, nuit = false } = Astro.props;
+const colors: Couleurs = nuit ? SUR.nuit : SUR.clair;
+const drawing = dessine(pose);
+const body = drawing.attache + drawing.corps;
+/** Un dixième d'unité suffit à l'œil, et la page pèse moins. */
+const court = (d: string): string => d.replaceAll(/-?\d+\.\d+/gu, (n) => String(Math.round(Number(n) * 10) / 10));
+---
+
+<svg class:list={["mascotte", name]} viewBox="-150 0 300 200" aria-hidden="true">
+  <path
+    data-parts="attache corps"
+    d={court(body)}
+    fill={colors.corps}
+    stroke={colors.bord}
+    stroke-width={colors.bord === undefined ? undefined : 9}
+    stroke-linejoin="round"
+    paint-order="stroke"></path>
+  <path data-parts="verre" d={court(drawing.verre)} fill={colors.verre}></path>
+  <path data-parts="blancs" d={court(drawing.blancs)} fill={colors.oeil}></path>
+  <path data-parts="pupilles" d={court(drawing.pupilles)} fill={colors.pupille}></path>
+  <path data-parts="reflets" d={court(drawing.reflets)} fill={colors.oeil}></path>
+</svg>
+
+<style>
+  /* `--taille` est la largeur de son corps ; le dessin est plus large, il se balance. */
+  .mascotte {
+    position: absolute;
+    top: 0;
+    width: calc(var(--taille) * 1.5);
+    overflow: hidden;
+    pointer-events: none;
+  }
+</style>

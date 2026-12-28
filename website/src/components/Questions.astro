@@ -1,44 +1,57 @@
 ---
 import { SITE } from "../site";
+import Route from "./Route.astro";
 ---
 
-<section id="questions" class="questions pan">
-  <h2>Questions</h2>
-  <div>
-    <details>
-      <summary>Est-ce qu'elle m'écoute tout le temps&nbsp;?</summary>
-      <p>Non. Le micro s'ouvre quand tu appuies sur le raccourci et se ferme quand tu as fini. Ta voix est transcrite sur ton ordinateur.</p>
-    </details>
-    <details>
-      <summary>Mon Mac bloque l'ouverture. Que faire&nbsp;?</summary>
-      <p>
-        Ça arrive la première fois. Dans Réglages Système, ouvre «&nbsp;Confidentialité et sécurité&nbsp;», puis clique sur «&nbsp;Ouvrir quand
-        même&nbsp;».
-      </p>
-    </details>
-    <details>
-      <summary>C'est vraiment gratuit&nbsp;?</summary>
-      <p>
-        Oui, et tu n'as pas de compte à créer. Le code est public, sous licence MIT&nbsp;: <a class="lien" href={SITE.githubUrl}>tu peux le lire</a>.
-      </p>
-    </details>
-    <details>
-      <summary>Et si je veux juste dicter un texte&nbsp;?</summary>
-      <p>
-        Oui, avec un autre raccourci&nbsp;: tu parles, et tes mots s'écrivent dans l'app ouverte.
-      </p>
-    </details>
+<section id="questions" class="questions partie apres">
+  <Route
+    grand={{ phrase: "tout le temps", haut: 560, large: 45 }}
+    petit={{ phrase: "m'écoute tout le temps", haut: 490, large: 15 }}
+  />
+  <div class="dit">
+    <h2>Questions</h2>
+    <div class="liste">
+      <details>
+        <summary>Est-ce que ZeDriver m'écoute tout le temps&nbsp;?</summary>
+        <p>Non. Le micro s'ouvre quand tu appuies sur le raccourci et se ferme quand tu as fini. Ta voix est transcrite sur ton ordinateur.</p>
+      </details>
+      <details>
+        <summary>Mon Mac bloque l'ouverture. Que faire&nbsp;?</summary>
+        <p>
+          Ça arrive la première fois. Dans Réglages Système, ouvre «&nbsp;Confidentialité et sécurité&nbsp;», puis clique sur «&nbsp;Ouvrir
+          quand même&nbsp;».
+        </p>
+      </details>
+      <details>
+        <summary>C'est vraiment gratuit&nbsp;?</summary>
+        <p>
+          Oui, et tu n'as pas de compte à créer. Le code est public, sous licence MIT&nbsp;: <a class="lien" href={SITE.githubUrl}
+            >tu peux le lire</a
+          >.
+        </p>
+      </details>
+      <details>
+        <summary>Et si je veux juste dicter un texte&nbsp;?</summary>
+        <p>Oui, avec un autre raccourci&nbsp;: tu parles, et tes mots s'écrivent dans l'app ouverte.</p>
+      </details>
+    </div>
   </div>
 </section>
 
 <style>
   .questions {
-    padding-top: 0;
-    background: var(--blanc);
+    --x0: calc(9 / 390 * 100cqw);
+    --x1: calc(8 / 390 * 100cqw);
+    --l0: calc(57 / 390 * 100cqw);
+    --l1: calc(60 / 390 * 100cqw);
+    --route-bas: calc(26 / 390 * 100cqw - 1px);
+
+    padding: clamp(3.5rem, 6cqw, 7rem) var(--bord) clamp(4rem, 8cqw, 9rem) var(--gauche);
+    background: var(--jaune);
   }
 
-  .questions > div {
-    margin-top: clamp(2rem, 4vw, 4rem);
+  .liste {
+    margin-top: clamp(1.75rem, 3cqw, 3.5rem);
     border-bottom: 3px solid;
   }
 
@@ -50,10 +63,10 @@ import { SITE } from "../site";
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1.5rem;
-    min-height: 4.5rem;
-    padding: 1.1rem 0;
-    font: 800 clamp(1.35rem, 2.3vw, 2.4rem) / 1.15 var(--titre);
+    gap: 1.25rem;
+    min-height: 4.25rem;
+    padding: 1rem 0;
+    font: 900 clamp(1.3rem, 2.05cqw, 2.6rem) / 1.15 var(--titre);
     cursor: pointer;
   }
 
@@ -76,8 +89,20 @@ import { SITE } from "../site";
 
   details p {
     max-width: 46rem;
-    padding-bottom: 2rem;
-    font-size: clamp(1.125rem, 1.35vw, 1.4rem);
-    line-height: 1.6;
+    padding-bottom: 1.75rem;
+    font-size: clamp(1.125rem, 1.4cqw, 1.75rem);
+    line-height: 1.55;
+  }
+
+  @media (min-width: 1000px) {
+    .questions {
+      --x0: var(--b5);
+      --x1: var(--b6);
+      --l0: var(--w5);
+      --l1: var(--w6);
+      --route-bas: calc(70 / 1440 * 100cqw - 1px);
+
+      padding-left: 39cqw;
+    }
   }
 </style>
