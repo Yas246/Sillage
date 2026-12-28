@@ -76,7 +76,6 @@ export const SOL: ReadonlyArray<{ de: Point; a: Point; large: number }> = [
 
 /** À 16 et 32 px : tout tombe sur la grille de 16 (un pixel fait 32 unités). */
 export const PETITE = {
-  /** Seule sur sa tuile. */
   route: contour([
     [96, 96, 8],
     [384, 96, 20],
@@ -89,30 +88,10 @@ export const PETITE = {
     [244, 160, 4],
     [96, 160, 8],
   ]),
-  /** Plus étroite en haut : elle laisse la place du feu. */
-  serree: contour([
-    [64, 96, 8],
-    [320, 96, 20],
-    [320, 166, 10],
-    [224, 256, 4],
-    [640, 256, 0],
-    [640, 416, 0],
-    [64, 416, 34],
-    [64, 276, 20],
-    [186, 160, 4],
-    [64, 160, 8],
-  ]),
   /** Les traits au sol : x, y, largeur, hauteur. */
   sol: [
     [160, 320, 128, 32],
     [352, 320, 192, 32],
-  ],
-  /** Le feu allumé, dans le creux de la route. */
-  feu: { x: 432, y: 176, rayon: 56 },
-  /** Les deux barres de la pause, au même endroit. */
-  pause: [
-    [384, 96, 32, 128],
-    [448, 96, 32, 128],
   ],
 } as const;
 

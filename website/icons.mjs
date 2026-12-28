@@ -1,9 +1,10 @@
 // Dessine l'icône de l'app, celles de la zone de notification, le logo du site et
-// les fichiers de la marque, tous à partir de `src/marque.ts`. À relancer après une
-// retouche : node icons.mjs
+// les fichiers de la marque, à partir de `src/marque.ts` et de `src/mascotte.ts`. À
+// relancer après une retouche : node icons.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
+import { EXPRESSIONS, traces } from "./src/mascotte.ts";
 import { COULEURS, MOYENNE, NOM, PETITE, route, signature, SOL, traits } from "./src/marque.ts";
 
 const APP = new URL("../blood/app/assets/icons/", import.meta.url).pathname;
@@ -100,15 +101,17 @@ const sizes = await Promise.all([16, 24, 32, 48, 64, 128, 256].map(async (size) 
 writeFileSync(`${APP}icon.ico`, ico(sizes));
 writeFileSync(`${SITE}favicon.ico`, ico(sizes.slice(0, 4)));
 
-// Un état change la couleur et la forme : il se lit aussi sans les couleurs.
-const { feu, pause } = PETITE;
+// À côté de l'heure, c'est la mascotte : ses yeux disent si le micro est ouvert. La
+// couleur change aussi, et la pause garde ses deux barres.
+const face = { ...EXPRESSIONS.entend, penche: 0, x: 0.1, tige: 0.95 };
+const asleep = { ...EXPRESSIONS.dort, penche: 0, etire: 1, tige: 0.95 };
+const hung = (pose, fond, more = "") =>
+  tile(`<g transform="translate(256 -16) scale(16)">${traces(pose, 29.4)}</g>${more}`, fond);
+const bars = [352, 410].map((x) => `<rect x="${x}" y="35" width="32" height="77" rx="13" fill="${blanc}"/>`).join("");
 const tray = {
-  normal: small,
-  rec: tile(
-    `<g fill="${blanc}"><path d="${PETITE.serree}"/><circle cx="${feu.x}" cy="${feu.y}" r="${feu.rayon}"/></g>${lines(PETITE, rouge)}`,
-    rouge,
-  ),
-  pause: tile(`<g fill="${blanc}"><path d="${PETITE.serree}"/>${pause.map(bar).join("")}</g>`, gris),
+  normal: hung(asleep, jaune),
+  rec: hung(face, rouge),
+  pause: hung(asleep, gris, bars),
 };
 for (const [state, drawing] of Object.entries(tray)) {
   writeFileSync(`${APP}tray-${state}.png`, await png(drawing, 64));
