@@ -154,6 +154,7 @@ priv fn Voice.paced(mut v: Voice, audio: [f32], links: Links, id: u64) -> str
     let started = std.perf.now_ns()
     let out: Result<str, Refused> = try { .Ok(v.read(audio, links, id)?) } catch { e => .Err(e) }
     let slow = std.perf.now_ns() - started > PREVIEW_NS * (audio.len() / 480_000 + 1)
+    std.Log.debug("${audio.len() / 16} ms de voix lues en ${(std.perf.now_ns() - started) / 1_000_000} ms")
     if slow || out is .Ok(_) { links.slow.store(slow, std.sync.Ordering.Release) }
     match move out {
         .Ok(text) => text,

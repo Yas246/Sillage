@@ -401,6 +401,7 @@ priv fn engine_tag(e: flash.engine.AppEvent) -> str {
             .ModelMissing => "model-missing",
             .Level(_) => "",
             .Preview(_) => "",
+            .Likely(_) => "",
         },
         .File { .. } => "file",
         .Settings(_) => "settings",

@@ -60,7 +60,7 @@ test "the_server_answers_over_plain_http" {
             let served = fork {
                 let _ = try serve_once(listener)
             }
-            let answer = try http(port, "POST", "/v1/chat/completions", "k", "{}", 5, quit)
+            let answer = try http(port, "POST", "/v1/chat/completions", "k", "{}", 5, quit, { => false })
             served.join_ok()
             match answer {
                 .Ok(a) => {

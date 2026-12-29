@@ -627,6 +627,11 @@ priv fn whole_way(server: flash.pilot.local.Server, mac: std.sync.Shared<std.syn
 priv fn all_the_way(server: flash.pilot.local.Server, ask: str, before: str) -> str needs { World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let flash.pilot.straight.Gone { said, did, way } = flash.pilot.straight.go(ask)?
     if said is .Some(all) { return all.clone() }
+    if way.to_turn() && flash.pilot.local.turned(server, way.raw, way.to())? is .Some(text) {
+        way.say(text)
+        return flash.pilot.local.carry_on(server, ask, move did, move way)?
+    }
+    let ask = flash.pilot.local.as_question(ask)
     let .Some(whole) = flash.pilot.local.meant(server, ask, before)? else { fail refused("pas un ordre") }
     let now = if whole == ask { move way } else { flash.pilot.straight.Way.of(whole, World.apps()) }
     flash.pilot.local.carry_on(server, whole, move did, move now)?
@@ -1290,7 +1295,7 @@ priv fn say_told(server: flash.pilot.local.Server, all: [(str, str, str)]) -> u6
         let mac = std.sync.Shared.new_mutex<Mac>(Mac.new("Telegram"))
         let log = std.sync.Shared.new_mutex<Vec<str>>([])
         let t = std.sys.Clock.now()
-        let r = attempt(server, mac, log, one.0)
+        let r = whole_way(server, mac, log, one.0, "")
         let sent = std.sync.Shared.with_mutex(mac) { mut m => if m.sent.is_empty() { "(rien : ${outcome(r)})" } else { "${m.sent[0].0} | ${m.sent[0].1}" } }
         let ok = one.2.split("|").any { w => in_figures(sent) == in_figures("${one.1} | $w") }
         if ok { good += 1 }
@@ -1314,5 +1319,40 @@ test "the_words_of_the_person_are_what_is_sent" {
             }
             .Err(e) => std.test.fail_msg(e.why),
         }
+    }
+}
+
+const TURNED: [(str, str, str); 24] = [
+    ("Paul", "qu'elle arrive demain", "Elle arrive demain"), ("Léa", "qu'il est déjà parti", "Il est déjà parti"),
+    ("Yao", "que sa voiture est réparée", "Ta voiture est réparée"), ("Aminata", "que je l'attends devant la porte", "Je t'attends devant la porte"),
+    ("Paul", "que je l'appelle ce soir", "Je t'appelle ce soir"), ("Paul", "qu'il peut venir à huit heures", "Tu peux venir à huit heures"),
+    ("Maman", "qu'elle me manque", "Tu me manques"), ("Paul", "que je lui apporte les clés", "Je t'apporte les clés"),
+    ("Maman", "que j'ai trouvé son sac", "J'ai trouvé ton sac"), ("Maman", "que je pense à elle", "Je pense à toi"),
+    ("Marc", "qu'il a oublié sa veste chez moi", "Tu as oublié ta veste chez moi"), ("Léa", "qu'elle doit me rappeler avant midi", "Tu dois me rappeler avant midi"),
+    ("Paul", "que son dossier est prêt", "Ton dossier est prêt"), ("Marie", "que je la rejoins à la gare", "Je te rejoins à la gare"),
+    ("Koffi", "que le chef veut le voir lundi", "Le chef veut te voir lundi"), ("Awa", "que la réunion est à quinze heures", "La réunion est à quinze heures"),
+    ("Paul", "que Marie a perdu son téléphone", "Marie a perdu son téléphone"), ("Paul", "que j'ai vu Marc et qu'il va bien", "J'ai vu Marc et qu'il va bien"),
+    ("Paul", "que le colis est là, je l'ai posé sur la table", "Le colis est là, je l'ai posé sur la table"), ("Issa", "que je lui rends son livre lundi", "Je te rends ton livre lundi"),
+    ("Fatou", "que je passe chez elle à dix heures", "Je passe chez toi à dix heures"), ("Jean", "qu'il s'est trompé de porte", "Tu t'es trompé de porte"),
+    ("Rose", "qu'elle avait raison", "Tu avais raison"), ("Paul", "que le patron est malade, il ne vient pas demain", "Le patron est malade, il ne vient pas demain"),
+]
+
+test "the_right_person_is_meant" {
+    provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Random.Live, std.sys.Clock.Live, std.Log.Null } {
+        let .Some(model) = var("FLASHSTT_PILOT_MODEL") else { return }
+        let server = try_server(model)?
+        let good: u64 = 0
+        for c in TURNED {
+            let t = std.sys.Clock.now()
+            let got: str = match try flash.pilot.local.turned(server, "Dis à ${c.0} ${c.1}", c.0) {
+                .Ok(said) => said ?? "(au modèle)",
+                .Err(e) => e.why.clone(),
+            }
+            if got == c.2 { good += 1 }
+            say("TOURNE ${if got == c.2 { "oui" } else { "NON" }} ${(std.sys.Clock.now() - t) / 1_000_000} ms | ${c.0} ${c.1} | $got")
+        }
+        (move server).stop()
+        say("TOURNE $good sur 24")
+        assert good >= 22
     }
 }

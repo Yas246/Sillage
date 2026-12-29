@@ -12,6 +12,7 @@ pub enum EngineEvent {
     Acted(str, str)
     Model
     Preview(str)
+    Likely(str)
     ModelMissing
 }
 
@@ -813,11 +814,15 @@ pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec:
     if pause { rec.ahead.started(n, id) }
 }
 
-priv fn heard_aside(mut ahead: flash.core.ahead.Ahead, links: Links, id: u64, upto: u64, pause: bool, text: Option<str>) needs { Pipe } {
+priv fn heard_aside(mut ahead: flash.core.ahead.Ahead, links: Links, id: u64, upto: u64, pause: bool, text: Option<str>, asked: bool) needs { Pipe } {
     if pause { ahead.finished(id) }
     let .Some(read) = text else { return }
     let so_far = flash.core.ahead.join(ahead.done(), flash.core.postprocess.clean_partial(read))
-    if pause { ahead.store(upto, read) }
+    if pause {
+        ahead.store(upto, read)
+        let whole = ahead.whole()
+        if asked && says_something(whole) { links.engine(.Likely(move whole)) }
+    }
     let shown = ahead.steady(so_far)
     if links.settings().partial_preview && !ahead.closed() && !shown.is_empty() {
         links.engine(.Preview(move shown))
@@ -947,17 +952,17 @@ pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply
             let taken = std.mem.replace(mut e.rec, .None)
             if taken is .Some(rec) {
                 let mine = id > rec.after
-                if mine { heard_aside(mut rec.ahead, links, id, upto, pause, text) }
+                if mine { heard_aside(mut rec.ahead, links, id, upto, pause, text, rec.asked && !links.rehearsing()) }
                 e.rec = .Some(move rec)
                 if mine { return }
             }
             if !e.ended.is_empty() && id > e.ended[0].after {
-                heard_aside(mut e.ended[0].ahead, links, id, upto, pause, text)
+                heard_aside(mut e.ended[0].ahead, links, id, upto, pause, text, false)
                 return
             }
             let waiting = std.mem.replace(mut e.pending, .None)
             let .Some(p) = waiting else { return }
-            if id > p.after { heard_aside(mut p.ahead, links, id, upto, pause, text) }
+            if id > p.after { heard_aside(mut p.ahead, links, id, upto, pause, text, false) }
             let awaited = if p.phase is .Aside(job) { job == id } else { false }
             if !awaited {
                 e.pending = .Some(move p)

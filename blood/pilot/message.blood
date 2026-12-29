@@ -173,7 +173,125 @@ pub fn is_the_request(request: str, written: str) -> bool {
 }
 
 pub fn as_said(request: str) -> Option<str> {
-    let .Some(clause) = told(request) else { return .None }
-    let all = words_in(clause)
-    if turns(all, 0, all.len()) { .None } else { .Some(capital(flash.core.text.trim(clause))) }
+    let all = ways(request, "")
+    if all.len() == 1 { .Some(all[0].clone()) } else { .None }
 }
+
+struct Turn { edits: Vec<(u64, u64, str)> }
+
+pub fn ways(request: str, who: str) -> Vec<str> {
+    let none: Vec<str> = []
+    let .Some(clause) = told(request) else { return none }
+    let all = words_in(clause)
+    let turns: Vec<Turn> = []
+    for i in 0..all.len() {
+        if among(ENGLISH, all[i].said) { return none }
+        match turn_at(clause, all, i, flash.core.command.plain(who)) {
+            .Ok(.Some(t)) => turns.push(t),
+            .Ok(.None) => {}
+            .Err(_) => return none,
+        }
+    }
+    if turns.len() > 3 { return none }
+    let count: u64 = 1
+    for _ in turns { count *= 2 }
+    let out: Vec<str> = []
+    for pick in 0..count {
+        let edits: Vec<(u64, u64, str)> = []
+        let bit = pick
+        for t in turns {
+            if bit % 2 == 1 {
+                for e in t.edits { edits.push((e.0, e.1, e.2.clone())) }
+            }
+            bit /= 2
+        }
+        out.push(capital(flash.core.text.trim(edited(clause, edits))))
+    }
+    out
+}
+
+priv fn edited(text: str, edits: Vec<(u64, u64, str)>) -> str {
+    let out: str = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let found = false
+        for e in edits {
+            if e.0 == at && !found && e.1 > at {
+                out.push(e.2)
+                at = e.1
+                found = true
+            }
+        }
+        if !found {
+            let n = std.text.decode_char(text, at).len
+            out.push(text[at..at + n])
+            at += n
+        }
+    }
+    out
+}
+
+priv fn turn_at(text: str, all: Vec<Word>, i: u64, who: str) -> Result<Option<Turn>, bool> {
+    let w = all[i]
+    let before: str = if i > 0 { all[i - 1].said.clone() } else { "" }
+    let after: str = if i + 1 < all.len() { all[i + 1].said.clone() } else { "" }
+    let one: Vec<(u64, u64, str)> = []
+    if among(["son", "sa", "ses"], w.said) {
+        one.push((w.from, w.to, if w.said == "son" { "ton" } else if w.said == "sa" { "ta" } else { "tes" }))
+        return .Ok(.Some(Turn { edits: move one }))
+    }
+    let alone = among(["a", "de", "d", "pour", "avec", "chez", "sans", "sur", "contre", "vers", "devant", "derriere", "apres", "avant", "entre", "est"], before)
+    if (w.said == "elle" && alone) || (w.said == "lui" && (alone || after.is_empty() || among(["aussi", "seul", "meme", "et"], after))) {
+        one.push((w.from, w.to, "toi"))
+        return .Ok(.Some(Turn { edits: move one }))
+    }
+    let object = w.said == "lui" || (among(["l", "le", "la"], w.said) && (among(SUBJECTS, before) || (among(MODALS, before) && among(["er", "ir", "re"], ending(after)))))
+    if object {
+        if after.is_empty() || among(["lui", "leur", "l", "le", "la", "les", "en"], after) || among(["le", "la", "les"], before) { return .Err(true) }
+        let next: str = after[0..1].clone()
+        let vowel = among(["a", "e", "i", "o", "u", "y", "h"], next)
+        one.push((w.from, all[i + 1].from, if vowel { "t'" } else { "te " }))
+        return .Ok(.Some(Turn { edits: move one }))
+    }
+    if w.said != "il" && w.said != "elle" { return .Ok(.None) }
+    if (w.said == "il" && among(["maman", "mamie", "mamy", "tata"], who)) || (w.said == "elle" && among(["papa", "papi", "papy", "tonton"], who)) { return .Ok(.None) }
+    if w.said == "il" && nobody(all, i + 1) { return .Ok(.None) }
+    one.push((w.from, w.to, "tu"))
+    let j = i + 1
+    while j < all.len() && among(["ne", "n", "me", "m", "nous", "y", "en", "se", "s", "lui", "leur", "le", "la", "les", "l"], all[j].said) {
+        if all[j].said == "se" { one.push((all[j].from, all[j].to, "te")) }
+        if all[j].said == "s" { one.push((all[j].from, all[j].to, "t")) }
+        j += 1
+    }
+    if j >= all.len() { return .Err(true) }
+    let verb = second(text[all[j].from..all[j].to])
+    if verb.is_empty() { return .Err(true) }
+    one.push((all[j].from, all[j].to, move verb))
+    for k in j + 1..all.len() {
+        if among(["et", "ou", "puis", "mais"], all[k].said) && k + 1 < all.len() && !among(FRESH, all[k + 1].said) { return .Err(true) }
+    }
+    .Ok(.Some(Turn { edits: move one }))
+}
+
+priv fn nobody(all: Vec<Word>, from: u64) -> bool {
+    if from >= all.len() { return false }
+    let said = all[from].said.clone()
+    if among(["y", "faut", "faudra", "faudrait", "fallait", "pleut", "pleuvait", "neige"], said) { return true }
+    said.starts_with("f") && among(["fait", "faisait", "fera"], said) && from + 1 < all.len() && among(["froid", "chaud", "beau", "nuit", "jour", "noir", "bon", "mauvais", "gris", "tres", "trop", "#"], all[from + 1].said)
+}
+
+priv fn second(verb: str) -> str {
+    let low = flash.core.command.plain(verb)
+    if low == "est" { return "es" }
+    if among(["peut", "veut", "vaut"], low) { return "${verb[0..verb.len() - 1]}x" }
+    if low.ends_with("met") || low.ends_with("bat") || low.ends_with("e") || low.ends_with("a") || low.ends_with("d") { return "${verb}s" }
+    if low.ends_with("t") { return "${verb[0..verb.len() - 1]}s" }
+    ""
+}
+
+priv fn ending(word: str) -> str { if word.len() > 3 { word[word.len() - 2..word.len()].clone() } else { "" } }
+
+priv const SUBJECTS: [str; 15] = ["je", "j", "tu", "on", "nous", "vous", "il", "elle", "ils", "elles", "ne", "n", "qui", "me", "te"]
+priv const MODALS: [str; 20] = ["vais", "va", "veux", "veut", "peux", "peut", "dois", "doit", "viens", "vient", "allons", "voulons", "pouvons", "devons", "viendrai", "pourrai", "pour", "faut", "de", "voudrais"]
+priv const FRESH: [str; 36] = ["je", "j", "tu", "on", "nous", "vous", "il", "elle", "ils", "elles", "le", "la", "les", "l", "un", "une", "des", "du", "de", "mon", "ma", "mes", "son", "sa", "ses", "a", "au", "en", "pour", "avec", "que", "qu", "c", "ca", "moi", "#"]
+priv const ENGLISH: [str; 5] = ["him", "her", "he", "she", "his"]

@@ -6,6 +6,7 @@ test "the_named_app_is_found" {
     for one in [
         ("Réponds à Paul sur Telegram", "Telegram"), ("Cherche la météo à Cotonou dans Chrome", "Google Chrome"), ("Ajoute du lait dans l'application Notes", "Notes"),
         ("Écris à Paul sur Whats App", "WhatsApp"), ("Can you write to Paul on Telegram", "Telegram"), ("Fais le total sur la calculatrice", "Calculatrice"),
+        ("Réponds à Paul sur telegramme", "Telegram"), ("Dis à Maman bonne nuit sur watsapp", "WhatsApp"),
     ] {
         assert (place(one.0, APPS) ?? "") == one.1
     }
@@ -138,6 +139,21 @@ test "a_note_needs_no_thought" {
     assert w.next(old.replace("Courses", "appeler le plombier demain")) is .Some(.Done(_))
 }
 
+test "a_note_is_found_by_what_it_says" {
+    let list = "App : Notes\nFenêtre : Notes\n[2] ligne « Courses, lait et oeufs »\n[3] ligne « Idées de vacances, Lisbonne »\n[4] champ « Texte de la note » contient « Courses, lait et oeufs »\n"
+    let w = Way.of("Ouvre la note des vacances.", APPS)
+    assert (w.app ?? "") == "Notes" && act(w.next(list)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Click(3))
+    w.did(.Click(3), true, list)
+    assert w.next(list).is_none()
+    assert w.next(list.replace("contient « Courses, lait et oeufs »", "contient « Idées de vacances, Lisbonne »")) is .Some(.Done(_))
+    let gone = Way.of("Supprime la note des courses", APPS)
+    assert act(gone.next(list)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Click(2))
+    gone.did(.Click(2), true, list)
+    assert gone.next(list).is_none()
+    assert Way.of("Ouvre la note des courses", APPS).next("${list}[5] ligne « Course de dimanche »\n").is_none()
+    assert Way.of("Ouvre la note", APPS).about.is_empty() && Way.of("Ouvre la note des vacances et ajoute Paris", APPS).about.is_empty()
+}
+
 test "a_doubt_goes_to_the_model" {
     let two = "App : Telegram\nFenêtre : Telegram\n[1] ligne « Paul Mensah, Tu arrives ?, 14:02 »\n[2] ligne « Paul Adou, Ok, 12:40 »\n"
     let w = Way.of("Réponds à Paul sur Telegram que j'arrive", APPS)
@@ -146,4 +162,31 @@ test "a_doubt_goes_to_the_model" {
     assert w.next("App : Telegram\nFenêtre : Paul\n[4] champ « Texte de la note » (vide)\n").is_none()
     w.did(.Click(2), false, two)
     assert w.next(LIST).is_none()
+}
+
+test "a_message_is_turned_word_for_word" {
+    let low = Way.of("Dis à maman sur telegramme que je l'appelle ce soir.", APPS)
+    assert low.to_turn() && low.to() == "Maman" && !Way.of("Dis à Paul sur Telegram que le train est en retard", APPS).to_turn()
+    for c in [
+        ("Dis à Paul qu'il peut venir à huit heures", "Tu peux venir à huit heures"), ("Dis à Maman qu'elle me manque", "Tu me manques"),
+        ("Dis à Paul que je lui apporte les clés", "Je t'apporte les clés"), ("Écris à Maman que j'ai trouvé son sac", "J'ai trouvé ton sac"),
+        ("Écris à Maman que je pense à elle", "Je pense à toi"), ("Dis à Marc qu'il s'est trompé", "Tu t'es trompé"),
+        ("Dis à Marc que je vais le voir demain", "Je vais te voir demain"), ("Dis à Léa qu'elle ne doit pas venir", "Tu ne dois pas venir"),
+    ] {
+        let all = flash.pilot.message.ways(c.0, "")
+        assert all[all.len() - 1] == c.1 && all.len() > 1
+    }
+    for c in ["Dis à Paul qu'il fait froid", "Dis à Paul qu'il y a trois places", "Dis à Paul que la voiture est en panne", "Dis à Paul que les enfants vont bien"] {
+        assert flash.pilot.message.ways(c, "Paul").len() == 1
+    }
+    assert flash.pilot.message.ways("Dis à Maman qu'il arrive", "Maman").len() == 1
+    assert flash.pilot.message.ways("Dis à Paul qu'il prend le bus et vient", "Paul").is_empty()
+    assert flash.pilot.message.ways("Dis à Paul que je le lui donne", "Paul").is_empty()
+}
+
+test "a_dictated_question_gets_its_mark_back" {
+    assert flash.pilot.local.as_question("qui m'a écrit et n'a pas encore été lu.") == "Qui m'a écrit et n'a pas encore été lu ?"
+    for same in ["Qui m'a écrit ?", "Ouvre Telegram.", "Quand j'étais petit, on jouait dehors.", "Dis à Paul que j'arrive."] {
+        assert flash.pilot.local.as_question(same) == same
+    }
 }

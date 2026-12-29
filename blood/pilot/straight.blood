@@ -4,13 +4,16 @@ pub struct Way {
     app: Option<str> = .None
     who: str = ""
     text: str = ""
-    off: bool = false
+    pub raw: str = ""
+    pub off: bool = false
     opened: bool = false
     named: Option<u64> = .None
     searched: bool = false
     sent: bool = false
     query: str = ""
     jot: str = ""
+    about: Vec<str> = []
+    only_open: bool = false
     fresh: bool = false
     typed: bool = false
 }
@@ -65,7 +68,11 @@ priv fn app_at(all: [str], at: u64, apps: [str]) -> Option<(str, u64)> {
         if only.is_some() { return .None }
         only = .Some(a.clone())
     }
-    if only is .Some(a) { .Some((a.clone(), from + 1)) } else { .None }
+    if only is .Some(a) { return .Some((a.clone(), from + 1)) }
+    let none: Vec<str> = []
+    let known: Vec<flash.core.command.App> = []
+    for a in apps { known.push(flash.core.command.App.new(a, none, a)) }
+    if flash.core.command.find("ouvre ${all[from]}", known) is .Some(a) { .Some((a.name.clone(), from + 1)) } else { .None }
 }
 
 priv struct Spot {
@@ -121,6 +128,20 @@ priv fn sought(request: str, all: [str], at: Option<Spot>) -> str {
     flash.core.text.trim(std.text.trim_matches(rest_of(request, from, at), "?! "))
 }
 
+priv fn recalled(all: Vec<str>) -> Vec<str> {
+    let none: Vec<str> = []
+    let out: Vec<str> = []
+    for i in 0..all.len() {
+        if i == 0 || all[i] != "note" || !among(["la", "ma", "the", "my"], all[i - 1]) { continue }
+        for w in all[i + 1..all.len()] {
+            if among(["de", "du", "des", "d", "la", "le", "les", "l", "sur", "avec", "qui", "parle", "mon", "ma", "mes", "s", "il", "te", "plait", "stp", "please", "about", "of", "the", "a", "dans", "in", "notes"], w) { continue }
+            out.push(w.clone())
+        }
+        return if out.len() > 4 { none } else { out }
+    }
+    none
+}
+
 priv fn noted(request: str, all: Vec<str>) -> str {
     let start = std.text.join(all, " ")
     if !among(["cree", "creer", "ajoute", "ajouter", "ecris", "create", "add"], if all.is_empty() { "" } else { all[0] }) { return "" }
@@ -159,7 +180,8 @@ priv fn held_back(request: str) -> bool {
 priv fn person(request: str) -> str {
     let .Some(first) = flash.pilot.local.recipient(request) else { return "" }
     let all = flash.core.text.words(request)
-    let out = first.clone()
+    let c = std.text.decode_char(first, 0)
+    let out: str = "${first[0..c.len].upper()}${first[c.len..first.len()]}"
     let on = false
     for w in all {
         let bare = std.text.trim_matches(w, ".,;:!?")
@@ -216,7 +238,10 @@ pub fn Way.of(request: str, apps: [str]) -> Way {
             if way.app.is_none() { way.app = app }
             if !several(request) && !elsewhere(head) {
                 way.who = person(head)
-                if !text.is_empty() { way.text = flash.pilot.message.as_said("$head$text") ?? "" }
+                if !text.is_empty() {
+                    way.text = flash.pilot.message.as_said("$head$text") ?? ""
+                    if way.text.is_empty() && !way.who.is_empty() { way.raw = "$head$text" }
+                }
             }
         }
         .None => {
@@ -226,7 +251,9 @@ pub fn Way.of(request: str, apps: [str]) -> Way {
             if !several(request) {
                 way.query = sought(request, all, at)
                 way.jot = noted(request, all)
-                if !way.jot.is_empty() && way.app.is_none() && apps.any({ a => a == "Notes" }) { way.app = .Some("Notes") }
+                if way.jot.is_empty() && way.query.is_empty() { way.about = recalled(all) }
+                way.only_open = all.any({ w => among(["ouvre", "ouvrir", "open", "montre", "affiche"], w) })
+                if (!way.jot.is_empty() || !way.about.is_empty()) && way.app.is_none() && apps.any({ a => a == "Notes" }) { way.app = .Some("Notes") }
             }
             if !several(request) && !elsewhere(request) { way.who = person(request) }
         }
@@ -363,6 +390,33 @@ priv fn Way.scribble(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     if w.typed && holds(sheet.value, w.jot) { .Some(.Done("C'est noté : « ${w.jot} ».")) } else { .None }
 }
 
+priv fn speaks_of(text: str, about: Vec<str>) -> bool {
+    let all = words(text)
+    for want in about {
+        let there = false
+        for w in all {
+            if w == want || (want.len() > 3 && w.len() > 3 && (w.starts_with(want) || want.starts_with(w))) { there = true }
+        }
+        if !there { return false }
+    }
+    true
+}
+
+priv fn Way.recall(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
+    if w.named.is_some() {
+        if !w.only_open { return .None }
+        let .Some(sheet) = paper(screen) else { return .None }
+        return if speaks_of(sheet.value, w.about) { .Some(.Done("La note est ouverte.")) } else { .None }
+    }
+    let found: Option<u64> = .None
+    for r in rows(screen) {
+        if r.kind != "ligne" || !speaks_of(r.label, w.about) { continue }
+        if found.is_some() { return .None }
+        found = .Some(r.id)
+    }
+    if found is .Some(id) { .Some(.Do(.Click(id))) } else { .None }
+}
+
 priv fn naming(screen: str, who: str) -> u64 {
     let n: u64 = 0
     let want = " ${flash.core.command.plain(who)} "
@@ -395,6 +449,7 @@ pub fn Way.next(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     }
     if w.app.is_some() && !w.query.is_empty() { return w.seek(screen) }
     if w.app is .Some(app) && app == "Notes" && !w.jot.is_empty() { return w.scribble(screen) }
+    if w.app is .Some(app) && app == "Notes" && !w.about.is_empty() { return w.recall(screen) }
     if w.who.is_empty() { return .None }
     let place = field(screen)
     if w.sent {
@@ -443,6 +498,12 @@ pub fn Way.did(mut w: Way, act: flash.pilot.Act, worked: bool, screen: str) {
         }
     }
 }
+
+pub fn Way.to_turn(w: Way) -> bool { !w.off && !w.raw.is_empty() && w.text.is_empty() }
+
+pub fn Way.to(w: Way) -> str { w.who.clone() }
+
+pub fn Way.say(mut w: Way, text: str) { w.text = text.clone() }
 
 pub fn Way.lost(mut w: Way) { w.off = true }
 

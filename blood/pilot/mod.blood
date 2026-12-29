@@ -948,6 +948,7 @@ pub const IDLE: u64 = 300_000_000_000
 priv enum Command {
     Start { request: str, brain: Brain },
     Warm,
+    Foresee(str),
     Quit,
 }
 
@@ -957,6 +958,7 @@ priv struct PilotState {
     listening: bool = false
     past: Vec<(str, str)> = []
     last_touch: Option<u64> = .None
+    likely: str = ""
 }
 
 pub struct Pilot {
@@ -1122,6 +1124,7 @@ pub fn Pilot.start(p: Pilot, request: str, brain: Brain) {
     let free = std.sync.Shared.with_mutex(p.state) { mut s =>
         let free = !s.running
         s.running = true
+        if free { s.likely = request.clone() }
         free
     }
     if !free { return }
@@ -1131,6 +1134,20 @@ pub fn Pilot.start(p: Pilot, request: str, brain: Brain) {
 
 pub fn Pilot.warm(p: Pilot, brain: Brain) {
     if brain == .Local && !busy(p) { let _ = p.commands.send(.Warm) }
+}
+
+pub fn Pilot.foresee(p: Pilot, request: str, brain: Brain) {
+    if brain != .Local || busy(p) { return }
+    std.sync.Shared.with_mutex(p.state) { mut s => s.likely = request.clone() }
+    let _ = p.commands.send(.Foresee(request.clone()))
+}
+
+priv fn outdated(p: Pilot, request: str) -> bool {
+    std.sync.Shared.with_mutex(p.state) { mut s => s.likely != request }
+}
+
+priv fn needs_thought(request: str) -> bool {
+    flash.core.sum.asked(request).is_none() && flash.core.system.asked(request).is_none() && flash.core.command.lead(request).is_none()
 }
 
 pub fn Pilot.stop(p: Pilot) needs { std.sys.Clock } {
@@ -1206,6 +1223,11 @@ priv fn rest(move slot: Option<flash.pilot.local.Server>) needs { std.sys.Proces
 }
 
 priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str, before: str, led: bool, move did: Vec<str>, move way: flash.pilot.straight.Way) -> str needs { Desk, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+    if way.to_turn() && flash.pilot.local.turned(server, way.raw, way.to())? is .Some(text) {
+        way.say(text)
+        return provide { Real(p.hands) } { flash.pilot.local.carry_on(server, request, move did, move way)? }
+    }
+    request = flash.pilot.local.as_question(request)
     let .Some(whole) = flash.pilot.local.meant(server, request, before)? else { fail flash.mac.Failed { why: NOT_ASKED } }
     if !led && whole != request { p.hands.tell(.Compris(whole.clone())) }
     let now = if whole == request { move way } else { flash.pilot.straight.Way.of(whole, p.hands.apps()) }
@@ -1343,6 +1365,23 @@ priv fn serve_requests(p: Pilot) needs { Desk, std.sys.Fs, std.sys.Net, std.sys.
                             rest(move old)
                         }
                         .Err(_) => {}
+                    }
+                }
+                .Foresee(request) => {
+                    let held = std.mem.replace(mut slot, .None)
+                    if move held is .Some(server) {
+                        let ready = move server
+                        if needs_thought(request) && !outdated(p, request) && p.hands.knows_apps() {
+                            let before = p.before()
+                            provide { Real(p.hands) } {
+                                match try flash.pilot.local.foresee(ready, request, before, { => outdated(p, request) }) {
+                                    .Ok(_) => {}
+                                    .Err(e) => std.Log.debug("réflexion d'avance laissée : ${e.why}"),
+                                }
+                            }
+                        }
+                        let old = std.mem.replace(mut slot, .Some(move ready))
+                        rest(move old)
                     }
                 }
                 .Quit => break,

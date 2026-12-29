@@ -476,6 +476,10 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
             }
             app.tell(.Preview(move text))
         }
+        .Likely(text) => {
+            if app.safe { std.Log.info("peut-être fini à ${std.perf.now_ns() / 1_000_000 % 100_000} : « $text »") }
+            if app.talk.on() && !pilot.running() && flash.pilot.talk.hear(text, .None, false) is .Ask(request) { pilot.foresee(request, brain(c.settings().pilot_brain)) }
+        }
         .Opened(name) => {
             if app.safe { std.Log.info("ouvert : $name") }
             if app.talk.on() { app.talk.talk.touch() }
@@ -490,7 +494,7 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
         }
         .Reading => app.reading(),
         .Asked { text: request, began: then, voiced } => {
-            if app.safe { std.Log.info(if voiced { "demandé : « $request »" } else { "un bruit, personne n'a parlé" }) }
+            if app.safe { std.Log.info(if voiced { "demandé à ${std.perf.now_ns() / 1_000_000 % 100_000} : « $request »" } else { "un bruit, personne n'a parlé" }) }
             app.answered = true
             if app.talk.on() {
                 let began = std.sys.Clock.now().saturating_sub(std.perf.now_ns().saturating_sub(then))

@@ -173,7 +173,7 @@ priv fn read_head(text: str) -> Head {
     head
 }
 
-priv fn http(port: u16, method: str, path: str, key: str, body: str, seconds: u64, quit: std.sync.Shared<std.sync.Atomic<bool>>) -> (u64, str) needs { std.sys.Net, std.sys.Clock } fails { flash.mac.Failed } {
+priv fn http(port: u16, method: str, path: str, key: str, body: str, seconds: u64, quit: std.sync.Shared<std.sync.Atomic<bool>>, over: () -> bool) -> (u64, str) needs { std.sys.Net, std.sys.Clock } fails { flash.mac.Failed } {
     let end = std.sys.Clock.now() + seconds * 1_000_000_000
     let fd = match try std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .Some(std.os.Timespec { sec: 2, nsec: 0 })) {
         .Ok(fd) => fd,
@@ -207,7 +207,7 @@ priv fn http(port: u16, method: str, path: str, key: str, body: str, seconds: u6
             }
         }
         if closed { break }
-        if raised(quit) { fail failed("Arrêté") }
+        if raised(quit) || over() { fail failed("Arrêté") }
         if std.sys.Clock.now() >= end { fail failed("délai dépassé") }
         match try std.sys.Net.recv_upto(fd, mut got, 65536) {
             .Ok(n) => if n == 0 { closed = true },
@@ -239,6 +239,7 @@ pub struct Server {
     priv port: u16
     priv key: str
     priv quit: std.sync.Shared<std.sync.Atomic<bool>>
+    priv known: std.sync.Shared<std.sync.Mutex<Vec<(str, str)>>>
 }
 
 priv fn free_port() -> u16 needs { std.sys.Net } fails { flash.mac.Failed } {
@@ -264,8 +265,9 @@ priv fn end_child(move child: std.sys.IoChild) needs { std.sys.Process } {
 }
 
 pub fn Server.stop(move s: Server) needs { std.sys.Process } {
-    let Server { child, port: _, key: _, quit } = move s
+    let Server { child, port: _, key: _, quit, known } = move s
     std.sync.Shared.release_atomic(move quit)
+    std.sync.Shared.release_mutex(move known)
     end_child(move child)
 }
 
@@ -308,14 +310,14 @@ pub fn Server.start(model: str, places: flash.pilot.Places, quit: std.sync.Share
         .Ok(c) => c,
         .Err(e) => fail failed("llama.cpp ne démarre pas : ${e.kind}"),
     }
-    let me = Server { child: move child, port, key: move key, quit: quit.share() }
+    let me = Server { child: move child, port, key: move key, quit: quit.share(), known: std.sync.Shared.new_mutex<Vec<(str, str)>>([]) }
     let started = std.sys.Clock.now()
     let end = started + 90_000_000_000
     let why = loop {
         if std.sys.Clock.now() >= end { break "Le modèle met trop longtemps à se charger" }
         if !me.alive() { break "llama.cpp s'est arrêté en chargeant le modèle" }
         if raised(quit) { break "Arrêté" }
-        let ready = match try http(port, "GET", "/health", "", "", 2, me.quit) {
+        let ready = match try http(port, "GET", "/health", "", "", 2, me.quit, { => false }) {
             .Ok(answer) => answer.0 >= 200 && answer.0 < 300,
             .Err(_) => false,
         }
@@ -346,7 +348,29 @@ priv fn content(reply: std.json.Value) -> str {
 }
 
 priv fn choose(server: Server, system: str, user: str, grammar: str, most: u32) -> str needs { std.sys.Net, std.sys.Clock } fails { flash.mac.Failed } {
-    let answer = match try http(server.port, "POST", "/v1/chat/completions", server.key, body(here(system), user, grammar, most), 60, server.quit) {
+    let question = body(here(system), user, grammar, most)
+    let ready = std.sync.Shared.with_mutex(server.known) { mut all =>
+        let found: Option<str> = .None
+        for one in all {
+            if one.0 == question { found = .Some(one.1.clone()) }
+        }
+        found
+    }
+    if ready is .Some(answer) { return answer.clone() }
+    ask(server, question, { => false })?
+}
+
+priv fn ponder(server: Server, system: str, user: str, grammar: str, most: u32, over: () -> bool) -> str needs { std.sys.Net, std.sys.Clock } fails { flash.mac.Failed } {
+    let question = body(here(system), user, grammar, most)
+    let answer = ask(server, question, over)?
+    std.sync.Shared.with_mutex(server.known) { mut all => all.push((question.clone(), answer.clone())) }
+    answer
+}
+
+pub fn Server.forget(s: Server) { std.sync.Shared.with_mutex(s.known) { mut all => all.clear() } }
+
+priv fn ask(server: Server, question: str, over: () -> bool) -> str needs { std.sys.Net, std.sys.Clock } fails { flash.mac.Failed } {
+    let answer = match try http(server.port, "POST", "/v1/chat/completions", server.key, question, 60, server.quit, over) {
         .Ok(a) => a,
         .Err(e) => fail failed("Le modèle ne répond pas : ${e.why}"),
     }
@@ -609,6 +633,52 @@ pub fn ordered(answer: str) -> Option<str> {
     if yes { .Some(unframed(said(whole, "demande"))) } else { .None }
 }
 
+priv const TURN: str = r#"Une personne dicte un message pour quelqu'un, et parle parfois de ce destinataire à la troisième personne. Écris le message tel qu'il doit être envoyé : ce qui désigne le destinataire passe à « tu ». Ce qui désigne quelqu'un d'autre ou une chose ne change pas. Au début du message, « il », « elle », « son » sont le destinataire, sauf si ce ne peut pas être lui : « elle » n'est pas Thomas.
+
+Destinataire : Thomas
+Dicté : « Il est attendu à neuf heures »
+À envoyer : Tu es attendu à neuf heures
+
+Destinataire : Thomas
+Dicté : « Elle est attendue à neuf heures »
+À envoyer : Elle est attendue à neuf heures
+
+Destinataire : Inès
+Dicté : « Son colis est arrivé »
+À envoyer : Ton colis est arrivé
+
+Destinataire : Inès
+Dicté : « Le facteur a perdu sa clé, je l'ai retrouvée »
+À envoyer : Le facteur a perdu sa clé, je l'ai retrouvée
+
+Destinataire : Inès
+Dicté : « Je lui garde sa place »
+À envoyer : Je te garde ta place"#
+
+pub fn turned(server: Server, request: str, who: str) -> Option<str> needs { std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+    let all = flash.pilot.message.ways(request, who)
+    if all.is_empty() { return .None }
+    if all.len() == 1 { return .Some(all[0].clone()) }
+    let started = std.sys.Clock.now()
+    let shapes: Vec<str> = []
+    for w in all { shapes.push(quoted(w)) }
+    let said = choose(server, TURN, "Destinataire : $who\nDicté : « ${all[0]} »\nÀ envoyer :", "root ::= ${std.text.join(shapes, " | ")}\n", 300)?
+    std.Log.info("message tourné en ${(std.sys.Clock.now() - started) / 1_000_000} ms")
+    .Some(move said)
+}
+
+pub fn as_question(request: str) -> str {
+    let said = flash.core.text.trim(request)
+    if said.ends_with("?") || said.ends_with("…") { return said }
+    let low = flash.core.command.plain(said)
+    if !ASKS.any({ a => low.starts_with("$a ") }) { return request.clone() }
+    let bare = std.text.trim_matches(said, ".! ")
+    let first = std.text.decode_char(bare, 0)
+    "${bare[0..first.len].upper()}${bare[first.len..bare.len()]} ?"
+}
+
+priv const ASKS: [str; 22] = ["qui m a", "qui m ont", "qui a", "qu est ce", "est ce", "combien", "quel est", "quelle est", "quels sont", "quelles sont", "c est quoi", "ou est", "ou sont", "what is", "what s", "who", "how many", "how much", "where is", "where are", "is there", "are there"]
+
 pub fn meant(server: Server, request: str, before: str) -> Option<str> needs { std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     if before.is_empty() && plainly(request) { return .Some(request.clone()) }
     let past = if before.is_empty() { "rien\n" } else { before.clone() }
@@ -625,6 +695,7 @@ pub fn meant(server: Server, request: str, before: str) -> Option<str> needs { s
     }
 }
 
+priv const KIN: [str; 8] = ["maman", "papa", "mamie", "papi", "mamy", "papy", "tata", "tonton"]
 priv const TELLS: [str; 14] = ["ecris", "ecrire", "dis", "dire", "reponds", "repondre", "envoie", "envoyer", "previens", "write", "send", "tell", "reply", "say"]
 
 pub fn recipient(request: str) -> Option<str> {
@@ -639,6 +710,7 @@ pub fn recipient(request: str) -> Option<str> {
         let name = words[i + 1].clone()
         let first = std.text.decode_char(name, 0).c
         let low = flash.core.command.plain(name)
+        if KIN.any({ k => k == low }) { return .Some(std.text.trim_matches(name, ".,;:!?")) }
         if std.text.decode_char(name.lower(), 0).c != first && !low.is_empty() { return .Some(std.text.trim_matches(name, ".,;:!?")) }
     }
     .None
@@ -760,6 +832,31 @@ priv fn misplaced(request: str, screen: str, act: flash.pilot.Act) -> Option<str
     if search { .Some("c'est le champ de recherche. Ouvre d'abord la bonne discussion") } else { .None }
 }
 
+priv fn situation(names: str, request: str, did: Vec<str>, view: flash.pilot.View) -> str {
+    let done = if did.is_empty() { "rien" } else { std.text.join(did, "\n") }
+    let more = if view.sums { SUMS } else { "" }
+    "${opening(names)}$request\n\nDéjà fait :\n$done\n\n${more}À l'écran maintenant :\n<ecran>\n${lighter(view.text)}</ecran>\n\nDemande à finir : $request"
+}
+
+pub fn foresee(server: Server, request: str, before: str, over: () -> bool) needs { flash.pilot.World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+    server.forget()
+    let apps = flash.pilot.World.apps()
+    if !flash.pilot.straight.Way.of(request, apps).off { return }
+    let started = std.sys.Clock.now()
+    let whole = request.clone()
+    if !(before.is_empty() && plainly(request)) {
+        let ask = "Avant :\n${if before.is_empty() { "rien\n" } else { before.clone() }}\nDernière : « $request »"
+        let (yes, said) = cut_word(flash.core.text.trim(ponder(server, QUICK, ask, QUICK_SHAPE, 300, over)?))
+        if yes != "oui" && !plainly(request) { return }
+        if yes == "oui" && !unframed(said).is_empty() { whole = unframed(said) }
+    }
+    if !flash.pilot.straight.Way.of(whole, apps).off || over() { return }
+    let view = flash.pilot.World.look()?
+    let none: Vec<str> = []
+    let _ = ponder(server, RULES, situation(std.text.join(apps, ", "), whole, none, view), grammar(apps, view), 400, over)?
+    std.Log.info("réfléchi d'avance en ${(std.sys.Clock.now() - started) / 1_000_000} ms")
+}
+
 pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let none: Vec<str> = []
     carry_on(server, request, none, flash.pilot.straight.Way.of(request, flash.pilot.World.apps()))?
@@ -788,10 +885,8 @@ pub fn carry_on(server: Server, request: str, move did: Vec<str>, move way: flas
                 did[at] = move more
             }
         }
-        let done = if did.is_empty() { "rien" } else { std.text.join(did, "\n") }
         let easy = way.next(screen)
-        let more = if view.sums { SUMS } else { "" }
-        let user: str = "${opening(names)}$request\n\nDéjà fait :\n$done\n\n${more}À l'écran maintenant :\n<ecran>\n${lighter(screen)}</ecran>\n\nDemande à finir : $request"
+        let user = situation(names, request, did, view)
         let started = std.sys.Clock.now()
         let thought: Option<Choice> = if easy is .Some(sure) {
             std.Log.info("étape ${step + 1} évidente")

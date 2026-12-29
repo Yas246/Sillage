@@ -82,6 +82,13 @@ pub fn Ahead.done(a: Ahead) -> str {
     a.settled.clone()
 }
 
+pub fn Ahead.whole(a: Ahead) -> str {
+    match a.ready {
+        .Some(r) => join(a.settled, r.text),
+        .None => a.settled.clone(),
+    }
+}
+
 pub fn Ahead.steady(mut a: Ahead, text: str) -> str {
     if flash.core.text.count(text) * 10 >= flash.core.text.count(a.shown) * 7 {
         a.shown = text.clone()
