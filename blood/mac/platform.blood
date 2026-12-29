@@ -255,6 +255,13 @@ pub fn listed_apps(text: str) -> Vec<flash.core.command.App> {
         let app = flash.core.command.App.new(parts[0], none, parts[1])
         if parts[1].starts_with("windows.immersivecontrolpanel") { app.also("Réglages") }
         if parts[1] == "Microsoft.Windows.Explorer" { app.also("Explorateur") }
+        if parts[0] == "Bloc-notes" { app.also("Notepad") }
+        if parts[0] == "Calculatrice" { app.also("Calculator") }
+        if parts[0] == "Explorateur" { app.also("Explorer") }
+        if parts[0] == "Paramètres" { app.also("Settings") }
+        if parts[0] == "WordPad" { app.also("Wordpad") }
+        if parts[0] == "Terminal" { app.also("Invite de commandes") }
+        if parts[0] == "Terminal" { app.also("cmd") }
         found.push(move app)
     }
     found
@@ -376,6 +383,10 @@ pub fn insert_direct(text: str) needs { flash.mac.Mac } fails { flash.mac.Failed
     for i in 0..groups.len() {
         post(0, true, 0, groups[i])?
         post(0, false, 0, groups[i])?
-        if i % 16 == 15 { flash.mac.Mac.sleep_ms(8) }
+        if std.os.windows() {
+            flash.mac.Mac.sleep_ms(10)
+        } else if i % 16 == 15 {
+            flash.mac.Mac.sleep_ms(8)
+        }
     }
 }

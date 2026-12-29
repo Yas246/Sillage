@@ -6,6 +6,30 @@ priv fn allowed() -> bool needs { std.sys.Env } {
     std.os.windows() && std.sys.Env.var("FLASH_VRAIES_MAINS") == .Some("1")
 }
 
+priv fn file_there(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))?.kind == std.sys.FileKind.File } catch { std.sys.IoError { .. } => false }
+}
+
+test "Windows: every app listed by its path exists" {
+    provide { std.sys.Host, flash.mac.Mac } {
+        if !allowed() { return }
+        let apps = flash.mac.platform.list_apps("")
+        say("${apps.len()} apps")
+        assert apps.len() > 3
+        let paths: u64 = 0
+        for app in apps {
+            let is_path = app.target.contains(":") || app.target.starts_with("\\\\")
+            if is_path && app.target.ends_with(".exe") {
+                let there = file_there(app.target)
+                if !there { say("MANQUANT : ${app.name} -> ${app.target}") }
+                assert there
+                paths += 1
+            }
+        }
+        say("$paths apps données par leur chemin, toutes présentes")
+    }
+}
+
 priv fn opened(order: str, apps: [flash.core.command.App]) -> Option<flash.core.command.App> needs { flash.mac.Mac, std.sys.Process, std.sys.Stdio } fails { flash.mac.Failed } {
     let .Some(app) = flash.core.command.find(order, apps) else {
         say("rien pour « $order »")
@@ -55,10 +79,13 @@ test "Windows: open, write, read back, copy, paste, close" {
         assert apps.len() > 3
         let pad = opened("ouvre notepad", apps)?
         assert pad.is_some()
+        flash.mac.screen.shortcut(.NewWindow)?
+        flash.mac.Mac.sleep_ms(600)
         flash.mac.platform.insert_direct("Un été 😀\nDeux")?
         flash.mac.Mac.sleep_ms(600)
         assert look().contains("été")
         flash.mac.screen.shortcut(.SelectAll)?
+        flash.mac.Mac.sleep_ms(200)
         flash.mac.screen.shortcut(.Copy)?
         flash.mac.Mac.sleep_ms(300)
         let copied = flash.mac.clipboard.get()?
@@ -85,11 +112,11 @@ test "Windows: open, write, read back, copy, paste, close" {
         if flash.core.pages.page("Ouvre les paramètres du son") is .Some(page) {
             flash.mac.screen.browse(page.url)?
             flash.mac.Mac.sleep_ms(4000)
-            assert look().contains("Sound")
+            assert std.text.lower(look()).contains("son")
         }
         if opened("ouvre settings", apps)? is .Some(app) {
             flash.mac.Mac.sleep_ms(1500)
-            assert look().contains("System")
+            assert look().contains("System") || look().contains("Système")
             flash.mac.screen.quit(app)?
         }
     }

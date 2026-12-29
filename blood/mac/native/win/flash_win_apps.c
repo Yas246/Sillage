@@ -6,6 +6,7 @@
 #include <shobjidl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <winreg.h>
 
 static const GUID kAppsFolder = { 0x1e87508d, 0x89c2, 0x42f0, { 0x8a, 0x7e, 0x64, 0x5a, 0x0f, 0x50, 0xca, 0x58 } };
 static const GUID kIShellItem = { 0x43826d1e, 0xe718, 0x42ee, { 0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe } };
@@ -32,53 +33,273 @@ static void forget(Known *all, size_t n) {
     free(all);
 }
 
-uint64_t flash_apps_list(uint8_t *out, size_t cap) {
-    flash_win_com();
-    IShellItem *folder = NULL;
-    IEnumShellItems *all = NULL;
-    if (FAILED(SHGetKnownFolderItem(&kAppsFolder, 0, NULL, &kIShellItem, (void **)&folder))) return 0;
-    HRESULT r = IShellItem_BindToHandler(folder, NULL, &kEnumItems, &kIEnumShellItems, (void **)&all);
-    IShellItem_Release(folder);
-    if (FAILED(r)) return 0;
-    Known *known = NULL;
-    size_t n = 0, room = 0, used = 0;
-    IShellItem *item = NULL;
-    while (IEnumShellItems_Next(all, 1, &item, NULL) == S_OK) {
-        LPWSTR name = NULL, id = NULL, program = NULL;
-        IShellItem_GetDisplayName(item, SIGDN_NORMALDISPLAY, &name);
-        IShellItem_GetDisplayName(item, SIGDN_PARENTRELATIVEPARSING, &id);
-        IShellItem2 *more = NULL;
-        if (SUCCEEDED(IShellItem_QueryInterface(item, &kIShellItem2, (void **)&more))) {
-            IShellItem2_GetString(more, &kTarget, &program);
-            IShellItem2_Release(more);
+typedef struct {
+    wchar_t *name, *id, *program;
+} Candidate;
+
+typedef struct {
+    Candidate *all;
+    size_t n, room;
+} Candidates;
+
+static wchar_t *dupw(const wchar_t *s) {
+    return s != NULL ? _wcsdup(s) : NULL;
+}
+
+static bool same_text(const wchar_t *a, const wchar_t *b) {
+    return a != NULL && b != NULL && _wcsicmp(a, b) == 0;
+}
+
+static bool ends_with_exe(const wchar_t *p) {
+    size_t n = p != NULL ? wcslen(p) : 0;
+    return n >= 4 && _wcsicmp(p + n - 4, L".exe") == 0;
+}
+
+static bool candidate_present(const Candidates *c, const wchar_t *id, const wchar_t *program) {
+    for (size_t i = 0; i < c->n; i++) {
+        if (same_text(c->all[i].id, id)) return true;
+        if (program != NULL && same_text(c->all[i].program, program)) return true;
+    }
+    return false;
+}
+
+static void add_candidate(Candidates *c, wchar_t *name, wchar_t *id, wchar_t *program) {
+    if (name == NULL || id == NULL || name[0] == 0 || id[0] == 0 ||
+        candidate_present(c, id, program)) {
+        free(name);
+        free(id);
+        free(program);
+        return;
+    }
+    if (c->n == c->room) {
+        size_t bigger = c->room == 0 ? 128 : c->room * 2;
+        Candidate *grown = realloc(c->all, bigger * sizeof *grown);
+        if (grown == NULL) {
+            free(name);
+            free(id);
+            free(program);
+            return;
         }
-        if (name != NULL && id != NULL && name[0] != 0 && id[0] != 0) {
-            char line[2048];
-            size_t a = flash_win_put(name, (uint8_t *)line, 900);
-            line[a] = '\t';
-            size_t b = flash_win_put(id, (uint8_t *)line + a + 1, 1100);
-            line[a + 1 + b] = '\n';
-            size_t len = a + b + 2;
-            if (used + len <= cap) {
-                memcpy(out + used, line, len);
-                used += len;
-            }
-            if (n == room) {
-                size_t bigger = room == 0 ? 128 : room * 2;
-                Known *grown = realloc(known, bigger * sizeof *known);
-                if (grown != NULL) {
-                    known = grown;
-                    room = bigger;
+        c->all = grown;
+        c->room = bigger;
+    }
+    c->all[c->n++] = (Candidate){ .name = name, .id = id, .program = program };
+}
+
+static void free_candidates(Candidates *c) {
+    for (size_t i = 0; i < c->n; i++) {
+        free(c->all[i].name);
+        free(c->all[i].id);
+        free(c->all[i].program);
+    }
+    free(c->all);
+    c->all = NULL;
+    c->n = 0;
+    c->room = 0;
+}
+
+static wchar_t *registry_text(HKEY key, const wchar_t *value) {
+    DWORD type = 0, bytes = 0;
+    if (RegQueryValueExW(key, value, NULL, &type, NULL, &bytes) != ERROR_SUCCESS) return NULL;
+    if ((type != REG_SZ && type != REG_EXPAND_SZ) || bytes < sizeof(wchar_t) || bytes > 8192) return NULL;
+    wchar_t *raw = malloc((size_t)bytes + sizeof(wchar_t));
+    if (raw == NULL) return NULL;
+    if (RegQueryValueExW(key, value, NULL, NULL, (BYTE *)raw, &bytes) != ERROR_SUCCESS) {
+        free(raw);
+        return NULL;
+    }
+    raw[bytes / sizeof(wchar_t)] = 0;
+    if (type == REG_EXPAND_SZ) {
+        wchar_t wide[1024];
+        if (ExpandEnvironmentStringsW(raw, wide, 1024) > 0 && wide[0] != 0) {
+            free(raw);
+            return _wcsdup(wide);
+        }
+    }
+    return raw;
+}
+
+static long registry_number(HKEY key, const wchar_t *value) {
+    DWORD type = 0, data = 0, bytes = sizeof data;
+    if (RegQueryValueExW(key, value, NULL, &type, (BYTE *)&data, &bytes) != ERROR_SUCCESS ||
+        (type != REG_DWORD && type != REG_DWORD_BIG_ENDIAN) || bytes != sizeof(DWORD)) {
+        return -1;
+    }
+    return (long)data;
+}
+
+static wchar_t *program_of_icon(wchar_t *icon) {
+    wchar_t *comma = wcschr(icon, L',');
+    if (comma != NULL) *comma = 0;
+    wchar_t *p = icon;
+    while (*p == L' ') p++;
+    size_t len = wcslen(p);
+    while (len > 0 && p[len - 1] == L' ') len--;
+    if (len >= 2 && p[0] == L'"' && p[len - 1] == L'"') {
+        p[len - 1] = 0;
+        p++;
+        len -= 2;
+    }
+    p[len] = 0;
+    return ends_with_exe(p) && GetFileAttributesW(p) != INVALID_FILE_ATTRIBUTES ? p : NULL;
+}
+
+static void add_registry_apps(Candidates *c) {
+    static const wchar_t *roots[] = {
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        L"Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+    };
+    const HKEY hives[2] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
+    for (size_t r = 0; r < sizeof roots / sizeof *roots; r++) {
+        for (size_t h = 0; h < 2; h++) {
+            HKEY key;
+            if (RegOpenKeyExW(hives[h], roots[r], 0, KEY_READ, &key) != ERROR_SUCCESS) continue;
+            DWORD subs = 0, longest = 0;
+            if (RegQueryInfoKeyW(key, NULL, NULL, NULL, &subs, &longest, NULL, NULL, NULL, NULL, NULL, NULL) == ERROR_SUCCESS) {
+                wchar_t sub[512];
+                for (DWORD i = 0; i < subs; i++) {
+                    DWORD len = sizeof sub / sizeof *sub;
+                    if (RegEnumKeyExW(key, i, sub, &len, NULL, NULL, NULL, NULL) != ERROR_SUCCESS) continue;
+                    HKEY one;
+                    if (RegOpenKeyExW(key, sub, 0, KEY_READ, &one) != ERROR_SUCCESS) continue;
+                    if (registry_number(one, L"SystemComponent") == 1 ||
+                        registry_number(one, L"WindowsInstaller") > 0) {
+                        RegCloseKey(one);
+                        continue;
+                    }
+                    wchar_t *name = registry_text(one, L"DisplayName");
+                    wchar_t *icon = registry_text(one, L"DisplayIcon");
+                    wchar_t *path = icon != NULL ? program_of_icon(icon) : NULL;
+                    if (name != NULL && path != NULL && wcsstr(name, L"uninstall") == NULL &&
+                        wcsstr(name, L"Uninstall") == NULL && wcsstr(name, L"Désinstaller") == NULL) {
+                        add_candidate(c, name, dupw(path), dupw(path));
+                        name = NULL;
+                    }
+                    free(name);
+                    free(icon);
+                    RegCloseKey(one);
                 }
             }
-            if (n < room) known[n++] = (Known){ .id = _wcsdup(id), .program = program != NULL ? _wcsdup(program) : NULL };
+            RegCloseKey(key);
+        }
+    }
+}
+
+static void add_menu_items(IEnumShellItems *all, Candidates *c, int depth);
+
+static void add_menu_folder(IShellItem *folder, Candidates *c, int depth) {
+    IEnumShellItems *all = NULL;
+    if (SUCCEEDED(IShellItem_BindToHandler(folder, NULL, &kEnumItems, &kIEnumShellItems, (void **)&all))) {
+        add_menu_items(all, c, depth);
+        IEnumShellItems_Release(all);
+    }
+}
+
+static void add_menu_items(IEnumShellItems *all, Candidates *c, int depth) {
+    IShellItem *item = NULL;
+    while (IEnumShellItems_Next(all, 1, &item, NULL) == S_OK) {
+        LPWSTR name = NULL, target = NULL;
+        IShellItem_GetDisplayName(item, SIGDN_NORMALDISPLAY, &name);
+        IShellItem2 *more = NULL;
+        if (SUCCEEDED(IShellItem_QueryInterface(item, &kIShellItem2, (void **)&more))) {
+            IShellItem2_GetString(more, &kTarget, &target);
+            IShellItem2_Release(more);
+        }
+        if (ends_with_exe(target) && GetFileAttributesW(target) != INVALID_FILE_ATTRIBUTES) {
+            add_candidate(c, dupw(name), dupw(target), dupw(target));
+        } else {
+            SFGAOF flags = 0;
+            if (depth > 1 && SUCCEEDED(IShellItem_GetAttributes(item, SFGAO_FOLDER, &flags)) &&
+                (flags & SFGAO_FOLDER) != 0) {
+                add_menu_folder(item, c, depth - 1);
+            }
         }
         CoTaskMemFree(name);
-        CoTaskMemFree(id);
-        CoTaskMemFree(program);
+        CoTaskMemFree(target);
         IShellItem_Release(item);
     }
-    IEnumShellItems_Release(all);
+}
+
+static void add_start_menu(Candidates *c) {
+    static const GUID kPrograms = { 0xa77f5d77, 0x2e2b, 0x44c3, { 0xa6, 0xa2, 0xab, 0xa6, 0x01, 0x05, 0x4a, 0x51 } };
+    static const GUID kCommonPrograms = { 0x0139d44e, 0x6afe, 0x49f2, { 0x86, 0x90, 0x3d, 0xaf, 0xca, 0xe6, 0xff, 0xb8 } };
+    const GUID *folders[2] = { &kPrograms, &kCommonPrograms };
+    for (size_t f = 0; f < 2; f++) {
+        IShellItem *root = NULL;
+        if (SUCCEEDED(SHGetKnownFolderItem(folders[f], 0, NULL, &kIShellItem, (void **)&root))) {
+            add_menu_folder(root, c, 2);
+            IShellItem_Release(root);
+        }
+    }
+}
+
+uint64_t flash_apps_list(uint8_t *out, size_t cap) {
+    flash_win_com();
+    Candidates c = { 0 };
+    IShellItem *folder = NULL;
+    IEnumShellItems *all = NULL;
+    if (SUCCEEDED(SHGetKnownFolderItem(&kAppsFolder, 0, NULL, &kIShellItem, (void **)&folder))) {
+        if (SUCCEEDED(IShellItem_BindToHandler(folder, NULL, &kEnumItems, &kIEnumShellItems, (void **)&all))) {
+            IShellItem *item = NULL;
+            while (IEnumShellItems_Next(all, 1, &item, NULL) == S_OK) {
+                LPWSTR name = NULL, id = NULL, program = NULL;
+                IShellItem_GetDisplayName(item, SIGDN_NORMALDISPLAY, &name);
+                IShellItem_GetDisplayName(item, SIGDN_PARENTRELATIVEPARSING, &id);
+                IShellItem2 *more = NULL;
+                if (SUCCEEDED(IShellItem_QueryInterface(item, &kIShellItem2, (void **)&more))) {
+                    IShellItem2_GetString(more, &kTarget, &program);
+                    IShellItem2_Release(more);
+                }
+                add_candidate(&c, dupw(name), dupw(id), dupw(program));
+                CoTaskMemFree(name);
+                CoTaskMemFree(id);
+                CoTaskMemFree(program);
+                IShellItem_Release(item);
+            }
+            IEnumShellItems_Release(all);
+        }
+        IShellItem_Release(folder);
+    }
+    add_start_menu(&c);
+    add_registry_apps(&c);
+    for (size_t i = 0; i < c.n;) {
+        wchar_t *id = c.all[i].id;
+        bool is_path = id[0] == L'\\' || (id[0] != 0 && id[1] == L':');
+        if (is_path && ends_with_exe(id) && GetFileAttributesW(id) == INVALID_FILE_ATTRIBUTES) {
+            free(c.all[i].name);
+            free(c.all[i].id);
+            free(c.all[i].program);
+            c.all[i] = c.all[c.n - 1];
+            c.n--;
+        } else {
+            i++;
+        }
+    }
+    Known *known = NULL;
+    size_t n = 0, room = 0, used = 0;
+    for (size_t i = 0; i < c.n; i++) {
+        char line[2048];
+        size_t a = flash_win_put(c.all[i].name, (uint8_t *)line, 900);
+        if (a == 0 || a >= 900) continue;
+        line[a] = '\t';
+        size_t b = flash_win_put(c.all[i].id, (uint8_t *)line + a + 1, 1100);
+        if (b == 0 || b >= 1100) continue;
+        line[a + 1 + b] = '\n';
+        size_t len = a + b + 2;
+        if (used + len > cap) break;
+        memcpy(out + used, line, len);
+        used += len;
+        if (n == room) {
+            size_t bigger = room == 0 ? 128 : room * 2;
+            Known *grown = realloc(known, bigger * sizeof *known);
+            if (grown != NULL) {
+                known = grown;
+                room = bigger;
+            }
+        }
+        if (n < room) known[n++] = (Known){ .id = dupw(c.all[i].id), .program = dupw(c.all[i].program) };
+    }
+    free_candidates(&c);
     AcquireSRWLockExclusive(&g_known_lock);
     Known *old = g_known;
     size_t old_n = g_known_n;
@@ -164,14 +385,21 @@ uint32_t flash_open_target(const uint8_t *target, size_t len) {
     wchar_t *id = flash_win_wide(target, len);
     if (id == NULL) return 0;
     flash_win_com();
-    size_t room = wcslen(id) + 32;
-    wchar_t *what = malloc(room * sizeof *what);
     uint32_t ok = 0;
-    if (what != NULL) {
-        swprintf(what, room, L"shell:AppsFolder\\%ls", id);
+    bool direct = id[0] == L'\\' || (id[0] != 0 && id[1] == L':');
+    if (direct) {
         AllowSetForegroundWindow(ASFW_ANY);
-        ok = (INT_PTR)ShellExecuteW(NULL, L"open", what, NULL, NULL, SW_SHOWNORMAL) > 32 ? 1u : 0u;
-        free(what);
+        ok = (INT_PTR)ShellExecuteW(NULL, L"open", id, NULL, NULL, SW_SHOWNORMAL) > 32 ? 1u : 0u;
+    }
+    if (!ok) {
+        size_t room = wcslen(id) + 32;
+        wchar_t *what = malloc(room * sizeof *what);
+        if (what != NULL) {
+            swprintf(what, room, L"shell:AppsFolder\\%ls", id);
+            AllowSetForegroundWindow(ASFW_ANY);
+            ok = (INT_PTR)ShellExecuteW(NULL, L"open", what, NULL, NULL, SW_SHOWNORMAL) > 32 ? 1u : 0u;
+            free(what);
+        }
     }
     free(id);
     return ok;
