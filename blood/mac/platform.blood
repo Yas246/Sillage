@@ -312,6 +312,15 @@ pub fn listed_apps(text: str) -> Vec<flash.core.command.App> {
         // Le nom d'origine, que beaucoup disent encore.
         if parts[1].starts_with("windows.immersivecontrolpanel") { app.also("Réglages") }
         if parts[1] == "Microsoft.Windows.Explorer" { app.also("Explorateur") }
+        // Sur un Windows en français, beaucoup disent le nom anglais : il faut
+        // l'accepter aussi, et réciproquement pour un Windows en anglais.
+        if parts[0] == "Bloc-notes" { app.also("Notepad") }
+        if parts[0] == "Calculatrice" { app.also("Calculator") }
+        if parts[0] == "Explorateur" { app.also("Explorer") }
+        if parts[0] == "Paramètres" { app.also("Settings") }
+        if parts[0] == "WordPad" { app.also("Wordpad") }
+        if parts[0] == "Terminal" { app.also("Invite de commandes") }
+        if parts[0] == "Terminal" { app.also("cmd") }
         found.push(move app)
     }
     found
