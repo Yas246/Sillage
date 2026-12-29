@@ -4,12 +4,28 @@
 (Astro, site statique, sans React). L'interface et le site parlent français, tutoient,
 et n'utilisent pas de tiret cadratin.
 
+**Le code et les commits s'écrivent en anglais, et le code n'a pas de commentaires** (voir
+les deux premières décisions).
+
 `blood/` et `website/` viennent de github.com/Yas246/Flash-STT (commit 48a165b), où
 l'app s'appelait Flash STT. Leur histoire y est restée, avec l'app Rust `app/` que
 certaines notes ci-dessous citent.
 
 ## Décisions
 
+- **Le code et les commits sont en anglais** (Alade, 2026-12-29 : « yes, switch to English
+  and write the rule in AGENTS.md ») : messages de commit, noms de fichiers, de fonctions,
+  de types, de variables et de classes CSS.
+  - Restent en français, exprès : ce que la personne lit ou entend, les mots que l'app
+    écoute, et les consignes du modèle local, car ses mesures ont été faites avec elles.
+  - Un nom déjà enregistré ou en circulation ne change pas : réglages, base, adresses
+    (`/telecharger/…`), ancres, et l'événement `telechargement` envoyé à Owlee.
+  - Les anciens commits gardent leur texte : on ne réécrit pas un historique publié.
+- **Pas de commentaires dans le code** (Alade, 2026-12-29 : « And we really don't need those
+  comment. Remove them »). Un nom clair dit ce que fait le code ; le pourquoi va ici ou dans
+  le message de commit. Ne restent que les lignes qu'un outil lit (`#!`, directives) et les
+  fichiers des autres (`speech/vendor`). Les anciens commentaires sont dans l'historique git,
+  avant ce jour.
 - **Une seule app, ZeDriver, sur tous les systèmes** (Alade, 2026-12-28) : « We are
   unifying here. Sillage should not exist anymore because the one we are building should
   be cross plateform. I mean, works accross all plateform. » Ce que Sillage, l'agent
