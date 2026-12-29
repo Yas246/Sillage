@@ -448,7 +448,7 @@ pub fn launch(brain: flash.pilot.Brain, exe: str, dir: str, request: str, before
 priv const LONGEST: u64 = 300_000_000_000
 
 /// Confie la demande à l'agent installé, avec nos outils et aucun autre.
-pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: str, before: str) -> str needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: str, before: str, did: Vec<str>) -> str needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     listen(pilot)
     let places = pilot.places()
     let dir = room(pilot.root())
@@ -456,7 +456,9 @@ pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: st
         .Ok(_) => {}
         .Err(e) => fail failed("${e.kind}"),
     }
-    let cmd = launch(brain, places.exe, dir, request, before, places)?
+    // Sans le savoir, il rouvrirait l'app ou réécrirait le message.
+    let asked = if did.is_empty() { request.clone() } else { "$request\n\nAlready done for this request, do not repeat it, carry on from the current screen:\n${std.text.join(did, "\n")}" }
+    let cmd = launch(brain, places.exe, dir, asked, before, places)?
     std.sys.in_dir(mut cmd, dir)
     let env: Vec<str> = []
     for v in places.vars {

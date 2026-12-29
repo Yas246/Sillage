@@ -711,7 +711,7 @@ priv fn shows(screen: str, name: str) -> bool {
 }
 
 /// Ce geste enverrait quelque chose.
-priv fn sends(screen: str, act: flash.pilot.Act) -> bool {
+pub fn sends(screen: str, act: flash.pilot.Act) -> bool {
     match act {
         .Press(key) => key == "entree",
         .Click(id) => screen.split("\n").any { line => line.starts_with("[$id] bouton ") && flash.core.command.risky(line) },
@@ -842,7 +842,14 @@ priv fn misplaced(request: str, screen: str, act: flash.pilot.Act) -> Option<str
 
 /// Regarder, choisir, agir, jusqu'à ce que ce soit fait.
 pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
-    let did: Vec<str> = []
+    let none: Vec<str> = []
+    carry_on(server, request, none, flash.pilot.straight.Way.of(request, flash.pilot.World.apps()))?
+}
+
+/// La même chose, là où le chemin direct s'est arrêté. Dès qu'un geste redevient
+/// évident, le modèle n'est pas consulté : il coûte deux secondes à chaque fois.
+pub fn carry_on(server: Server, request: str, move did: Vec<str>, move way: flash.pilot.straight.Way) -> str needs { flash.pilot.World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+    let already = did.len()
     let last: Option<(flash.pilot.Act, str)> = .None
     let opened: Vec<str> = []
     let who = recipient(request)
@@ -860,6 +867,7 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
         // Un clic sans effet passe sinon pour réussi.
         if last is .Some(before) && !did.is_empty() {
             let at = did.len() - 1
+            if before.1 == screen { way.lost() }
             if before.1 == screen && !did[at].contains("Raté") {
                 let more = did[at].clone()
                 more.push(". Rien n'a changé à l'écran : soit c'était déjà fait, soit ça n'a pas marché")
@@ -867,14 +875,21 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
             }
         }
         let done = if did.is_empty() { "rien" } else { std.text.join(did, "\n") }
+        let easy = way.next(screen)
         let more = if view.sums { SUMS } else { "" }
         let user: str = "${opening(names)}$request\n\nDéjà fait :\n$done\n\n${more}À l'écran maintenant :\n<ecran>\n${lighter(screen)}</ecran>\n\nDemande à finir : $request"
         let started = std.sys.Clock.now()
-        let answer = choose(server, RULES, user, grammar(if stuck { nowhere.view_of() } else { apps.view_of() }, view), 400)?
-        std.Log.debug(answer)
-        let ms = (std.sys.Clock.now() - started) / 1_000_000
-        std.Log.info("étape ${step + 1} choisie en $ms ms")
-        let .Some(choice) = chosen(answer) else { fail failed("Le modèle a répondu de travers") }
+        let thought: Option<Choice> = if easy is .Some(sure) {
+            std.Log.info("étape ${step + 1} évidente")
+            .Some(sure.clone())
+        } else {
+            let answer = choose(server, RULES, user, grammar(if stuck { nowhere.view_of() } else { apps.view_of() }, view), 400)?
+            std.Log.debug(answer)
+            let ms = (std.sys.Clock.now() - started) / 1_000_000
+            std.Log.info("étape ${step + 1} choisie en $ms ms")
+            chosen(answer)
+        }
+        let .Some(choice) = thought else { fail failed("Le modèle a répondu de travers") }
         let act: flash.pilot.Act = match move choice {
             .Done(said) => return move said,
             .Cannot(why) => fail failed(why),
@@ -930,7 +945,8 @@ pub fn run(server: Server, request: str) -> str needs { flash.pilot.World, std.s
         } else {
             did_it(try flash.pilot.World.act(act))?
         }
-        did.push("${step + 1}. $result")
+        way.did(act, !result.starts_with(MISSED), screen)
+        did.push("${already + step + 1}. $result")
         last = .Some((move act, move screen))
     }
     fail failed("Trop d'étapes, je m'arrête là")

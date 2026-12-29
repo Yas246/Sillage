@@ -1382,11 +1382,13 @@ priv fn rest(move slot: Option<flash.pilot.local.Server>) needs { std.sys.Proces
 
 /// `request` ressort complétée : c'est elle qu'on garde en mémoire. `led` : son
 /// début est déjà fait, elle n'est plus entière.
-priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str, before: str, led: bool) -> str needs { Desk, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str, before: str, led: bool, move did: Vec<str>, move way: flash.pilot.straight.Way) -> str needs { Desk, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let .Some(whole) = flash.pilot.local.meant(server, request, before)? else { fail flash.mac.Failed { why: NOT_ASKED } }
     if !led && whole != request { p.hands.tell(.Compris(whole.clone())) }
+    // Complétée, elle dit peut-être maintenant l'app et la personne.
+    let now = if whole == request { move way } else { flash.pilot.straight.Way.of(whole, p.hands.apps()) }
     request = move whole
-    provide { Real(p.hands) } { flash.pilot.local.run(server, request)? }
+    provide { Real(p.hands) } { flash.pilot.local.carry_on(server, request, move did, move now)? }
 }
 
 /// Le début déjà fait, puis ce que la suite a donné.
@@ -1455,11 +1457,30 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
         }
     }
     request = move rest
+    // Puis ce qui est évident : souvent, c'est tout.
+    let gone: std.Result<flash.pilot.straight.Gone, str> = provide { Real(p.hands) } {
+        match try flash.pilot.straight.go(request) {
+            .Ok(g) => .Ok(move g),
+            .Err(e) => .Err(e.why.clone()),
+        }
+    }
+    let straight = match move gone {
+        .Ok(g) => move g,
+        .Err(why) => {
+            finish(p, brain, request, after_that(first, .Err(move why)), started)
+            return move slot
+        }
+    }
+    let flash.pilot.straight.Gone { said, did, way } = move straight
+    if said is .Some(all) {
+        finish(p, brain, request, after_that(first, .Ok(all.clone())), started)
+        return move slot
+    }
     match brain {
         .Local => match loaded(p, move slot) {
             .Ok(server) => {
                 let held = move server
-                let done: std.Result<str, str> = match try think_here(p, held, mut request, before, !first.is_empty()) {
+                let done: std.Result<str, str> = match try think_here(p, held, mut request, before, !first.is_empty(), move did, move way) {
                     .Ok(said) => .Ok(said.clone()),
                     .Err(e) => .Err(e.why.clone()),
                 }
@@ -1472,7 +1493,7 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
             }
         },
         _ => {
-            let done: std.Result<str, str> = match try flash.pilot.bridge.hand_over(p, brain, request, before) {
+            let done: std.Result<str, str> = match try flash.pilot.bridge.hand_over(p, brain, request, before, did) {
                 .Ok(said) => .Ok(said.clone()),
                 .Err(e) => .Err(e.why.clone()),
             }

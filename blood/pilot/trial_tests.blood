@@ -658,6 +658,25 @@ priv fn attempt(server: flash.pilot.local.Server, mac: std.sync.Shared<std.sync.
     }
 }
 
+/// Comme l'app : ce qui est évident, puis comprendre, puis le modèle.
+priv fn whole_way(server: flash.pilot.local.Server, mac: std.sync.Shared<std.sync.Mutex<Mac>>, log: std.sync.Shared<std.sync.Mutex<Vec<str>>>, ask: str, before: str) -> std.Result<str, str> needs { std.sys.Net, std.sys.Clock, std.Log } {
+    provide { FakeWorld(mac, log) } {
+        let done: std.Result<str, str> = match try all_the_way(server, ask, before) {
+            .Ok(said) => .Ok(said.clone()),
+            .Err(e) => .Err(e.why.clone()),
+        }
+        done
+    }
+}
+
+priv fn all_the_way(server: flash.pilot.local.Server, ask: str, before: str) -> str needs { World, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
+    let flash.pilot.straight.Gone { said, did, way } = flash.pilot.straight.go(ask)?
+    if said is .Some(all) { return all.clone() }
+    let .Some(whole) = flash.pilot.local.meant(server, ask, before)? else { fail refused("pas un ordre") }
+    let now = if whole == ask { move way } else { flash.pilot.straight.Way.of(whole, World.apps()) }
+    flash.pilot.local.carry_on(server, whole, move did, move now)?
+}
+
 priv fn journal(log: std.sync.Shared<std.sync.Mutex<Vec<str>>>) -> Vec<str> {
     std.sync.Shared.with_mutex(log) { mut l =>
         let all: Vec<str> = []
@@ -1058,13 +1077,7 @@ test "does_what_is_asked_and_nothing_else" {
                 if sure is .Some(said) {
                     .Ok(said.clone())
                 } else {
-                    match try flash.pilot.local.meant(server[0], all[n].ask, all[n].before) {
-                        .Ok(found) => match found {
-                            .Some(ask) => attempt(server[0], mac, log, ask),
-                            .None => .Err("pas un ordre"),
-                        },
-                        .Err(e) => .Err(e.why.clone()),
-                    }
+                    whole_way(server[0], mac, log, all[n].ask, all[n].before)
                 }
             }
             let secs = seconds(t)

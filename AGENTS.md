@@ -283,6 +283,16 @@ certaines notes ci-dessous citent.
      mettait trois secondes par chiffre et s'y perdait ;
   3. le code vérifie à l'écran avant de dire « fait », essaie un autre chemin si
      rien n'a bougé, et sinon dit pourquoi.
+- **Ce qui est évident ne coûte pas de modèle** (`pilot/straight.blood`, Alade, 2026-12-29 :
+  « Commence par la vitesse »). Chaque geste choisi par le modèle prend deux secondes. Quand
+  la phrase dit l'app, la personne et le message, ou une note à créer, ou une recherche dans
+  le navigateur, le code choisit les gestes, et passe la main au premier doute, là où on en
+  est (`Gone.did`). Il n'écrit que dans la discussion dont le nom est en titre ou est apparu
+  en l'ouvrant : dans la liste seule, il ne prouve rien. Une personne nommée nulle part se
+  cherche dans l'app dite ; absente, on le dit. L'accord reste dans les mains. Mesuré : un
+  message passe de 9 s à zéro de réflexion, et les 29 cas passent tous (28 avant).
+  Les réglages de `llama-server` et un geste écrit plus court ont été essayés : les premiers
+  ne changent rien, le second clique au mauvais endroit.
 - **Une opération n'a pas besoin de modèle** (`core/sum.blood`, `pilot/pad.blood`,
   2026-12-27). La calculatrice devant ou nommée : ses boutons, sinon le pavé
   numérique, puis le résultat relu à l'écran. Ni devant ni nommée : la réponse seule.
