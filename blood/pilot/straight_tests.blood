@@ -150,6 +150,13 @@ test "a_note_is_found_by_what_it_says" {
     assert act(gone.next(list)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Click(2))
     gone.did(.Click(2), true, list)
     assert gone.next(list).is_none()
+    let ready = "${list}[5] bouton « Supprimer »\n"
+    assert gone.next("${ready}[6] bouton « Supprimer la note »\n").is_none()
+    assert gone.next(ready.replace("contient « Courses, lait et oeufs »", "contient « Idées de vacances, Lisbonne »")).is_none()
+    assert act(gone.next(ready)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Click(5))
+    gone.did(.Click(5), true, ready)
+    assert gone.next(ready).is_none()
+    assert gone.next("App : Notes\nFenêtre : Notes\n[2] ligne « Idées de vacances, Lisbonne »\n[3] bouton « Supprimer »\n") is .Some(.Done(_))
     assert Way.of("Ouvre la note des courses", APPS).next("${list}[5] ligne « Course de dimanche »\n").is_none()
     assert Way.of("Ouvre la note", APPS).about.is_empty() && Way.of("Ouvre la note des vacances et ajoute Paris", APPS).about.is_empty()
 }

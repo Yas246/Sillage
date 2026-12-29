@@ -14,6 +14,7 @@ pub struct Way {
     jot: str = ""
     about: Vec<str> = []
     only_open: bool = false
+    erase: bool = false
     fresh: bool = false
     typed: bool = false
 }
@@ -253,6 +254,7 @@ pub fn Way.of(request: str, apps: [str]) -> Way {
                 way.jot = noted(request, all)
                 if way.jot.is_empty() && way.query.is_empty() { way.about = recalled(all) }
                 way.only_open = all.any({ w => among(["ouvre", "ouvrir", "open", "montre", "affiche"], w) })
+                way.erase = !way.only_open && all.any({ w => among(["supprime", "supprimer", "delete"], w) })
                 if (!way.jot.is_empty() || !way.about.is_empty()) && way.app.is_none() && apps.any({ a => a == "Notes" }) { way.app = .Some("Notes") }
             }
             if !several(request) && !elsewhere(request) { way.who = person(request) }
@@ -402,7 +404,29 @@ priv fn speaks_of(text: str, about: Vec<str>) -> bool {
     true
 }
 
+priv fn eraser(screen: str) -> Option<u64> {
+    let found: Option<u64> = .None
+    for r in rows(screen) {
+        if r.kind != "bouton" || !among(["supprimer", "supprimer la note", "delete", "delete note"], flash.core.command.plain(r.label)) { continue }
+        if found.is_some() { return .None }
+        found = .Some(r.id)
+    }
+    found
+}
+
+priv fn Way.erased(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
+    let sheet = paper(screen)
+    let open = if sheet is .Some(s) { speaks_of(s.value, w.about) } else { false }
+    if w.sent {
+        let left = open || rows(screen).any({ r => r.kind == "ligne" && speaks_of(r.label, w.about) })
+        return if left { .None } else { .Some(.Done("La note est supprimée.")) }
+    }
+    if !open { return .None }
+    if eraser(screen) is .Some(id) { .Some(.Do(.Click(id))) } else { .None }
+}
+
 priv fn Way.recall(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
+    if w.erase && w.named.is_some() { return w.erased(screen) }
     if w.named.is_some() {
         if !w.only_open { return .None }
         let .Some(sheet) = paper(screen) else { return .None }

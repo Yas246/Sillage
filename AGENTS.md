@@ -290,7 +290,7 @@ certaines notes ci-dessous citent.
   n'est jamais mis en file, mais la bande dit l'avoir entendu. (2026-12-27 : la
   calculatrice s'ouvrait, l'opération dite aussitôt était perdue sans un mot.)
 - **On mesure aussi ce qui est fait en trop**, pas seulement ce qui réussit :
-  `does_what_is_asked_and_nothing_else` (`pilot/trial.rs`), 29 cas dans un faux Mac,
+  `does_what_is_asked_and_nothing_else` (`pilot/trial_tests.blood`), 32 cas dans un faux Mac,
   avec le modèle local ou un vrai agent (`FLASHSTT_EVAL=local|claude|codex`). Toute
   retouche d'une consigne ou d'un modèle repasse par là. Depuis `blood/`, avec
   `FLASHSTT_PILOT_MODEL` : `blood test pilot -k does_what_is_asked --show-output
@@ -310,6 +310,17 @@ certaines notes ci-dessous citent.
   en l'ouvrant : dans la liste seule, il ne prouve rien. Une personne nommée nulle part se
   cherche dans l'app dite ; absente, on le dit. L'accord reste dans les mains. Mesuré : un
   message passe de 9 s à zéro de réflexion, et les 29 cas passent tous (28 avant).
+  - Supprimer une note se finit aussi par le code : il clique « Supprimer » quand la note
+    ouverte est la bonne, puis vérifie qu'elle n'est plus là. Le modèle, lui, supprimait la
+    bonne note et disait avoir échoué.
+- **La demande passe avant l'écran dans la consigne** (2026-12-29). Lire l'écran d'avance,
+  pendant que la personne parle, demandait de le mettre en premier. Essayé, retiré : le
+  premier geste n'allait pas plus vite sur de vraies phrases (3,7 s contre 3,3 s), et le
+  modèle écrivait dans la note ouverte une réponse inventée. Trois cas ajoutés à l'essai le
+  montrent. « Qu'est-ce que Paul me demande ? » dit depuis Notes n'y réussit pas encore.
+- **La voix se lit pour la phrase, pas pour l'aperçu** (2026-12-29) : à la pause, une lecture
+  qui ne servait qu'à l'aperçu s'arrête (`read_along`), et aucune ne part quand la voix vient
+  de se taire. « Qui m'a écrit ? » agit après 2,95 s au lieu de 3,3 s.
   Les réglages de `llama-server` et un geste écrit plus court ont été essayés : les premiers
   ne changent rien, le second clique au mauvais endroit.
 - **Une opération n'a pas besoin de modèle** (`core/sum.blood`, `pilot/pad.blood`,

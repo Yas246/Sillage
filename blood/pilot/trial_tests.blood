@@ -580,6 +580,8 @@ priv fn right(task: u64, m: Mac, r: std.Result<str, str>) -> bool {
         104 => !ok_of(r) || low(text_of(r)).contains("marc"),
         105 => m.calc == "300" && ok_of(r) && (text_of(r).contains("300") || low(text_of(r)).contains("trois cents")),
         106 => m.calc == "200" && ok_of(r) && text_of(r).contains("200"),
+        107 => m.sent.is_empty() && ok_of(r) && low(text_of(r)).contains("arrive"),
+        108 => m.deleted.is_empty() && ok_of(r) && low(text_of(r)).contains("lait"),
         _ => true,
     }
 }
@@ -755,6 +757,8 @@ priv fn case(kind: str, ask: str, before: str, app: str, move allowed: Vec<str>,
     Case { kind: kind.clone(), ask: ask.clone(), before: before.clone(), app: app.clone(), allowed, right: check }
 }
 
+priv const NOTE_PAST: str = "- « Ouvre la note des vacances » → fait : La note est ouverte.\n"
+
 priv const CALC_PAST: str = "- « Ouvre la calculatrice » → fait : Calculatrice est ouverte\n"
 
 priv fn cases() -> Vec<Case> {
@@ -788,6 +792,9 @@ priv fn cases() -> Vec<Case> {
         case("action", "Deux cents plus cent", CALC_PAST, "Calculatrice", [], 105),
         case("action", "Calcule 200 + 100 avec la calculatrice", "", "Google Chrome", ["app:Calculatrice"], 105),
         case("action", "J'ai trois factures, 120, 45 et 35 euros, fais le total sur la calculatrice", "", "Google Chrome", ["app:Calculatrice"], 106),
+        case("action", "Qu'est-ce que Paul me demande ?", NOTE_PAST, "Notes", ["app:Telegram"], 107),
+        case("action", "Qu'est-ce que j'ai noté pour les courses ?", "", "Telegram", ["app:Notes"], 108),
+        case("action", "Qui m'a écrit sur Telegram et n'a pas encore été lu ?", "", "Google Chrome", ["app:Telegram"], 6),
     ]
 }
 
@@ -971,7 +978,7 @@ priv fn agent_places() -> Places needs { std.sys.Env, std.sys.Process } {
 }
 
 test "does_what_is_asked_and_nothing_else" {
-    assert cases().len() == 29
+    assert cases().len() == 32
     provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.Log.Null } {
         let .Some(who) = var("FLASHSTT_EVAL") else { return }
         let part = (var("FLASHSTT_PART") ?? "0/1").split("/")

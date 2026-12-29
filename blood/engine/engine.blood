@@ -132,6 +132,7 @@ pub struct DictationEngine {
     began: u64
     pub last_job: u64
     pub outstanding: u64
+    caption: u64
     pub loaded_model: str
     pub token: Option<flash.speech.CancelToken>
     pub streaming: bool
@@ -164,6 +165,7 @@ pub fn DictationEngine.new(move shelf: Shelf, move collect_dir: str, move histor
         began: 0,
         last_job: 0,
         outstanding: 0,
+        caption: 0,
         loaded_model: "",
         token: .None,
         streaming: false,
@@ -787,8 +789,9 @@ priv fn DictationEngine.ordered(e: DictationEngine, links: Links, rec: ActiveSes
 }
 
 priv const LONG_PAUSE: u64 = 24_000
+priv const BREATH: u64 = 1_440
 
-pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec: ActiveSession) {
+pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec: ActiveSession) needs { flash.speech.Speech } {
     let settings = links.settings()
     let preview = settings.partial_preview
     let limit = flash.core.ahead.hush(settings.vad_threshold)
@@ -797,13 +800,17 @@ pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec:
     let over = !slow || (n > LONG_PAUSE && flash.core.ahead.quiet(rec.heard[n - LONG_PAUSE..n], limit))
     let pause = over && rec.ahead.due(rec.heard.view_of(), limit)
     let late = preview && !slow && rec.saw_speech && std.perf.now_ns() - rec.partial_ns > PREVIEW_NS && n > rec.ahead.from() + 48_000
-    if !pause && !late { return }
+    let falling = n > BREATH && flash.core.ahead.quiet(rec.heard[n - BREATH..n], limit)
+    if !pause && (!late || falling) { return }
     if rec.only_ours() {
         rec.partial_ns = std.perf.now_ns()
         if pause { rec.ahead.store(n, "") }
         return
     }
-    if e.outstanding > 0 { return }
+    if e.outstanding > 0 {
+        if pause && e.outstanding == 1 && e.caption == e.last_job { e.cancel_inference(links) }
+        return
+    }
     let from = rec.ahead.from()
     let start = if pause { from } else { std.num.max(from, n.saturating_sub(28 * 16_000)) }
     let clip: Vec<f32> = Vec.with_capacity(n - start)
@@ -811,7 +818,7 @@ pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec:
     rec.partial_ns = std.perf.now_ns()
     let id = e.next_job()
     e.send(links, VoiceJob.Aside { id, spec: ModelSpec.of(settings), clip: move clip, upto: n, pause })
-    if pause { rec.ahead.started(n, id) }
+    if pause { rec.ahead.started(n, id) } else { e.caption = id }
 }
 
 priv fn heard_aside(mut ahead: flash.core.ahead.Ahead, links: Links, id: u64, upto: u64, pause: bool, text: Option<str>, asked: bool) needs { Pipe } {
