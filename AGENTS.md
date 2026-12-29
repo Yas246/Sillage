@@ -398,8 +398,9 @@ certaines notes ci-dessous citent.
     personne ou d'une mise à jour. Aucun identifiant, rien de ce qui est dit, écrit ou
     affiché. Un envoi raté se refait à l'usage suivant ; `usage.json` retient ce qui est parti.
   - Réglages > Aide et données l'arrête. Rien ne part en mode `FLASH_SAFE`.
-  - Rien ne part tant que `usage.SITE` est vide : il attend l'identifiant public d'un site
-    Owlee qui accepte les envois sans adresse d'origine.
+  - Les chiffres vont dans un site Owlee à part, « ZeDriver app » (`usage.SITE`), pour ne pas
+    se mêler aux visites de la page. Dans ses réglages, « Accept events without an Origin »
+    doit rester coché : une app n'envoie pas d'adresse d'origine, et Owlee la refuse sans ça.
 - **Net suit `IDENTITE.md`** (Alade, 2026-12-28 : « We need a driver like identity »),
   à la place du modèle de Hex (26 décembre) : navigation nuit en clair comme en sombre,
   page en panneau posé dessus, bouton principal jaune, le jaune toujours en surface et

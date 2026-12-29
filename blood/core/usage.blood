@@ -1,7 +1,7 @@
 namespace flash.core.usage
 
 pub const ENDPOINT: str = "https://metrics.devalade.me/api/receive"
-pub const SITE: str = ""
+pub const SITE: str = "pub_aw4GgxlFKyYK2ILCQWQy"
 pub const PAGE: str = "https://zedriver.zecreator.com/app"
 pub const INSTALLED: str = "installe"
 pub const ACTIVE: str = "actif"
