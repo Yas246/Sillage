@@ -65,6 +65,24 @@ codesign --force --sign "${FLASH_SIGN:--}" ${hard[@]+"${hard[@]}"} --identifier 
 codesign --force --sign "${FLASH_SIGN:--}" ${hard[@]+"${hard[@]}"} --identifier com.zecreator.zedriver "$app"
 codesign --verify --strict "$app"
 
+approve() {
+    [ -n "${FLASH_NOTARY:-}" ] || return 0
+    local said
+    said="$(xcrun notarytool submit "$1" --keychain-profile "$FLASH_NOTARY" --wait --output-format json)"
+    case "$said" in
+        *'"status":"Accepted"'* | *'"status": "Accepted"'*) ;;
+        *) echo "Apple refuse $1 : $said" >&2; exit 1 ;;
+    esac
+}
+
+if [ -n "${FLASH_NOTARY:-}" ]; then
+    [ -n "${FLASH_SIGN:-}" ] || { echo "FLASH_NOTARY demande aussi FLASH_SIGN" >&2; exit 1; }
+    ditto -c -k --norsrc --keepParent "$app" "$stage/approve.zip"
+    approve "$stage/approve.zip"
+    xcrun stapler staple -q "$app"
+    spctl --assess --type execute "$app"
+fi
+
 mkdir -p "$root/build"
 zip="$root/build/ZeDriver-$version-mac.zip"
 rm -f "$zip"
@@ -76,6 +94,11 @@ mv "$app" "$stage/dmg/"
 ln -s /Applications "$stage/dmg/Applications"
 hdiutil create -quiet -ov -volname "ZeDriver" -srcfolder "$stage/dmg" -format UDZO "$dmg"
 rm -rf "$stage/dmg"
+if [ -n "${FLASH_SIGN:-}" ]; then
+    codesign --force --sign "$FLASH_SIGN" --timestamp "$dmg"
+    approve "$dmg"
+    [ -z "${FLASH_NOTARY:-}" ] || xcrun stapler staple -q "$dmg"
+fi
 
 echo "$zip"
 echo "$dmg"

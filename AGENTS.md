@@ -266,6 +266,11 @@ certaines notes ci-dessous citent.
 - **La 0.4.4 est publiée** (Alade, 2026-12-27 : « yes, publish 0.4.4 and make it the Mac
   download »). Publier une version : `./bundle.sh`, commit, `gh release create` avec le
   `.dmg`, puis le lien dans `site.ts` et le README, puis le site. Elle demande macOS 15.
+- **La version Mac se signe avec le certificat qu'Alade fournit** (Alade, 2026-12-29 : « I will
+  provide the p12 to signed the mac version »). `FLASH_SIGN` nomme le certificat « Developer ID
+  Application », `FLASH_NOTARY` le profil `notarytool` rangé dans le trousseau : `bundle.sh`
+  signe, fait approuver par Apple et colle l'accord à l'app et au `.dmg`. Sans les deux, le
+  Mac avertit encore à l'ouverture. Ni certificat ni mot de passe dans le dépôt : il est public.
 - **En conversation, le micro ne se ferme plus entre deux phrases** (2026-12-28) : une
   phrase finie se lit pendant que la suivante s'enregistre (`DictationEngine.cut`). Les
   phrases se concluent dans l'ordre, une à la fois, et chacune attend que l'app ait traité
