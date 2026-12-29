@@ -1,0 +1,41 @@
+---
+import type { Colors, Pose } from "../mascot";
+import { draw, ON } from "../mascot";
+
+interface Props {
+  class: string;
+  pose: Pose;
+  night?: boolean;
+}
+
+const { class: name, pose, night = false } = Astro.props;
+const colors: Colors = night ? ON.night : ON.light;
+const drawing = draw(pose);
+const body = drawing.mount + drawing.body;
+const shorten = (d: string): string => d.replaceAll(/-?\d+\.\d+/gu, (n) => String(Math.round(Number(n) * 10) / 10));
+---
+
+<svg class:list={["mascot", name]} viewBox="-150 0 300 200" aria-hidden="true">
+  <path
+    data-parts="mount body"
+    d={shorten(body)}
+    fill={colors.body}
+    stroke={colors.edge}
+    stroke-width={colors.edge === undefined ? undefined : 9}
+    stroke-linejoin="round"
+    paint-order="stroke"></path>
+  <path data-parts="glass" d={shorten(drawing.glass)} fill={colors.glass}></path>
+  <path data-parts="whites" d={shorten(drawing.whites)} fill={colors.eye}></path>
+  <path data-parts="pupils" d={shorten(drawing.pupils)} fill={colors.pupil}></path>
+  <path data-parts="glints" d={shorten(drawing.glints)} fill={colors.eye}></path>
+</svg>
+
+<style>
+  .mascot {
+    position: absolute;
+    top: 0;
+    width: calc(var(--size) * 1.5);
+    overflow: hidden;
+    pointer-events: none;
+  }
+</style>

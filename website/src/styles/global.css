@@ -19,7 +19,7 @@
 }
 
 :root {
-  --bord: clamp(1.25rem, 4.45vw, 6rem);
+  --edge: clamp(1.25rem, 4.45vw, 6rem);
 }
 
 html {
@@ -30,9 +30,9 @@ html {
 
 body {
   margin: 0;
-  background: var(--jaune);
-  color: var(--nuit);
-  font: 500 1.125rem/1.55 var(--texte);
+  background: var(--yellow);
+  color: var(--night);
+  font: 500 1.125rem/1.55 var(--font-text);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -58,7 +58,7 @@ ul {
 h1,
 h2,
 h3 {
-  font-family: var(--titre);
+  font-family: var(--font-title);
   font-weight: 900;
   line-height: 0.95;
   letter-spacing: -0.01em;
@@ -86,8 +86,8 @@ a {
 }
 
 ::selection {
-  background: var(--nuit);
-  color: var(--blanc);
+  background: var(--night);
+  color: var(--white);
 }
 
 svg {
@@ -95,7 +95,7 @@ svg {
   overflow: visible;
 }
 
-.lu {
+.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -104,19 +104,19 @@ svg {
   white-space: nowrap;
 }
 
-.saut {
+.skip-link {
   position: absolute;
   z-index: 10;
   top: 0.75rem;
   left: 0.75rem;
   padding: 0.75rem 1.25rem;
-  border-radius: var(--coin-bouton);
-  background: var(--nuit);
-  color: var(--blanc);
+  border-radius: var(--radius-button);
+  background: var(--night);
+  color: var(--white);
   font-weight: 700;
 }
 
-.saut:not(:focus) {
+.skip-link:not(:focus) {
   transform: translateY(-200%);
 }
 
@@ -125,34 +125,34 @@ svg {
   overflow: clip;
 }
 
-.partie {
+.section {
   position: relative;
 }
 
-.dit {
+.copy {
   position: relative;
 }
 
-.simple {
+.lead {
   margin-top: 1.5rem;
   font-size: clamp(1.2rem, 1.75vw, 2.1rem);
   font-weight: 600;
   line-height: 1.45;
 }
 
-.lien {
+.link {
   display: inline-block;
   padding-block: 0.7rem;
   margin-block: -0.7rem;
   font-weight: 700;
 }
 
-.trait {
-  --reste: var(--nuit-reste);
+.dash {
+  --ahead: var(--night-ahead);
 
   position: absolute;
   border-radius: 99em;
-  background: linear-gradient(var(--jaune) 0 0) 0 0 / 100% 100% no-repeat var(--reste);
+  background: linear-gradient(var(--yellow) 0 0) 0 0 / 100% 100% no-repeat var(--ahead);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -162,8 +162,8 @@ svg {
 }
 
 @supports (animation-timeline: view()) {
-  .trait {
-    animation-name: allume;
+  .dash {
+    animation-name: light-up;
     animation-duration: 1ms;
     animation-timing-function: linear;
     animation-fill-mode: both;
@@ -171,19 +171,19 @@ svg {
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .trait {
+    .dash {
       animation-timing-function: steps(1, jump-start);
     }
   }
 }
 
-@keyframes allume {
+@keyframes light-up {
   from {
     background-size: 100% 0;
   }
 }
 
-@keyframes allume-droite {
+@keyframes light-right {
   from {
     background-size: 0 100%;
   }

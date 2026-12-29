@@ -1,32 +1,32 @@
 ---
-import { mots } from "../trace";
+import { roadDashes } from "../road";
 
-interface Bout {
+interface Stretch {
   phrase: string;
-  haut: number;
-  large: number;
-  marge?: number;
+  height: number;
+  width: number;
+  margin?: number;
 }
 
 interface Props {
-  grand: Bout;
-  petit: Bout;
+  wide: Stretch;
+  narrow: Stretch;
 }
 
-const { grand, petit } = Astro.props;
+const { wide, narrow } = Astro.props;
 const sets = [
-  { name: "grand", dashes: mots(grand.phrase, grand.haut, grand.large, grand.marge) },
-  { name: "petit", dashes: mots(petit.phrase, petit.haut, petit.large, petit.marge) },
+  { name: "wide", dashes: roadDashes(wide.phrase, wide.height, wide.width, wide.margin) },
+  { name: "narrow", dashes: roadDashes(narrow.phrase, narrow.height, narrow.width, narrow.margin) },
 ];
 ---
 
-<div class="route" aria-hidden="true">
-  <div class="route__sol"></div>
+<div class="road" aria-hidden="true">
+  <div class="road__ground"></div>
   {
     sets.map(({ name, dashes }) => (
       <div class={name}>
-        {dashes.map(({ de, a }, i) => (
-          <i class="trait" style={`--de:${de};--a:${a};--i:${i}`} />
+        {dashes.map(({ from, to }, i) => (
+          <i class="dash" style={`--from:${from};--to:${to};--i:${i}`} />
         ))}
       </div>
     ))
@@ -34,36 +34,36 @@ const sets = [
 </div>
 
 <style>
-  .route {
+  .road {
     position: absolute;
-    inset: var(--route-haut, -1px) 0 var(--route-bas, -1px);
+    inset: var(--road-top, -1px) 0 var(--road-bottom, -1px);
     container-type: size;
     pointer-events: none;
   }
 
-  .route__sol {
+  .road__ground {
     position: absolute;
     inset: 0;
-    background: var(--nuit);
+    background: var(--night);
     clip-path: polygon(var(--x0) 0, calc(var(--x0) + var(--l0)) 0, calc(var(--x1) + var(--l1)) 100%, var(--x1) 100%);
   }
 
-  .grand {
+  .wide {
     display: none;
   }
 
   @media (min-width: 1000px) {
-    .grand {
+    .wide {
       display: block;
     }
 
-    .petit {
+    .narrow {
       display: none;
     }
   }
 
-  .trait {
-    --m: calc((var(--de) + var(--a)) / 2);
+  .dash {
+    --m: calc((var(--from) + var(--to)) / 2);
     --c0: calc(var(--x0) + var(--l0) / 2);
     --c1: calc(var(--x1) + var(--l1) / 2);
     --angle: atan2(var(--c0) - var(--c1), 100cqh);
@@ -72,7 +72,7 @@ const sets = [
     top: calc(var(--m) * 100cqh);
     left: calc(var(--c0) + (var(--c1) - var(--c0)) * var(--m));
     width: var(--l);
-    height: max(var(--l), calc((var(--a) - var(--de)) * 100cqh / cos(var(--angle))));
+    height: max(var(--l), calc((var(--to) - var(--from)) * 100cqh / cos(var(--angle))));
     transform: translate(-50%, -50%) rotate(var(--angle));
   }
 </style>

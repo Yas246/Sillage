@@ -1,40 +1,40 @@
 ---
-import Accord from "../components/Accord.astro";
-import Affiche from "../components/Affiche.astro";
-import Arrivee from "../components/Arrivee.astro";
-import Chez from "../components/Chez.astro";
-import Demandes from "../components/Demandes.astro";
+import Approval from "../components/Approval.astro";
+import Hero from "../components/Hero.astro";
+import Arrival from "../components/Arrival.astro";
+import Privacy from "../components/Privacy.astro";
+import Requests from "../components/Requests.astro";
 import Questions from "../components/Questions.astro";
 import Page from "../layouts/Page.astro";
 ---
 
 <Page title="ZeDriver : dis-le, ton ordi le fait">
-  <a class="saut" href="#contenu">Aller au contenu</a>
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
   <main id="contenu" class="page">
-    <Affiche />
-    <Demandes />
-    <Accord />
-    <Chez />
+    <Hero />
+    <Requests />
+    <Approval />
+    <Privacy />
     <Questions />
-    <Arrivee />
+    <Arrival />
   </main>
 </Page>
 
 <script>
-  import { demandes } from "../demandes";
-  import { content, dormeur, guide, temoin } from "../regard";
+  import { requests } from "../requests";
+  import { happy, sleeper, guide, witness } from "../gaze";
 
   guide();
-  demandes();
-  temoin();
-  dormeur();
-  content();
+  requests();
+  witness();
+  sleeper();
+  happy();
 </script>
 
 <style is:global>
   .page {
-    --droite: calc(70 / 390 * 100cqw);
-    --gauche: calc(82 / 390 * 100cqw);
+    --right: calc(70 / 390 * 100cqw);
+    --left: calc(82 / 390 * 100cqw);
     --b0: calc(1292.8 / 1440 * 100cqw);
     --w0: calc(92 / 1440 * 100cqw);
     --b1: calc(1095.8 / 1440 * 100cqw);
@@ -54,7 +54,7 @@ import Page from "../layouts/Page.astro";
   }
 
   @supports (animation-timeline: view()) {
-    .page:not(:has([value="oui"]:checked)) .apres .trait {
+    .page:not(:has([value="yes"]:checked)) .after-stop .dash {
       background-size: 100% 0;
       animation-name: none;
     }

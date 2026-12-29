@@ -1,6 +1,6 @@
 import { SITE } from "../src/site.ts";
 
-const ANCIEN = "/telecharger/Flash-STT-Setup-x64.exe";
+const OLD_INSTALLER = "/telecharger/Flash-STT-Setup-x64.exe";
 
 export default {
   async fetch(request, env) {
@@ -8,7 +8,7 @@ export default {
     if (pathname === "/film.mp4") {
       return film(request, env);
     }
-    if (pathname === ANCIEN) {
+    if (pathname === OLD_INSTALLER) {
       return Response.redirect(SITE.windows.url, 302);
     }
     const match = pathname.match(/^\/telecharger\/([A-Za-z0-9._-]+)$/);

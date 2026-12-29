@@ -1,16 +1,16 @@
 ---
-import { posee } from "../mascotte";
-import Mascotte from "./Mascotte.astro";
-import Route from "./Route.astro";
+import { still } from "../mascot";
+import Mascot from "./Mascot.astro";
+import Road from "./Road.astro";
 ---
 
-<section class="chez partie apres">
-  <Route
-    grand={{ phrase: "reste sur ton ordi", haut: 670, large: 40 }}
-    petit={{ phrase: "Tout reste sur ton ordi", haut: 530, large: 14 }}
+<section class="privacy section after-stop">
+  <Road
+    wide={{ phrase: "reste sur ton ordi", height: 670, width: 40 }}
+    narrow={{ phrase: "Tout reste sur ton ordi", height: 530, width: 14 }}
   />
-  <Mascotte class="dormeur" pose={posee("dort")} />
-  <div class="dit">
+  <Mascot class="sleeper" pose={still("sleeping")} />
+  <div class="copy">
     <h2>Tout reste sur ton&nbsp;ordi.</h2>
     <h3>Il réfléchit sur ton ordinateur</h3>
     <p>De base, ta voix, tes messages et ton écran n'en sortent pas.</p>
@@ -23,18 +23,18 @@ import Route from "./Route.astro";
 </section>
 
 <style>
-  .chez {
+  .privacy {
     --x0: calc(11 / 390 * 100cqw);
     --x1: calc(9 / 390 * 100cqw);
     --l0: calc(54 / 390 * 100cqw);
     --l1: calc(57 / 390 * 100cqw);
 
     overflow: clip;
-    padding: clamp(3.5rem, 7cqw, 8rem) var(--bord) clamp(3.5rem, 6cqw, 7rem) var(--gauche);
-    background: var(--blanc);
+    padding: clamp(3.5rem, 7cqw, 8rem) var(--edge) clamp(3.5rem, 6cqw, 7rem) var(--left);
+    background: var(--white);
   }
 
-  .chez > :global(.dormeur) {
+  .privacy > :global(.sleeper) {
     display: none;
   }
 
@@ -52,7 +52,7 @@ import Route from "./Route.astro";
   }
 
   @media (min-width: 1000px) {
-    .chez {
+    .privacy {
       --x0: var(--b4);
       --x1: var(--b5);
       --l0: var(--w4);
@@ -61,10 +61,10 @@ import Route from "./Route.astro";
       padding-left: 50cqw;
     }
 
-    .chez > :global(.dormeur) {
-      --taille: 14cqw;
+    .privacy > :global(.sleeper) {
+      --size: 14cqw;
 
-      left: calc(6cqw - var(--taille) * 0.25);
+      left: calc(6cqw - var(--size) * 0.25);
       display: block;
     }
 

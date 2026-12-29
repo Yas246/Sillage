@@ -109,18 +109,18 @@ certaines notes ci-dessous citent.
   de couleur par partie, Gabarito et Figtree. Plus de cursive ni de trait de stylo.
 - **Une seule route traverse toute la page** (2026-12-28) : la page est le Z de ZeDriver.
   La barre du haut naît sous le titre, un trait par mot ; la diagonale passe dans chaque
-  partie (`Route.astro`, ses traits sont les mots d'une phrase) ; la barre du bas porte le
+  partie (`Road.astro`, ses traits sont les mots d'une phrase) ; la barre du bas porte le
   téléchargement, « On y est. » Les traits s'allument quand on descend, en CSS.
   - À « Rien ne part sans ton feu vert. », la route s'arrête : la suite ne s'allume que si
-    le visiteur répond « C'est d'accord » (`Accord.astro`, deux cases à cocher et du CSS).
-  - La mascotte (`Mascotte.astro`, animée par `regard.ts`) a quatre moments : elle suit la
+    le visiteur répond « C'est d'accord » (`Approval.astro`, deux cases à cocher et du CSS).
+  - La mascotte (`Mascot.astro`, animée par `gaze.ts`) a quatre moments : elle suit la
     route qui naît puis le film, te regarde à l'arrêt, dort là où le micro est fermé, est
     contente à l'arrivée. Une seule bouge à la fois ; au repos, rien ne tourne. En haut de
     page, elle et le nom font le logo : la page est jaune comme sa tuile, elle pend donc à
     son bord. Sur un téléphone, ce logo est la seule du premier écran.
   - Tout est complet sans script et avec « réduire les animations ».
   - La diagonale est droite parce que ses passages sont mesurés. Après un texte ou une
-    hauteur changés : `npm run build && node ligne.mjs && npm run build`.
+    hauteur changés : `npm run build && node road-line.mjs && npm run build`.
   - `animation-timeline` s'écrit propriété par propriété, jamais à côté du raccourci
     `animation` : la compression du CSS les fusionne et les navigateurs refusent la règle.
 - **Le film du site ne ment pas** (2026-12-28) : il ouvre la page (`Film.astro`) et ne
@@ -213,7 +213,7 @@ certaines notes ci-dessous citent.
   référence à dépasser, pas à copier.
 - **L'icône est Rétro sur une tuile jaune** (Alade, 2026-12-28 : « the mascot should be
   the logo and the favicon »). Pas de flèche de curseur : un concurrent a déjà un disque
-  bleu à flèche blanche. Le dessin est dans `website/src/mascotte.ts`, `website/icons.mjs`
+  bleu à flèche blanche. Le dessin est dans `website/src/mascot.ts`, `website/icons.mjs`
   en tire tous les fichiers, et `view/guide.blood` le trace pour la tuile à glisser.
 - **La bande par-dessus les apps** laisse passer les clics et ne prend jamais
   le clavier. Elle ne se déplace donc pas à la souris : six places au choix.
@@ -292,7 +292,10 @@ certaines notes ci-dessous citent.
 - **On mesure aussi ce qui est fait en trop**, pas seulement ce qui réussit :
   `does_what_is_asked_and_nothing_else` (`pilot/trial.rs`), 29 cas dans un faux Mac,
   avec le modèle local ou un vrai agent (`FLASHSTT_EVAL=local|claude|codex`). Toute
-  retouche d'une consigne ou d'un modèle repasse par là.
+  retouche d'une consigne ou d'un modèle repasse par là. Depuis `blood/`, avec
+  `FLASHSTT_PILOT_MODEL` : `blood test pilot -k does_what_is_asked --show-output
+  --timeout='flash.pilot.does_what_is_asked_and_nothing_else=900'` (sans ce délai, l'essai
+  s'arrête à 60 s et compte comme raté).
 - **Du plus sûr au moins sûr** (2026-12-27), pour tout ce qu'on demande au Mac :
   1. ce qui est certain se fait sans modèle (ordres connus, opérations) ;
   2. sinon le modèle choisit un geste entier, jamais une touche à la fois : il
@@ -366,7 +369,7 @@ certaines notes ci-dessous citent.
   haut, comme les autres commandes : c'est sa couleur qui le distingue.
 - **Les visites du site vont chez Owlee** (Alade, 2026-12-28 : « we need to connect
   metric.devalade.me to the landing page » ; l'adresse est `metrics.devalade.me`, avec un
-  « s »). `website/src/mesure.ts` compte les visites et les clics sur un téléchargement
+  « s »). `website/src/metrics.ts` compte les visites et les clics sur un téléchargement
   (`telechargement`, `systeme` : `mac` ou `windows`). Sans cookie, sans ce qui suit `?`
   dans l'adresse, et rien ne part si le navigateur demande à ne pas être suivi. Le site
   seulement : l'app, elle, n'envoie rien là-bas.
@@ -450,8 +453,8 @@ en sombre et en 680 x 520.
 `website/src/site.ts` porte les liens des fichiers réellement servis : à changer au
 moment où l'installeur change, pas avant. Le site n'a pas de
 captures : tout y est dessiné, le film aussi (Motion Studio, `zedriver-demo-route`). Les icônes se refont avec `node icons.mjs`,
-l'image des liens partagés avec `node partage.mjs`, les deux polices, réduites aux graisses
-et aux lettres du site, avec `polices.py`. Avant de
+l'image des liens partagés avec `node share-image.mjs`, les deux polices, réduites aux graisses
+et aux lettres du site, avec `fonts.py`. Avant de
 pousser le site : `npm run lint`, `npm run typecheck`, `npm run build` dans `website/`.
 
 ## Déployer le site

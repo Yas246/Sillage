@@ -1,43 +1,43 @@
 ---
-import { posee } from "../mascotte";
+import { still } from "../mascot";
 import { SITE } from "../site";
-import { PENTE, pied } from "../trace";
-import Bande from "./Bande.astro";
-import Mascotte from "./Mascotte.astro";
+import { SLOPE, foot } from "../road";
+import Bar from "./Bar.astro";
+import Mascot from "./Mascot.astro";
 
-const LARGE = pied({ large: 1440, bord: 46, route: 190, pente: PENTE, haut: 70, bas: 60 });
-const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16 });
+const WIDE = foot({ width: 1440, edge: 46, road: 190, slope: SLOPE, height: 70, depth: 60 });
+const NARROW = foot({ width: 390, edge: 8, road: 60, slope: 0, height: 26, depth: 16 });
 ---
 
-<section id="installer" class="arrivee partie">
-  <svg class="pied pied--large" viewBox="0 0 1440 60" aria-hidden="true"><path d={LARGE}></path></svg>
-  <svg class="pied pied--petit" viewBox="0 0 390 16" aria-hidden="true"><path d={PETIT}></path></svg>
+<section id="installer" class="arrival section">
+  <svg class="foot foot--wide" viewBox="0 0 1440 60" aria-hidden="true"><path d={WIDE}></path></svg>
+  <svg class="foot foot--narrow" viewBox="0 0 390 16" aria-hidden="true"><path d={NARROW}></path></svg>
 
   <div class="base">
-    <Mascotte class="content" pose={posee("arrive")} nuit />
+    <Mascot class="happy" pose={still("arrived")} night />
     <h2>On y est.</h2>
-    <p class="simple">Trois gestes, et c'est lui qui conduit.</p>
+    <p class="lead">Trois gestes, et c'est lui qui conduit.</p>
 
     <ol>
       <li>
-        <i class="trait" aria-hidden="true"></i>
+        <i class="dash" aria-hidden="true"></i>
         <h3>Télécharge</h3>
         <p>Choisis ton ordinateur.</p>
-        <div class="systemes">
+        <div class="systems">
           <a href={SITE.mac.url}><b>Mac</b>Puce Apple</a>
           <a href={SITE.windows.url}><b>Windows</b>64 bits</a>
           <span><b>Linux</b>Bientôt</span>
         </div>
       </li>
       <li>
-        <i class="trait" aria-hidden="true"></i>
+        <i class="dash" aria-hidden="true"></i>
         <h3>Ouvre</h3>
         <p>L'app te guide, une question à la fois.</p>
       </li>
       <li>
-        <i class="trait" aria-hidden="true"></i>
+        <i class="dash" aria-hidden="true"></i>
         <h3>Parle</h3>
-        <Bande text="Ouvre la calculatrice" />
+        <Bar text="Ouvre la calculatrice" />
       </li>
     </ol>
   </div>
@@ -49,39 +49,39 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
 </footer>
 
 <style>
-  .arrivee {
-    background: var(--jaune);
+  .arrival {
+    background: var(--yellow);
   }
 
-  .pied {
+  .foot {
     position: relative;
     width: 100%;
     margin-bottom: -1px;
-    fill: var(--nuit);
+    fill: var(--night);
   }
 
-  .pied--large {
+  .foot--wide {
     display: none;
   }
 
   .base {
     position: relative;
     margin-left: calc(8 / 390 * 100cqw);
-    padding: 2rem var(--bord) 3.5rem 1.25rem;
+    padding: 2rem var(--edge) 3.5rem 1.25rem;
     border-bottom-left-radius: 2.25rem;
-    background: var(--nuit);
-    color: var(--blanc);
+    background: var(--night);
+    color: var(--white);
   }
 
-  .base > :global(.content) {
-    --taille: min(6.25rem, 46cqw - 5.6rem);
+  .base > :global(.happy) {
+    --size: min(6.25rem, 46cqw - 5.6rem);
 
     top: calc(-16 / 390 * 100cqw);
     right: 0;
   }
 
   h2 {
-    color: var(--jaune);
+    color: var(--yellow);
     font-size: clamp(3.4rem, 11cqw, 14rem);
   }
 
@@ -91,13 +91,13 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
     margin-top: 2.5rem;
   }
 
-  ol .trait {
+  ol .dash {
     position: static;
     display: block;
     height: clamp(1rem, 2.6cqw, 3rem);
   }
 
-  li:nth-child(n + 2) .trait {
+  li:nth-child(n + 2) .dash {
     width: 50%;
   }
 
@@ -106,67 +106,67 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
     font-size: clamp(1.75rem, 2.7cqw, 3.4rem);
   }
 
-  li p:not(:global(.bande)) {
+  li p:not(:global(.bar)) {
     margin-top: 0.6rem;
     font-size: clamp(1.125rem, 1.4cqw, 1.75rem);
     line-height: 1.5;
   }
 
-  .systemes {
+  .systems {
     display: grid;
     gap: 0.75rem;
     margin-top: 1.25rem;
   }
 
-  .systemes > * {
+  .systems > * {
     display: grid;
     gap: 0.35rem;
     align-content: center;
     min-height: 5rem;
     padding: 0.9rem 1.5rem 1rem;
-    border: 3px solid var(--jaune);
-    border-radius: var(--coin-bouton);
-    font: 600 1rem/1.2 var(--texte);
+    border: 3px solid var(--yellow);
+    border-radius: var(--radius-button);
+    font: 600 1rem/1.2 var(--font-text);
     text-decoration: none;
   }
 
-  .systemes b {
+  .systems b {
     justify-self: start;
-    font: 900 1.6rem/1.15 var(--titre);
+    font: 900 1.6rem/1.15 var(--font-title);
   }
 
-  .systemes a {
-    background: var(--jaune);
-    color: var(--nuit);
-    transition: transform var(--pose) var(--freiner);
+  .systems a {
+    background: var(--yellow);
+    color: var(--night);
+    transition: transform var(--settle) var(--brake);
   }
 
-  .systemes a b {
-    background: linear-gradient(var(--nuit) 0 0) 0 100% / 0 4px no-repeat;
-    transition: background-size var(--pose) var(--freiner);
+  .systems a b {
+    background: linear-gradient(var(--night) 0 0) 0 100% / 0 4px no-repeat;
+    transition: background-size var(--settle) var(--brake);
   }
 
-  .systemes span {
-    border-color: var(--nuit-reste);
-    color: var(--nuit-doux);
+  .systems span {
+    border-color: var(--night-ahead);
+    color: var(--night-soft);
   }
 
-  .systemes a:focus-visible {
-    border-radius: var(--coin-bouton);
-    outline-color: var(--blanc);
+  .systems a:focus-visible {
+    border-radius: var(--radius-button);
+    outline-color: var(--white);
   }
 
-  .systemes a:active {
+  .systems a:active {
     transform: scale(0.97);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .systemes a:hover b {
+    .systems a:hover b {
       background-size: 100% 4px;
     }
   }
 
-  .arrivee :global(.bande) {
+  .arrival :global(.bar) {
     justify-self: start;
     padding: 0.4em 0 0;
     margin-top: 0.4rem;
@@ -180,8 +180,8 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
     gap: 0 2rem;
     align-items: center;
     justify-content: space-between;
-    padding: 1.25rem var(--bord) 1.5rem;
-    background: var(--jaune);
+    padding: 1.25rem var(--edge) 1.5rem;
+    background: var(--yellow);
     font-size: 1rem;
   }
 
@@ -193,28 +193,28 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
   }
 
   @media (min-width: 600px) and (max-width: 999px) {
-    .systemes {
+    .systems {
       grid-template-columns: repeat(3, 1fr);
     }
   }
 
   @media (min-width: 1000px) {
-    .pied--large {
+    .foot--wide {
       display: block;
     }
 
-    .pied--petit {
+    .foot--narrow {
       display: none;
     }
 
     .base {
       margin-left: calc(46 / 1440 * 100cqw);
-      padding: 1.5cqw var(--bord) 6cqw 7cqw;
+      padding: 1.5cqw var(--edge) 6cqw 7cqw;
       border-bottom-left-radius: 3.6cqw;
     }
 
-    .base > :global(.content) {
-      --taille: 17cqw;
+    .base > :global(.happy) {
+      --size: 17cqw;
 
       top: calc(-60 / 1440 * 100cqw);
       right: 5cqw;
@@ -226,29 +226,29 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
       margin-top: 4.5cqw;
     }
 
-    li:nth-child(n + 2) .trait {
+    li:nth-child(n + 2) .dash {
       width: auto;
     }
 
-    .systemes {
+    .systems {
       grid-template-columns: repeat(3, 1fr);
       margin-top: 1.6cqw;
     }
   }
 
   @supports (animation-timeline: view()) {
-    ol .trait {
-      animation-name: allume-droite;
+    ol .dash {
+      animation-name: light-right;
       animation-timeline: view(block 0 12%);
       animation-range: cover 0% cover 14%;
     }
 
     @media (min-width: 1000px) {
-      li:nth-child(2) .trait {
+      li:nth-child(2) .dash {
         animation-range: cover 10% cover 18%;
       }
 
-      li:nth-child(3) .trait {
+      li:nth-child(3) .dash {
         animation-range: cover 15% cover 23%;
       }
     }

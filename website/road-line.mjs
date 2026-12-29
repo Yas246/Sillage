@@ -8,11 +8,11 @@ const here = (path) => new URL(path, import.meta.url);
 
 const measure = `<script>addEventListener("load", async () => {
   await document.fonts.ready;
-  const y = (q, bas) => { const r = document.querySelector(q).getBoundingClientRect(); return (bas ? r.bottom : r.top) + scrollY; };
-  document.title = "mesures" + JSON.stringify({
-    depart: y(".depart"), b1: y(".demandes"), b2: y(".accord"), b3: y(".approche", true) + 16,
-    b3b: y(".repart") - 16, b4: y(".chez"), b5: y(".questions"), b6: y(".questions", true) - 70,
-  }) + "fin";
+  const y = (q, bottom) => { const r = document.querySelector(q).getBoundingClientRect(); return (bottom ? r.bottom : r.top) + scrollY; };
+  document.title = "measures" + JSON.stringify({
+    start: y(".start"), b1: y(".requests"), b2: y(".approval"), b3: y(".approach", true) + 16,
+    b3b: y(".resume") - 16, b4: y(".privacy"), b5: y(".questions"), b6: y(".questions", true) - 70,
+  }) + "end";
 });</script>`;
 
 const server = createServer((request, response) => {
@@ -33,25 +33,25 @@ const { stdout } = await promisify(execFile)(
 );
 server.closeAllConnections();
 server.close();
-const y = JSON.parse(/mesures(\{.*?\})fin/u.exec(stdout)[1]);
+const y = JSON.parse(/measures(\{.*?\})end/u.exec(stdout)[1]);
 
-const LARGE = { haut: 92, bas: 190 };
-const haut = y.depart + 140;
-let pente = 0.3;
+const ROAD_WIDTH = { top: 92, bottom: 190 };
+const top = y.start + 140;
+let slope = 0.3;
 let x0 = 0;
 for (let i = 0; i < 20; i += 1) {
-  x0 = 1400 - pente * 45 - LARGE.haut;
-  pente = (x0 - (46 + pente * 70)) / (y.b6 - haut);
+  x0 = 1400 - slope * 45 - ROAD_WIDTH.top;
+  slope = (x0 - (46 + slope * 70)) / (y.b6 - top);
 }
 const line = (key, n) => `    --${key}: calc(${Math.round(n * 10) / 10} / 1440 * 100cqw);\n`;
-const lines = [["b0", haut], ...Object.entries(y).slice(1)].flatMap(([name, at]) => {
-  const large = LARGE.haut + ((LARGE.bas - LARGE.haut) * (at - haut)) / (y.b6 - haut);
-  return [line(name, x0 - pente * (at - haut)), line(name.replace("b", "w"), large)];
+const lines = [["b0", top], ...Object.entries(y).slice(1)].flatMap(([name, at]) => {
+  const width = ROAD_WIDTH.top + ((ROAD_WIDTH.bottom - ROAD_WIDTH.top) * (at - top)) / (y.b6 - top);
+  return [line(name, x0 - slope * (at - top)), line(name.replace("b", "w"), width)];
 });
 
 const change = (file, from, to) => {
   writeFileSync(here(file), readFileSync(here(file), "utf8").replace(from, to));
 };
 change("./src/pages/index.astro", / {4}--b0:[\s\S]*?--w6:.*\n/u, lines.join(""));
-change("./src/trace.ts", /PENTE = [\d.]+/u, `PENTE = ${pente.toFixed(3)}`);
-process.stdout.write(`pente ${pente.toFixed(3)}\n${lines.join("")}`);
+change("./src/road.ts", /SLOPE = [\d.]+/u, `SLOPE = ${slope.toFixed(3)}`);
+process.stdout.write(`slope ${slope.toFixed(3)}\n${lines.join("")}`);

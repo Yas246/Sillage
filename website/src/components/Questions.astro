@@ -1,16 +1,16 @@
 ---
 import { SITE } from "../site";
-import Route from "./Route.astro";
+import Road from "./Road.astro";
 ---
 
-<section id="questions" class="questions partie apres">
-  <Route
-    grand={{ phrase: "tout le temps", haut: 560, large: 45 }}
-    petit={{ phrase: "m'écoute tout le temps", haut: 490, large: 15 }}
+<section id="questions" class="questions section after-stop">
+  <Road
+    wide={{ phrase: "tout le temps", height: 560, width: 45 }}
+    narrow={{ phrase: "m'écoute tout le temps", height: 490, width: 15 }}
   />
-  <div class="dit">
+  <div class="copy">
     <h2>Questions</h2>
-    <div class="liste">
+    <div class="list">
       <details>
         <summary>Est-ce que ZeDriver m'écoute tout le temps&nbsp;?</summary>
         <p>Non. Le micro s'ouvre quand tu appuies sur le raccourci et se ferme quand tu as fini. Ta voix est transcrite sur ton ordinateur.</p>
@@ -25,7 +25,7 @@ import Route from "./Route.astro";
       <details>
         <summary>C'est vraiment gratuit&nbsp;?</summary>
         <p>
-          Oui, et tu n'as pas de compte à créer. Le code est public, sous licence MIT&nbsp;: <a class="lien" href={SITE.githubUrl}
+          Oui, et tu n'as pas de compte à créer. Le code est public, sous licence MIT&nbsp;: <a class="link" href={SITE.githubUrl}
             >tu peux le lire</a
           >.
         </p>
@@ -44,13 +44,13 @@ import Route from "./Route.astro";
     --x1: calc(8 / 390 * 100cqw);
     --l0: calc(57 / 390 * 100cqw);
     --l1: calc(60 / 390 * 100cqw);
-    --route-bas: calc(26 / 390 * 100cqw - 1px);
+    --road-bottom: calc(26 / 390 * 100cqw - 1px);
 
-    padding: clamp(3.5rem, 6cqw, 7rem) var(--bord) clamp(4rem, 8cqw, 9rem) var(--gauche);
-    background: var(--jaune);
+    padding: clamp(3.5rem, 6cqw, 7rem) var(--edge) clamp(4rem, 8cqw, 9rem) var(--left);
+    background: var(--yellow);
   }
 
-  .liste {
+  .list {
     margin-top: clamp(1.75rem, 3cqw, 3.5rem);
     border-bottom: 3px solid;
   }
@@ -66,7 +66,7 @@ import Route from "./Route.astro";
     gap: 1.25rem;
     min-height: 4.25rem;
     padding: 1rem 0;
-    font: 900 clamp(1.3rem, 2.05cqw, 2.6rem) / 1.15 var(--titre);
+    font: 900 clamp(1.3rem, 2.05cqw, 2.6rem) / 1.15 var(--font-title);
     cursor: pointer;
   }
 
@@ -100,7 +100,7 @@ import Route from "./Route.astro";
       --x1: var(--b6);
       --l0: var(--w5);
       --l1: var(--w6);
-      --route-bas: calc(70 / 1440 * 100cqw - 1px);
+      --road-bottom: calc(70 / 1440 * 100cqw - 1px);
 
       padding-left: 39cqw;
     }

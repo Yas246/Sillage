@@ -1,27 +1,27 @@
 ---
-import { traits } from "../marque";
-import { EXPRESSIONS, versLaMain } from "../mascotte";
-import { DEPART, DEPART_PETIT } from "../trace";
+import { toDashes } from "../brand";
+import { EXPRESSIONS, towardHand } from "../mascot";
+import { START, START_NARROW } from "../road";
 import Film from "./Film.astro";
-import Mascotte from "./Mascotte.astro";
-import Prendre from "./Prendre.astro";
-import Route from "./Route.astro";
+import Mascot from "./Mascot.astro";
+import DownloadButton from "./DownloadButton.astro";
+import Road from "./Road.astro";
 
 const here = Astro.site?.host ?? "";
 const PHRASE = "Dis-le, ton ordi le fait.";
 const words = PHRASE.split(" ");
-const PETIT = { de: 21, place: 326, large: 9 };
-const small = traits(PHRASE, PETIT.place, PETIT.large);
+const NARROW = { from: 21, room: 326, width: 9 };
+const small = toDashes(PHRASE, NARROW.room, NARROW.width);
 ---
 
-<section class="affiche partie">
-  <Mascotte class="logo" pose={EXPRESSIONS.entend} />
-  <Mascotte class="guide" pose={{ ...versLaMain(100, 300), tige: 0.3 }} />
+<section class="hero section">
+  <Mascot class="logo" pose={EXPRESSIONS.hearing} />
+  <Mascot class="guide" pose={{ ...towardHand(100, 300), stem: 0.3 }} />
 
-  <header class="haut">
-    <a class="haut__nom" href="/">ZeDriver</a>
+  <header class="top">
+    <a class="top__name" href="/">ZeDriver</a>
     <nav aria-label="Dans cette page">
-      <a class="haut__plus" href="#questions"><span>Questions</span></a>
+      <a class="top__more" href="#questions"><span>Questions</span></a>
       <a href="#installer"><span>Installer</span></a>
     </nav>
   </header>
@@ -30,63 +30,63 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     {
       words.map((word, i) => (
         <>
-          <span class="mot">
+          <span class="word">
             {word}
-            <i class="trait trait--mot" style={`--i:${i}`} aria-hidden="true" />
+            <i class="dash dash--word" style={`--i:${i}`} aria-hidden="true" />
           </span>{" "}
         </>
       ))
     }
   </h1>
 
-  <div class="depart" aria-hidden="true">
-    <svg class="depart__large" viewBox={`0 0 ${DEPART.large} ${DEPART.barre}`}><path d={DEPART.d}></path></svg>
-    <svg class="depart__petit" viewBox={`0 0 ${DEPART_PETIT.large} ${DEPART_PETIT.barre}`}><path d={DEPART_PETIT.d}></path></svg>
-    {small.map(({ de, a }, i) => <i class="trait trait--mot" style={`--i:${i};--x:${PETIT.de + de};--w:${a - de}`} />)}
+  <div class="start" aria-hidden="true">
+    <svg class="start__wide" viewBox={`0 0 ${START.width} ${START.bar}`}><path d={START.d}></path></svg>
+    <svg class="start__narrow" viewBox={`0 0 ${START_NARROW.width} ${START_NARROW.bar}`}><path d={START_NARROW.d}></path></svg>
+    {small.map(({ from, to }, i) => <i class="dash dash--word" style={`--i:${i};--x:${NARROW.from + from};--w:${to - from}`} />)}
   </div>
 
   <div class="scene">
-    <Route
-      grand={{ phrase: "ouvre tes apps, clique, écrit", haut: 650, large: 23 }}
-      petit={{ phrase: "ouvre tes apps, clique et écrit à ta place", haut: 640, large: 11 }}
+    <Road
+      wide={{ phrase: "ouvre tes apps, clique, écrit", height: 650, width: 23 }}
+      narrow={{ phrase: "ouvre tes apps, clique et écrit à ta place", height: 640, width: 11 }}
     />
-    <div class="appel">
-      <p class="appel__quoi">ZeDriver ouvre tes apps, clique et écrit à ta place. Toi,&nbsp;tu dis où on va.</p>
-      <Prendre />
-      <p class="appel__faut">Gratuit, et sans compte.</p>
-      <p class="appel__faut appel__tel">Tu es sur un téléphone&nbsp;? Ouvre cette page sur ton ordinateur&nbsp;: <b>{here}</b></p>
+    <div class="pitch">
+      <p class="pitch__what">ZeDriver ouvre tes apps, clique et écrit à ta place. Toi,&nbsp;tu dis où on va.</p>
+      <DownloadButton />
+      <p class="pitch__needs">Gratuit, et sans compte.</p>
+      <p class="pitch__needs pitch__phone">Tu es sur un téléphone&nbsp;? Ouvre cette page sur ton ordinateur&nbsp;: <b>{here}</b></p>
     </div>
     <Film />
   </div>
 </section>
 
 <style>
-  .affiche {
+  .hero {
     --logo: 3.75rem;
 
-    background: var(--jaune);
+    background: var(--yellow);
   }
 
-  .affiche > :global(.guide),
-  .affiche > :global(.logo) {
-    --taille: var(--logo);
+  .hero > :global(.guide),
+  .hero > :global(.logo) {
+    --size: var(--logo);
 
-    left: calc(var(--bord) - var(--taille) * 0.25);
+    left: calc(var(--edge) - var(--size) * 0.25);
   }
 
-  .affiche > :global(.logo) {
+  .hero > :global(.logo) {
     display: none;
   }
 
-  .haut {
+  .top {
     position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0.5rem var(--bord) 0;
+    padding: 0.5rem var(--edge) 0;
   }
 
-  .haut a {
+  .top a {
     display: inline-flex;
     align-items: center;
     min-width: 2.75rem;
@@ -95,30 +95,30 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     text-decoration: none;
   }
 
-  .haut nav {
+  .top nav {
     display: flex;
     gap: clamp(1rem, 2.5vw, 2.25rem);
   }
 
-  .haut .haut__nom {
+  .top .top__name {
     padding-left: calc(var(--logo) + 0.55rem);
-    font: 900 1.6rem/1 var(--titre);
+    font: 900 1.6rem/1 var(--font-title);
   }
 
   @media (max-width: 379px) {
-    .haut .haut__plus {
+    .top .top__more {
       display: none;
     }
   }
 
-  .haut nav span {
+  .top nav span {
     padding-block: 0.3rem;
-    background: linear-gradient(var(--nuit) 0 0) 0 100% / 0 3px no-repeat;
-    transition: background-size var(--pose) var(--freiner);
+    background: linear-gradient(var(--night) 0 0) 0 100% / 0 3px no-repeat;
+    transition: background-size var(--settle) var(--brake);
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .haut nav a:hover span {
+    .top nav a:hover span {
       background-size: 100% 3px;
     }
   }
@@ -132,40 +132,40 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     white-space: nowrap;
   }
 
-  .mot:first-child {
+  .word:first-child {
     display: block;
     margin-bottom: calc(10 * var(--u));
     font-size: calc(122 * var(--u));
     letter-spacing: -0.02em;
   }
 
-  .mot .trait {
+  .word .dash {
     display: none;
   }
 
-  .depart {
+  .start {
     --u: calc(100cqw / 390);
 
     position: relative;
     margin-top: calc(13 * var(--u));
   }
 
-  .depart svg {
+  .start svg {
     width: 100%;
-    fill: var(--nuit);
+    fill: var(--night);
   }
 
-  .depart__large {
+  .start__wide {
     display: none;
   }
 
-  .trait--mot {
-    --reste: var(--blanc);
+  .dash--word {
+    --ahead: var(--white);
 
     background-size: 0 100%;
   }
 
-  .depart .trait {
+  .start .dash {
     top: calc(13.5 * var(--u));
     left: calc(var(--x) * var(--u));
     width: calc(var(--w) * var(--u));
@@ -173,8 +173,8 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
   }
 
   .scene {
-    --pas: 28px;
-    --route-haut: calc(34 / 390 * 100cqw - 1px);
+    --step: 28px;
+    --road-top: calc(34 / 390 * 100cqw - 1px);
     --x0: calc(339 / 390 * 100cqw);
     --x1: calc(339 / 390 * 100cqw);
     --l0: calc(42 / 390 * 100cqw);
@@ -187,15 +187,15 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     padding: 0.75rem 0.75rem 3.5rem;
   }
 
-  .scene > :global(:not(.route)) {
+  .scene > :global(:not(.road)) {
     position: relative;
   }
 
-  .appel {
-    padding: 0 var(--droite) 0 calc(var(--bord) - 0.75rem);
+  .pitch {
+    padding: 0 var(--right) 0 calc(var(--edge) - 0.75rem);
   }
 
-  .appel__quoi {
+  .pitch__what {
     max-width: 34rem;
     margin-bottom: 1.4rem;
     font-size: 1.3rem;
@@ -203,7 +203,7 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     line-height: 1.4;
   }
 
-  .appel__faut {
+  .pitch__needs {
     max-width: 30rem;
     margin-top: 1.1rem;
     font-size: 1rem;
@@ -211,22 +211,22 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
   }
 
   @media (min-width: 600px) {
-    .affiche {
+    .hero {
       --logo: clamp(3rem, 3.7vw, 4.25rem);
     }
 
-    .affiche > :global(.logo) {
+    .hero > :global(.logo) {
       display: block;
     }
 
-    .haut .haut__nom {
+    .top .top__name {
       font-size: clamp(1.5rem, 1.95vw, 2.25rem);
     }
 
-    .affiche > :global(.guide) {
-      --taille: calc((3.5rem + 57 / 1440 * 100cqw) / 0.673);
+    .hero > :global(.guide) {
+      --size: calc((3.5rem + 57 / 1440 * 100cqw) / 0.673);
 
-      left: calc(686 / 1440 * 100cqw - var(--taille) * 0.75);
+      left: calc(686 / 1440 * 100cqw - var(--size) * 0.75);
     }
 
     h1 {
@@ -239,8 +239,8 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       line-height: 1;
     }
 
-    .mot,
-    .mot:first-child {
+    .word,
+    .word:first-child {
       position: relative;
       display: inline-block;
       margin: 0;
@@ -248,7 +248,7 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       letter-spacing: -0.01em;
     }
 
-    .mot .trait {
+    .word .dash {
       display: block;
       top: calc(172 * var(--u));
       right: calc(3 * var(--u));
@@ -256,41 +256,41 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       height: calc(18 * var(--u));
     }
 
-    .depart {
+    .start {
       --u: calc(100cqw / 1440);
 
       margin-top: calc(13 * var(--u));
     }
 
-    .depart__petit,
-    .depart .trait {
+    .start__narrow,
+    .start .dash {
       display: none;
     }
 
-    .depart__large {
+    .start__wide {
       display: block;
     }
 
     .scene {
-      --route-haut: calc(67 / 1440 * 100cqw - 1px);
+      --road-top: calc(67 / 1440 * 100cqw - 1px);
       --x0: var(--b0);
       --l0: calc(92 / 1440 * 100cqw);
 
-      padding: 1.25rem var(--bord) 4rem;
+      padding: 1.25rem var(--edge) 4rem;
     }
 
-    .appel {
+    .pitch {
       padding-left: 0;
     }
 
-    .appel__quoi {
+    .pitch__what {
       font-size: 1.5rem;
     }
   }
 
   @media (min-width: 1000px) {
     .scene {
-      --pas: 55px;
+      --step: 55px;
       --x1: var(--b1);
       --l1: var(--w1);
 
@@ -299,68 +299,68 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       gap: 2.5cqw;
       align-items: start;
       min-height: calc(59.4cqw / 1.6 + 8cqw);
-      padding: 3cqw 10.8cqw 5cqw var(--bord);
+      padding: 3cqw 10.8cqw 5cqw var(--edge);
     }
 
-    .appel {
+    .pitch {
       padding: 0.2rem 0 0;
     }
 
-    .appel__quoi {
+    .pitch__what {
       font-size: clamp(1.15rem, 1.75vw, 2.1rem);
       line-height: 1.35;
     }
 
-    .appel__faut {
+    .pitch__needs {
       font-size: clamp(1rem, 1.1vw, 1.35rem);
     }
 
-    .appel__tel {
+    .pitch__phone {
       display: none;
     }
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .depart svg {
-      animation: naitre 820ms var(--rouler) backwards;
+    .start svg {
+      animation: appear 820ms var(--roll) backwards;
     }
 
-    .trait--mot {
-      animation: poser var(--pose) var(--freiner) calc(340ms + var(--i) * 110ms) backwards;
+    .dash--word {
+      animation: settle var(--settle) var(--brake) calc(340ms + var(--i) * 110ms) backwards;
     }
 
-    .scene > :global(.route) {
-      animation: descendre 520ms var(--freiner) 760ms backwards;
+    .scene > :global(.road) {
+      animation: descend 520ms var(--brake) 760ms backwards;
     }
 
-    .affiche > :global(.guide) {
-      animation: entrer 420ms var(--freiner) backwards;
+    .hero > :global(.guide) {
+      animation: enter 420ms var(--brake) backwards;
     }
   }
 
   @supports (animation-timeline: view()) {
-    .trait--mot {
-      animation-name: avancer;
+    .dash--word {
+      animation-name: advance;
       animation-timeline: scroll(root);
       animation-range: calc(var(--i) * 28px + 8px) calc(var(--i) * 28px + 36px);
     }
 
-    .scene :global(.trait) {
+    .scene :global(.dash) {
       animation-timeline: scroll(root);
-      animation-range: calc(var(--i) * var(--pas) + 150px) calc((var(--i) + 1) * var(--pas) + 150px);
+      animation-range: calc(var(--i) * var(--step) + 150px) calc((var(--i) + 1) * var(--step) + 150px);
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .trait--mot {
+      .dash--word {
         animation-timing-function: steps(1, jump-start);
       }
     }
 
     @media (prefers-reduced-motion: no-preference) {
-      .trait--mot {
-        animation-name: poser, avancer;
-        animation-duration: var(--pose), 1ms;
-        animation-timing-function: var(--freiner), linear;
+      .dash--word {
+        animation-name: settle, advance;
+        animation-duration: var(--settle), 1ms;
+        animation-timing-function: var(--brake), linear;
         animation-delay: calc(340ms + var(--i) * 110ms), 0s;
         animation-fill-mode: backwards, both;
         animation-timeline: auto, scroll(root);
@@ -371,7 +371,7 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
   }
 
-  @keyframes naitre {
+  @keyframes appear {
     from {
       clip-path: inset(0 100% -100cqw 0);
     }
@@ -380,7 +380,7 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
   }
 
-  @keyframes poser {
+  @keyframes settle {
     from {
       clip-path: inset(0 100% 0 0 round 99em);
     }
@@ -389,7 +389,7 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
   }
 
-  @keyframes descendre {
+  @keyframes descend {
     from {
       clip-path: inset(0 0 100% 0);
     }
@@ -398,13 +398,13 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
   }
 
-  @keyframes avancer {
+  @keyframes advance {
     to {
       background-size: 100% 100%;
     }
   }
 
-  @keyframes entrer {
+  @keyframes enter {
     from {
       transform: translateY(-100%);
     }

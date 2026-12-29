@@ -1,7 +1,7 @@
 ---
-import texte from "../fonts/figtree.woff2?url";
-import titre from "../fonts/gabarito.woff2?url";
-import "../styles/identite.css";
+import textFont from "../fonts/figtree.woff2?url";
+import titleFont from "../fonts/gabarito.woff2?url";
+import "../styles/identity.css";
 import "../styles/global.css";
 
 interface Props {
@@ -24,7 +24,7 @@ const here = new URL(Astro.url.pathname, Astro.site).href;
     <meta name="description" content={description} />
     <meta name="theme-color" content="#ffc91f" />
     <meta name="color-scheme" content="light" />
-    {[titre, texte].map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
+    {[titleFont, textFont].map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     <link rel="canonical" href={here} />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
@@ -47,9 +47,9 @@ const here = new URL(Astro.url.pathname, Astro.site).href;
   <body>
     <slot />
     <script>
-      import { mesure } from "../mesure";
+      import { trackVisits } from "../metrics";
 
-      mesure();
+      trackVisits();
     </script>
   </body>
 </html>

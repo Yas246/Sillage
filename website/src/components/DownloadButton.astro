@@ -1,0 +1,47 @@
+---
+interface Props {
+  href?: string;
+  text?: string;
+}
+
+const { href = "#installer", text = "Télécharger" } = Astro.props;
+---
+
+<a class="download" href={href}><span>{text}</span></a>
+
+<style>
+  .download {
+    display: inline-flex;
+    align-items: center;
+    min-height: 3.5rem;
+    padding: 0.6rem 1.75rem 0.7rem;
+    border-radius: var(--radius-button);
+    background: var(--night);
+    color: var(--white);
+    font: 900 clamp(1.3rem, 1.45vw, 1.85rem) / 1.1 var(--font-title);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform var(--settle) var(--brake);
+  }
+
+  .download:focus-visible {
+    border-radius: var(--radius-button);
+    outline-color: var(--night);
+  }
+
+  .download:active {
+    transform: scale(0.97);
+  }
+
+  span {
+    padding-block: 0.3rem;
+    background: linear-gradient(var(--yellow) 0 0) 0 100% / 0 4px no-repeat;
+    transition: background-size var(--settle) var(--brake);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .download:hover span {
+      background-size: 100% 4px;
+    }
+  }
+</style>

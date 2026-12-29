@@ -1,89 +1,89 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
-import { dessine, EXPRESSIONS, traces } from "./src/mascotte.ts";
-import { COULEURS, NOM, signature, traits } from "./src/marque.ts";
+import { draw, EXPRESSIONS, toPaths } from "./src/mascot.ts";
+import { COLORS, NAME, signature, toDashes } from "./src/brand.ts";
 
 const APP = new URL("../blood/app/assets/icons/", import.meta.url).pathname;
 const SITE = new URL("./public/", import.meta.url).pathname;
-const { jaune, nuit, blanc, rouge, gris } = COULEURS;
+const { yellow, night, white, red, grey } = COLORS;
 
 const svg = (box, inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">\n  ${inner}\n</svg>\n`;
-function tile(inner, fond) {
+function tile(inner, ground) {
   return svg(
     "0 0 512 512",
     `<clipPath id="tuile"><rect width="512" height="512" rx="112"/></clipPath>
   <g clip-path="url(#tuile)">
-    <rect width="512" height="512" fill="${fond}"/>
+    <rect width="512" height="512" fill="${ground}"/>
     ${inner}
   </g>`,
   );
 }
 
-const portrait = { ...EXPRESSIONS.entend, tige: 1.02 };
-const big = tile(`<g transform="translate(256 0)">${traces(portrait, 440)}</g>`, jaune);
+const portrait = { ...EXPRESSIONS.hearing, stem: 1.02 };
+const big = tile(`<g transform="translate(256 0)">${toPaths(portrait, 440)}</g>`, yellow);
 
-function pixels(n, { tige, corps, blancs, pupilles, reflets = "" }) {
-  const [g, d, haut, bas, r] = corps;
-  const biais = (d - g) * 0.085;
-  const miroir = [
-    `M${g + r} ${haut}H${d - r}Q${d} ${haut} ${d} ${haut + r}L${d - biais} ${bas - r}`,
-    `Q${d - biais - r * 0.3} ${bas} ${d - biais - r} ${bas}H${g + biais + r}`,
-    `Q${g + biais + r * 0.3} ${bas} ${g + biais} ${bas - r}L${g} ${haut + r}Q${g} ${haut} ${g + r} ${haut}Z`,
+function pixels(n, { stem, body, whites, pupils, glints = "" }) {
+  const [left, right, top, bottom, r] = body;
+  const slant = (right - left) * 0.085;
+  const mirror = [
+    `M${left + r} ${top}H${right - r}Q${right} ${top} ${right} ${top + r}L${right - slant} ${bottom - r}`,
+    `Q${right - slant - r * 0.3} ${bottom} ${right - slant - r} ${bottom}H${left + slant + r}`,
+    `Q${left + slant + r * 0.3} ${bottom} ${left + slant} ${bottom - r}L${left} ${top + r}Q${left} ${top} ${left + r} ${top}Z`,
   ].join("");
   const k = 512 / n;
   return tile(
-    `<g transform="scale(${k})"><path d="${tige}${miroir}" fill="${nuit}"/><path d="${blancs}" fill="${blanc}"/><path d="${pupilles}" fill="${nuit}"/><path d="${reflets}" fill="${blanc}"/></g>`,
-    jaune,
+    `<g transform="scale(${k})"><path d="${stem}${mirror}" fill="${night}"/><path d="${whites}" fill="${white}"/><path d="${pupils}" fill="${night}"/><path d="${glints}" fill="${white}"/></g>`,
+    yellow,
   );
 }
-const carre = (x, y, w, h = w) => `M${x} ${y}h${w}v${h}h${-w}Z`;
-const rond = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
-const oeil5 = (x, y) => `M${x + 1} ${y}h3v1h1v3h-1v1h-3v-1h-1v-3h1Z`;
+const square = (x, y, w, h = w) => `M${x} ${y}h${w}v${h}h${-w}Z`;
+const circle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+const eye5 = (x, y) => `M${x + 1} ${y}h3v1h1v3h-1v1h-3v-1h-1v-3h1Z`;
 
-const minuscule = pixels(16, {
-  tige: carre(7, 0, 2, 5),
-  corps: [1, 15, 4, 14, 2.4],
-  blancs: oeil5(2, 6) + oeil5(9, 6),
-  pupilles: carre(4, 7, 2) + carre(11, 7, 2),
+const tiny = pixels(16, {
+  stem: square(7, 0, 2, 5),
+  body: [1, 15, 4, 14, 2.4],
+  whites: eye5(2, 6) + eye5(9, 6),
+  pupils: square(4, 7, 2) + square(11, 7, 2),
 });
-const moyenne = pixels(24, {
-  tige: carre(11, 0, 2, 6),
-  corps: [1, 23, 5, 20, 3.6],
-  blancs: rond(7.5, 12.5, 4.5) + rond(16.5, 12.5, 4.5),
-  pupilles: rond(8, 12, 2.7) + rond(17, 12, 2.7),
-  reflets: carre(8, 10, 2) + carre(17, 10, 2),
+const medium = pixels(24, {
+  stem: square(11, 0, 2, 6),
+  body: [1, 23, 5, 20, 3.6],
+  whites: circle(7.5, 12.5, 4.5) + circle(16.5, 12.5, 4.5),
+  pupils: circle(8, 12, 2.7) + circle(17, 12, 2.7),
+  glints: square(8, 10, 2) + square(17, 10, 2),
 });
-const petite = pixels(32, {
-  tige: carre(14, 0, 4, 8),
-  corps: [1, 31, 7, 27, 5],
-  blancs: rond(10, 17, 6) + rond(22, 17, 6),
-  pupilles: rond(10.5, 16.5, 3.6) + rond(22.5, 16.5, 3.6),
-  reflets: carre(11, 14, 2) + carre(23, 14, 2),
+const small = pixels(32, {
+  stem: square(14, 0, 4, 8),
+  body: [1, 31, 7, 27, 5],
+  whites: circle(10, 17, 6) + circle(22, 17, 6),
+  pupils: circle(10.5, 16.5, 3.6) + circle(22.5, 16.5, 3.6),
+  glints: square(11, 14, 2) + square(23, 14, 2),
 });
 
-const seul = dessine(portrait, 440);
-const SEUL = "-230 0 460 400";
-const name = NOM.z + NOM.suite;
-const under = traits("On va où", 3650, 44)
-  .map(({ de, a }) => `<path d="M${142 + de} 149H${98 + a}"/>`)
+const alone = draw(portrait, 440);
+const ALONE_BOX = "-230 0 460 400";
+const name = NAME.z + NAME.rest;
+const under = toDashes("On va où", 3650, 44)
+  .map(({ from, to }) => `<path d="M${142 + from} 149H${98 + to}"/>`)
   .join("");
 const brand = {
   icone: big,
-  "icone-petite": petite,
-  marque: svg(SEUL, traces(portrait, 440)),
+  "icone-petite": small,
+  marque: svg(ALONE_BOX, toPaths(portrait, 440)),
   "marque-une-couleur": svg(
-    SEUL,
-    `<g fill="currentColor"><path d="${seul.attache}"/><path fill-rule="evenodd" d="${seul.uni}"/></g>`,
+    ALONE_BOX,
+    `<g fill="currentColor"><path d="${alone.mount}"/><path fill-rule="evenodd" d="${alone.single}"/></g>`,
   ),
   logo: svg(
     "0 0 2300 512",
-    `${big.replace("<svg ", '<svg width="512" height="512" ').trim()}\n  <path fill="${nuit}" transform="translate(600 392) scale(0.44)" d="${name}"/>`,
+    `${big.replace("<svg ", '<svg width="512" height="512" ').trim()}\n  <path fill="${night}" transform="translate(600 392) scale(0.44)" d="${name}"/>`,
   ),
-  nom: svg(`32 -750 3794 760`, `<path fill="${nuit}" d="${name}"/>`),
+  nom: svg(`32 -750 3794 760`, `<path fill="${night}" d="${name}"/>`),
   signature: svg(
     `-30 -760 4060 1014`,
-    `<path fill="${nuit}" d="${signature(4030)}"/>\n  <path fill="${nuit}" transform="translate(60)" d="${NOM.suite}"/>\n  <g stroke="${blanc}" stroke-width="44" stroke-linecap="round">${under}</g>`,
+    `<path fill="${night}" d="${signature(4030)}"/>\n  <path fill="${night}" transform="translate(60)" d="${NAME.rest}"/>\n  <g stroke="${white}" stroke-width="44" stroke-linecap="round">${under}</g>`,
   ),
 };
 
@@ -107,28 +107,28 @@ function ico(images) {
   return Buffer.concat([head, ...images.map((i) => i.data)]);
 }
 
-const drawn = (size) => (size <= 16 ? minuscule : size <= 24 ? moyenne : size <= 32 ? petite : big);
+const drawn = (size) => (size <= 16 ? tiny : size <= 24 ? medium : size <= 32 ? small : big);
 const art = (size) => png(drawn(size), size);
 
 mkdirSync(`${SITE}marque`, { recursive: true });
 for (const [file, drawing] of Object.entries(brand)) {
   writeFileSync(`${SITE}marque/${file}.svg`, drawing);
 }
-writeFileSync(`${SITE}mark.svg`, petite);
+writeFileSync(`${SITE}mark.svg`, small);
 writeFileSync(`${SITE}logo.png`, await art(256));
 const sizes = await Promise.all([16, 24, 32, 48, 64, 128, 256].map(async (size) => ({ size, data: await art(size) })));
 writeFileSync(`${APP}icon.ico`, ico(sizes));
 writeFileSync(`${SITE}favicon.ico`, ico(sizes.slice(0, 4)));
 
-const face = { ...EXPRESSIONS.entend, penche: 0, x: 0.1, tige: 0.95 };
-const asleep = { ...EXPRESSIONS.dort, penche: 0, etire: 1, tige: 0.95 };
-const hung = (pose, fond, more = "") =>
-  tile(`<g transform="translate(256 -16) scale(16)">${traces(pose, 29.4)}</g>${more}`, fond);
-const bars = [352, 410].map((x) => `<rect x="${x}" y="35" width="32" height="77" rx="13" fill="${blanc}"/>`).join("");
+const face = { ...EXPRESSIONS.hearing, tilt: 0, x: 0.1, stem: 0.95 };
+const asleep = { ...EXPRESSIONS.sleeping, tilt: 0, stretch: 1, stem: 0.95 };
+const hung = (pose, ground, more = "") =>
+  tile(`<g transform="translate(256 -16) scale(16)">${toPaths(pose, 29.4)}</g>${more}`, ground);
+const bars = [352, 410].map((x) => `<rect x="${x}" y="35" width="32" height="77" rx="13" fill="${white}"/>`).join("");
 const tray = {
-  normal: hung(asleep, jaune),
-  rec: hung(face, rouge),
-  pause: hung(asleep, gris, bars),
+  normal: hung(asleep, yellow),
+  rec: hung(face, red),
+  pause: hung(asleep, grey, bars),
 };
 for (const [state, drawing] of Object.entries(tray)) {
   writeFileSync(`${APP}tray-${state}.png`, await png(drawing, 64));

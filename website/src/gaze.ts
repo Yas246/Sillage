@@ -1,8 +1,8 @@
-import type { Expression, Pose } from "./mascotte";
-import { anime, dessine, ENTREE, entre, entreDeux, EXPRESSIONS, freiner, REPOS, sort, SORTIE, suivre, versLaMain } from "./mascotte";
+import type { Expression, Pose } from "./mascot";
+import { animate, draw, ENTER, enter, between, EXPRESSIONS, brake, REST, leave, EXIT, track, towardHand } from "./mascot";
 
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-const PARTS = ["attache", "corps", "verre", "blancs", "pupilles", "reflets"] as const;
+const PARTS = ["mount", "body", "glass", "whites", "pupils", "glints"] as const;
 
 interface Actor {
   play: (frame: (t: number) => Pose, ms: number) => void;
@@ -14,8 +14,8 @@ interface Actor {
   now: () => Pose;
 }
 
-function actor(name: string, first: Pose, tige = 1): Actor | undefined {
-  const svg = document.querySelector<SVGSVGElement>(`.mascotte.${name}`);
+function actor(name: string, first: Pose, stem = 1): Actor | undefined {
+  const svg = document.querySelector<SVGSVGElement>(`.mascot.${name}`);
   if (svg === null) {
     return undefined;
   }
@@ -28,7 +28,7 @@ function actor(name: string, first: Pose, tige = 1): Actor | undefined {
 
   const paint = (pose: Pose): void => {
     current = pose;
-    const drawing = dessine({ ...pose, tige: pose.tige * tige });
+    const drawing = draw({ ...pose, stem: pose.stem * stem });
     for (const { path, parts } of paths) {
       path.setAttribute("d", parts.map((part) => drawing[part]).join(""));
     }
@@ -54,7 +54,7 @@ function actor(name: string, first: Pose, tige = 1): Actor | undefined {
 
   const towardPoint = (x: number, y: number): Pose => {
     const eyes = svg.getBoundingClientRect();
-    return versLaMain(x - eyes.x - eyes.width / 2, y - eyes.y - eyes.height * 0.6);
+    return towardHand(x - eyes.x - eyes.width / 2, y - eyes.y - eyes.height * 0.6);
   };
 
   const toward = (target: Element): Pose => {
@@ -67,7 +67,7 @@ function actor(name: string, first: Pose, tige = 1): Actor | undefined {
     goal = towardPoint(x, y);
     let last = 0;
     play((t) => {
-      const next = suivre(current, goal, t - last);
+      const next = track(current, goal, t - last);
       last = t;
       return next;
     }, 700);
@@ -81,14 +81,14 @@ function actor(name: string, first: Pose, tige = 1): Actor | undefined {
       svg.style.visibility = visible ? "" : "hidden";
     },
     now: () => current,
-    become: (expression, ms = REPOS[expression]) => {
-      const avant = current;
-      play((t) => anime(expression, t, { avant }), ms);
+    become: (expression, ms = REST[expression]) => {
+      const before = current;
+      play((t) => animate(expression, t, { before }), ms);
     },
     look: (target) => {
-      const avant = current;
-      const main = toward(target);
-      play((t) => anime("travaille", t, { avant, main }), 400);
+      const before = current;
+      const hand = toward(target);
+      play((t) => animate("working", t, { before, hand }), 400);
     },
   };
 }
@@ -111,16 +111,16 @@ function whenSeen(target: Element | null, share: number, then: () => void): void
 
 export function guide(): void {
   const film = document.querySelector<HTMLElement>(".film");
-  const button = document.querySelector(".affiche .prendre");
-  const he = actor("guide", EXPRESSIONS.travaille, 0.3);
+  const button = document.querySelector(".hero .download");
+  const he = actor("guide", EXPRESSIONS.working, 0.3);
   if (he === undefined || film === null || button === null) {
     return;
   }
-  const dashes = [...document.querySelectorAll(".trait--mot")].filter((dash) => dash.getClientRects().length > 0);
+  const dashes = [...document.querySelectorAll(".dash--word")].filter((dash) => dash.getClientRects().length > 0);
   const stops = [...dashes, film].map((target, i) => ({ pose: he.toward(target), at: 200 + i * 110 }));
   const first = he.now();
   he.play(
-    (t) => stops.reduce((from, { pose, at }) => entreDeux(from, pose, freiner((t - at) / 160), freiner((t - at - 40) / 320)), first),
+    (t) => stops.reduce((from, { pose, at }) => between(from, pose, brake((t - at) / 160), brake((t - at - 40) / 320)), first),
     stops.length * 110 + 600,
   );
 
@@ -136,7 +136,7 @@ export function guide(): void {
 function aimAndGo(he: Actor, targets: Iterable<Element>, rest?: Element): void {
   const back = (): void => {
     if (rest === undefined) {
-      he.become("entend");
+      he.become("hearing");
     } else {
       he.look(rest);
     }
@@ -147,15 +147,15 @@ function aimAndGo(he: Actor, targets: Iterable<Element>, rest?: Element): void {
     target.addEventListener("pointerleave", back);
     target.addEventListener("focus", aim);
     target.addEventListener("blur", back);
-    target.addEventListener("click", () => he.become("compris"));
+    target.addEventListener("click", () => he.become("understood"));
   }
 }
 
-export function temoin(): void {
-  const card = document.querySelector(".carte");
-  const form = document.querySelector<HTMLFormElement>(".arret");
-  const road = document.querySelector(".approche");
-  const he = actor("temoin", EXPRESSIONS.demande);
+export function witness(): void {
+  const card = document.querySelector(".card");
+  const form = document.querySelector<HTMLFormElement>(".stop-form");
+  const road = document.querySelector(".approach");
+  const he = actor("witness", EXPRESSIONS.asking);
   if (he === undefined || card === null || form === null || road === null) {
     return;
   }
@@ -165,25 +165,25 @@ export function temoin(): void {
   let answered = false;
   whenSeen(card, 0.5, () => {
     if (!answered) {
-      he.become("demande");
+      he.become("asking");
     }
   });
   let later = 0;
   form.addEventListener("change", () => {
     answered = true;
     clearTimeout(later);
-    if (new FormData(form).get("accord") === "oui") {
-      he.become("accord");
-      later = window.setTimeout(() => he.become("arrive"), 1200);
+    if (new FormData(form).get("approval") === "yes") {
+      he.become("approved");
+      later = window.setTimeout(() => he.become("arrived"), 1200);
     } else {
-      he.become("freine");
+      he.become("braking");
     }
   });
   const again = form.querySelector("button");
   form.addEventListener("change", () => again?.focus({ preventScroll: true }));
   form.addEventListener("reset", () => {
     clearTimeout(later);
-    he.become("demande");
+    he.become("asking");
     requestAnimationFrame(() => form.querySelector("input")?.focus({ preventScroll: true }));
   });
   for (const choice of form.querySelectorAll("input")) {
@@ -196,9 +196,9 @@ export function temoin(): void {
   }
 }
 
-export function dormeur(): void {
-  const he = actor("dormeur", EXPRESSIONS.dort);
-  const other = document.querySelector(".mascotte.temoin");
+export function sleeper(): void {
+  const he = actor("sleeper", EXPRESSIONS.sleeping);
+  const other = document.querySelector(".mascot.witness");
   if (he === undefined || other === null) {
     return;
   }
@@ -216,21 +216,21 @@ export function dormeur(): void {
       he.show(away);
     } else if (away) {
       he.show(true);
-      he.play((t) => entre(t, EXPRESSIONS.dort), ENTREE);
+      he.play((t) => enter(t, EXPRESSIONS.sleeping), ENTER);
     } else {
-      he.play((t) => sort(t, EXPRESSIONS.dort), SORTIE);
-      later = window.setTimeout(() => he.show(false), SORTIE);
+      he.play((t) => leave(t, EXPRESSIONS.sleeping), EXIT);
+      later = window.setTimeout(() => he.show(false), EXIT);
     }
   }).observe(other);
 }
 
-export function content(): void {
-  const he = actor("content", EXPRESSIONS.entend);
+export function happy(): void {
+  const he = actor("happy", EXPRESSIONS.hearing);
   if (he === undefined) {
     return;
   }
-  whenSeen(document.querySelector(".mascotte.content"), 0.95, () => {
-    he.become("arrive");
+  whenSeen(document.querySelector(".mascot.happy"), 0.95, () => {
+    he.become("arrived");
   });
-  aimAndGo(he, document.querySelectorAll(".systemes a"));
+  aimAndGo(he, document.querySelectorAll(".systems a"));
 }

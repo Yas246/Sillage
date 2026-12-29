@@ -8,8 +8,8 @@ route, par sa façon de parler, et par une mascotte qui rend tout cela drôle : 
 rétroviseur. L'app ouvre le micro et lit l'écran ; le regard de la mascotte dit donc
 toujours ce qui se passe vraiment.
 
-Montrée à Alade le 28 décembre 2026. Le dessin est dans `website/src/marque.ts` et
-`website/src/mascotte.ts`, les variables du site dans `website/src/styles/identite.css`.
+Montrée à Alade le 28 décembre 2026. Le dessin est dans `website/src/brand.ts` et
+`website/src/mascot.ts`, les variables du site dans `website/src/styles/identity.css`.
 
 ## Les mots
 
@@ -91,22 +91,22 @@ la route. C'est par là qu'il entre et qu'il sort.
 
 | Nom dans le code | Quand | Ce qu'il fait |
 |---|---|---|
-| `dort` | micro fermé, rien ne tourne ; en pause | yeux fermés, tête penchée |
-| `ecoute` | **On va où ?** | il regarde la ligne où tes mots vont se poser |
-| `entend` | tu parles | il te regarde ; il revient à `ecoute` 600 ms après ta voix |
-| `compris` | **On y va.**, au départ | un clin d'œil, une fois, puis la route |
-| `travaille` | **On y va.**, une main à l'écran | il suit sa main (`versLaMain`) |
-| `reflechit` | **On y va.**, rien à cliquer encore | d'un coin à l'autre |
-| `demande` | **Ton feu vert ?** | tourné vers toi, les yeux ronds, immobile |
-| `accord` | tu as dit oui | un petit saut, 520 ms |
-| `arrive` | **On y est.** | les yeux en arc, puis il te regarde |
-| `bloque` | **Ça bloque.** | désolé, il regarde à côté |
-| `freine` | **Je m'arrête.**, **On n'y va pas.** | la tige se balance une fois |
+| `sleeping` | micro fermé, rien ne tourne ; en pause | yeux fermés, tête penchée |
+| `listening` | **On va où ?** | il regarde la ligne où tes mots vont se poser |
+| `hearing` | tu parles | il te regarde ; il revient à `listening` 600 ms après ta voix |
+| `understood` | **On y va.**, au départ | un clin d'œil, une fois, puis la route |
+| `working` | **On y va.**, une main à l'écran | il suit sa main (`towardHand`) |
+| `thinking` | **On y va.**, rien à cliquer encore | d'un coin à l'autre |
+| `asking` | **Ton feu vert ?** | tourné vers toi, les yeux ronds, immobile |
+| `approved` | tu as dit oui | un petit saut, 520 ms |
+| `arrived` | **On y est.** | les yeux en arc, puis il te regarde |
+| `blocked` | **Ça bloque.** | désolé, il regarde à côté |
+| `braking` | **Je m'arrête.**, **On n'y va pas.** | la tige se balance une fois |
 | `pardon` | **Pardon ?**, **Je n'ai pas bougé.** | il penche la tête, un œil plus fermé |
 
 ### Son mouvement
 
-Tout est dans `mascotte.ts` : `anime(nom, t)` rend la pose à la milliseconde `t`, sans rien
+Tout est dans `mascot.ts` : `animate(name, t)` rend la pose à la milliseconde `t`, sans rien
 garder d'une image à l'autre. Les yeux partent d'abord, la tête suit 40 ms après.
 
 | Mouvement | Durée | Courbe |
@@ -179,7 +179,7 @@ Toutes en licence OFL, toutes déjà là.
 ## Les formes
 
 - **Un mot, un trait.** Sa longueur est celle du mot, un mot d'une lettre est un point
-  (`traits()` dans `marque.ts`). Au-delà de 24 mots, deux voisins font un seul trait.
+  (`toDashes()` dans `brand.ts`). Au-delà de 24 mots, deux voisins font un seul trait.
 - L'écart entre deux traits vaut deux fois leur épaisseur. Bouts toujours ronds.
 - La voix reste en points. Un point, c'est ta voix ; un trait, c'est la route. Dans la bande,
   onze par cinq juste sous Rétro, toujours au même endroit : ils disent que le micro est

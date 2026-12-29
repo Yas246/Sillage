@@ -1,0 +1,27 @@
+:root {
+  --yellow: #ffc91f;
+  --night: #161b4d;
+  --white: #fff;
+  --coral: #ff7a63;
+  --green: #2fd08a;
+  --sky: #8ab6ff;
+  --mist: #e4edff;
+
+  --night-soft: #b9bde0;
+  --night-ahead: #6b72b0;
+
+  --font-title: "Gabarito", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-text: "Figtree", system-ui, sans-serif;
+
+  --radius-bar: 20px;
+  --radius-button: 16px;
+
+  --roll: cubic-bezier(0.65, 0, 0.35, 1);
+  --brake: cubic-bezier(0.23, 1, 0.32, 1);
+  --exit: var(--brake);
+
+  --settle: 160ms;
+  --light-up: 240ms;
+  --unfold: 320ms;
+  --green-light: 500ms;
+}

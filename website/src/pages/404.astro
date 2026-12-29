@@ -1,36 +1,36 @@
 ---
-import Mascotte from "../components/Mascotte.astro";
-import Prendre from "../components/Prendre.astro";
+import Mascot from "../components/Mascot.astro";
+import DownloadButton from "../components/DownloadButton.astro";
 import Page from "../layouts/Page.astro";
-import { posee } from "../mascotte";
+import { still } from "../mascot";
 ---
 
 <Page title="Page introuvable : ZeDriver">
-  <main class="perdu">
-    <Mascotte class="pardon" pose={posee("pardon")} />
+  <main class="lost">
+    <Mascot class="pardon" pose={still("pardon")} />
     <h1>Pas de route ici.</h1>
-    <div class="bout" aria-hidden="true">
-      <i class="trait"></i>
-      <i class="trait"></i>
-      <i class="trait"></i>
+    <div class="stub" aria-hidden="true">
+      <i class="dash"></i>
+      <i class="dash"></i>
+      <i class="dash"></i>
     </div>
     <p>Cette page n'existe pas.</p>
-    <Prendre href="/" text="Revenir à l'accueil" />
+    <DownloadButton href="/" text="Revenir à l'accueil" />
   </main>
 </Page>
 
 <style>
-  .perdu {
+  .lost {
     position: relative;
     container-type: inline-size;
     min-height: 100svh;
-    padding: 0 var(--bord) 3rem;
+    padding: 0 var(--edge) 3rem;
   }
 
-  .perdu > :global(.pardon) {
-    --taille: clamp(8.5rem, 20cqw, 20rem);
+  .lost > :global(.pardon) {
+    --size: clamp(8.5rem, 20cqw, 20rem);
 
-    left: calc(var(--bord) - var(--taille) * 0.25);
+    left: calc(var(--edge) - var(--size) * 0.25);
   }
 
   h1 {
@@ -38,19 +38,19 @@ import { posee } from "../mascotte";
     font-size: clamp(2.6rem, 9.2cqw, 11rem);
   }
 
-  .bout {
+  .stub {
     display: flex;
     gap: 5%;
     align-items: center;
     width: min(100%, 60cqw + 4rem);
     height: clamp(2.25rem, 5cqw, 5.5rem);
-    margin: 1.75rem 0 1.75rem calc(var(--bord) * -1);
-    padding: 0 6% 0 var(--bord);
+    margin: 1.75rem 0 1.75rem calc(var(--edge) * -1);
+    padding: 0 6% 0 var(--edge);
     border-radius: 0 0.9rem 0.9rem 0;
-    background: var(--nuit);
+    background: var(--night);
   }
 
-  .bout .trait {
+  .stub .dash {
     position: static;
     flex: 4;
     height: 25%;
@@ -58,11 +58,11 @@ import { posee } from "../mascotte";
     animation: none;
   }
 
-  .bout .trait:nth-child(2) {
+  .stub .dash:nth-child(2) {
     flex: 2;
   }
 
-  .bout .trait:nth-child(3) {
+  .stub .dash:nth-child(3) {
     background-size: 100% 0;
   }
 
