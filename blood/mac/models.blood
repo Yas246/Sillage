@@ -56,6 +56,11 @@ pub fn http_get(url: str) -> Vec<u8> needs { flash.mac.Mac } fails { flash.mac.F
     all
 }
 
+pub fn http_post(url: str, body: str, agent: str) -> bool needs { flash.mac.Mac } {
+    let status = flash.mac.Mac.http_post(std.bytes.of_str(url), std.bytes.of_str(body), std.bytes.of_str(agent))
+    status >= 200 && status < 300
+}
+
 priv fn failed(prefix: str, why: str) -> DownloadError { DownloadError { why: "$prefix: $why" } }
 
 priv fn pour(

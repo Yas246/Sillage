@@ -4,6 +4,7 @@ pub struct Trial {
     pub mic: MicSource = .Fake
     pub tuning: Tuning = Tuning {}
     pub downloads: str = ""
+    pub count_at: str = ""
 }
 
 pub fn app(dir: str, move factory: Factory, move trial: Trial, move settings: flash.core.Settings) -> Controller
@@ -14,8 +15,9 @@ pub fn app(dir: str, move factory: Factory, move trial: Trial, move settings: fl
     try {
         flash.core.Settings.save(std.path.join(dir, "settings.json"), settings)?
     } catch { e => fail Refused { why: "$e" } }
-    let Trial { mic, tuning, downloads } = move trial
-    let setup = Setup { mic: move mic, factory: move factory, tuning, downloads: move downloads, home: "", dump: .None }
+    let Trial { mic, tuning, downloads, count_at } = move trial
+    let count_for = if count_at.is_empty() { "" } else { "pub_test" }
+    let setup = Setup { mic: move mic, factory: move factory, tuning, downloads: move downloads, home: "", dump: .None, count_at: move count_at, count_for }
     Controller.new(Paths { root: dir.clone() }, move setup)?
 }
 

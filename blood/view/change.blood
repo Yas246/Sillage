@@ -31,6 +31,7 @@ pub enum Change {
     SessionSource(str)
     SessionDiarize(bool)
     DataCollection(bool)
+    UsageCount(bool)
     CollectContributor(str)
     Hotkey(str)
     HotkeyPause(str)
@@ -71,6 +72,7 @@ pub fn Change.apply(c: Change, mut s: flash.core.Settings) {
         .SessionSource(v) => s.session_source = v.clone(),
         .SessionDiarize(v) => s.session_diarize = v,
         .DataCollection(v) => s.data_collection = v,
+        .UsageCount(v) => s.usage_count = v,
         .CollectContributor(v) => s.collect_contributor = v.clone(),
         .Hotkey(v) => s.hotkey = v.clone(),
         .HotkeyPause(v) => s.hotkey_pause = v.clone(),
@@ -79,7 +81,7 @@ pub fn Change.apply(c: Change, mut s: flash.core.Settings) {
         .Welcomed => s.welcomed = true,
         .Reset => {
             let id = s.collect_contributor.clone()
-            s = flash.core.Settings { collect_contributor: move id, welcomed: true }
+            s = flash.core.Settings { collect_contributor: move id, usage_count: s.usage_count, welcomed: true }
         }
     }
 }

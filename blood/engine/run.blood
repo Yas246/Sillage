@@ -432,17 +432,43 @@ priv fn Conductor.probe_close(mut k: Conductor) needs { flash.mac.Mac } {
     if running is .Some(capture) { capture.cancel() }
 }
 
+priv fn usage_loop(c: Controller, newcomer: bool) needs { flash.mac.Mac, std.sys.Fs, std.sys.Clock, std.Log } {
+    if c.setup.count_for.is_empty() { return }
+    let path = c.paths.usage()
+    let kept: Option<str> = try { std.sys.Fs.read_text(path)? }
+    let counted = flash.core.usage.Counted.read(kept ?? "")
+    let used = false
+    loop {
+        if c.links.settings().usage_count {
+            let day = flash.core.usage.day_of(std.sys.Clock.now())
+            for event in counted.due(day, used) {
+                if !flash.mac.models.http_post(c.setup.count_at, flash.core.usage.body(event, c.setup.count_for, newcomer), flash.core.usage.agent()) { continue }
+                counted.mark(event, day)
+                match try std.sys.write_text(path, counted.text()) {
+                    .Ok(_) => std.Log.info("compté : $event"),
+                    .Err(_) => std.Log.warn("compte impossible à garder"),
+                }
+            }
+        }
+        let job: UsageJob = try { c.links.usage.recv()? } catch { std.sync.ChannelClosed => UsageJob.Quit }
+        if job is .Quit { return }
+        used = true
+    }
+}
+
 pub fn Controller.run(c: Controller)
     needs { Desk, Pipe, flash.mac.Mac, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, flash.core.logging.Control, std.tasks.Tasks }
 {
     let factory = c.setup.factory.clone()
     let base = c.setup.downloads.clone()
+    let newcomer = !c.settings().welcomed
     scope {
         let voice = fork { voice_loop(factory.clone(), c.links) }
         let hands = fork { hands_loop(c.links) }
         let chores = fork { chores_loop(c.links, c.setup.home, c.setup.dump) }
         let web = fork { web_loop(c.links) }
         let downloads = fork { download_loop(c, base) }
+        let usage = fork { usage_loop(c, newcomer) }
         conduct(c)
         c.links.pause.store(true, std.sync.Ordering.Relaxed)
         let _ = c.links.jobs.send(VoiceJob.Quit)
@@ -450,10 +476,12 @@ pub fn Controller.run(c: Controller)
         let _ = c.links.chores.send(Chore.Quit)
         let _ = c.links.web.send(WebJob.Quit)
         let _ = c.links.downloads.send(DownloadJob.Quit)
+        let _ = c.links.usage.send(UsageJob.Quit)
         std.tasks.Task.join_ok(move voice)
         std.tasks.Task.join_ok(move hands)
         std.tasks.Task.join_ok(move chores)
         std.tasks.Task.join_ok(move web)
         std.tasks.Task.join_ok(move downloads)
+        std.tasks.Task.join_ok(move usage)
     }
 }

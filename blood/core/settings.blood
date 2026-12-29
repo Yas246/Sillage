@@ -97,6 +97,7 @@ priv fn fill(mut s: Settings, mut seen: Set<str>, key: str, v: std.json.DocNode)
         "start_minimized" => { s.start_minimized = flag_of(v)? }
         "data_collection" => { s.data_collection = flag_of(v)? }
         "collect_contributor" => { s.collect_contributor = text_of(v)? }
+        "usage_count" => { s.usage_count = flag_of(v)? }
         "look" => { s.look = text_of(v)? }
         "welcomed" => { s.welcomed = flag_of(v)? }
         "voice_commands" => { s.voice_commands = flag_of(v)? }
@@ -180,6 +181,7 @@ pub fn Settings.to_json(s: Settings) -> str {
     put_bool(mut out, "start_minimized", s.start_minimized)
     put_bool(mut out, "data_collection", s.data_collection)
     put_str(mut out, "collect_contributor", s.collect_contributor)
+    put_bool(mut out, "usage_count", s.usage_count)
     put_str(mut out, "look", s.look)
     put_bool(mut out, "welcomed", s.welcomed)
     put_bool(mut out, "voice_commands", s.voice_commands)

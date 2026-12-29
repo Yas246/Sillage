@@ -51,6 +51,11 @@ pub enum WebJob {
     Quit
 }
 
+pub enum UsageJob {
+    Used
+    Quit
+}
+
 pub enum DownloadJob {
     Get { model: flash.core.ModelInfo }
     Quit
@@ -63,6 +68,7 @@ pub struct Links {
     pub chores: std.sync.Channel<Chore>
     pub web: std.sync.Channel<WebJob>
     pub downloads: std.sync.Channel<DownloadJob>
+    pub usage: std.sync.Channel<UsageJob>
     pub events: std.sync.Channel<AppEvent>
     pub wake: Wake
     pub tape: std.sync.Channel<Vec<f32>>
@@ -97,6 +103,7 @@ pub fn Links.new(move settings: flash.core.Settings) -> Links needs { Pipe } {
         chores: std.sync.Channel.new(0),
         web: std.sync.Channel.new(0),
         downloads: std.sync.Channel.new(0),
+        usage: std.sync.Channel.new(0),
         events: std.sync.Channel.new(0),
         wake: Wake.open(),
         tape: std.sync.Channel.new(0),
@@ -127,7 +134,7 @@ pub fn Links.new(move settings: flash.core.Settings) -> Links needs { Pipe } {
 pub fn Links.close(move links: Links) needs { Pipe } {
     links.wake.close()
     let Links {
-        inbox, jobs, hands, chores, web, downloads, events, wake: _, tape, feed_a, feed_b,
+        inbox, jobs, hands, chores, web, downloads, usage, events, wake: _, tape, feed_a, feed_b,
         stop_a: _, stop_b: _, streaming_slot: _, slow: _, dead_upto: _, cancel: _, pause: _, downloading: _,
         settings, state: _, rehearsing: _, asking: _, piloted: _, pressing: _, session_running: _, waiting: _, voice: _,
         sounding, obeyed_at: _,
@@ -138,6 +145,7 @@ pub fn Links.close(move links: Links) needs { Pipe } {
     std.sync.Channel.release(move chores)
     std.sync.Channel.release(move web)
     std.sync.Channel.release(move downloads)
+    std.sync.Channel.release(move usage)
     std.sync.Channel.release(move events)
     std.sync.Channel.release(move tape)
     std.sync.Channel.release(move feed_a)

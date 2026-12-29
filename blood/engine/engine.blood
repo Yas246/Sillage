@@ -387,6 +387,7 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
     match opened {
         .Ok(capture) => {
             chime(links, .Start)
+            if !links.rehearsing() { let _ = links.usage.send(UsageJob.Used) }
             let vad = ear(settings, asked)
             let now = std.perf.now_ns()
             e.rec = .Some(ActiveSession {

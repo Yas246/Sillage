@@ -1,0 +1,85 @@
+namespace flash.engine
+
+priv const COUNTER: str = "import http.server, os, threading\nthreading.Timer(60, os._exit, [0]).start()\nHOME = os.path.dirname(os.path.abspath(__file__))\nclass H(http.server.BaseHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n    def do_POST(self):\n        body = self.rfile.read(int(self.headers['Content-Length'])).decode()\n        closed = self.path == '/closed'\n        with open(os.path.join(HOME, 'refused.txt' if closed else 'got.txt'), 'a') as f:\n            f.write(' '.join([self.headers['Content-Type'], self.headers['User-Agent'], str(self.headers['Origin']), body]) + chr(10))\n        self.send_response(403 if closed else 202)\n        self.send_header('Content-Length', '0')\n        self.end_headers()\ns = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)\ns.daemon_threads = True\nprint(s.server_address[1], flush=True)\ns.serve_forever()\n"
+
+priv fn counter(dir: str) -> (std.sys.IoChild, str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let script = std.path.join(dir, "counter.py")
+    std.sys.write_text(script, COUNTER)?
+    let cmd = std.sys.command(if std.os.windows() { "python" } else { "/usr/bin/python3" })
+    cmd.args.push("-I")
+    cmd.args.push(script.clone())
+    let child: std.sys.IoChild = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    let port = port_of(mut child)
+    (move child, "http://127.0.0.1:$port")
+}
+
+priv fn sent(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let text: str = try { std.sys.Fs.read_text(path)? } catch { _ => "" }
+    let out: Vec<str> = []
+    for line in text.split("\n") {
+        if !line.is_empty() { out.push(line.clone()) }
+    }
+    out
+}
+
+priv fn reaches(path: str, n: u64) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let end = std.perf.now_ns() + 10_000_000_000
+    while std.perf.now_ns() < end {
+        if sent(path).len() >= n { return true }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+    false
+}
+
+priv fn day_of_use(dir: str, at: str, presses: u64, move settings: flash.core.Settings, enough: (Controller) -> bool) -> bool
+    needs { Desk, Pipe, flash.mac.Mac, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, flash.core.logging.Control, std.tasks.Tasks }
+    fails { std.sys.IoError, Refused }
+{
+    let c = app(dir, Factory.Fake(FakeVoice {}), Trial { count_at: at.clone() }, move settings)?
+    let ok = scope {
+        let engine = fork { c.run() }
+        let seen: Vec<AppEvent> = []
+        let ok = true
+        for _i in 0..presses {
+            ok = ok && press(c, mut seen)
+            c.cancel_recording()
+            ok = ok && until(c, mut seen, { e => is_state(e, .Idle) })
+        }
+        ok = ok && enough(c)
+        c.quit()
+        std.tasks.Task.join_ok(move engine)
+        ok
+    }
+    c.close()
+    ok
+}
+
+@timeout(ms: 60000)
+test "an install is counted once, a day of use once, and only when it is allowed" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("flash_count_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let (server, base) = counter(tmp.path())?
+        defer server.abort()
+        let log = std.path.join(tmp.path(), "logs/flashstt.log")
+        let got = std.path.join(tmp.path(), "got.txt")
+        let refused = std.path.join(tmp.path(), "refused.txt")
+        let usage = std.path.join(tmp.path(), "usage.json")
+        provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
+            assert day_of_use(tmp.path(), "$base/open", 1, flash.core.Settings { usage_count: false }, { _c => true })?
+            assert sent(got).is_empty() && sent(usage).is_empty()
+
+            assert day_of_use(tmp.path(), "$base/closed", 0, flash.core.Settings {}, { _c => reaches(refused, 1) })?
+            assert sent(usage).is_empty()
+
+            assert day_of_use(tmp.path(), "$base/open", 0, flash.core.Settings {}, { _c => reaches(got, 1) })?
+            assert sent(got)[0].contains("\"type\":\"installe\"") && sent(got)[0].contains("\"nouveau\":\"oui\"")
+
+            assert day_of_use(tmp.path(), "$base/open", 3, flash.core.Settings { welcomed: true }, { _c => reaches(got, 2) })?
+            assert day_of_use(tmp.path(), "$base/open", 2, flash.core.Settings { welcomed: true }, { _c => true })?
+            let all = sent(got)
+            assert all.len() == 2 && all[1].contains("\"type\":\"actif\"")
+            assert all[1].starts_with("application/json ${flash.core.usage.agent()} None {")
+        }
+    }
+}

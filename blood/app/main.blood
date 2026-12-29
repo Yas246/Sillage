@@ -70,7 +70,10 @@ priv fn run(start: Start, move pilot: flash.pilot.Pilot) -> u8
 {
     let paths = flash.engine.Paths { root: start.root.clone() }
     let setup = flash.engine.Setup.live(paths)
-    if start.safe { setup.mic = .Fake }
+    if start.safe {
+        setup.mic = .Fake
+        setup.count_for = ""
+    }
     let made: std.Result<flash.engine.Controller, str> = try {
         .Ok(flash.engine.Controller.new(move paths, move setup)?)
     } catch { flash.engine.Refused { why } => .Err(why.clone()) }

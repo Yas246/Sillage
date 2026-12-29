@@ -150,3 +150,27 @@ void flash_http_close(uint64_t handle) {
         [r.session invalidateAndCancel];
     }
 }
+
+uint32_t flash_http_post(const uint8_t *url, size_t len, const uint8_t *body, size_t size, const uint8_t *agent, size_t agent_len) {
+    @autoreleasepool {
+        NSURL *to = [NSURL URLWithString:flash_string(url, len)];
+        if (to == nil || to.scheme == nil) return 0;
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:to];
+        request.HTTPMethod = @"POST";
+        request.HTTPBody = [NSData dataWithBytes:body length:size];
+        request.timeoutInterval = 8;
+        [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+        [request setValue:flash_string(agent, agent_len) forHTTPHeaderField:@"User-Agent"];
+        NSURLSession *session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        __block NSInteger status = 0;
+        [[session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            (void)data;
+            if (error == nil && [response isKindOfClass:NSHTTPURLResponse.class]) status = ((NSHTTPURLResponse *)response).statusCode;
+            dispatch_semaphore_signal(done);
+        }] resume];
+        dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+        [session finishTasksAndInvalidate];
+        return (uint32_t)status;
+    }
+}

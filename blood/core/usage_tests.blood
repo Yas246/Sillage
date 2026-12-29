@@ -1,0 +1,28 @@
+namespace flash.core.usage
+
+test "an_install_is_counted_once_and_a_day_of_use_once" {
+    let c = Counted {}
+    assert c.due(100, false).len() == 1 && c.due(100, false)[0] == INSTALLED
+    c.mark(INSTALLED, 100)
+    assert c.due(100, false).is_empty()
+    assert c.due(100, true).len() == 1 && c.due(100, true)[0] == ACTIVE
+    c.mark(ACTIVE, 100)
+    assert c.due(100, true).is_empty() && c.due(101, false).is_empty()
+    assert c.due(101, true).len() == 1
+}
+
+test "what_was_counted_is_read_back" {
+    assert Counted.read(Counted { installed: true, day: 20_816 }.text()) == Counted { installed: true, day: 20_816 }
+    assert Counted.read("") == Counted {} && Counted.read("{\"day\":\"x\"}") == Counted {}
+}
+
+test "only_the_system_and_the_version_leave" {
+    let sent = body(ACTIVE, "pub_x", true)
+    assert std.json.Value.parse(sent)?.get_view("data").is_some()
+    std.test.assert_eq("actif", sent, "{\"type\":\"actif\",\"site\":\"pub_x\",\"url\":\"$PAGE\",\"title\":\"ZeDriver\",\"data\":{\"systeme\":\"${system()}\",\"version\":\"${flash.core.VERSION}\"}}")
+    assert body(INSTALLED, "pub_x", true).contains("\"nouveau\":\"oui\"") && body(INSTALLED, "pub_x", false).contains("\"nouveau\":\"non\"")
+}
+
+test "a_day_starts_at_midnight_utc" {
+    assert day_of(86_399_999_999_999) == 0 && day_of(86_400_000_000_000) == 1
+}

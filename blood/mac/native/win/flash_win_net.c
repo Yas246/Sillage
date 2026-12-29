@@ -211,3 +211,35 @@ void flash_http_close(uint64_t handle) {
     if (request != NULL) WinHttpCloseHandle(request);
     let_go(r);
 }
+
+uint32_t flash_http_post(const uint8_t *url, size_t len, const uint8_t *body, size_t size, const uint8_t *agent, size_t agent_len) {
+    DWORD status = 0;
+    wchar_t *to = flash_win_wide(url, len);
+    wchar_t *who = flash_win_wide(agent, agent_len);
+    HINTERNET session = NULL, connection = NULL, request = NULL;
+    URL_COMPONENTS u = { .dwStructSize = sizeof u, .dwSchemeLength = (DWORD)-1, .dwHostNameLength = (DWORD)-1, .dwUrlPathLength = (DWORD)-1, .dwExtraInfoLength = (DWORD)-1 };
+    wchar_t host[256];
+    if (to != NULL && who != NULL && WinHttpCrackUrl(to, 0, 0, &u) && u.dwHostNameLength > 0 && u.dwHostNameLength < 256) {
+        wcsncpy(host, u.lpszHostName, u.dwHostNameLength);
+        host[u.dwHostNameLength] = 0;
+        session = WinHttpOpen(who, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0);
+    }
+    if (session != NULL) {
+        WinHttpSetTimeouts(session, 8000, 8000, 8000, 8000);
+        connection = WinHttpConnect(session, host, u.nPort, 0);
+    }
+    if (connection != NULL) {
+        DWORD secure = u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
+        request = WinHttpOpenRequest(connection, L"POST", u.dwUrlPathLength > 0 ? u.lpszUrlPath : L"/", NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, secure);
+    }
+    if (request != NULL && WinHttpSendRequest(request, L"Content-Type: application/json", (DWORD)-1, (LPVOID)body, (DWORD)size, (DWORD)size, 0) && WinHttpReceiveResponse(request, NULL)) {
+        DWORD room = sizeof status;
+        if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &room, WINHTTP_NO_HEADER_INDEX)) status = 0;
+    }
+    if (request != NULL) WinHttpCloseHandle(request);
+    if (connection != NULL) WinHttpCloseHandle(connection);
+    if (session != NULL) WinHttpCloseHandle(session);
+    free(to);
+    free(who);
+    return status;
+}

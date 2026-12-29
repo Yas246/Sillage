@@ -77,6 +77,8 @@ pub fn Paths.log(p: Paths) -> str { std.path.join(p.root, "logs/flashstt.log") }
 
 pub fn Paths.sessions(p: Paths) -> str { std.path.join(p.root, "sessions") }
 
+pub fn Paths.usage(p: Paths) -> str { std.path.join(p.root, "usage.json") }
+
 pub fn Paths.collect(p: Paths) -> str { std.path.join(p.root, "collecte") }
 
 pub fn Paths.history(p: Paths) -> str { std.path.join(p.root, flash.core.history.DB_FILE) }
@@ -95,6 +97,8 @@ pub struct Setup {
     pub downloads: str
     pub home: str
     pub dump: Option<str>
+    pub count_at: str = ""
+    pub count_for: str = ""
 }
 
 pub fn Setup.live(paths: Paths) -> Setup needs { std.sys.Env } {
@@ -111,6 +115,8 @@ pub fn Setup.live(paths: Paths) -> Setup needs { std.sys.Env } {
         downloads: flash.mac.models.HF,
         home: move home,
         dump: move dump,
+        count_at: flash.core.usage.ENDPOINT,
+        count_for: flash.core.usage.SITE,
     }
 }
 

@@ -131,6 +131,7 @@ pub fn SessionManager.start(mut m: SessionManager, mut e: DictationEngine, links
                 phase: .Capturing,
             })
             links.session_running.store(true, std.sync.Ordering.Release)
+            let _ = links.usage.send(UsageJob.Used)
             SessionManager.tell(links, .Running(true))
         }
         .Err(why) => {

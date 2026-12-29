@@ -714,6 +714,10 @@ fn help(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
     flash.view.kit.group(mut v, "data", l, "Tes données") { mut v =>
         act(mut v, "folder", l, "Dossier de ZeDriver", "Tout est transcrit et gardé sur ${flash.view.MACHINE}.", "Ouvrir le dossier", .Neutral, .OpenFolder(.Data))
+        flash.view.kit.rule(mut v, "r0", l)
+        toggle(mut v, "count", l, "Compter ${flash.view.MACHINE} parmi les utilisateurs",
+            "Une fois à l'installation, puis une fois par jour où tu t'en sers, ZeDriver envoie sa version et ton système. Jamais ta voix, tes textes ni ton écran.",
+            s.s.usage_count, .Change(.UsageCount(!s.s.usage_count)))
         flash.view.kit.rule(mut v, "r1", l)
         toggle(mut v, "collect", l, "Aider à améliorer les modèles",
             "Garde sur ${flash.view.MACHINE} l'audio et le texte de tes dictées, pour entraîner des modèles qui comprennent mieux notre accent. Rien n'est envoyé : tu exportes un zip et tu le donnes toi-même.",

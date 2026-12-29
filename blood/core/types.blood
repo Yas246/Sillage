@@ -42,6 +42,7 @@ pub struct Settings {
     pub start_minimized: bool = true
     pub data_collection: bool = false
     pub collect_contributor: str = ""
+    pub usage_count: bool = true
     pub look: str = "net"
     pub welcomed: bool = false
     pub voice_commands: bool = true

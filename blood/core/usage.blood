@@ -1,0 +1,47 @@
+namespace flash.core.usage
+
+pub const ENDPOINT: str = "https://metrics.devalade.me/api/receive"
+pub const SITE: str = ""
+pub const PAGE: str = "https://zedriver.zecreator.com/app"
+pub const INSTALLED: str = "installe"
+pub const ACTIVE: str = "actif"
+
+@derive(Eq, Show)
+pub struct Counted {
+    pub installed: bool = false
+    pub day: i64 = -1
+}
+
+pub fn Counted.read(text: str) -> Counted {
+    let out = Counted {}
+    let parsed: Option<std.json.Value> = try { std.json.Value.parse(text)? }
+    let .Some(v) = parsed else { return out }
+    if v.get_view("installed") is .Some(yes) { out.installed = yes.as_bool() ?? false }
+    if v.get_view("day") is .Some(n) { out.day = n.as_i64() ?? -1 }
+    out
+}
+
+pub fn Counted.text(c: Counted) -> str { "{\"installed\":${c.installed},\"day\":${c.day}}\n" }
+
+pub fn Counted.due(c: Counted, day: i64, used: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    if !c.installed { out.push(INSTALLED.clone()) }
+    if used && c.day != day { out.push(ACTIVE.clone()) }
+    out
+}
+
+pub fn Counted.mark(mut c: Counted, event: str, day: i64) {
+    if event == INSTALLED { c.installed = true }
+    if event == ACTIVE { c.day = day }
+}
+
+pub fn day_of(ns: u64) -> i64 { (ns / 86_400_000_000_000).to_i64() }
+
+pub fn system() -> str { if std.os.windows() { "windows" } else { "mac" } }
+
+pub fn agent() -> str { "ZeDriver/${flash.core.VERSION} (${system()})" }
+
+pub fn body(event: str, site: str, newcomer: bool) -> str {
+    let first = if event == INSTALLED { ",\"nouveau\":\"${if newcomer { "oui" } else { "non" }}\"" } else { "" }
+    "{\"type\":\"$event\",\"site\":\"$site\",\"url\":\"$PAGE\",\"title\":\"ZeDriver\",\"data\":{\"systeme\":\"${system()}\",\"version\":\"${flash.core.VERSION}\"$first}}"
+}
