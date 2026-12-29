@@ -419,7 +419,7 @@ pub fn progress(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look
     let t = l.t
     let ratio: f32 = if d.total > 0u64 { d.done.to_f32() / d.total.to_f32() } else { 0.0 }
     v.col(key, ui.Box { gap: 8.0 }) { mut v =>
-        flash.view.route.avance(mut v, "bar", flash.view.route.encres(l.t), ratio, width, d.paused, false)
+        flash.view.road.progress_bar(mut v, "bar", flash.view.road.inks(l.t), ratio, width, d.paused, false)
         download_line(mut v, "line", l, d)
     }
 }

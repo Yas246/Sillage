@@ -23,7 +23,7 @@ priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
     }
 }
 
-priv layer Serre(): ui.engine.MeasureTextHost {
+priv layer Tight(): ui.engine.MeasureTextHost {
     fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
         let signs = 0u64
         for b in text {
@@ -114,11 +114,11 @@ priv fn every_scene_fits(look: str) needs { std.sys.Stdio, ui.WindowHost, ui.eng
 }
 
 test "every_scene_fits_net" {
-    provide { std.sys.Host, ui.WindowHost, Serre() } { every_scene_fits("net") }
+    provide { std.sys.Host, ui.WindowHost, Tight() } { every_scene_fits("net") }
 }
 
 test "every_scene_fits_contraste" {
-    provide { std.sys.Host, ui.WindowHost, Serre() } { every_scene_fits("contraste") }
+    provide { std.sys.Host, ui.WindowHost, Tight() } { every_scene_fits("contraste") }
 }
 
 test "every_other_scene_draws" {
@@ -153,7 +153,7 @@ test "a_saved_cahier_opens_in_net" {
         assert flash.view.kit.node_of(sc, "contraste") is .Some(_)
         assert flash.view.kit.node_of(sc, "net") is .None
     }
-    provide { std.sys.Host, ui.WindowHost, Serre() } { assert check("home", "cahier", "dark", 1040.0, 720.0) == 0u64 }
+    provide { std.sys.Host, ui.WindowHost, Tight() } { assert check("home", "cahier", "dark", 1040.0, 720.0) == 0u64 }
 }
 
 test "every_accent_tints_the_voice" {

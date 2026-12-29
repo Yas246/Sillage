@@ -1,10 +1,10 @@
 namespace flash.view.pointer
 
 pub const SIZE: (f32, f32) = (52.0, 52.0)
-pub const TOUCHE: (f32, f32) = (26.0, 26.0)
+pub const TOUCH: (f32, f32) = (26.0, 26.0)
 pub const NOTE: (f32, f32) = (396.0, 320.0)
 pub const EDGE: f32 = 18.0
-const ECRAN: (f32, f32) = (1440.0, 900.0)
+const SCREEN: (f32, f32) = (1440.0, 900.0)
 pub const STEPS: u32 = 12
 
 pub struct Mark {
@@ -12,15 +12,15 @@ pub struct Mark {
     pub system_dark: bool = true
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
     pub said: str = ""
-    pub entier: bool = false
-    pub ecran: (f32, f32) = ECRAN
+    pub whole: bool = false
+    pub screen: (f32, f32) = SCREEN
 }
 
 pub fn Mark.new() -> Mark {
     Mark {}
 }
 
-fn Mark.sombre(s: Mark) -> bool { flash.view.theme.is_dark(s.theme, s.system_dark) }
+fn Mark.dark(s: Mark) -> bool { flash.view.theme.is_dark(s.theme, s.system_dark) }
 
 pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
     let (fx, fy) = from
@@ -32,7 +32,7 @@ pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
 
 pub fn origin(at: (f64, f64)) -> (f32, f32) {
     let (x, y) = at
-    (x.to_f32() - TOUCHE.0, y.to_f32() - TOUCHE.1)
+    (x.to_f32() - TOUCH.0, y.to_f32() - TOUCH.1)
 }
 
 pub fn pointer(mut v: ui.View<flash.view.Msg>, s: Mark) {
@@ -40,87 +40,87 @@ pub fn pointer(mut v: ui.View<flash.view.Msg>, s: Mark) {
 }
 
 pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
-    let t = flash.view.theme.bande(s.look, s.sombre())
-    let (d, bord, coeur): (f32, f32, f32) = match s.look {
+    let t = flash.view.theme.bar_colors(s.look, s.dark())
+    let (d, border, heart): (f32, f32, f32) = match s.look {
         .Net => (28.0, 1.5, 16.0)
         .Contraste => (34.0, 3.0, 22.0)
     }
     v.row(key, ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 }, align: .Center, justify: .Center }) { mut v =>
-        let cerne = v.style(ui.Style { bg: .Some(t.plaque), radius: d / 2.0, border_w: bord, border: .Some(t.encre) })
-        v.row("dot", ui.Box { w: .Fixed { pt: d }, h: .Fixed { pt: d }, style: cerne, align: .Center, justify: .Center }) { mut v =>
-            v.rect("coeur", ui.Box { w: .Fixed { pt: coeur }, h: .Fixed { pt: coeur }, style: v.style(ui.Style { bg: .Some(t.fait), radius: coeur / 2.0 }) })
+        let ring = v.style(ui.Style { bg: .Some(t.plate), radius: d / 2.0, border_w: border, border: .Some(t.ink) })
+        v.row("dot", ui.Box { w: .Fixed { pt: d }, h: .Fixed { pt: d }, style: ring, align: .Center, justify: .Center }) { mut v =>
+            v.rect("heart", ui.Box { w: .Fixed { pt: heart }, h: .Fixed { pt: heart }, style: v.style(ui.Style { bg: .Some(t.done), radius: heart / 2.0 }) })
         }
     }
 }
 
-const COLONNE: f32 = NOTE.0 - EDGE * 2.0 - 36.0
-const ENTRE: f32 = 26.0
-const BORD: (f32, f32) = (18.0, 15.0)
-pub const LAISSE: f32 = 282.0
+const COLUMN: f32 = NOTE.0 - EDGE * 2.0 - 36.0
+const GUTTER: f32 = 26.0
+const PADDING: (f32, f32) = (18.0, 15.0)
+pub const RESERVED: f32 = 282.0
 
-const LARGE: f32 = 460.0
+const WIDE: f32 = 460.0
 
 @derive(Copy)
-struct Pose { font: ui.Font, colonnes: u64, large: f32, lignes: u64, tout: bool }
+struct Pose { font: ui.Font, columns: u64, wide: f32, rows: u64, whole: bool }
 
-fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font, f32| -> u64) -> Pose {
-    let grand = flash.view.theme.Theme.new(look, true, "blue").label()
-    let petit = flash.view.theme.ui_font(13.0, 19.0, 500u32)
-    let dedans = std.num.max<f32>(ecran.1 - LAISSE - BORD.1 * 2.0, 40.0)
-    let place = ((ecran.0 - EDGE * 2.0 - BORD.0 * 2.0 + ENTRE) / (COLONNE + ENTRE)).to_u64()
-    let max = std.num.min<u64>(std.num.max<u64>(place, 1u64), 3u64)
-    let tient = (ecran.0 - EDGE * 2.0 - BORD.0 * 2.0 - ENTRE * (max - 1u64).to_f32()) / max.to_f32()
-    let large = std.num.min<f32>(std.num.max<f32>(std.f32.floor(tient), COLONNE), LARGE)
-    let out = Pose { font: petit, colonnes: max, large, lignes: (dedans / petit.line_height).to_u64(), tout: false }
-    for font in [grand, petit] {
-        let lignes = (dedans / font.line_height).to_u64()
-        let n = au_plus(font, COLONNE)
+fn pose(look: flash.view.theme.Style, screen: (f32, f32), at_most: |ui.Font, f32| -> u64) -> Pose {
+    let big = flash.view.theme.Theme.new(look, true, "blue").label()
+    let small = flash.view.theme.ui_font(13.0, 19.0, 500u32)
+    let inside = std.num.max<f32>(screen.1 - RESERVED - PADDING.1 * 2.0, 40.0)
+    let room = ((screen.0 - EDGE * 2.0 - PADDING.0 * 2.0 + GUTTER) / (COLUMN + GUTTER)).to_u64()
+    let max = std.num.min<u64>(std.num.max<u64>(room, 1u64), 3u64)
+    let fits = (screen.0 - EDGE * 2.0 - PADDING.0 * 2.0 - GUTTER * (max - 1u64).to_f32()) / max.to_f32()
+    let wide = std.num.min<f32>(std.num.max<f32>(std.f32.floor(fits), COLUMN), WIDE)
+    let out = Pose { font: small, columns: max, wide, rows: (inside / small.line_height).to_u64(), whole: false }
+    for font in [big, small] {
+        let rows = (inside / font.line_height).to_u64()
+        let n = at_most(font, COLUMN)
         for c in 1u64..(max + 1u64) {
-            if n <= lignes * c { return Pose { font, colonnes: c, large: COLONNE, lignes: std.num.min<u64>(n, lignes), tout: true } }
+            if n <= rows * c { return Pose { font, columns: c, wide: COLUMN, rows: std.num.min<u64>(n, rows), whole: true } }
         }
-        let n = au_plus(font, large)
-        if n <= lignes * max { return Pose { font, colonnes: max, large, lignes: std.num.min<u64>(n, lignes), tout: true } }
+        let n = at_most(font, wide)
+        if n <= rows * max { return Pose { font, columns: max, wide, rows: std.num.min<u64>(n, rows), whole: true } }
     }
     out
 }
 
-pub fn note_tient(texte: str, ecran: (f32, f32)) -> bool {
+pub fn note_fits(text: str, screen: (f32, f32)) -> bool {
     for look in flash.view.theme.ALL {
-        if !pose(look, ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(texte, f.size_pt, w).len()).tout { return false }
+        if !pose(look, screen, |f: ui.Font, w: f32| flash.view.kit.sure_lines(text, f.size_pt, w).len()).whole { return false }
     }
     true
 }
 
-pub fn note_taille(s: Mark) -> (f32, f32) {
-    if !s.entier { return NOTE }
-    let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
-    let c = p.colonnes.to_f32()
-    (p.large * c + ENTRE * (c - 1.0) + (BORD.0 + EDGE) * 2.0, p.lignes.to_f32() * p.font.line_height + (BORD.1 + EDGE) * 2.0)
+pub fn note_size(s: Mark) -> (f32, f32) {
+    if !s.whole { return NOTE }
+    let p = pose(s.look, s.screen, |f: ui.Font, w: f32| flash.view.kit.sure_lines(s.said, f.size_pt, w).len())
+    let c = p.columns.to_f32()
+    (p.wide * c + GUTTER * (c - 1.0) + (PADDING.0 + EDGE) * 2.0, p.rows.to_f32() * p.font.line_height + (PADDING.1 + EDGE) * 2.0)
 }
 
 pub fn note(mut v: ui.View<flash.view.Msg>, s: Mark) {
-    if s.entier { whole(mut v, "page", s) } else { page(mut v, "page", s) }
+    if s.whole { whole(mut v, "page", s) } else { page(mut v, "page", s) }
 }
 
 pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
-    let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
-    let all = flash.view.kit.lignes_sures(s.said, p.font.size_pt, p.large)
-    let place = p.lignes * p.colonnes
-    if all.len() > place {
-        while all.len() >= std.num.max<u64>(place, 2u64) { let _ = all.pop() ?? "" }
+    let p = pose(s.look, s.screen, |f: ui.Font, w: f32| flash.view.kit.sure_lines(s.said, f.size_pt, w).len())
+    let all = flash.view.kit.sure_lines(s.said, p.font.size_pt, p.wide)
+    let room = p.rows * p.columns
+    if all.len() > room {
+        while all.len() >= std.num.max<u64>(room, 2u64) { let _ = all.pop() ?? "" }
         all.push("[…] La suite ne tient pas ici.")
     }
-    let colonnes = std.num.max<u64>((all.len() + p.lignes - 1u64) / p.lignes, 1u64)
-    let c = colonnes.to_f32()
-    let width = p.large * c + ENTRE * (c - 1.0) + BORD.0 * 2.0
-    let st = flash.view.bande.carte(mut v, s.look, s.sombre(), 18.0, true)
-    let ink = v.style(ui.Style { font: p.font, color: .Some(flash.view.theme.bande(s.look, s.sombre()).encre) })
+    let columns = std.num.max<u64>((all.len() + p.rows - 1u64) / p.rows, 1u64)
+    let c = columns.to_f32()
+    let width = p.wide * c + GUTTER * (c - 1.0) + PADDING.0 * 2.0
+    let st = flash.view.bar.card_style(mut v, s.look, s.dark(), 18.0, true)
+    let ink = v.style(ui.Style { font: p.font, color: .Some(flash.view.theme.bar_colors(s.look, s.dark()).ink) })
     v.row(key, ui.Box { h: .Fill, justify: .End, align: .Start, pad: ui.Insets.all(EDGE) }) { mut v =>
-        v.row("note", ui.Box { w: .Fixed { pt: width }, style: st, gap: ENTRE, align: .Start, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
-            for k in 0..colonnes {
-                v.col_ix(k, ui.Box { w: .Fixed { pt: p.large } }) { mut v =>
-                    for i in (k * p.lignes)..std.num.min<u64>((k + 1u64) * p.lignes, all.len()) {
-                        v.row_ix(i, ui.Box {}) { mut v => flash.view.kit.leaf(mut v, "t", all[i], p.font, ink, .Fixed { pt: p.large }) }
+        v.row("note", ui.Box { w: .Fixed { pt: width }, style: st, gap: GUTTER, align: .Start, pad: ui.Insets.xy(PADDING.0, PADDING.1) }) { mut v =>
+            for k in 0..columns {
+                v.col_ix(k, ui.Box { w: .Fixed { pt: p.wide } }) { mut v =>
+                    for i in (k * p.rows)..std.num.min<u64>((k + 1u64) * p.rows, all.len()) {
+                        v.row_ix(i, ui.Box {}) { mut v => flash.view.kit.leaf(mut v, "t", all[i], p.font, ink, .Fixed { pt: p.wide }) }
                     }
                 }
             }
@@ -132,10 +132,10 @@ pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
 pub fn page(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let width = NOTE.0 - EDGE * 2.0
     v.col(key, ui.Box { w: .Fixed { pt: NOTE.0 }, pad: ui.Insets.all(EDGE) }) { mut v =>
-        let st = flash.view.bande.carte(mut v, s.look, s.sombre(), 18.0, false)
+        let st = flash.view.bar.card_style(mut v, s.look, s.dark(), 18.0, false)
         let font = flash.view.theme.Theme.new(s.look, true, "blue").label()
-        v.col("note", ui.Box { w: .Fixed { pt: width }, style: st, pad: ui.Insets.xy(BORD.0, BORD.1) }) { mut v =>
-            flash.view.kit.clamp(mut v, "said", s.said, font, flash.view.theme.bande(s.look, s.sombre()).encre, width - BORD.0 * 2.0, 10u64)
+        v.col("note", ui.Box { w: .Fixed { pt: width }, style: st, pad: ui.Insets.xy(PADDING.0, PADDING.1) }) { mut v =>
+            flash.view.kit.clamp(mut v, "said", s.said, font, flash.view.theme.bar_colors(s.look, s.dark()).ink, width - PADDING.0 * 2.0, 10u64)
         }
         v.describe_live_polite()
     }

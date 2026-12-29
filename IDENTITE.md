@@ -121,10 +121,10 @@ garder d'une image à l'autre. Les yeux partent d'abord, la tête suit 40 ms apr
 | Freiner | la tige part de 12 degrés, revient, s'arrête : 1 170 ms | amorti |
 
 - Lui seul a le droit de dépasser un peu, une fois. La route ne rebondit jamais.
-- **Au repos, il ne coûte rien.** `REPOS` dit quand il ne bouge plus : on arrête de
+- **Au repos, il ne coûte rien.** `REST` dit quand il ne bouge plus : on arrête de
   redessiner. Endormi ou devant « Ton feu vert ? », il est une image fixe.
 - En attente, il bat des paupières quatre fois en 26 secondes, puis plus du tout.
-- Avec « réduire les animations », `posee(nom)` : il change d'expression sans bouger.
+- Avec « réduire les animations », `still(name)` : il change d'expression sans bouger.
 
 ### Où il vit
 
@@ -141,7 +141,7 @@ garder d'une image à l'autre. Les yeux partent d'abord, la tête suit 40 ms apr
 change tout seul. Il ne vit ni dans les Réglages, ni dans une liste pleine, ni sur une photo. Un seul à la fois ; dans une image de l'app, la bande garde le sien.
 
 **Jamais** : les paupières plates ou penchées vers le nez, une bouche, des sourcils, des bras,
-un corps jaune ou d'une autre couleur (sur la nuit : `SUR.nuit`, un liseré jaune), dans le
+un corps jaune ou d'une autre couleur (sur la nuit : `ON.night`, un liseré jaune), dans le
 vide sans bord, penché de plus de 20 degrés, en blanc sur du noir.
 
 ## Les couleurs

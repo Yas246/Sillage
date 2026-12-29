@@ -1031,13 +1031,13 @@ test "does_what_is_asked_and_nothing_else" {
                 (right(all[n].right, m, r) && extra.is_empty(), extra)
             }
             let steps = journal(log)
-            let demande = flash.pilot.local.quoted(all[n].ask)
+            let request = flash.pilot.local.quoted(all[n].ask)
             let detail = quoted_all(journal(log))
-            let en_trop = quoted_all(extra)
-            let fin = flash.pilot.local.quoted(outcome(r))
-            let genre = flash.pilot.local.quoted(all[n].kind)
-            let qui = flash.pilot.local.quoted(who)
-            let line: str = "{\"demande\":$demande,\"detail\":$detail,\"en_trop\":$en_trop,\"fin\":$fin,\"genre\":$genre,\"gestes\":${steps.len()},\"n\":$n,\"ok\":$ok,\"qui\":$qui,\"secs\":$secs}"
+            let too_much = quoted_all(extra)
+            let ended = flash.pilot.local.quoted(outcome(r))
+            let kind = flash.pilot.local.quoted(all[n].kind)
+            let whom = flash.pilot.local.quoted(who)
+            let line: str = "{\"demande\":$request,\"detail\":$detail,\"en_trop\":$too_much,\"fin\":$ended,\"genre\":$kind,\"gestes\":${steps.len()},\"n\":$n,\"ok\":$ok,\"qui\":$whom,\"secs\":$secs}"
             say("\nEVAL $line")
             if var("FLASHSTT_OUT") is .Some(out) {
                 let found: Option<str> = try { std.sys.Fs.read_text(out)? }
@@ -1184,10 +1184,10 @@ priv fn until_done(pilot: Pilot, yes: bool) -> Vec<str> needs { std.sys.Clock } 
     for _ in 0..1800 {
         let .Some(event) = pilot.wait_event(100_000_000) else { continue }
         match event {
-            .Compris(s) => seen.push("compris $s"),
+            .Understood(s) => seen.push("compris $s"),
             .Step(s) => seen.push("étape $s"),
-            .Confirm { geste, lieu, texte, .. } => {
-                seen.push("accord $geste | $lieu | $texte")
+            .Confirm { gesture, place, text, .. } => {
+                seen.push("accord $gesture | $place | $text")
                 pilot.hands.answer(yes)
             }
             .Point(_, _) | .Unanswered => {}

@@ -1,6 +1,6 @@
 namespace flash.app
 
-test "Windows : 200 plus 100 sur la calculatrice" {
+test "Windows: 200 plus 100 on the calculator" {
     provide { std.sys.Host, flash.mac.Mac } {
         if !std.os.windows() || std.sys.Env.var("FLASH_VRAIES_MAINS") != .Some("1") { return }
         let last = std.sync.Shared.new_mutex<flash.pilot.LastSeen>(flash.pilot.LastSeen {})

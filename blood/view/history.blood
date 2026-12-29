@@ -38,12 +38,12 @@ fn nothing_yet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.k
     let t = l.t
     v.scroll("nothing-yet", ui.Box { h: .Fill }) { mut v =>
         if !s.model_ready() {
-            flash.view.retro.vide(mut v, "blank", l, s.eveil(), "Aucune dictée pour l'instant", "Il te faut d'abord un modèle pour transcrire ta voix.") { mut v =>
+            flash.view.retro.empty_page(mut v, "blank", l, s.awake(), "Aucune dictée pour l'instant", "Il te faut d'abord un modèle pour transcrire ta voix.") { mut v =>
                 flash.view.kit.button(mut v, "models", l, "Choisir un modèle", .Neutral, flash.view.Msg.Go(flash.view.Page.Models))
             }
         } else {
             let body = "Appuie sur ces touches dans n'importe quelle app et parle. Le texte est gardé ici, sur ${flash.view.MACHINE} uniquement."
-            flash.view.retro.vide(mut v, "blank", l, s.eveil(), "Aucune dictée pour l'instant", body) { mut v =>
+            flash.view.retro.empty_page(mut v, "blank", l, s.awake(), "Aucune dictée pour l'instant", body) { mut v =>
                 flash.view.kit.keycaps(mut v, "keys", l, s.s.hotkey, t.ink, t.line, t.page)
             }
         }

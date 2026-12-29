@@ -1,0 +1,91 @@
+namespace flash.view.road
+
+@derive(Copy)
+pub struct Inks {
+    pub ground: ui.Color
+    pub done: ui.Color
+    pub here: ui.Color
+    pub rest: ui.Color
+    pub halt: ui.Color
+}
+
+pub fn inks(t: flash.view.theme.Theme) -> Inks {
+    let b = flash.view.theme.bar_colors(t.style, t.dark)
+    let r = t.on_rail()
+    Inks { ground: b.plate, done: r.fill, here: b.words, rest: b.rest, halt: b.halt }
+}
+
+const WORDS: [f32; 12] = [8.0, 2.0, 6.0, 4.0, 4.0, 8.0, 2.0, 4.0, 2.0, 6.0, 3.0, 4.0]
+
+@derive(Copy)
+pub struct Dash { pub x: f32, pub w: f32 }
+
+pub fn dashes_of(words: Vec<f32>, width: f32, thickness: f32) -> Vec<Dash> {
+    let out: Vec<Dash> = []
+    let n = words.len()
+    if n == 0u64 { return out }
+    let whole: f32 = 0.0
+    for m in words { whole += m }
+    let soft = width - thickness * 2.0 * (n - 1u64).to_f32()
+    let x: f32 = 0.0
+    for m in words {
+        let w = std.num.max<f32>(soft * m / whole, thickness)
+        out.push(Dash { x, w })
+        x += w + thickness * 2.0
+    }
+    out
+}
+
+fn phrase(width: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let x: f32 = 0.0
+    for i in 0..WORDS.len() {
+        if out.len() >= 3u64 && x + WORDS[i] * 5.5 > width { break }
+        out.push(WORDS[i])
+        x += WORDS[i] * 11.0 + 8.0
+    }
+    out
+}
+
+fn trace(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, thickness: f32, ink: ui.Color) {
+    let a = x + thickness / 2.0
+    c.line(ui.canvas.Pt.new(a, y), ui.canvas.Pt.new(std.num.max<f32>(x + w - thickness / 2.0, a + 0.01), y),
+        ui.canvas.StrokeStyle { width: thickness, ink, caps: ui.CAP_ROUND })
+}
+
+pub fn progress_bar(mut v: ui.View<flash.view.Msg>, key: str, k: Inks, ratio: f32, width: f32, halt: bool, bare: bool) {
+    let thickness: f32 = if bare { 3.0 } else { 4.0 }
+    let height: f32 = if bare { 4.0 } else { 14.0 }
+    let margin: f32 = if bare { 0.0 } else { 7.0 }
+    let ground = v.style(ui.Style { bg: .Some(k.ground), radius: 5.0 })
+    let all = dashes_of(phrase(width - margin * 2.0), width - margin * 2.0, thickness)
+    let long: f32 = 0.0
+    for t in all { long += t.w }
+    let part = std.num.min<f32>(std.num.max<f32>(ratio, 0.0), 1.0)
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height } }) { mut v =>
+        if !bare { v.rect("ground", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: ground }) }
+        v.canvas("dashes", ui.Size { w: width, h: height }) { mut c, _ =>
+            let rest = long * part
+            let stop = halt
+            for t in all {
+                let full = rest >= t.w - thickness * 2.0
+                trace(mut c, margin + t.x, height / 2.0, t.w, thickness, if !full && stop { k.halt } else { k.rest })
+                if !full { stop = false }
+                if rest > 0.0 { trace(mut c, margin + t.x, height / 2.0, std.num.max<f32>(std.num.min<f32>(rest, t.w), thickness), thickness, k.done) }
+                rest -= t.w
+            }
+        }
+    }
+    v.decorative()
+}
+
+pub fn steps(mut v: ui.View<flash.view.Msg>, key: str, k: Inks, names: Vec<f32>, done: u64, width: f32, height: f32) {
+    let thickness: f32 = 5.0
+    let all = dashes_of(names, width, thickness)
+    v.canvas(key, ui.Size { w: width, h: height }) { mut c, _ =>
+        for i in 0..all.len() {
+            trace(mut c, all[i].x, height / 2.0, all[i].w, thickness, if i < done { k.done } else if i == done { k.here } else { k.rest })
+        }
+    }
+    v.decorative()
+}

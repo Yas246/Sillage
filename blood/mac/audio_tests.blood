@@ -95,7 +95,7 @@ priv fn le16(b: [u8], at: u64) -> u32 { b[at].to_u32() | (b[at + 1].to_u32() << 
 
 priv fn le32(b: [u8], at: u64) -> u32 { le16(b, at) | (le16(b, at + 2) << 16) }
 
-test "la capture rend des tranches a 16 kHz et tout le son a l'arret" {
+test "capture gives 16 kHz slices, and all the sound at the stop" {
     provide { flash.mac.Mac } {
         let c = AudioCapture.loopback(48000)
         assert c.next().is_none()
@@ -119,7 +119,7 @@ test "la capture rend des tranches a 16 kHz et tout le son a l'arret" {
     }
 }
 
-test "couper une phrase ne ferme pas le micro et ne perd rien" {
+test "cutting a sentence does not close the mic and loses nothing" {
     provide { flash.mac.Mac } {
         let c = AudioCapture.loopback(16000)
         c.feed(Vec.filled(1024, 0.1f32), 1)
@@ -131,7 +131,7 @@ test "couper une phrase ne ferme pas le micro et ne perd rien" {
     }
 }
 
-test "le tampon plein compte ce qu'il perd au lieu d'ecraser" {
+test "a full buffer counts what it loses instead of overwriting" {
     provide { flash.mac.Mac } {
         let c = AudioCapture.loopback(16000)
         let block: Vec<f32> = Vec.filled(512 * 4096, 0.1f32)
@@ -142,12 +142,12 @@ test "le tampon plein compte ce qu'il perd au lieu d'ecraser" {
     }
 }
 
-test "un micro refusé n'est pas un micro muet" {
+test "a refused mic is not a silent mic" {
     assert MicPermission.Denied.refused() && MicPermission.Restricted.refused()
     assert !MicPermission.NotDetermined.refused() && !MicPermission.Authorized.refused()
 }
 
-test "les micros se listent sans rien demander" {
+test "mics are listed without asking" {
     provide { flash.mac.Mac } {
         let _ = mic_permission()
         let names = input_devices()

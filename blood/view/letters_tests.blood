@@ -28,50 +28,50 @@ fn wide(c: u32, face: u8) -> f32 {
 fn char_at(bytes: Vec<u8>, i: u64) -> u32 {
     let b = bytes[i].to_u32()
     if b < 0x80u32 { return b }
-    if b < 0xE0u32 { return ((b & 0x1Fu32) << 6u32) | suite(bytes, i + 1u64) }
-    if b < 0xF0u32 { return ((b & 0x0Fu32) << 12u32) | (suite(bytes, i + 1u64) << 6u32) | suite(bytes, i + 2u64) }
+    if b < 0xE0u32 { return ((b & 0x1Fu32) << 6u32) | tail_bits(bytes, i + 1u64) }
+    if b < 0xF0u32 { return ((b & 0x0Fu32) << 12u32) | (tail_bits(bytes, i + 1u64) << 6u32) | tail_bits(bytes, i + 2u64) }
     0x1F600u32
 }
 
-fn suite(bytes: Vec<u8>, i: u64) -> u32 { if i < bytes.len() { bytes[i].to_u32() & 0x3Fu32 } else { 0u32 } }
+fn tail_bits(bytes: Vec<u8>, i: u64) -> u32 { if i < bytes.len() { bytes[i].to_u32() & 0x3Fu32 } else { 0u32 } }
 
 fn set(font: ui.Font, bytes: Vec<u8>, at: u32, len: u32, width: f32) -> (f32, u64) {
     let size = font.effective_pt() / 1000.0
-    let (x, mot, best): (f32, f32, f32) = (0.0, 0.0, 0.0)
-    let lignes = 1u64
+    let (x, word, best): (f32, f32, f32) = (0.0, 0.0, 0.0)
+    let rows = 1u64
     for i in at.to_u64()..(at.to_u64() + len.to_u64()) {
         if !ui.utf8_is_lead(bytes[i]) { continue }
         let c = char_at(bytes, i)
         if c == 10u32 || c == 32u32 {
-            x += mot + (if c == 32u32 { wide(c, font.face) * size } else { 0.0 })
-            mot = 0.0
+            x += word + (if c == 32u32 { wide(c, font.face) * size } else { 0.0 })
+            word = 0.0
             if c == 10u32 {
                 best = std.num.max<f32>(best, x)
                 x = 0.0
-                lignes += 1u64
+                rows += 1u64
             }
             continue
         }
-        mot += wide(c, font.face) * size
-        if x > 0.0 && x + mot > width + 0.01 {
+        word += wide(c, font.face) * size
+        if x > 0.0 && x + word > width + 0.01 {
             best = std.num.max<f32>(best, x)
             x = 0.0
-            lignes += 1u64
+            rows += 1u64
         }
     }
-    (std.num.max<f32>(best, x + mot), lignes)
+    (std.num.max<f32>(best, x + word), rows)
 }
 
-pub fn largeur(s: str, font: ui.Font) -> f32 {
+pub fn width_of(s: str, font: ui.Font) -> f32 {
     let bytes = std.bytes.of_str(s)
     let (w, _) = set(font, bytes, 0u32, bytes.len().to_u32(), 1_000_000.0)
     w
 }
 
-fn metrics(font: ui.Font, w: f32, lignes: u64) -> ui.engine.GlyphMetrics {
+fn metrics(font: ui.Font, w: f32, rows: u64) -> ui.engine.GlyphMetrics {
     let pt = font.effective_pt()
-    let pas = if font.line_height > 0.0 { font.line_height } else { pt * 1.21 }
-    ui.engine.GlyphMetrics { w, h: pas * lignes.to_f32(), base: pas / 2.0 + pt * 0.364, cap: pt * 0.727 }
+    let row_h = if font.line_height > 0.0 { font.line_height } else { pt * 1.21 }
+    ui.engine.GlyphMetrics { w, h: row_h * rows.to_f32(), base: row_h / 2.0 + pt * 0.364, cap: pt * 0.727 }
 }
 
 impl ui.engine.TextSystem for Letters {

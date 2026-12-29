@@ -15,8 +15,8 @@ pub const INTER: [f32; 191] = [
     612.0, 609.0, 609.0, 609.0, 609.0, 609.0, 673.0, 609.0, 613.0, 613.0, 613.0, 613.0, 589.0, 625.0, 589.0,
 ]
 
-pub fn au_plus(c: u32) -> f32 {
-    let mille: f32 = if c >= 32u32 && c < 127u32 {
+pub fn at_most(c: u32) -> f32 {
+    let thousandths: f32 = if c >= 32u32 && c < 127u32 {
         INTER[(c - 32u32).to_u64()]
     } else if c >= 160u32 && c < 256u32 {
         INTER[(c - 65u32).to_u64()]
@@ -28,5 +28,5 @@ pub fn au_plus(c: u32) -> f32 {
             _ => if c >= 256u32 && c < 1328u32 { 1360.0 } else { 1800.0 }
         }
     }
-    mille / 1000.0
+    thousandths / 1000.0
 }

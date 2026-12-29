@@ -127,7 +127,7 @@ priv fn say_resources(res: Resources) needs { flash.mac.Mac, std.sys.Fs, std.sys
         if exists(res.font(f)) { fonts += 1 } else { missing += 1 }
     }
     let icons: u64 = 0
-    for face in [Face.Repos, .Ecoute, .Pause] {
+    for face in [Face.Resting, .Listening, .Pause] {
         if exists(res.icon(face)) { icons += 1 } else { missing += 1 }
     }
     std.Log.info("ressources : $fonts polices (${res.fonts}), $icons icônes (${res.icons}), $missing absentes")
@@ -240,7 +240,7 @@ priv fn boot(mut app: App, start: Start, c: flash.engine.Controller, pilot: flas
     app.ui.now_ms = now_ms()
     app.dark = flash.mac.host.system_dark()
     app.ui.system_dark = app.dark
-    app.hud.reduit = flash.mac.host.reduced_motion()
+    app.hud.reduced = flash.mac.host.reduced_motion()
     flash.mac.host.watch_appearance()
     app.engine_fd = c.wake_fd()
     app.mac_fd = flash.mac.host.events_fd()
@@ -277,7 +277,7 @@ priv fn boot(mut app: App, start: Start, c: flash.engine.Controller, pilot: flas
 }
 
 priv fn App.clocks(mut app: App) needs { std.sys.Clock } {
-    if app.ui.micro() && !(app.pending { j => j is .Beat }) { app.later(STEP, .Beat) }
+    if app.ui.mic() && !(app.pending { j => j is .Beat }) { app.later(STEP, .Beat) }
     let seconds = app.main_open || app.ui.state == .Session
     if seconds && !(app.pending { j => j is .Second }) { app.later(1000, .Second) }
 }
@@ -346,7 +346,7 @@ priv fn turn(
         }
     }
     app.truth(c, pilot)
-    if app.dirty || app.band_only { app.hud.suis(std.sys.Clock.now()) }
+    if app.dirty || app.band_only { app.hud.follow(std.sys.Clock.now()) }
     if app.dirty {
         r.invalidate_all()
     } else {
@@ -370,19 +370,19 @@ priv fn turn(
 priv fn App.truth(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot) needs { std.sys.Fs, std.sys.Clock, std.Log, flash.mac.Mac } {
     app.ui.talking = app.talk.on()
     app.ui.working = pilot.running()
-    let micro = app.ui.micro()
-    let eveil = app.ui.eveil()
-    let lit = app.talk.on() && c.waiting()
-    if micro != app.hud.micro || eveil != app.hud.eveil || lit != app.hud.lit { app.dirty = true }
-    app.hud.lit = lit
-    app.hud.micro = micro
-    app.hud.eveil = eveil
+    let mic = app.ui.mic()
+    let awake = app.ui.awake()
+    let reading = app.talk.on() && c.waiting()
+    if mic != app.hud.mic || awake != app.hud.awake || reading != app.hud.reading { app.dirty = true }
+    app.hud.reading = reading
+    app.hud.mic = mic
+    app.hud.awake = awake
     if face(app.ui) != app.face { app.refresh_tray() }
 }
 
 priv fn App.wait_band(mut app: App) needs { std.sys.Clock } {
     let now = std.sys.Clock.now()
-    let next: Option<u64> = if app.band.up { app.hud.prochain(now) } else { .None }
+    let next: Option<u64> = if app.band.up { app.hud.next_wake(now) } else { .None }
     app.unplan { j => j is .Band }
     if next is .Some(at) { app.timers.push(Timer { due: at, job: .Band }) }
 }
@@ -413,7 +413,7 @@ priv fn engine_tag(e: flash.engine.AppEvent) -> str {
 
 priv fn pilot_tag(e: flash.pilot.PilotEvent) -> str {
     match e {
-        .Compris(_) => "pilot:step",
+        .Understood(_) => "pilot:step",
         .Step(_) => "pilot:step",
         .Confirm { .. } => "pilot:confirm",
         .Unanswered => "pilot:unanswered",
@@ -441,7 +441,7 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
                 } else {
                     app.capture_escape(false)
                     app.pointer_away()
-                    if app.hud.moment == .Fait_etape || app.hud.moment == .Compris || app.hud.moment == .Demande { app.put_away(pilot) }
+                    if app.hud.moment == .DoingStep || app.hud.moment == .Understood || app.hud.moment == .Asking { app.put_away(pilot) }
                 }
             }
         }
@@ -460,9 +460,9 @@ priv fn App.job(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pil
             app.perform(c, pilot, move acts)
         }
         .BandAway => hide_float(mut app.band, BAND_TITLE),
-        .ApartAway(said) => if app.hud.apart == said || app.hud.rappel == said {
-            app.hud.apart = ""
-            app.hud.rappel = ""
+        .OverheardAway(said) => if app.hud.overheard == said || app.hud.reminder == said {
+            app.hud.overheard = ""
+            app.hud.reminder = ""
             app.dirty = true
         }
         .TalkWatch(turn) => {

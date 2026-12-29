@@ -47,7 +47,7 @@ priv fn done(order: str) -> str needs { flash.mac.Mac, std.sys.Stdio } {
     said
 }
 
-test "Windows : ouvrir, écrire, relire, copier, coller, fermer" {
+test "Windows: open, write, read back, copy, paste, close" {
     provide { std.sys.Host, flash.mac.Mac } {
         if !allowed() { return }
         let apps = flash.mac.platform.list_apps("")

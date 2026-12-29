@@ -1,6 +1,6 @@
 namespace flash.mac.sounds
 
-test "chaque son a son glissando" {
+test "every sound has its glissando" {
     let (from, to, ms) = sweep(.Start)
     assert from == 440.0f32 && to == 880.0f32 && ms == 130u32
     let (a, b, long) = sweep(.Done)
@@ -9,7 +9,7 @@ test "chaque son a son glissando" {
     assert c == 587.0f32 && d == 294.0f32 && pause == 260u32
 }
 
-test "le wav d'un son a la bonne durée et un fondu" {
+test "the wav of a sound has the right length and a fade" {
     let wav = wav_sweep(440.0f32, 880.0f32, 130, 70)
     assert wav.len() == 44 + 2080 * 2
     assert wav[44] == 0u8 && wav[45] == 0u8
@@ -17,7 +17,7 @@ test "le wav d'un son a la bonne durée et un fondu" {
     for i in 44..silent.len() { assert silent[i] == 0u8 }
 }
 
-test "un son muet se joue, des octets quelconques non" {
+test "a silent sound plays, random bytes do not" {
     if std.os.windows() { return }
     provide { flash.mac.Mac } {
         configure(true, 0)

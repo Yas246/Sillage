@@ -10,9 +10,9 @@ pub enum Halt {
 
 @derive(Eq)
 pub enum PilotEvent {
-    Compris(str),
+    Understood(str),
     Step(str),
-    Confirm { geste: str, lieu: str, texte: str, reserve: str },
+    Confirm { gesture: str, place: str, text: str, caveat: str },
     Unanswered,
     Point(f64, f64),
     Done(str),
@@ -184,24 +184,24 @@ priv fn unless_taken(h: Hands) needs { Desk, std.sys.Clock } fails { flash.mac.F
 
 priv fn one_line(text: str) -> str { std.text.join(flash.core.text.words(text), " ") }
 
-priv struct Stake { texte: str, reserve: str }
+priv struct Stake { text: str, caveat: str }
 
 priv fn stake(held: flash.mac.screen.Field, written: str, before: Option<flash.mac.screen.Field>) -> Stake {
     let changed = before.is_some()
     match held {
-        .Hidden => return Stake { texte: "", reserve: ", texte caché" },
+        .Hidden => return Stake { text: "", caveat: ", texte caché" },
         .Text(all) => {
-            if !all.trim().is_empty() { return Stake { texte: all.clone(), reserve: if changed { ", le texte a changé :" } else { "" } } }
-            if changed { return Stake { texte: "", reserve: ", le champ est vide maintenant" } }
-            if written.is_empty() { return Stake { texte: "", reserve: ", le champ a l'air vide" } }
+            if !all.trim().is_empty() { return Stake { text: all.clone(), caveat: if changed { ", le texte a changé :" } else { "" } } }
+            if changed { return Stake { text: "", caveat: ", le champ est vide maintenant" } }
+            if written.is_empty() { return Stake { text: "", caveat: ", le champ a l'air vide" } }
         }
-        _ => if written.is_empty() { return Stake { texte: "", reserve: ", je ne vois pas le texte" } }
+        _ => if written.is_empty() { return Stake { text: "", caveat: ", je ne vois pas le texte" } }
     }
     believed(written)
 }
 
 priv fn believed(written: str) -> Stake {
-    Stake { texte: written.clone(), reserve: if written.is_empty() { "" } else { ", je crois avoir écrit :" } }
+    Stake { text: written.clone(), caveat: if written.is_empty() { "" } else { ", je crois avoir écrit :" } }
 }
 
 priv fn seen_of(text: str) -> str {
@@ -218,20 +218,20 @@ priv fn same_to_the_eye(a: flash.mac.screen.Field, b: flash.mac.screen.Field) ->
 priv const IN_ALL: u64 = 55_000_000_000
 priv const ENOUGH: u64 = 15_000_000_000
 
-priv fn ask_first(h: Hands, geste: str, app: str, pid: i32, going: bool) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
+priv fn ask_first(h: Hands, gesture: str, app: str, pid: i32, going: bool) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (title, written) = std.sync.Shared.with_mutex(h.state) { mut s => (s.title.clone(), s.written.clone()) }
-    let lieu = one_line(if title.is_empty() { app.clone() } else { move title })
+    let place = one_line(if title.is_empty() { app.clone() } else { move title })
     if !going {
-        let Stake { texte, reserve } = believed(written)
-        h.confirm(geste, lieu, texte, reserve)?
+        let Stake { text, caveat } = believed(written)
+        h.confirm(gesture, place, text, caveat)?
         return still_front(pid)?
     }
     let start = std.sys.Clock.now()
     let shown = Desk.text()
     let before: Option<flash.mac.screen.Field> = .None
     while true {
-        let Stake { texte, reserve } = stake(shown, written, before)
-        h.confirm(geste, lieu, texte, reserve)?
+        let Stake { text, caveat } = stake(shown, written, before)
+        h.confirm(gesture, place, text, caveat)?
         still_front(pid)?
         let now = Desk.text()
         if same_to_the_eye(shown, now) { return }
@@ -322,7 +322,7 @@ priv fn unless_stopped(h: Hands) needs { std.sys.Clock } fails { flash.mac.Faile
     if h.stopped() { fail flash.mac.Failed { why: HALTED } }
 }
 
-pub fn Hands.confirm(h: Hands, geste: str, lieu: str, texte: str, reserve: str) needs { std.sys.Clock } fails { flash.mac.Failed } {
+pub fn Hands.confirm(h: Hands, gesture: str, place: str, text: str, caveat: str) needs { std.sys.Clock } fails { flash.mac.Failed } {
     unless_stopped(h)?
     let start = std.sys.Clock.now()
     let free = std.sync.Shared.with_mutex(h.state) { mut s =>
@@ -336,7 +336,7 @@ pub fn Hands.confirm(h: Hands, geste: str, lieu: str, texte: str, reserve: str) 
         }
     }
     if !free { fail flash.mac.Failed { why: "Une demande d'accord est déjà en cours : attends qu'elle soit réglée." } }
-    h.tell(.Confirm { geste: geste.clone(), lieu: lieu.clone(), texte: texte.clone(), reserve: reserve.clone() })
+    h.tell(.Confirm { gesture: gesture.clone(), place: place.clone(), text: text.clone(), caveat: caveat.clone() })
     let end = start + PATIENCE
     while std.sys.Clock.now() < end {
         let waiting = std.sync.Shared.with_mutex(h.state) { mut s => s.ask == Option<Answer>.Some(Answer.Waiting) }
@@ -601,10 +601,10 @@ priv fn open(h: Hands, name: str) -> str needs { Desk } fails { flash.mac.Failed
 priv fn allowed(h: Hands, label: str) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     if !flash.core.command.risky(label) { return }
     let (pid, app) = here(h)?
-    let geste = "« ${one_line(label)} »"
-    if !drops(label) { return ask_first(h, geste, app, pid, sends(label))? }
+    let gesture = "« ${one_line(label)} »"
+    if !drops(label) { return ask_first(h, gesture, app, pid, sends(label))? }
     let title = std.sync.Shared.with_mutex(h.state) { mut s => s.title.clone() }
-    h.confirm(geste, one_line(if title.is_empty() { app } else { move title }), "", "")?
+    h.confirm(gesture, one_line(if title.is_empty() { app } else { move title }), "", "")?
     still_front(pid)?
 }
 
@@ -1229,7 +1229,7 @@ priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str,
     }
     request = flash.pilot.local.as_question(request)
     let .Some(whole) = flash.pilot.local.meant(server, request, before)? else { fail flash.mac.Failed { why: NOT_ASKED } }
-    if !led && whole != request { p.hands.tell(.Compris(whole.clone())) }
+    if !led && whole != request { p.hands.tell(.Understood(whole.clone())) }
     let now = if whole == request { move way } else { flash.pilot.straight.Way.of(whole, p.hands.apps()) }
     request = move whole
     provide { Real(p.hands) } { flash.pilot.local.carry_on(server, request, move did, move now)? }
@@ -1271,7 +1271,7 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
     p.hands.learn_apps()
     p.hands.mind_the_mouse()
     let trimmed = flash.core.text.trim(asked)
-    p.hands.tell(.Compris(move trimmed))
+    p.hands.tell(.Understood(move trimmed))
     let started = std.sys.Clock.now()
     let before = p.before()
     let request = asked.clone()

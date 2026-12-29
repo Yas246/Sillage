@@ -11,7 +11,7 @@ priv fn refusal(path: str, pcm: [f32]) -> str needs { flash.speech.Speech } {
     }
 }
 
-test "un modèle absent échoue au chargement" {
+test "a missing model fails to load" {
     provide { flash.speech.Speech } {
         let silence = Vec.filled<f32>(16_000, 0.0f32)
         assert refusal("/nulle/part/absent.gguf", silence).starts_with("chargement : model file not found")
@@ -19,7 +19,7 @@ test "un modèle absent échoue au chargement" {
 }
 
 @timeout(ms: 300000)
-test "un modèle sans diarisation est refusé" {
+test "a model without diarization is refused" {
     provide { std.sys.Host, flash.speech.Speech } {
         let path = variable("FLASHSTT_TEST_MODEL")
         if path.is_empty() {

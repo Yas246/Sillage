@@ -45,6 +45,6 @@ foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
 $out = "build/ZeDriver-$version-Windows.zip"
 if (Test-Path $out) { Remove-Item $out }
 Compress-Archive -Path $app -DestinationPath $out
-./installeur.ps1 -Version $version
+./installer.ps1 -Version $version
 Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "$($_.Count) fichiers, $([int]($_.Sum / 1MB)) Mo" }
 $out

@@ -1,0 +1,1104 @@
+namespace flash.view.bar
+
+fn title(m: flash.view.overlay.Moment) -> str {
+    match m {
+        .Waiting => "Je t'écoute."
+        .Words => "Je t'écoute."
+        .Rereading => "Un instant."
+        .Understood => "J'ai compris, on y va."
+        .Correcting => "On change de route."
+        .DoingStep => ""
+        .Asking => "Ton feu vert ?"
+        .Arrived => "On y est."
+        .Note => "On y est."
+        .Blocked => "Ça bloque."
+        .Stopped => "Je m'arrête."
+        .Pardon => "Pardon ?"
+        .Dictating => "Je t'écoute."
+        .Writing => "J'écris…"
+        .Pause => "En pause."
+    }
+}
+
+fn on_road(m: flash.view.overlay.Moment) -> bool {
+    m == .Understood || m == .DoingStep || m == .Asking || m == .Arrived || m == .Note || m == .Blocked || m == .Stopped
+}
+
+fn listening(m: flash.view.overlay.Moment) -> bool { m == .Words || m == .Rereading || m == .Correcting }
+
+fn arrived(m: flash.view.overlay.Moment) -> bool { m == .Arrived || m == .Note }
+
+fn busy(m: flash.view.overlay.Moment) -> bool { m == .DoingStep || m == .Understood }
+
+@derive(Copy)
+struct Metrics {
+    l: f32, tip_w: f32
+    h: f32, alone_h: f32, line_h: f32
+    sx: f32, middle: f32, cell_w: f32, x: f32, end_w: f32
+    voice_y: f32, headline_y: f32, body_y: f32
+    body: f32, headline: f32, small: f32, title: f32, prompt: f32
+    point: f32, pitch_x: f32, pitch_y: f32
+    r: f32, corner: f32, border: f32, strong: f32
+    stroke: f32, gap: f32, ground: f32
+    stop_q: f32, stop_a: f32, stop_c: f32
+    next_h: f32, next_gap: f32
+    weight: u32
+    him: f32
+    question: f32
+}
+
+fn metrics_of(look: flash.view.theme.Style) -> Metrics {
+    match look {
+        .Net => Metrics {
+            l: 468.0, tip_w: 16.0, h: 62.0, alone_h: 58.0, line_h: 20.0, sx: 20.0, middle: 35.0, cell_w: 62.0, x: 70.0, end_w: 40.0,
+            voice_y: 46.0, headline_y: 21.0, body_y: 41.0, body: 15.0, headline: 12.5, small: 12.5, title: 14.0, prompt: 18.0,
+            point: 2.5, pitch_x: 4.2, pitch_y: 3.8, r: 18.0, corner: 8.0, border: 1.0, strong: 2.5, stroke: 4.0, gap: 8.0, ground: 10.0,
+            stop_q: 27.0, stop_a: 49.0, stop_c: 70.0, next_h: 27.0, next_gap: 5.0, weight: 500u32, him: 44.0, question: 112.7,
+        }
+        .Contraste => Metrics {
+            l: 520.0, tip_w: 18.0, h: 74.0, alone_h: 70.0, line_h: 24.0, sx: 23.0, middle: 42.0, cell_w: 74.0, x: 82.0, end_w: 46.0,
+            voice_y: 56.0, headline_y: 26.0, body_y: 49.0, body: 17.5, headline: 14.5, small: 14.0, title: 16.5, prompt: 20.0,
+            point: 3.07, pitch_x: 5.0, pitch_y: 4.75, r: 18.0, corner: 8.0, border: 2.0, strong: 5.0, stroke: 5.0, gap: 9.0, ground: 13.0,
+            stop_q: 32.0, stop_a: 58.0, stop_c: 83.0, next_h: 32.0, next_gap: 6.0, weight: 600u32, him: 55.0, question: 125.2,
+        }
+    }
+}
+
+pub fn card_style(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, dark: bool, radius: f32, asking: bool) -> ui.StyleId {
+    let (m, t) = (metrics_of(look), flash.view.theme.bar_colors(look, dark))
+    v.style(ui.Style {
+        bg: .Some(t.plate), radius: std.num.min<f32>(m.r, radius), clip_children: true,
+        border_w: if asking { m.strong } else { m.border }, border: .Some(if asking { t.halt } else { t.border }),
+    })
+}
+
+const CUT: f32 = 15.0
+
+fn Metrics.room(m: Metrics) -> f32 { m.l - m.x - m.sx }
+
+const PLATE: f32 = 0.30
+const BRAKE: f32 = 0.22
+const ROAD: f32 = 0.32
+const ARRIVAL: f32 = 0.40
+const TRAVEL: f32 = 0.30
+const SIGN: f32 = 0.26
+const LEAVE: f32 = 0.09
+const WAIT: f32 = 0.07
+const COME: f32 = 0.13
+const RISE: f32 = 5.0
+const HELD: f32 = 0.5
+const VOICE_NS: u64 = 600_000_000u64
+const SPEAKING: f32 = 0.2
+const APPROVAL_NS: u64 = 520_000_000u64
+const LONG_NS: u64 = 3_000_000_000u64
+const HOLD_BACK: f32 = 0.24
+const QUICK_NS: u64 = 300_000_000u64
+const FORGET_NS: u64 = 1_500_000_000u64
+const BREATH_NS: u64 = 50_000_000u64
+const BREATH_AFTER: f32 = 0.5
+
+fn clamp(x: f32) -> f32 { std.num.min<f32>(std.num.max<f32>(x, 0.0), 1.0) }
+fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+fn smooth(x: f32) -> f32 {
+    let k = clamp(x)
+    k * k * (3.0 - 2.0 * k)
+}
+fn ease_out(x: f32) -> f32 {
+    let r = 1.0 - clamp(x)
+    1.0 - r * r * r * r
+}
+
+fn age(now: u64, t: u64) -> f32 {
+    if now >= t { ((now - t) / 1000u64).to_f32() / 1_000_000.0 } else { -((t - now) / 1000u64).to_f32() / 1_000_000.0 }
+}
+
+@derive(Copy)
+struct Keyframe { age: f32, x: f32, d: f32 }
+
+fn settle(frames: Vec<Keyframe>, calm: bool) -> f32 {
+    let n = frames.len()
+    let goal = frames[0].x
+    let x = goal
+    let v: f32 = 0.0
+    let d: f32 = 0.3
+    let since = frames[0].age
+    for i in 1u64..n {
+        if frames[i].age < 0.0 { break }
+        if frames[i].x == goal { continue }
+        if !calm {
+            let (nx, nv) = advance(x, v, goal, d, since - frames[i].age)
+            x = nx
+            v = nv
+        }
+        since = frames[i].age
+        goal = frames[i].x
+        d = frames[i].d
+    }
+    if calm { return goal }
+    let (nx, _) = advance(x, v, goal, d, std.num.max<f32>(since, 0.0))
+    if std.f32.abs(nx - goal) < 0.004 { goal } else { nx }
+}
+
+fn advance(x: f32, v: f32, goal: f32, d: f32, dt: f32) -> (f32, f32) {
+    let w = 2.0 * std.f32.PI / d
+    let a = x - goal
+    let c = v + w * a
+    let e = std.f32.exp(-w * std.num.max<f32>(dt, 0.0))
+    (goal + (a + c * dt) * e, (c - w * (a + c * dt)) * e)
+}
+
+fn toward(from: f32, a: f32, age: f32, d: f32, calm: bool) -> f32 {
+    if age < 0.0 { return if calm { a } else { from } }
+    settle([Keyframe { age, x: from, d }, Keyframe { age, x: a, d }], calm)
+}
+
+struct Entry {
+    ns: u64
+    moment: flash.view.overlay.Moment
+    headline: str
+    text: str
+    request: str
+    steps: u64
+    approval: u64
+    misheard: str
+    answer_hint: str
+    reminder: str
+    note: bool
+    full: bool
+    closed: bool
+    quick: bool
+}
+
+pub struct Timeline {
+    entries: Vec<Entry> = []
+    mic: bool = false
+    mic_ns: u64 = 0
+    overheard: str = ""
+    overheard_before: str = ""
+    overheard_ns: u64 = 0
+    up_next: str = ""
+    up_next_before: str = ""
+    others: u64 = 0
+    others_before: u64 = 0
+    up_next_ns: u64 = 0
+    voice_ns: u64 = 0
+    expression: flash.view.mascot.Expression = flash.view.mascot.Expression.Sleeping
+    expression_ns: u64 = 0
+    fresh: bool = true
+    before: flash.view.mascot.Pose = flash.view.mascot.Pose {}
+    goal: flash.view.mascot.Pose = flash.view.mascot.Pose {}
+    until_ns: u64 = 0
+}
+
+pub fn Timeline.new() -> Timeline { Timeline {} }
+
+fn latest(f: Timeline) -> u64 { f.entries.len() - 1u64 }
+
+fn to_ns(s: f32) -> u64 { (s * 1_000_000.0).to_u64() * 1000u64 }
+
+fn expression_of(h: flash.view.overlay.Hud, f: Timeline, now: u64) -> flash.view.mascot.Expression {
+    if !h.awake { return .Sleeping }
+    let speaking = f.voice_ns != 0u64 && h.mic && now < f.voice_ns + VOICE_NS
+    match h.seen() {
+        .Waiting => if speaking { .Hearing } else { .Listening }
+        .Words => if speaking { .Hearing } else { .Listening }
+        .Dictating => if speaking { .Hearing } else { .Listening }
+        .Rereading => if speaking { .Hearing } else if h.thinking || f.entries.len() > 0u64 && now >= began(f, same_moment) + LONG_NS { .Thinking } else { .Listening }
+        .Understood => .Understood
+        .Correcting => .Hearing
+        .DoingStep => {
+            if h.approved_ns != 0u64 && now < h.approved_ns + APPROVAL_NS { .Approved } else if speaking { .Hearing } else if h.thinking { .Thinking } else { .Working }
+        }
+        .Asking => .Asking
+        .Arrived => .Arrived
+        .Note => .Arrived
+        .Blocked => .Blocked
+        .Stopped => .Braking
+        .Pardon => .Pardon
+        .Writing => .Working
+        .Pause => .Sleeping
+    }
+}
+
+fn same_moment(a: Entry, b: Entry) -> bool { a.moment == b.moment }
+
+fn same_news(a: Entry, b: Entry) -> bool {
+    a.moment == b.moment && a.text == b.text && a.steps == b.steps && a.request == b.request
+}
+
+fn began(f: Timeline, same: fn(Entry, Entry) -> bool) -> u64 {
+    let k = latest(f)
+    while k > 0u64 && same(f.entries[k - 1u64], f.entries[k]) { k -= 1u64 }
+    f.entries[k].ns
+}
+
+fn pose_at(f: Timeline, now: u64, fixed: bool) -> flash.view.mascot.Pose {
+    if fixed { return flash.view.mascot.at_rest(f.expression) }
+    let ms = age(now, f.expression_ns) * 1000.0
+    if f.fresh && f.expression != .Sleeping && ms < 340.0 { return flash.view.mascot.wake(ms, f.goal) }
+    flash.view.mascot.animate(f.expression, ms, f.before, f.goal)
+}
+
+fn stir(before: Entry, f: Entry) -> f32 {
+    if f.approval != 0u64 && f.approval != before.approval { return 1.25 }
+    if f.moment == before.moment && f.moment == .Words { return 0.45 }
+    if arrived(f.moment) || busy(f.moment) { 1.0 } else { 0.8 }
+}
+
+pub fn follow(mut f: Timeline, h: flash.view.overlay.Hud, now: u64) {
+    let first = f.entries.is_empty()
+    if h.mic && h.wave.recent[0] > SPEAKING { f.voice_ns = now }
+    let long = f.entries.len() > 0u64 && f.entries[latest(f)].full
+    let empty = h.text.is_empty() && (h.seen() == .Dictating || h.seen() == .Rereading)
+    let entry = Entry {
+        ns: now, moment: h.seen(), headline: h.headline.clone(), text: h.text.clone(), request: h.request.clone(), steps: h.steps,
+        approval: h.approved_ns, misheard: h.misheard.clone(), answer_hint: h.answer_hint.clone(), reminder: h.reminder.clone(),
+        note: h.seen() == .Asking && overflows(h.headline, h.text),
+        full: long || h.seen() != .Waiting && !empty,
+        closed: h.seen() == .Rereading && !h.mic,
+        quick: h.seen() == .DoingStep && f.entries.len() > 0u64 && f.entries[latest(f)].moment == .DoingStep && now < f.entries[latest(f)].ns + QUICK_NS,
+    }
+    if first {
+        f.until_ns = now + 400_000_000u64
+        f.entries.push(move entry)
+    } else {
+        let d = f.entries[latest(f)]
+        let same = same_news(d, entry) && d.headline == entry.headline && d.misheard == entry.misheard && d.answer_hint == entry.answer_hint && d.reminder == entry.reminder && d.approval == entry.approval && d.closed == entry.closed
+        if !same {
+            f.until_ns = std.num.max<u64>(f.until_ns, now + to_ns(stir(d, entry)))
+            f.entries.push(move entry)
+        }
+    }
+    if first || h.mic != f.mic {
+        f.mic = h.mic
+        f.mic_ns = if first { 0u64 } else { now }
+        f.until_ns = std.num.max<u64>(f.until_ns, now + 300_000_000u64)
+    }
+    if h.overheard != f.overheard {
+        if h.overheard.is_empty() || f.overheard.is_empty() {
+            f.overheard_ns = now
+            f.until_ns = std.num.max<u64>(f.until_ns, now + 200_000_000u64)
+        }
+        f.overheard_before = f.overheard.clone()
+        f.overheard = h.overheard.clone()
+    }
+    if h.up_next != f.up_next || h.others != f.others {
+        if h.up_next.is_empty() || f.up_next.is_empty() {
+            f.up_next_ns = now
+            f.until_ns = std.num.max<u64>(f.until_ns, now + 700_000_000u64)
+        }
+        f.up_next_before = f.up_next.clone()
+        f.others_before = f.others
+        f.up_next = h.up_next.clone()
+        f.others = h.others
+    }
+    let v = expression_of(h, f, now)
+    let goal = flash.view.mascot.pose(v)
+    if v == .Working && h.seen() != .Writing && h.hand is .Some(p) { goal = flash.view.mascot.toward_hand(p.0, p.1) }
+    let elsewhere = std.f32.abs(goal.x - f.goal.x) + std.f32.abs(goal.y - f.goal.y) > 0.02
+    if first || v != f.expression || elsewhere {
+        let fixed = h.reduced || h.look == .Contraste
+        if first {
+            f.before = goal
+        } else {
+            f.before = pose_at(f, now, fixed)
+            f.fresh = false
+        }
+        f.expression = v
+        f.goal = goal
+        f.expression_ns = now
+    }
+    while f.entries.len() > 1u64 && f.entries[1].ns + FORGET_NS < now { f.entries.drop_front(1u64) }
+}
+
+fn settled(h: flash.view.overlay.Hud) -> Timeline {
+    let f = Timeline {}
+    follow(mut f, h, 0u64)
+    f.fresh = false
+    f
+}
+
+fn moves(f: Timeline, now: u64, reduced: bool, look: flash.view.theme.Style) -> bool {
+    if now < f.until_ns { return true }
+    if reduced || look == .Contraste { return false }
+    let ms = age(now, f.expression_ns) * 1000.0
+    match f.expression {
+        .Listening => {
+            if ms < 340.0 { return true }
+            for h in flash.view.mascot.BLINKS { if ms >= h && ms < h + 260.0 { return true } }
+            false
+        }
+        .Thinking => {
+            if ms < 340.0 { return true }
+            let lap = ms % 2400.0
+            lap >= 900.0 && lap < 1220.0 || lap >= 2100.0
+        }
+        _ => ms < flash.view.mascot.rest_ms(f.expression)
+    }
+}
+
+pub fn next_wake(f: Timeline, h: flash.view.overlay.Hud, now: u64) -> Option<u64> {
+    let best = std.u64.MAX
+    if f.entries.is_empty() { return .None }
+    let calm = h.reduced
+    if !calm && busy(h.seen()) {
+        let d = f.entries[latest(f)]
+        best = std.num.max<u64>(now + BREATH_NS, d.ns + to_ns(BREATH_AFTER + approval_delay(d)))
+    }
+    if h.mic && f.voice_ns != 0u64 && now < f.voice_ns + VOICE_NS { best = std.num.min<u64>(best, f.voice_ns + VOICE_NS) }
+    if h.seen() == .DoingStep && h.approved_ns != 0u64 && now < h.approved_ns + APPROVAL_NS { best = std.num.min<u64>(best, h.approved_ns + APPROVAL_NS) }
+    if h.seen() == .Rereading && f.expression != .Thinking { best = std.num.min<u64>(best, began(f, same_moment) + LONG_NS) }
+    if !calm && h.look != .Contraste {
+        let ms = age(now, f.expression_ns) * 1000.0
+        if f.expression == .Listening {
+            for t in flash.view.mascot.BLINKS { if t > ms { best = std.num.min<u64>(best, f.expression_ns + to_ns(t / 1000.0)) } }
+        }
+        if f.expression == .Thinking {
+            let lap = ms % 2400.0
+            let rest = if lap < 900.0 { 900.0 - lap } else if lap < 2100.0 { 2100.0 - lap } else { 3300.0 - lap }
+            best = std.num.min<u64>(best, now + to_ns(rest / 1000.0))
+        }
+    }
+    if best == std.u64.MAX { .None } else { .Some(std.num.max<u64>(best, now)) }
+}
+
+fn font_of(size: f32, weight: u32) -> ui.Font {
+    let line_h = std.f32.round(size * 1.45)
+    if weight == 700u32 { flash.view.theme.his_voice(size, line_h) } else { flash.view.theme.ui_font(size, line_h, weight) }
+}
+
+const ESCAPE: str = "Échap"
+const SAY: str = "« c'est d'accord »"
+const NOTE: str = "À lire en entier en haut à droite."
+
+fn heard(closed: bool) -> str { if closed { "J'ai entendu." } else { "J'ai entendu, un instant." } }
+
+struct Sheet {
+    headline: str
+    him: bool = true
+    stop: bool = false
+    body: Vec<str>
+    prompt: bool = false
+    hint: str = ""
+    gesture: str = ""
+    misheard: str = ""
+    beside: str = ""
+    below: Vec<str> = []
+    w: f32
+    h: f32
+    ground: bool = false
+}
+
+fn Sheet.is_mute(p: Sheet) -> bool { p.prompt && p.hint.is_empty() }
+
+fn phrase(f: Entry) -> str {
+    if !f.request.is_empty() { return f.request.clone() }
+    if f.moment == .Understood { f.text.clone() } else { "" }
+}
+
+fn sheet_of(mut v: ui.View<flash.view.Msg>, f: Entry, m: Metrics) -> Sheet {
+    let room = m.room()
+    let g = f.moment
+    let body = font_of(m.body, m.weight)
+    let road = on_road(g) && !phrase(f).is_empty() && !((g == .Blocked || g == .Stopped) && f.steps == 0u64)
+    let ground = listening(g) || road
+    let headline = if !f.headline.is_empty() { f.headline.clone() } else if g == .Rereading && !f.closed { title(.Words) } else { title(g) }
+    let base = if ground { m.h } else { m.alone_h }
+    if g == .Waiting || (g == .Dictating || g == .Rereading) && f.text.is_empty() {
+        let hint = if g == .Dictating { "pour jeter" } else { "pour finir" }
+        let said = if g == .Dictating { "" } else if f.text.is_empty() { "On va où ?" } else { f.text.clone() }
+        let hint_w = capsule(mut v, m) + 7.0 + v.measure_text(hint, font_of(m.small, 400u32))
+        let words = if said.is_empty() { 0.0 } else { v.measure_text(said, font_of(m.prompt, 700u32)) + 18.0 }
+        let w = if f.full { m.l } else { std.num.min<f32>(std.f32.ceil(m.x + words + hint_w + 22.0), m.l) }
+        if g == .Rereading { return Sheet { headline, body: [heard(f.closed)], prompt: true, w, h: m.alone_h } }
+        return Sheet { headline, body: [said], prompt: true, hint, w, h: m.alone_h }
+    }
+    if g == .Words || g == .Rereading || g == .Dictating {
+        return Sheet { headline, body: [flash.view.kit.tail(mut v, f.text, body, room)], w: m.l, h: base, ground }
+    }
+    if g == .DoingStep {
+        let asked = if f.headline.is_empty() { f.request.clone() } else { move headline }
+        return Sheet {
+            headline: flash.view.kit.fit(mut v, asked, font_of(m.headline, m.weight), room), him: false,
+            body: [flash.view.kit.fit(mut v, f.text, body, room)], w: m.l, h: base, ground,
+        }
+    }
+    if g == .Asking { return question_sheet(mut v, f, m) }
+    let sign = if has_sign(g) { m.end_w } else { 0.0 }
+    let all: Vec<str> = [""]
+    if !f.text.is_empty() { all = flash.view.kit.lines(mut v, f.text, body, room - sign, at_most(g)) }
+    let h = base + m.line_h * (all.len() - 1u64).to_f32()
+    Sheet { headline: flash.view.kit.fit(mut v, headline, font_of(m.title, 700u32), room), body: move all, w: m.l, h, ground }
+}
+
+fn question_sheet(mut v: ui.View<flash.view.Msg>, f: Entry, m: Metrics) -> Sheet {
+    let room = m.room()
+    let headline = title(.Asking)
+    let small = font_of(m.small, m.weight)
+    let rest = room - m.question - ANSWER_GAP
+    let below: Vec<str> = []
+    let reply = if f.reminder.is_empty() { f.answer_hint.clone() } else { f.reminder.clone() }
+    let beside = reply.clone()
+    if f.note { below.push(NOTE.clone()) }
+    if flash.view.kit.wide_at_most(beside, m.small) > rest {
+        if f.note { beside = below.pop() ?? "" } else { beside = "" }
+        below.push(flash.view.kit.fit(mut v, reply, small, room))
+    }
+    let all: Vec<str> = []
+    if !f.text.is_empty() {
+        all = flash.view.kit.lines(mut v, quoted(f.text), font_of(m.body, m.weight), room, if f.note { 2u64 } else { 3u64 })
+        if !f.note && all[all.len() - 1u64].contains("…") && !f.text.contains("…") { all = flash.view.kit.sure_lines(quoted(f.text), m.body, m.room()) }
+    }
+    let misheard = ""
+    if !f.misheard.is_empty() {
+        let around = v.measure_text("Pas « », dis", font_of(m.small, 400u32)) + v.measure_text(SAY, font_of(m.small, 600u32)) + 12.0
+        misheard = flash.view.kit.fit(mut v, f.misheard, font_of(m.small, 400u32), std.num.max<f32>(rest - around, 24.0))
+    }
+    let n = (all.len() + below.len()).to_f32()
+    Sheet {
+        headline, stop: true, gesture: if f.note { flash.view.kit.fit(mut v, f.headline, font_of(m.small + 0.5, 600u32), room) } else { f.headline.clone() }, misheard, beside, w: m.l,
+        h: (if n > 0.0 { m.stop_c + m.line_h * (n - 1.0) } else { m.stop_a }) + m.h - m.body_y, body: move all, below: move below, ground: true,
+    }
+}
+
+const ANSWER_GAP: f32 = 14.0
+
+pub fn quoted(text: str) -> str { if text.is_empty() { "" } else { "« $text »" } }
+
+pub fn overflows(headline: str, text: str) -> bool {
+    if text.contains("\n") { return true }
+    let whole = quoted(text)
+    for look in flash.view.theme.ALL {
+        let m = metrics_of(look)
+        if flash.view.kit.wide_at_most(headline, m.small + 0.5) > m.room() { return true }
+        if flash.view.kit.sure_lines(whole, m.body, m.room()).len() > 3u64 { return true }
+    }
+    false
+}
+
+fn at_most(g: flash.view.overlay.Moment) -> u64 { if busy(g) || g == .Correcting { 3u64 } else { 4u64 } }
+
+fn has_sign(g: flash.view.overlay.Moment) -> bool { arrived(g) || g == .Blocked || g == .Stopped }
+
+fn capsule(mut v: ui.View<flash.view.Msg>, m: Metrics) -> f32 { std.f32.ceil(v.measure_text(ESCAPE, font_of(m.small - 1.0, 500u32)) + 12.0) }
+
+@derive(Copy)
+struct Shape { w: f32, h: f32, r: f32, gx: f32, gy: f32, dx: f32, dy: f32, tip: f32, strong: f32, full: f32 }
+
+fn target(p: Sheet, g: flash.view.overlay.Moment, m: Metrics) -> Shape {
+    let pointed = busy(g)
+    let cut = if p.stop { CUT } else { 0.0 }
+    Shape {
+        w: p.w, h: p.h, full: if p.w >= m.l { 1.0 } else { 0.0 },
+        r: if p.stop || pointed { m.corner } else { m.r },
+        gx: cut, gy: cut,
+        dx: if pointed { m.tip_w + 5.0 } else { cut },
+        dy: if pointed { (p.h - m.corner * 2.0) / 2.0 } else { cut },
+        tip: if pointed { m.tip_w } else { 0.0 },
+        strong: if p.stop { 1.0 } else { 0.0 },
+    }
+}
+
+struct Layout {
+    m: Metrics
+    t: flash.view.theme.BarColors
+    now: u64
+    calm: bool
+    sheets: Vec<Sheet>
+    i: u64
+    f: Shape
+    x: f32, y: f32
+    at_bottom: bool
+    left: f32
+    anchor: ui.Align
+}
+
+const OFFSET: f32 = 20.0
+
+fn ages(f: Timeline, now: u64, delays: Vec<f32>) -> Vec<f32> {
+    let out: Vec<f32> = Vec.filled(f.entries.len(), 0.0)
+    let k = f.entries.len()
+    while k > 0u64 {
+        k -= 1u64
+        let a = age(now, f.entries[k].ns) - delays[k]
+        out[k] = if k + 1u64 < f.entries.len() { std.num.max<f32>(a, out[k + 1u64]) } else { a }
+    }
+    out
+}
+
+fn followed(goals: Vec<Shape>, ages: Vec<f32>, d: f32, calm: bool, read: |Shape| -> f32) -> f32 {
+    let frames: Vec<Keyframe> = []
+    for i in 0..goals.len() { frames.push(Keyframe { age: ages[i], x: read(goals[i]), d }) }
+    settle(frames, calm)
+}
+
+fn approval_delay(f: Entry) -> f32 {
+    if f.approval == 0u64 || f.moment != .DoingStep { return 0.0 }
+    std.num.max<f32>(HELD - age(f.ns, f.approval), 0.0)
+}
+
+fn layout_of(mut v: ui.View<flash.view.Msg>, h: flash.view.overlay.Hud, f: Timeline, now: u64, calm: bool) -> Layout {
+    let m = metrics_of(h.look)
+    let sheets: Vec<Sheet> = []
+    let goals: Vec<Shape> = []
+    let shrinking: Vec<f32> = []
+    let turning_green: Vec<f32> = []
+    let zero: Vec<f32> = []
+    for i in 0..f.entries.len() {
+        let p = sheet_of(mut v, f.entries[i], m)
+        goals.push(target(p, f.entries[i].moment, m))
+        shrinking.push(if i > 0u64 && !calm && p.h < sheets[i - 1u64].h { WAIT } else { 0.0 })
+        turning_green.push(if calm { 0.0 } else { approval_delay(f.entries[i]) })
+        zero.push(0.0)
+        sheets.push(move p)
+    }
+    let i = latest(f)
+    let times = ages(f, now, zero)
+    let pace = if busy(f.entries[i].moment) { PLATE } else { BRAKE }
+    let shape = Shape {
+        w: followed(goals, times, PLATE, calm, |b: Shape| b.w),
+        h: followed(goals, ages(f, now, shrinking), BRAKE, calm, |b: Shape| b.h),
+        r: followed(goals, times, pace, calm, |b: Shape| b.r),
+        gx: followed(goals, times, BRAKE, calm, |b: Shape| b.gx),
+        gy: followed(goals, times, BRAKE, calm, |b: Shape| b.gy),
+        dx: followed(goals, times, pace, calm, |b: Shape| b.dx),
+        dy: followed(goals, times, pace, calm, |b: Shape| b.dy),
+        tip: followed(goals, times, pace, calm, |b: Shape| b.tip),
+        strong: followed(goals, ages(f, now, turning_green), BRAKE, calm, |b: Shape| b.strong),
+        full: followed(goals, times, PLATE, calm, |b: Shape| b.full),
+    }
+    let (full_w, full_h) = flash.view.overlay.SIZE
+    let edge = flash.view.overlay.EDGE
+    let total = m.l + m.tip_w
+    let left = match h.align {
+        .Start => edge
+        .End => full_w - edge - total
+        _ => (full_w - total) / 2.0
+    }
+    let at_bottom = h.screen_edge == .Bottom
+    let out = Layout {
+        m, t: flash.view.theme.bar_colors(h.look, flash.view.theme.is_dark(h.theme, h.system_dark)), now, calm, sheets: move sheets, i, f: shape,
+        x: 0.0, y: if at_bottom { full_h - OFFSET - shape.h } else { OFFSET }, at_bottom, left, anchor: h.align,
+    }
+    out.x = mix(out.left_of(shape.w), left, shape.full)
+    out
+}
+
+fn Layout.left_of(c: Layout, w: f32) -> f32 {
+    match c.anchor {
+        .Start => c.left
+        .End => c.left + c.m.l - w
+        _ => (flash.view.overlay.SIZE.0 - w) / 2.0
+    }
+}
+
+fn Layout.words_x(c: Layout, p: Sheet) -> f32 { (if p.w >= c.m.l { c.left } else { c.left_of(p.w) }) + c.m.x }
+fn Layout.line_y(c: Layout, p: Sheet, y: f32) -> f32 { if c.at_bottom { flash.view.overlay.SIZE.1 - OFFSET - p.h + y } else { OFFSET + y } }
+fn Layout.headline_y(c: Layout, p: Sheet) -> f32 { c.line_y(p, if p.stop { c.m.stop_q } else { c.m.headline_y }) }
+fn Layout.body_y(c: Layout, p: Sheet, n: u64) -> f32 { c.line_y(p, (if p.stop { c.m.stop_c } else { c.m.body_y }) + c.m.line_h * n.to_f32()) }
+
+struct Text { s: str, x: f32, y: f32, font: ui.Font, ink: ui.Color, scale: f32 = 1.0 }
+
+@derive(Copy)
+struct Passage { leaving: f32, coming: f32, dy: f32 }
+
+fn Layout.passage(c: Layout, f: Timeline, k: u64) -> Passage {
+    if f.entries[k].quick { return Passage { leaving: 0.0, coming: 1.0, dy: 0.0 } }
+    let grows = !c.calm && k > 0u64 && c.sheets[k].h - c.sheets[k - 1u64].h > 24.0
+    let dt = age(c.now, f.entries[k].ns)
+    let delay = if c.sheets[k].is_mute() { HOLD_BACK } else { WAIT + (if grows { 0.04 } else { 0.0 }) }
+    let written = if k > 0u64 && c.sheets[k - 1u64].is_mute() { smooth((age(f.entries[k].ns, f.entries[c.body_of(k - 1u64)].ns) - HOLD_BACK) / COME) } else { 1.0 }
+    Passage {
+        leaving: (1.0 - smooth(dt / LEAVE)) * written, coming: smooth((dt - delay) / COME),
+        dy: if c.calm { 0.0 } else { RISE * (1.0 - ease_out((dt - delay) / 0.2)) },
+    }
+}
+
+fn Layout.write(c: Layout, mut out: Vec<Text>, s: str, x: f32, y: f32, font: ui.Font, ink: ui.Color, alpha: f32) {
+    if alpha <= 0.004 || s.is_empty() { return }
+    out.push(Text { s: s.clone(), x, y, font, ink: flash.view.theme.over(c.t.plate, ink, std.num.min<f32>(alpha, 1.0)) })
+}
+
+fn Layout.write_title(c: Layout, mut out: Vec<Text>, f: Timeline, k: u64, dy: f32, alpha: f32) {
+    let p = c.sheets[k]
+    let font = if p.stop { font_of(c.m.prompt, 700u32) } else if p.him { font_of(c.m.title, 700u32) } else { font_of(c.m.headline, c.m.weight) }
+    let ink = if f.entries[k].moment == .Blocked { c.t.alert } else if p.stop || p.him { c.t.ink } else { c.t.muted }
+    c.write(mut out, p.headline, c.words_x(p), c.headline_y(p) + dy, font, ink, alpha)
+}
+
+fn Layout.write_body(c: Layout, mut v: ui.View<flash.view.Msg>, mut out: Vec<Text>, k: u64, dy: f32, alpha: f32) {
+    let p = c.sheets[k]
+    let m = c.m
+    let x = c.words_x(p)
+    let body = if p.prompt { font_of(m.prompt, 700u32) } else { font_of(m.body, m.weight) }
+    for n in 0..p.body.len() { c.write(mut out, p.body[n], x, c.body_y(p, n) + dy, body, c.t.ink, alpha) }
+    let thin = font_of(m.small, 400u32)
+    let bold = font_of(m.small, 600u32)
+    if p.stop {
+        c.write(mut out, p.gesture, x, c.line_y(p, m.stop_a) + dy, font_of(m.small + 0.5, 600u32), c.t.ink, alpha)
+        let rx = x + m.question + ANSWER_GAP
+        let ry = c.headline_y(p) + dy
+        if !p.beside.is_empty() || !p.below.is_empty() && p.below[p.below.len() - 1u64] != NOTE {
+            c.write(mut out, p.beside, rx, ry, font_of(m.small, m.weight), c.t.ink, alpha)
+        } else {
+            let words: Vec<(str, bool)> = if p.misheard.is_empty() { [("Dis", false), (SAY, true), ("ou", false), ("« non »", true)] } else { [("Pas « ${p.misheard} », dis", false), (SAY, true)] }
+            for q in words {
+                let (s, strong) = q
+                let font = if strong { bold } else { thin }
+                c.write(mut out, s, rx, ry, font, if strong { c.t.ink } else { c.t.muted }, alpha)
+                rx += v.measure_text(s, font) + 5.0
+            }
+        }
+        for n in 0..p.below.len() {
+            c.write(mut out, p.below[n], x, c.body_y(p, p.body.len() + n) + dy, font_of(m.small, m.weight), c.t.ink, alpha)
+        }
+    } else if !p.hint.is_empty() {
+        let (ax, ay) = (c.hint_x(mut v, p), c.body_y(p, 0u64) + dy)
+        c.write(mut out, ESCAPE, ax + 6.0, ay - 0.4, font_of(m.small - 1.0, 500u32), c.t.muted, alpha)
+        c.write(mut out, p.hint, ax + capsule(mut v, m) + 7.0, ay, thin, c.t.muted, alpha)
+    }
+}
+
+fn Layout.hint_x(c: Layout, mut v: ui.View<flash.view.Msg>, p: Sheet) -> f32 {
+    c.words_x(p) + (if p.body[0].is_empty() { 0.0 } else { v.measure_text(p.body[0], font_of(c.m.prompt, 700u32)) + 18.0 })
+}
+
+fn Layout.headline_since(c: Layout) -> u64 {
+    let k = c.i
+    while k > 0u64 {
+        let (a, b) = (c.sheets[k - 1u64].clone(), c.sheets[k].clone())
+        if a.headline != b.headline || a.stop != b.stop || a.him != b.him || c.words_x(a) != c.words_x(b) || c.headline_y(a) != c.headline_y(b) { break }
+        k -= 1u64
+    }
+    k
+}
+
+fn Layout.body_since(c: Layout) -> u64 { c.body_of(c.i) }
+
+fn Layout.body_of(c: Layout, i: u64) -> u64 {
+    let k = i
+    while k > 0u64 {
+        let (a, b) = (c.sheets[k - 1u64].clone(), c.sheets[k].clone())
+        if a.body != b.body || a.gesture != b.gesture || a.misheard != b.misheard || a.beside != b.beside || a.below != b.below || c.words_x(a) != c.words_x(b) || c.body_y(a, 0u64) != c.body_y(b, 0u64) { break }
+        k -= 1u64
+    }
+    k
+}
+
+fn Layout.texts(c: Layout, mut v: ui.View<flash.view.Msg>, f: Timeline) -> Vec<Text> {
+    let out: Vec<Text> = []
+    let m = c.m
+    let i = c.i
+    let p = c.sheets[i].clone()
+    let here = f.entries[i].moment
+    let ka = c.headline_since()
+    let kd = c.body_since()
+    let pa = c.passage(f, ka)
+    let pd = c.passage(f, kd)
+    let travels = !c.calm && ka > 0u64 && here == .DoingStep && f.entries[ka - 1u64].moment == .Understood && c.sheets[ka - 1u64].body.len() == 1u64
+        && f.entries[ka - 1u64].text == (if f.entries[i].headline.is_empty() { f.entries[i].request.clone() } else { f.entries[i].headline.clone() })
+    let ear = if p.stop { 0.0 } else if f.overheard.is_empty() { 1.0 - clamp(age(c.now, f.overheard_ns) / EAR) } else { clamp(age(c.now, f.overheard_ns) / EAR) }
+    let said = if f.overheard.is_empty() { f.overheard_before.clone() } else { f.overheard.clone() }
+    if said.is_empty() { ear = 0.0 }
+    let remains = clamp(1.0 - 2.0 * ear)
+    let rise = if !travels { 1.0 } else { toward(0.0, 1.0, age(c.now, f.entries[ka].ns), TRAVEL, false) }
+    if travels && rise < 1.0 {
+        let a = c.sheets[ka - 1u64].clone()
+        c.write_title(mut out, f, ka - 1u64, 0.0, pa.leaving * remains)
+        let ink = flash.view.theme.over(c.t.ink, c.t.muted, rise)
+        let y = mix(c.body_y(a, 0u64), c.headline_y(p), rise)
+        c.write(mut out, if rise > 0.5 { p.headline } else { a.body[0] }, c.words_x(p), y, font_of(m.body, m.weight), ink, remains)
+        if out.len() > 0u64 { out[out.len() - 1u64].scale = mix(1.0, m.headline / m.body, rise) }
+    } else {
+        if ka > 0u64 && !travels { c.write_title(mut out, f, ka - 1u64, 0.0, pa.leaving * remains) }
+        c.write_title(mut out, f, i, if ka > 0u64 && p.stop { pa.dy } else { 0.0 }, (if ka > 0u64 && !travels { pa.coming } else { 1.0 }) * remains)
+    }
+    if ear > 0.0 {
+        let font = font_of(m.headline, m.weight)
+        c.write(mut out, flash.view.kit.tail(mut v, said, font, m.room()), c.words_x(p), c.headline_y(p), font, c.t.ink, clamp(2.0 * ear - 1.0))
+    }
+    if kd == 0u64 || (here == .Words || here == .Dictating) && f.entries[kd - 1u64].moment == here && !c.sheets[kd - 1u64].prompt {
+        c.write_body(mut v, mut out, i, 0.0, 1.0)
+    } else {
+        if !(travels && ka == kd) { c.write_body(mut v, mut out, kd - 1u64, 0.0, pd.leaving) }
+        c.write_body(mut v, mut out, i, pd.dy, pd.coming)
+    }
+    let inside: Vec<Text> = []
+    for t in out { if t.y - t.font.effective_pt() * 0.75 >= c.y && t.y <= c.y + c.f.h { inside.push(t.clone()) } }
+    inside
+}
+
+const EAR: f32 = 0.18
+
+fn Layout.keycap(c: Layout, mut v: ui.View<flash.view.Msg>, f: Timeline) -> Option<(f32, f32, f32)> {
+    let kd = c.body_since()
+    let k = if !c.sheets[c.i].hint.is_empty() { c.i } else if kd > 0u64 && !c.sheets[kd - 1u64].hint.is_empty() { kd - 1u64 } else { return .None }
+    let pd = c.passage(f, kd)
+    let (alpha, dy): (f32, f32) = if k != c.i { (pd.leaving, 0.0) } else if kd == 0u64 { (1.0, 0.0) } else { (pd.coming, pd.dy) }
+    let p = c.sheets[k].clone()
+    .Some((c.hint_x(mut v, p), c.body_y(p, 0u64) + dy, alpha))
+}
+
+@derive(Copy)
+struct Stroke { a: f32, b: f32, ink: ui.Color }
+
+@derive(Copy)
+struct Dash { a: f32, b: f32, ra: f32, rb: f32, before: f32 }
+
+fn dashes_of(mut v: ui.View<flash.view.Msg>, phrase: str, m: Metrics) -> (Vec<Dash>, f32) {
+    let room = m.room()
+    let (ws, space) = flash.view.kit.widths(mut v, flash.view.kit.glue(phrase), font_of(m.body, m.weight))
+    let out: Vec<Dash> = []
+    if ws.is_empty() { return (out, 0.0) }
+    let first = flash.view.kit.tail_from(ws, space, room)
+    let x: f32 = 0.0
+    for i in 0..first { x -= ws[i] + space }
+    let stride = if ws.len() > 24u64 { 2u64 } else { 1u64 }
+    let i = 0u64
+    while i < ws.len() {
+        let a = x
+        for k in i..std.num.min<u64>(i + stride, ws.len()) { x += ws[k] + space }
+        out.push(Dash { a, b: x - space, ra: 0.0, rb: 0.0, before: 0.0 })
+        i += stride
+    }
+    let ink = room - m.gap * (out.len() - 1u64).to_f32()
+    let total: f32 = 0.0
+    for t in out { total += t.b - t.a }
+    let excess: f32 = 0.0
+    for t in out { excess += std.num.max<f32>(m.stroke, (t.b - t.a) / total * ink) }
+    excess = excess / ink
+    let (y, sum): (f32, f32) = (0.0, 0.0)
+    for k in 0..out.len() {
+        let l = std.num.max<f32>(m.stroke, std.num.max<f32>(m.stroke, (out[k].b - out[k].a) / total * ink) / excess)
+        out[k].ra = y
+        out[k].rb = y + l
+        out[k].before = sum
+        y += l + m.gap
+        sum += l
+    }
+    (out, sum)
+}
+
+fn done_length(n: u64, u: Vec<Dash>, ink: f32) -> f32 {
+    let last = u[u.len() - 1u64]
+    let kept = if u.len() > 1u64 { std.num.min<f32>(last.rb - last.ra, ink / 3.0) } else { ink / 4.0 }
+    n.to_f32() / (n + 2u64).to_f32() * (ink - kept)
+}
+
+fn understood_at(f: Timeline, i: u64) -> u64 {
+    let d = i
+    let what = phrase(f.entries[i])
+    while d > 0u64 && on_road(f.entries[d - 1u64].moment) && phrase(f.entries[d - 1u64]) == what && f.entries[d].moment != .Understood { d -= 1u64 }
+    d
+}
+
+fn same_words(a: Entry, b: Entry) -> bool { a.moment == b.moment || a.moment == .Words && b.moment == .Rereading }
+
+fn Layout.road(c: Layout, mut v: ui.View<flash.view.Msg>, f: Timeline) -> Vec<Stroke> {
+    let out: Vec<Stroke> = []
+    let i = c.i
+    let here = f.entries[i]
+    let d = i
+    if on_road(here.moment) { d = understood_at(f, i) } else { while d > 0u64 && same_words(f.entries[d - 1u64], f.entries[d]) { d -= 1u64 } }
+    let dep = age(c.now, f.entries[d].ns)
+    if d > 0u64 && !(on_road(here.moment) && continues(f, d)) && !c.calm && dep < 0.14 {
+        c.trace(mut v, mut out, f, d - 1u64, f.entries[d].ns, 1.0 - smooth(dep / 0.14))
+    }
+    if on_road(here.moment) || listening(here.moment) { c.trace(mut v, mut out, f, i, c.now, 1.0) }
+    out
+}
+
+fn continues(f: Timeline, d: u64) -> bool {
+    d > 0u64 && f.entries[d].moment == .Understood && (f.entries[d - 1u64].moment == .Words || f.entries[d - 1u64].moment == .Rereading) && f.entries[d - 1u64].text == f.entries[d].text
+}
+
+fn Layout.trace(c: Layout, mut v: ui.View<flash.view.Msg>, mut out: Vec<Stroke>, f: Timeline, i: u64, t: u64, veil: f32) {
+    let m = c.m
+    let k = c.t
+    let calm = c.calm
+    let g = f.entries[i].moment
+    if listening(g) {
+        let (u, _) = dashes_of(mut v, f.entries[i].text, m)
+        let n = flash.view.kit.glue(f.entries[i].text).len()
+        let before = if i > 0u64 && same_words(f.entries[i - 1u64], f.entries[i]) { flash.view.kit.glue(f.entries[i - 1u64].text).len() } else { 0u64 }
+        let dt = age(t, f.entries[i].ns) - (if before > 0u64 { 0.0 } else { WAIT })
+        let stride = if n > 24u64 { 2u64 } else { 1u64 }
+        let placed = calm || i == 0u64 && before == 0u64 && f.entries.len() == 1u64 && dt > 1.0
+        for q in 0..u.len() {
+            if u[q].a < -1.0 { continue }
+            let coming = if placed || q * stride < before { 1.0 } else { ease_out((dt - (q * stride - before).to_f32() * 0.03) / 0.16) }
+            if coming > 0.0 { lay(mut out, m, u[q].a, u[q].a + std.num.max<f32>(m.stroke, (u[q].b - u[q].a) * coming), flash.view.theme.over(k.plate, k.words, veil)) }
+        }
+        return
+    }
+    let what = phrase(f.entries[i])
+    if !on_road(g) || what.is_empty() { return }
+    let d = understood_at(f, i)
+    let (u, ink) = dashes_of(mut v, what, m)
+    let starts = f.entries[d].moment == .Understood
+    let continued = continues(f, d)
+    let da = age(t, f.entries[d].ns)
+    let opening = if calm || !starts { 1.0 } else { toward(0.0, 1.0, da - (if continued { 0.0 } else { 0.16 }), ROAD, false) }
+    let appears = if continued || calm || d == 0u64 && da > 1.0 { 1.0 } else { smooth((da - WAIT) / 0.1) }
+    let goal: Vec<Keyframe> = []
+    if starts || d > 0u64 { goal.push(Keyframe { age: da, x: 0.0, d: ROAD }) }
+    for q in d..(i + 1u64) {
+        let ends = arrived(f.entries[q].moment)
+        goal.push(Keyframe { age: age(t, f.entries[q].ns), x: if ends { ink } else { done_length(f.entries[q].steps, u, ink) }, d: if ends { ARRIVAL } else { ROAD } })
+    }
+    let reached = settle(goal, calm)
+    let dt = age(t, f.entries[i].ns)
+    let cut = if g == .Blocked || g == .Stopped { if calm { 0.0 } else { 1.0 - smooth(dt / 0.16) } } else { 1.0 }
+    let yes_age = if g == .DoingStep && f.entries[i].approval != 0u64 { age(t, f.entries[i].approval) } else { 9.0 }
+    let asking = if g == .Asking { if calm { 1.0 } else { smooth(dt / 0.12) } } else { 1.0 - smooth((yes_age - HELD) / 0.16) }
+    let signal = if g == .Asking { k.halt } else { flash.view.theme.over(k.halt, k.green, smooth(yes_age / 0.1)) }
+    let breathing = c.breath(f, i, t)
+    let near: f32 = 14.0
+    let missing: f32 = if k.halt == k.done { 0.0 } else { 14.0 }
+    for w in u {
+        let a = mix(w.a, w.ra, opening)
+        let b = mix(w.b, w.rb, opening)
+        let q = clamp((reached - w.before) / (w.rb - w.ra))
+        if q < 0.999 {
+            let backdrop = flash.view.theme.over(k.plate, if opening < 1.0 { flash.view.theme.over(k.words, k.rest, opening) } else { k.rest }, cut * appears)
+            let shown = cut * appears > 0.01
+            if near > 0.0 && breathing > 0.0 {
+                near -= (b - a) * (1.0 - q)
+                backdrop = flash.view.theme.over(backdrop, k.muted, breathing * 0.85)
+            }
+            if missing > 0.0 {
+                missing -= (b - a) * (1.0 - q)
+                backdrop = flash.view.theme.over(backdrop, signal, clamp(asking))
+            }
+            if shown && b > -1.0 { lay(mut out, m, a, b, flash.view.theme.over(k.plate, backdrop, veil)) }
+        }
+        if q > 0.001 && (b - a) * q > 0.4 {
+            lay(mut out, m, a, a + std.num.max<f32>(std.num.min<f32>(m.stroke, b - a), (b - a) * q), flash.view.theme.over(k.plate, k.done, veil))
+        }
+    }
+}
+
+fn lay(mut out: Vec<Stroke>, m: Metrics, a: f32, b: f32, ink: ui.Color) {
+    let e = m.stroke / 2.0
+    out.push(Stroke { a: a + e, b: std.num.max<f32>(b - e, a + e + 0.01), ink })
+}
+
+fn Layout.breath(c: Layout, f: Timeline, i: u64, t: u64) -> f32 {
+    if c.calm || !busy(f.entries[i].moment) { return 0.0 }
+    let dt = age(t, f.entries[i].ns) - approval_delay(f.entries[i]) - BREATH_AFTER
+    smooth(dt / 0.4) * (0.5 - 0.5 * std.f32.cos(2.0 * std.f32.PI * dt / 1.8))
+}
+
+fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+fn pen(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
+
+fn contour(f: Shape, x: f32, y: f32) -> [ui.canvas.Pt; 8] {
+    let (l, t, d, b) = (x + f.r, y + f.r, x + f.w + f.tip - f.r, y + f.h - f.r)
+    let m = (b - t) / 2.0
+    let gy = std.num.min<f32>(f.gy, m)
+    let dy = std.num.min<f32>(f.dy, m)
+    [pt(l + f.gx, t), pt(d - f.dx, t), pt(d, t + dy), pt(d, b - dy), pt(d - f.dx, b), pt(l + f.gx, b), pt(l, b - gy), pt(l, t + gy)]
+}
+
+fn fill_shape(mut c: ui.canvas.Ctx, x: f32, y: f32, f: Shape, r: f32, ink: ui.Color, full: bool) {
+    let p = contour(f, x, y)
+    for i in 0..8u64 { c.line(p[i], p[(i + 1u64) % 8u64], pen(r * 2.0, ink)) }
+    if !full { return }
+    let (l, t, d, b) = (x + f.r, y + f.r, x + f.w + f.tip - f.r, y + f.h - f.r)
+    let m = (b - t) / 2.0
+    let mi = (l + d) / 2.0
+    for j in 0..4u64 {
+        let u = j.to_f32() / 3.0
+        let left = 2.0 * (m - std.num.min<f32>(f.gy, m) * u)
+        if left > 0.1 { c.line(pt(l + f.gx * (1.0 - u), t + m), pt(mi + 1.0, t + m), ui.canvas.StrokeStyle { width: left + 1.0, ink: ink }) }
+    }
+    for j in 0..5u64 {
+        let u = j.to_f32() / 4.0
+        let right = 2.0 * (m - std.num.min<f32>(f.dy, m) * u)
+        if right > 0.1 { c.line(pt(mi - 1.0, t + m), pt(d - f.dx * (1.0 - u), t + m), ui.canvas.StrokeStyle { width: right + 1.0, ink: ink }) }
+    }
+}
+
+fn draw_plate(mut c: ui.canvas.Ctx, x: f32, y: f32, f: Shape, m: Metrics, t: flash.view.theme.BarColors, vivid: ui.Color) {
+    fill_shape(mut c, x, y, f, f.r, flash.view.theme.over(t.border, vivid, f.strong), false)
+    fill_shape(mut c, x, y, f, f.r - mix(m.border, m.strong, f.strong), t.plate, true)
+}
+
+fn sign_of(g: flash.view.overlay.Moment) -> [f32; 8] {
+    match g {
+        .Arrived => [-10.0, 1.0, -3.0, 8.0, -3.0, 8.0, 10.0, -7.0]
+        .Blocked => [-7.5, -7.5, 7.5, 7.5, -7.5, 7.5, 7.5, -7.5]
+        .Note => [-7.0, -7.0, 7.0, -7.0, 7.0, -7.0, 7.0, 7.0]
+        _ => [0.0, -9.0, 0.0, 9.0, 0.0, -9.0, 0.0, 9.0]
+    }
+}
+
+fn draw_sign(mut c: ui.canvas.Ctx, g: flash.view.overlay.Moment, x: f32, y: f32, q: f32, alpha: f32, m: Metrics, t: flash.view.theme.BarColors) {
+    if alpha <= 0.01 || q <= 0.0 { return }
+    let p = sign_of(g)
+    let k = m.stroke / 4.0
+    let ink = flash.view.theme.over(t.plate, if g == .Blocked { t.alert } else if g == .Stopped { t.ink } else { t.done }, alpha)
+    for j in 0..2u64 {
+        let z = clamp(q * 2.0 - j.to_f32())
+        if z <= 0.0 { continue }
+        let o = j * 4u64
+        c.line(pt(x + p[o] * k, y + p[o + 1u64] * k), pt(x + mix(p[o], p[o + 2u64], z) * k, y + mix(p[o + 1u64], p[o + 3u64], z) * k), pen(m.stroke, ink))
+    }
+}
+
+fn brightness(voice: [f32; 6], col: u64, row: u64) -> f32 {
+    let ago = if col >= 5u64 { col - 5u64 } else { 5u64 - col }
+    let off = if row >= 2u64 { row - 2u64 } else { 2u64 - row }
+    clamp(voice[ago] * 3.6 - off.to_f32() + (if off == 0u64 { 0.1 } else { 0.0 }))
+}
+
+fn points(mut c: ui.canvas.Ctx, x: f32, y: f32, voice: [f32; 6], shown: f32, m: Metrics, t: flash.view.theme.BarColors) {
+    for i in 0..55u64 {
+        let col = i % 11u64
+        let row = i / 11u64
+        let n = brightness(voice, col, row)
+        let a = std.num.max<f32>(n, if row == 2u64 { 0.3 } else { t.dimmed }) * shown
+        if a <= 0.01 { continue }
+        let ink = if n > t.dimmed || row == 2u64 { t.voice } else { t.muted }
+        let q = pt(x + (col.to_f32() - 5.0) * m.pitch_x, y + (row.to_f32() - 2.0) * m.pitch_y)
+        c.line(q, pt(q.x + 0.01, q.y), pen(m.point, flash.view.theme.over(t.plate, ink, a)))
+    }
+}
+
+struct UpNext { x: f32, y: f32, w: f32, visible: f32, what: str, tail_text: str }
+
+const NEXT: str = "Ensuite"
+
+fn Layout.up_next(c: Layout, mut v: ui.View<flash.view.Msg>, f: Timeline) -> Option<UpNext> {
+    let present = !f.up_next.is_empty()
+    let what = if present { f.up_next.clone() } else { f.up_next_before.clone() }
+    if what.is_empty() { return .None }
+    let dt = age(c.now, f.up_next_ns)
+    let p = if present { toward(0.0, 1.0, dt, PLATE, c.calm) } else { toward(1.0, 0.0, dt, BRAKE, c.calm) }
+    if p <= 0.01 { return .None }
+    let m = c.m
+    let extra = if present { f.others } else { f.others_before }
+    let tail_text = if extra == 0u64 { "" } else if extra == 1u64 { ", puis une autre" } else { ", puis $extra autres" }
+    let l0 = v.measure_text(NEXT, font_of(m.small, 700u32)) + 8.0
+    let lf = if tail_text.is_empty() { 0.0 } else { v.measure_text(tail_text, font_of(m.small, 400u32)) }
+    let text = flash.view.kit.fit(mut v, what, font_of(m.small, 500u32), m.l - 40.0 - l0 - m.sx - lf)
+    let w = m.sx + l0 + v.measure_text(text, font_of(m.small, 500u32)) + lf + 26.0
+    let far = (m.next_h + m.next_gap) * p
+    let y = if c.at_bottom { c.y - far } else { c.y + c.f.h - m.next_h + far }
+    let x = std.num.min<f32>(c.x, flash.view.overlay.SIZE.0 - flash.view.overlay.EDGE - 9.0 - w)
+    .Some(UpNext { x, y, w, visible: if c.calm { 1.0 } else { smooth((p - 0.45) / 0.5) }, what: move text, tail_text })
+}
+
+fn show_text(mut v: ui.View<flash.view.Msg>, key: str, t: Text, x: f32) {
+    let st = v.style(ui.Style { font: t.font, color: .Some(t.ink), scale: t.scale, anchor_x: 0.0, anchor_y: 0.0 })
+    let w = std.f32.ceil(v.measure_text(t.s, t.font)) + 2.0
+    v.row(key, ui.Box { pad: ui.Insets { left: std.num.max<f32>(t.x - x, 0.0), top: std.num.max<f32>(t.y - flash.view.theme.baseline(t.font) * t.scale, 0.0), right: 0.0, bottom: 0.0 } }) { mut v =>
+        flash.view.kit.leaf(mut v, "t", t.s, t.font, st, .Fixed { pt: w })
+    }
+}
+
+pub fn draw(mut v: ui.View<flash.view.Msg>, h: flash.view.overlay.Hud, now: u64) {
+    if h.timeline.entries.is_empty() {
+        paint(mut v, h, settled(h), LATER, true)
+    } else {
+        paint(mut v, h, h.timeline, now, h.reduced)
+        let tick = moves(h.timeline, now, h.reduced, h.look) && now / 8_000_000u64 % 2u64 == 1u64
+        let _ = v.spring("clock", if tick { 1.0 } else { 0.0 }, CLOCK)
+    }
+}
+
+const LATER: u64 = 10_000_000_000u64
+const CLOCK: motion.Token = motion.Token { enter: motion.Spring { duration: 0.05, bounce: 0.0 }, exit: motion.Spring { duration: 0.05, bounce: 0.0 } }
+
+fn paint(mut v: ui.View<flash.view.Msg>, h: flash.view.overlay.Hud, f: Timeline, now: u64, calm: bool) {
+    let c = layout_of(mut v, h, f, now, calm)
+    let m = c.m
+    let (full_w, full_h) = flash.view.overlay.SIZE
+    let size = ui.Size { w: full_w, h: full_h }
+    let here = f.entries[c.i]
+    let road = c.road(mut v, f)
+    let up_next = c.up_next(mut v, f)
+    let texts = c.texts(mut v, f)
+    let keycap = c.keycap(mut v, f)
+    let vivid = if here.approval != 0u64 && here.moment == .DoingStep { flash.view.theme.over(c.t.halt, c.t.green, smooth(age(now, here.approval) / 0.1)) } else { c.t.halt }
+    let halts: Vec<Keyframe> = []
+    for q in f.entries { halts.push(Keyframe { age: age(now, q.ns), x: if q.moment == .Asking { 1.0 } else { 0.0 }, d: BRAKE }) }
+    let extra = (m.stop_q - m.headline_y) * settle(halts, calm)
+    let pose = pose_at(f, now, calm || h.look == .Contraste)
+    let shown = toward(if h.mic { 0.0 } else { 1.0 }, if h.mic { 1.0 } else { 0.0 }, age(now, f.mic_ns), 0.2, calm)
+    let s = c.i
+    while s > 0u64 && f.entries[s - 1u64].moment == here.moment { s -= 1u64 }
+    let ds = age(now, f.entries[s].ns)
+    let drawn = if calm { 1.0 } else { toward(0.0, 1.0, ds - 0.1, SIGN, false) }
+    let bottom = c.sheets[c.i].h - (if c.sheets[c.i].ground { m.ground - 2.0 } else { 0.0 })
+    let (sx, sy) = (c.x + c.f.w - m.sx - 13.0 * (m.stroke / 4.0), c.line_y(c.sheets[c.i], bottom / 2.0))
+
+    if up_next is .Some(q) {
+        let tray = Shape { w: q.w, h: m.next_h, r: 6.0, gx: 0.0, gy: 0.0, dx: 9.0, dy: (m.next_h - 12.0) / 2.0, tip: 0.0, strong: 0.0, full: 1.0 }
+        v.canvas("up-next", size) { mut k, _ => draw_plate(mut k, q.x, q.y, tray, m, c.t, c.t.halt) }
+        v.decorative()
+        let y = q.y + m.next_h / 2.0 + m.small * 0.36
+        let words: Vec<Text> = []
+        let x = q.x + m.sx
+        c.write(mut words, NEXT, x, y, font_of(m.small, 700u32), c.t.ink, q.visible)
+        x += v.measure_text(NEXT, font_of(m.small, 700u32)) + 8.0
+        c.write(mut words, q.what, x, y, font_of(m.small, 500u32), c.t.ink, q.visible)
+        x += v.measure_text(q.what, font_of(m.small, 500u32))
+        c.write(mut words, q.tail_text, x, y, font_of(m.small, 400u32), c.t.muted, q.visible)
+        v.stack("next-words", ui.Box { w: .Fixed { pt: full_w }, h: .Fixed { pt: full_h } }) { mut v =>
+            for i in 0..words.len() { v.row_ix(i, ui.Box {}) { mut v => show_text(mut v, "m", words[i], 0.0) } }
+        }
+    }
+    v.canvas("plate", size) { mut k, _ =>
+        draw_plate(mut k, c.x, c.y, c.f, m, c.t, vivid)
+        k.set_clip(ui.Rect.new(c.x + m.x - 3.0, c.y, c.f.w + c.f.tip - m.x + 3.0, c.f.h))
+        let (x0, y0) = (c.x + m.x, c.y + c.f.h - m.ground)
+        for l in road { k.line(pt(x0 + l.a, y0), pt(x0 + l.b, y0), pen(m.stroke, l.ink)) }
+        k.clear_clip()
+        let under = mix(m.border, m.strong, c.f.strong)
+        flash.view.mascot.draw(mut k, c.x + m.middle, c.y + under, pose, m.him, extra - under, c.t.him)
+        if shown > 0.01 { points(mut k, c.x + m.middle, c.y + m.voice_y + extra, h.wave.recent, shown, m, c.t) }
+        if s > 0u64 && !calm && has_sign(f.entries[s - 1u64].moment) { draw_sign(mut k, f.entries[s - 1u64].moment, sx, sy, 1.0, 1.0 - smooth(ds / 0.1), m, c.t) }
+        if has_sign(here.moment) { draw_sign(mut k, here.moment, sx, sy, drawn, 1.0, m, c.t) }
+    }
+    v.decorative()
+    let left_edge = c.x + m.cell_w
+    let words_clip = v.style(ui.Style { clip_children: true })
+    v.row("words", ui.Box { w: .Fixed { pt: full_w }, h: .Fixed { pt: full_h }, pad: ui.Insets { left: left_edge, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.stack("clip", ui.Box { w: .Fixed { pt: c.f.w + c.f.tip - m.cell_w }, h: .Fixed { pt: full_h }, style: words_clip }) { mut v =>
+            if keycap is .Some(q) {
+                let (x, y, alpha) = q
+                let ht = std.f32.round((m.small - 1.0) * 1.6)
+                let stroke = v.style(ui.Style { border_w: 1.0, radius: 4.0, border: .Some(c.t.border.scale_alpha(alpha)) })
+                v.row("keycap", ui.Box { pad: ui.Insets { left: std.num.max<f32>(x - left_edge, 0.0), top: y - ht + 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.rect("border", ui.Box { w: .Fixed { pt: capsule(mut v, m) }, h: .Fixed { pt: ht }, style: stroke })
+                }
+            }
+            for i in 0..texts.len() { v.row_ix(i, ui.Box {}) { mut v => show_text(mut v, "m", texts[i], left_edge) } }
+        }
+    }
+}
+
+pub fn voice_key(h: flash.view.overlay.Hud) -> u64 {
+    if !h.mic { return 0u64 }
+    let hash: u64 = 1u64
+    for col in 5u64..11u64 {
+        for row in 2u64..5u64 {
+            hash = hash.wrapping_mul(1_099_511_628_211u64).wrapping_add((brightness(h.wave.recent, col, row) * 32.0).to_u64() + 1u64)
+        }
+    }
+    hash
+}
+
+pub fn eyes(h: flash.view.overlay.Hud) -> (f32, f32) {
+    let m = metrics_of(h.look)
+    let (full_w, full_h) = flash.view.overlay.SIZE
+    let edge = flash.view.overlay.EDGE
+    let left = match h.align {
+        .Start => edge
+        .End => full_w - edge - m.l - m.tip_w
+        _ => (full_w - m.l - m.tip_w) / 2.0
+    }
+    let y = if h.screen_edge == .Bottom { full_h - OFFSET - m.h } else { OFFSET }
+    (left + m.middle, y + (62.0 * flash.view.mascot.STEM + 58.0) * m.him / 200.0)
+}

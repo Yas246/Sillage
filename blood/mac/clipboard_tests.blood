@@ -1,6 +1,6 @@
 namespace flash.mac.clipboard
 
-test "copier et relire sur un presse-papier privé" {
+test "copy and read back on a private clipboard" {
     provide { flash.mac.Mac } {
         let board = "flash.essai.presse-papier"
         copy_to(board, "Été 🎉\nligne 2")?

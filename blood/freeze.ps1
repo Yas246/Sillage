@@ -1,15 +1,15 @@
 param([Parameter(Mandatory)][string]$App, [int]$Times = 25)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path (Join-Path $App 'zedriver.exe')).Path
-$out = Join-Path $PSScriptRoot 'build/gel'
+$out = Join-Path $PSScriptRoot 'build/freeze'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-$env:APPDATA = Join-Path $out 'donnees'
+$env:APPDATA = Join-Path $out 'data'
 $home_ = Join-Path $env:APPDATA 'ZeDriver'
 New-Item -ItemType Directory -Force "$home_/models" | Out-Null
 
 $voice = (Resolve-Path "$PSScriptRoot/../test-assets/test_dictation.wav").Path.Replace('\', '/')
 $light = 'ggml-base.bin'; $flow = 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf'
-foreach ($m in $light, $flow) { New-Item -ItemType HardLink -Path "$home_/models/$m" -Target (Join-Path $PSScriptRoot "build/modeles/$m") | Out-Null }
+foreach ($m in $light, $flow) { New-Item -ItemType HardLink -Path "$home_/models/$m" -Target (Join-Path $PSScriptRoot "build/models/$m") | Out-Null }
 $script = @('wait ready 30', 'sleep 4000')
 for ($i = 0; $i -lt 5; $i++) { $script += "drop $voice", 'wait file 200', 'sleep 1200', 'close', 'wait closed 5', 'sleep 1200', "drop $voice", 'wait file 200', 'sleep 500', 'open', 'sleep 1200' }
 for ($i = 0; $i -lt $Times; $i++) {
@@ -24,7 +24,7 @@ $env:FLASH_SCRIPT = Join-Path $out 'scenario.txt'
 $script | Set-Content $env:FLASH_SCRIPT
 $log = "$home_/logs/flashstt.log"
 
-$run = Start-Process $exe -PassThru -WorkingDirectory $env:SystemRoot -RedirectStandardError (Join-Path $out 'erreurs.txt')
+$run = Start-Process $exe -PassThru -WorkingDirectory $env:SystemRoot -RedirectStandardError (Join-Path $out 'errors.txt')
 $size = 0; $still = 0; $frozen = $false
 while (-not $run.WaitForExit(5000)) {
     $now = if (Test-Path $log) { (Get-Item $log).Length } else { 0 }
@@ -36,13 +36,13 @@ if ($frozen) {
     $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue
     if ($cdb) {
         $env:_NT_SYMBOL_PATH = "srv*$env:TEMP\sym*https://msdl.microsoft.com/download/symbols"
-        & $cdb.FullName -pv -p $run.Id -c '~*kc 40; lm m flash*; ~*kb 12; q' 2>&1 | Tee-Object (Join-Path $out 'fils.txt') | Select-Object -First 400
+        & $cdb.FullName -pv -p $run.Id -c '~*kc 40; lm m flash*; ~*kb 12; q' 2>&1 | Tee-Object (Join-Path $out 'threads.txt') | Select-Object -First 400
     } else { 'cdb absent' }
-    rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump $run.Id (Join-Path $out 'fige.dmp') full
+    rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump $run.Id (Join-Path $out 'frozen.dmp') full
     Start-Sleep 5
     $run.Kill()
 }
-Copy-Item $log (Join-Path $out 'gel.log')
+Copy-Item $log (Join-Path $out 'freeze.log')
 Get-Content $log | Select-String 'transcri|chargé|EXPIR|ERROR' | Select-Object -First 30
 Get-Content $log -Tail 8
 "allers-retours : $((Select-String -Path $log -Pattern 'fenêtre fermée').Count)"

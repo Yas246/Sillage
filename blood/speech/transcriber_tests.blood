@@ -91,14 +91,14 @@ priv fn cancelled_midway(mut t: GgufTranscriber, token: CancelToken, samples: [f
     out
 }
 
-test "whole : un bloc, rien pour un texte vide" {
+test "whole: one block, nothing for an empty text" {
     assert whole("  ", 16_000).is_empty()
     let one = whole("Oui.", 24_000)
     assert one.len() == 1
     assert one[0].t0_ms == 0 && one[0].t1_ms == 1500 && one[0].text == "Oui."
 }
 
-test "le type de moteur se lit dans le chemin" {
+test "the engine type is read from the path" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("flash-kind")?
         defer std.r#test.TempDir.close_quiet(move dir)
@@ -112,7 +112,7 @@ test "le type de moteur se lit dans le chemin" {
     }
 }
 
-test "un modèle absent ou illisible échoue avec un message" {
+test "a missing or unreadable model fails with a message" {
     provide { std.sys.Host, std.Log.Null, Speech } {
         let missing = refused("/nulle/part/absent.gguf")
         std.sys.Stdio.eprintln(missing)
@@ -127,7 +127,7 @@ test "un modèle absent ou illisible échoue avec un message" {
     }
 }
 
-test "le jeton d'annulation reste sûr sans modèle" {
+test "the cancel token stays safe without a model" {
     provide { Speech } {
         let token = CancelToken { id: 0 }
         token.cancel()
@@ -182,7 +182,7 @@ test "cached_transcriber_survives_partials_and_repeat" {
 }
 
 @timeout(ms: 300000)
-test "une langue refusée retombe sur l'autodétection" {
+test "a refused language falls back to autodetection" {
     provide { std.sys.Host, std.Log.Null, Speech } {
         let found = model_from("FLASHSTT_TEST_MODEL")
         if found is .Some(path) {
@@ -199,7 +199,7 @@ test "une langue refusée retombe sur l'autodétection" {
 }
 
 @timeout(ms: 300000)
-test "annulation : avant l'appel, puis depuis un autre thread" {
+test "cancel: before the call, then from another thread" {
     provide { std.tasks.PoolTasks, std.sys.Host, std.Log.Null, Speech } {
         let found = model_from("FLASHSTT_TEST_MODEL")
         if found is .Some(path) {
@@ -235,7 +235,7 @@ test "annulation : avant l'appel, puis depuis un autre thread" {
 }
 
 @timeout(ms: 300000)
-test "le transcripteur passe d'une tâche à l'autre" {
+test "the transcriber moves from one task to another" {
     provide { std.tasks.PoolTasks, std.sys.Host, std.Log.Null, Speech } {
         let found = model_from("FLASHSTT_TEST_MODEL")
         if found is .Some(path) {
@@ -273,7 +273,7 @@ test "le transcripteur passe d'une tâche à l'autre" {
 }
 
 @timeout(ms: 300000)
-test "charger et décharger 5 fois ne fuit pas" {
+test "loading and unloading 5 times does not leak" {
     provide { std.sys.Host, std.Log.Null, Speech } {
         let found = model_from("FLASHSTT_TEST_MODEL")
         if found is .Some(path) {
@@ -301,7 +301,7 @@ test "charger et décharger 5 fois ne fuit pas" {
 }
 
 @timeout(ms: 300000)
-test "même texte que la référence Rust" {
+test "same text as the Rust reference" {
     provide { std.sys.Host, std.Log.Null, Speech } {
         let found_model = model_from("FLASHSTT_TEST_MODEL")
         let found_reference = model_from("FLASHSTT_REF_OUT")
@@ -434,7 +434,7 @@ test "native_stream_recognizes_resampled_48k_input" {
 }
 
 @timeout(ms: 300000)
-test "le drapeau d'arrêt écoule la file avant de conclure" {
+test "the stop flag drains the queue before concluding" {
     provide { std.sys.Host, std.Log.Null, Speech } {
         let found = nemotron_gguf()
         if found is .Some(path) {

@@ -1,72 +1,72 @@
 namespace flash.view.retro
 
-const CORPS: f32 = 0.58
-const LARGE: f32 = 1.07
-const JEU: f32 = 0.10
-const TIGE: f32 = 0.31
+const BODY: f32 = 0.58
+const WIDE: f32 = 1.07
+const SLACK: f32 = 0.10
+const STEM: f32 = 0.31
 
-pub fn hauteur(taille: f32, tige: f32) -> f32 { std.f32.ceil(taille * (TIGE * tige + CORPS + JEU)) }
+pub fn height_of(size: f32, stem: f32) -> f32 { std.f32.ceil(size * (STEM * stem + BODY + SLACK)) }
 
-pub fn largeur(taille: f32) -> f32 { std.f32.ceil(taille * LARGE) }
+pub fn width_of(size: f32) -> f32 { std.f32.ceil(size * WIDE) }
 
 @derive(Copy)
-struct Encres {
-    corps: ui.Color
-    verre: ui.Color
-    blanc: ui.Color
-    bord: Option<ui.Color>
+struct Inks {
+    body: ui.Color
+    glass: ui.Color
+    white: ui.Color
+    border: Option<ui.Color>
 }
 
-fn encres(t: flash.view.theme.Theme) -> Encres {
-    let b = flash.view.theme.bande(t.style, t.dark).lui
+fn inks_of(t: flash.view.theme.Theme) -> Inks {
+    let b = flash.view.theme.bar_colors(t.style, t.dark).him
     let net = t.style == flash.view.theme.Style.Net
-    Encres {
-        corps: b.corps, blanc: b.blanc,
-        verre: ui.Color.from_rgb(if net { 0x20276Au32 } else { 0x2E2E2Eu32 }, 1.0),
-        bord: if t.dark { Option.Some(b.bord) } else { Option.None },
+    Inks {
+        body: b.body, white: b.white,
+        glass: ui.Color.from_rgb(if net { 0x20276Au32 } else { 0x2E2E2Eu32 }, 1.0),
+        border: if t.dark { Option.Some(b.border) } else { Option.None },
     }
 }
 
-const REVEIL: motion.Token = motion.Token { enter: motion.Spring { duration: 0.42, bounce: 0.0 }, exit: motion.Spring { duration: 0.72, bounce: 0.0 } }
-const VERS: motion.Token = motion.Token { enter: motion.Spring { duration: 0.3, bounce: 0.0 }, exit: motion.Spring { duration: 0.5, bounce: 0.0 } }
+const WAKE: motion.Token = motion.Token { enter: motion.Spring { duration: 0.42, bounce: 0.0 }, exit: motion.Spring { duration: 0.72, bounce: 0.0 } }
+const TOWARD: motion.Token = motion.Token { enter: motion.Spring { duration: 0.3, bounce: 0.0 }, exit: motion.Spring { duration: 0.5, bounce: 0.0 } }
 
-fn pose(eveil: f32, voix: f32, montre: bool) -> flash.view.mascotte.Pose {
-    let ouvert = flash.view.mascotte.entre_deux(flash.view.mascotte.pose(.Ecoute), flash.view.mascotte.pose(.Entend), voix, voix)
-    if montre {
-        if eveil >= 0.999 { ouvert } else { flash.view.mascotte.reveil(eveil * 340.0, ouvert) }
+fn pose(awake: f32, voice: f32, showing: bool) -> flash.view.mascot.Pose {
+    let openness = flash.view.mascot.between(flash.view.mascot.pose(.Listening), flash.view.mascot.pose(.Hearing), voice, voice)
+    if showing {
+        if awake >= 0.999 { openness } else { flash.view.mascot.wake(awake * 340.0, openness) }
     } else {
-        flash.view.mascotte.anime(.Dort, (1.0 - eveil) * 700.0, ouvert, flash.view.mascotte.pose(.Dort))
+        flash.view.mascot.animate(.Sleeping, (1.0 - awake) * 700.0, openness, flash.view.mascot.pose(.Sleeping))
     }
 }
 
-pub fn pend(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, taille: f32, tige: f32, eveil: bool, voix: bool) {
-    let k = encres(t)
-    let (w, h) = (largeur(taille), hauteur(taille, tige))
+pub fn hang(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, size: f32, stem: f32, awake: bool, voice: bool) {
+    let k = inks_of(t)
+    let (w, h) = (width_of(size), height_of(size, stem))
     v.stack(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
-        let e = v.spring("eveil", if eveil { 1.0 } else { 0.0 }, REVEIL)
-        let a = v.spring("voix", if eveil && voix { 1.0 } else { 0.0 }, VERS)
-        let p = flash.view.mascotte.Pose { tige, ..pose(e, a, eveil) }
-        let r = repere(w / 2.0, p, taille)
-        v.canvas("corps", ui.Size { w, h }) { mut c, _ => corps(mut c, r, k) }
-        v.canvas("yeux", ui.Size { w, h }) { mut c, _ =>
-            blanc_de(mut c, r, p, false, k.blanc)
-            blanc_de(mut c, r, p, true, k.blanc)
+        let e = v.spring("awake", if awake { 1.0 } else { 0.0 }, WAKE)
+        let a = v.spring("voice", if awake && voice { 1.0 } else { 0.0 }, TOWARD)
+        let p = flash.view.mascot.Pose { stem, ..pose(e, a, awake) }
+        let r = axes_of(w / 2.0, p, size)
+        v.canvas("body", ui.Size { w, h }) { mut c, _ => draw_body(mut c, r, k) }
+        v.canvas("eyes", ui.Size { w, h }) { mut c, _ =>
+            white_of(mut c, r, p, false, k.white)
+            white_of(mut c, r, p, true, k.white)
         }
-        v.canvas("pupilles", ui.Size { w, h }) { mut c, _ =>
-            pupille(mut c, r, p, false, k)
-            pupille(mut c, r, p, true, k)
+        v.canvas("pupils", ui.Size { w, h }) { mut c, _ =>
+            pupil(mut c, r, p, false, k)
+            pupil(mut c, r, p, true, k)
         }
     }
     v.decorative()
 }
 
-fn repere(x: f32, p: flash.view.mascotte.Pose, taille: f32) -> flash.view.mascotte.Repere {
+fn axes_of(x: f32, p: flash.view.mascot.Pose, size: f32) -> flash.view.mascot.Axes {
     let rad = std.f32.PI / 180.0
-    flash.view.mascotte.Repere {
-        ox: x, oy: 0.0, e: taille / 200.0, long: 62.0 * p.tige,
-        large: (1.0 / std.f32.sqrt(p.etire)) * (1.0 - 0.07 * std.f32.abs(p.tourne)), etire: p.etire,
-        cp: std.f32.cos(p.penche * rad), sp: std.f32.sin(p.penche * rad),
-        cb: std.f32.cos(p.balance * rad), sb: -std.f32.sin(p.balance * rad),
+    flash.view.mascot.Axes {
+        ox: x, oy: 0.0, e: size / 200.0, long: 62.0 * p.stem,
+        wide: (1.0 / std.f32.sqrt(p.stretch)) * (1.0 - 0.07 * std.f32.abs(p.turn)), stretch: p.stretch,
+        cp: std.f32.cos(p.tilt * rad), sp: std.f32.sin(p.tilt * rad),
+        cb: std.f32.cos(p.swing * rad), sb: -std.f32.sin(p.swing * rad),
     }
 }
 
@@ -75,26 +75,26 @@ pub fn logo(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme,
         flash.view.guide.icon(mut v, key, size)
         return
     }
-    let noir = ui.Color.from_rgb(0x000000u32, 1.0)
-    let blanc = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
-    let tuile = v.style(ui.Style { bg: .Some(t.ink), radius: size * 112.0 / 512.0 })
-    v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: tuile }) { mut v =>
-        v.canvas("lui", ui.Size { w: size, h: size }) { mut c, _ =>
-            let taille = size * 440.0 / 512.0
-            let portrait = flash.view.mascotte.Pose { tige: 1.02, ..flash.view.mascotte.pose(.Entend) }
-            let reste = 62.0 * 1.02 * (1.0 - flash.view.mascotte.TIGE) * taille / 200.0
-            let encres = flash.view.mascotte.Encres { corps: noir, blanc, bord: if t.dark { noir } else { blanc }, plein: t.dark }
-            flash.view.mascotte.dessine(mut c, size * 0.5, 0.0, portrait, taille, reste, encres)
+    let black = ui.Color.from_rgb(0x000000u32, 1.0)
+    let white = ui.Color.from_rgb(0xFFFFFFu32, 1.0)
+    let tile_style = v.style(ui.Style { bg: .Some(t.ink), radius: size * 112.0 / 512.0 })
+    v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: tile_style }) { mut v =>
+        v.canvas("him", ui.Size { w: size, h: size }) { mut c, _ =>
+            let scaled = size * 440.0 / 512.0
+            let portrait = flash.view.mascot.Pose { stem: 1.02, ..flash.view.mascot.pose(.Hearing) }
+            let extra = 62.0 * 1.02 * (1.0 - flash.view.mascot.STEM) * scaled / 200.0
+            let inks = flash.view.mascot.Inks { body: black, white, border: if t.dark { black } else { white }, full: t.dark }
+            flash.view.mascot.draw(mut c, size * 0.5, 0.0, portrait, scaled, extra, inks)
         }
     }
     v.decorative()
 }
 
-pub fn vide(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, eveil: bool, name: str, body: str, action: |mut ui.View<flash.view.Msg>| -> ()) {
+pub fn empty_page(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, awake: bool, name: str, body: str, action: |mut ui.View<flash.view.Msg>| -> ()) {
     let t = l.t
     let width = std.num.min<f32>(l.inner(), 400.0)
     v.col(key, ui.Box { align: .Center, pad: ui.Insets { left: 24.0, top: 0.0, right: 24.0, bottom: 36.0 } }) { mut v =>
-        pend(mut v, "retro", t, 96.0, 1.0, eveil, false)
+        hang(mut v, "retro", t, 96.0, 1.0, awake, false)
         v.col("words", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             flash.view.kit.para_center(mut v, "title", name, t.part(), t.ink, width)
             flash.view.kit.para_center(mut v, "body", body, t.body(), t.muted, width)
@@ -105,76 +105,76 @@ pub fn vide(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, ev
 
 fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
 
-fn rond(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
+fn round_stroke(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
 
-fn corps(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, k: Encres) {
-    if k.bord is .Some(b) { silhouette(mut c, r, 4.4, b) }
-    silhouette(mut c, r, 0.0, k.corps)
-    let eclats: [[f32; 3]; 2] = [[48.0, 18.0, 16.0], [69.5, 39.5, 7.0]]
+fn draw_body(mut c: ui.canvas.Ctx, r: flash.view.mascot.Axes, k: Inks) {
+    if k.border is .Some(b) { silhouette(mut c, r, 4.4, b) }
+    silhouette(mut c, r, 0.0, k.body)
+    let glints: [[f32; 3]; 2] = [[48.0, 18.0, 16.0], [69.5, 39.5, 7.0]]
     for i in 0..2u64 {
-        let (a, b, l) = (eclats[i][0], eclats[i][1], eclats[i][2])
-        c.line(flash.view.mascotte.tete(r, a, 14.0), flash.view.mascotte.tete(r, b, 102.0),
-            ui.canvas.StrokeStyle { width: l * 0.947 * r.e, ink: k.verre })
+        let (a, b, l) = (glints[i][0], glints[i][1], glints[i][2])
+        c.line(flash.view.mascot.head(r, a, 14.0), flash.view.mascot.head(r, b, 102.0),
+            ui.canvas.StrokeStyle { width: l * 0.947 * r.e, ink: k.glass })
     }
 }
 
-fn silhouette(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, hors: f32, ink: ui.Color) {
-    let plus = hors * 2.0
+fn silhouette(mut c: ui.canvas.Ctx, r: flash.view.mascot.Axes, outset: f32, ink: ui.Color) {
+    let extra = outset * 2.0
     let e = r.e
-    c.line(pt(r.ox - 21.0 * e, 0.0), pt(r.ox + 21.0 * e, 0.0), rond((26.0 + plus) * e, ink))
-    c.line(pt(r.ox, 0.0), flash.view.mascotte.tete(r, 0.0, 10.0), ui.canvas.StrokeStyle { width: (16.0 + plus) * e, ink })
-    let rotule = flash.view.mascotte.tete(r, 0.0, -3.0)
-    c.line(rotule, pt(rotule.x + 0.01, rotule.y), rond((34.0 + plus) * e, ink))
-    let all = flash.view.mascotte.CORPS
-    let dedans: f32 = -7.0
+    c.line(pt(r.ox - 21.0 * e, 0.0), pt(r.ox + 21.0 * e, 0.0), round_stroke((26.0 + extra) * e, ink))
+    c.line(pt(r.ox, 0.0), flash.view.mascot.head(r, 0.0, 10.0), ui.canvas.StrokeStyle { width: (16.0 + extra) * e, ink })
+    let joint = flash.view.mascot.head(r, 0.0, -3.0)
+    c.line(joint, pt(joint.x + 0.01, joint.y), round_stroke((34.0 + extra) * e, ink))
+    let all = flash.view.mascot.BODY
+    let inside: f32 = -7.0
     for s in 0..8u64 {
         let i = s * 6u64
-        let from = if s == 0u64 { flash.view.mascotte.autour(r, 0.0, 0.0, dedans) } else { flash.view.mascotte.autour(r, all[i - 2u64], all[i - 1u64], dedans) }
-        c.cubic_bezier(from, flash.view.mascotte.autour(r, all[i], all[i + 1u64], dedans),
-            flash.view.mascotte.autour(r, all[i + 2u64], all[i + 3u64], dedans), flash.view.mascotte.autour(r, all[i + 4u64], all[i + 5u64], dedans), rond((14.0 + plus) * e, ink))
+        let from = if s == 0u64 { flash.view.mascot.around(r, 0.0, 0.0, inside) } else { flash.view.mascot.around(r, all[i - 2u64], all[i - 1u64], inside) }
+        c.cubic_bezier(from, flash.view.mascot.around(r, all[i], all[i + 1u64], inside),
+            flash.view.mascot.around(r, all[i + 2u64], all[i + 3u64], inside), flash.view.mascot.around(r, all[i + 4u64], all[i + 5u64], inside), round_stroke((14.0 + extra) * e, ink))
     }
-    let plein: [[f32; 2]; 4] = [[26.0, 72.0], [46.0, 74.0], [68.0, 71.0], [88.0, 58.0]]
+    let full: [[f32; 2]; 4] = [[26.0, 72.0], [46.0, 74.0], [68.0, 71.0], [88.0, 58.0]]
     for i in 0..4u64 {
-        let (y, x) = (plein[i][0], plein[i][1])
-        c.line(flash.view.mascotte.tete(r, -x, y), flash.view.mascotte.tete(r, x, y), rond((36.0 + plus) * e, ink))
+        let (y, x) = (full[i][0], full[i][1])
+        c.line(flash.view.mascot.head(r, -x, y), flash.view.mascot.head(r, x, y), round_stroke((36.0 + extra) * e, ink))
     }
 }
 
 @derive(Copy)
-struct Oeil { cx: f32, cy: f32, rayon: f32, creux: f32, plafond: f32, baisse: f32, pente: f32, reste: f32, signe: f32 }
+struct Eye { cx: f32, cy: f32, radius: f32, depth: f32, ceiling: f32, drop: f32, slope: f32, visible: f32, sign: f32 }
 
-fn oeil(p: flash.view.mascotte.Pose, droit: bool) -> Oeil {
-    let signe: f32 = if droit { 1.0 } else { -1.0 }
-    let ouvert = if droit { p.d } else { p.g }
-    let joue = if droit { p.joue_d } else { p.joue_g }
-    let loin = 1.0 - 0.14 * std.num.max<f32>(0.0, p.tourne * signe)
-    let rayon = 38.0 * (1.0 + std.num.max<f32>(0.0, ouvert - 1.0) * 0.3) * loin
-    let reste = flash.view.mascotte.borne(ouvert)
-    let creux = flash.view.mascotte.mele(flash.view.mascotte.mele(0.52, 1.0, flash.view.mascotte.borne(reste * 1.8)), -0.5, joue)
-    Oeil {
-        cx: signe * 43.0 + p.tourne * 13.0 + p.x * 3.0, cy: 58.0 + p.y * 3.0, rayon, creux,
-        plafond: flash.view.mascotte.mele(0.27 - creux, 1.0, reste), baisse: joue * flash.view.mascotte.mele(0.12, 0.34, flash.view.mascotte.borne(reste * 2.5)) * rayon,
-        pente: signe * std.f32.tan(p.pente * std.f32.PI / 180.0) * flash.view.mascotte.borne(reste * 2.0), reste, signe,
+fn eye_of(p: flash.view.mascot.Pose, is_right: bool) -> Eye {
+    let sign: f32 = if is_right { 1.0 } else { -1.0 }
+    let openness = if is_right { p.open_right } else { p.open_left }
+    let cheek = if is_right { p.cheek_right } else { p.cheek_left }
+    let far = 1.0 - 0.14 * std.num.max<f32>(0.0, p.turn * sign)
+    let radius = 38.0 * (1.0 + std.num.max<f32>(0.0, openness - 1.0) * 0.3) * far
+    let visible = flash.view.mascot.clamp(openness)
+    let depth = flash.view.mascot.mix(flash.view.mascot.mix(0.52, 1.0, flash.view.mascot.clamp(visible * 1.8)), -0.5, cheek)
+    Eye {
+        cx: sign * 43.0 + p.turn * 13.0 + p.x * 3.0, cy: 58.0 + p.y * 3.0, radius, depth,
+        ceiling: flash.view.mascot.mix(0.27 - depth, 1.0, visible), drop: cheek * flash.view.mascot.mix(0.12, 0.34, flash.view.mascot.clamp(visible * 2.5)) * radius,
+        slope: sign * std.f32.tan(p.slope * std.f32.PI / 180.0) * flash.view.mascot.clamp(visible * 2.0), visible, sign,
     }
 }
 
-fn bords(o: Oeil, u: f32) -> (f32, f32) {
-    let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * o.rayon
-    let bas = o.cy + std.num.min<f32>(arc, o.baisse + o.creux * arc)
-    let haut = std.num.max<f32>(o.cy - arc, o.cy + o.baisse - o.plafond * arc + o.pente * u * arc)
-    (std.num.min<f32>(haut, bas), bas)
+fn lids(o: Eye, u: f32) -> (f32, f32) {
+    let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * o.radius
+    let low = o.cy + std.num.min<f32>(arc, o.drop + o.depth * arc)
+    let high = std.num.max<f32>(o.cy - arc, o.cy + o.drop - o.ceiling * arc + o.slope * u * arc)
+    (std.num.min<f32>(high, low), low)
 }
 
-fn blanc_de(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, p: flash.view.mascotte.Pose, droit: bool, ink: ui.Color) {
+fn white_of(mut c: ui.canvas.Ctx, r: flash.view.mascot.Axes, p: flash.view.mascot.Pose, is_right: bool, ink: ui.Color) {
     let N: u64 = 26u64
-    let o = oeil(p, droit)
-    let (ax, (ah, ab)) = (o.cx - o.rayon, bords(o, -1.0))
-    let (h0, b0) = (flash.view.mascotte.tete(r, ax, ah), flash.view.mascotte.tete(r, ax, ab))
+    let o = eye_of(p, is_right)
+    let (ax, (ah, ab)) = (o.cx - o.radius, lids(o, -1.0))
+    let (h0, b0) = (flash.view.mascot.head(r, ax, ah), flash.view.mascot.head(r, ax, ab))
     for i in 1u64..N + 1u64 {
         let u = -std.f32.cos(std.f32.PI * i.to_f32() / N.to_f32())
-        let x1 = o.cx + u * o.rayon
-        let (h, b) = bords(o, u)
-        let (h1, b1) = (flash.view.mascotte.tete(r, x1, h), flash.view.mascotte.tete(r, x1, b))
+        let x1 = o.cx + u * o.radius
+        let (h, b) = lids(o, u)
+        let (h1, b1) = (flash.view.mascot.head(r, x1, h), flash.view.mascot.head(r, x1, b))
         if i > 1u64 { c.tri_solid(h0, b1, b0, ink, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA) }
         if i < N { c.tri_solid(h0, h1, b1, ink, ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA) }
         h0 = h1
@@ -182,24 +182,24 @@ fn blanc_de(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, p: flash.view.m
     }
 }
 
-fn pupille(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, p: flash.view.mascotte.Pose, droit: bool, k: Encres) {
-    let o = oeil(p, droit)
-    if o.reste <= 0.16 { return }
-    let rp = o.rayon * 0.57
-    let jeu = (o.rayon - rp) * 0.94
-    let px = o.cx + (p.x - o.signe * p.serre) * jeu
-    let py = o.cy + p.y * jeu
-    let (haut, bas) = bords(o, (px - o.cx) / o.rayon)
-    let (a, b, m) = (flash.view.mascotte.tete(r, px, haut), flash.view.mascotte.tete(r, px, bas), flash.view.mascotte.tete(r, px, py))
-    let large = o.rayon * r.e
-    c.set_clip(ui.Rect.new(m.x - large, a.y, large * 2.0, std.num.max<f32>(b.y - a.y, 0.1)))
-    c.line(m, pt(m.x + 0.01, m.y), ui.canvas.StrokeStyle { width: rp * 2.0 * r.e, ink: k.corps, caps: ui.CAP_ROUND })
-    let eclat = o.rayon * 0.17
+fn pupil(mut c: ui.canvas.Ctx, r: flash.view.mascot.Axes, p: flash.view.mascot.Pose, is_right: bool, k: Inks) {
+    let o = eye_of(p, is_right)
+    if o.visible <= 0.16 { return }
+    let rp = o.radius * 0.57
+    let slack = (o.radius - rp) * 0.94
+    let px = o.cx + (p.x - o.sign * p.converge) * slack
+    let py = o.cy + p.y * slack
+    let (high, low) = lids(o, (px - o.cx) / o.radius)
+    let (a, b, m) = (flash.view.mascot.head(r, px, high), flash.view.mascot.head(r, px, low), flash.view.mascot.head(r, px, py))
+    let wide = o.radius * r.e
+    c.set_clip(ui.Rect.new(m.x - wide, a.y, wide * 2.0, std.num.max<f32>(b.y - a.y, 0.1)))
+    c.line(m, pt(m.x + 0.01, m.y), ui.canvas.StrokeStyle { width: rp * 2.0 * r.e, ink: k.body, caps: ui.CAP_ROUND })
+    let glint = o.radius * 0.17
     let (ex, ey) = (px + rp * 0.34, py - rp * 0.36)
-    let (h, _) = bords(o, (ex + eclat - o.cx) / o.rayon)
-    if ey - eclat > h {
-        let q = flash.view.mascotte.tete(r, ex, ey)
-        c.line(q, pt(q.x + 0.01, q.y), ui.canvas.StrokeStyle { width: eclat * 2.0 * r.e, ink: k.blanc, caps: ui.CAP_ROUND })
+    let (h, _) = lids(o, (ex + glint - o.cx) / o.radius)
+    if ey - glint > h {
+        let q = flash.view.mascot.head(r, ex, ey)
+        c.line(q, pt(q.x + 0.01, q.y), ui.canvas.StrokeStyle { width: glint * 2.0 * r.e, ink: k.white, caps: ui.CAP_ROUND })
     }
     c.clear_clip()
 }

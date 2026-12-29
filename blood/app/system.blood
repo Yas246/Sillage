@@ -135,8 +135,8 @@ pub fn tray_menu(ui: flash.view.Ui) -> Vec<flash.mac.host.TrayItem> {
 pub fn tray_tooltip(face: Face) -> str {
     match face {
         .Pause => "ZeDriver, en pause",
-        .Ecoute => "ZeDriver t'écoute",
-        .Repos => "ZeDriver",
+        .Listening => "ZeDriver t'écoute",
+        .Resting => "ZeDriver",
     }
 }
 
@@ -197,7 +197,7 @@ pub fn App.on_mac(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.P
         .Appearance { dark } => {
             app.dark = dark
             app.ui.system_dark = dark
-            app.hud.reduit = flash.mac.host.reduced_motion()
+            app.hud.reduced = flash.mac.host.reduced_motion()
             app.place(c)
         }
         .Launched { by_login } => if !by_login { app.open_main() },

@@ -6,7 +6,7 @@ pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot
     Around {
         waiting: pilot.hands.waiting(),
         unread: app.unread(),
-        ecran: app.note_screen(),
+        screen: app.note_screen(),
         asked_at,
         running: pilot.running(),
         state: c.state(),
@@ -15,7 +15,7 @@ pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot
 }
 
 pub fn App.unread(app: App) -> bool {
-    app.must_read && (app.read_from.is_none() || !flash.view.pointer.note_tient(app.note.said, app.note.ecran))
+    app.must_read && (app.read_from.is_none() || !flash.view.pointer.note_fits(app.note.said, app.note.screen))
 }
 
 pub fn App.note_screen(app: App) -> (f32, f32) { (app.screen.w.to_f32(), app.screen.h.to_f32()) }
@@ -61,8 +61,8 @@ pub fn App.find_screen(mut app: App) needs { Native } {
 pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.find_screen()
     let s = c.settings()
-    let (bord, align) = flash.view.overlay.placement(s.overlay_position)
-    app.hud.bord = bord
+    let (screen_edge, align) = flash.view.overlay.placement(s.overlay_position)
+    app.hud.screen_edge = screen_edge
     app.hud.align = align
     app.hud.theme = s.theme.clone()
     app.hud.system_dark = app.dark
@@ -82,9 +82,9 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.note.look = app.hud.look
     put(mut app.band, at_edge(app.screen, s.overlay_position, flash.view.overlay.SIZE, MARGIN, INSET))
     put(mut app.session, at_edge(app.screen, s.session_pill_position, flash.view.overlay.PILL, MARGIN, INSET))
-    app.note.ecran = app.note_screen()
-    let under = if app.note.entier && bord is .Top { NOTE_UNDER } else { NOTE_MARGIN }
-    put(mut app.answer, at_edge(app.screen, "top-right", flash.view.pointer.note_taille(app.note), under, 0.0))
+    app.note.screen = app.note_screen()
+    let under = if app.note.whole && screen_edge is .Top { NOTE_UNDER } else { NOTE_MARGIN }
+    put(mut app.answer, at_edge(app.screen, "top-right", flash.view.pointer.note_size(app.note), under, 0.0))
     app.dirty = true
 }
 
@@ -92,40 +92,40 @@ pub fn App.band_in(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.unplan { j => j is .BandAway }
     if !app.band.up {
         app.place(c)
-        app.hud.repart()
+        app.hud.restart()
     }
     show_float(mut app.band, BAND_TITLE)
 }
 
 pub fn App.band_out(mut app: App) needs { std.sys.Clock } {
     if !app.band.up || app.band.leaving.is_some() || (app.pending { j => j is .BandAway }) { return }
-    app.later(if app.hud.reduit { 0 } else { DOZE }, .BandAway)
+    app.later(if app.hud.reduced { 0 } else { DOZE }, .BandAway)
 }
 
-pub fn App.show(mut app: App, c: flash.engine.Controller, moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64)
+pub fn App.show(mut app: App, c: flash.engine.Controller, moment: flash.view.overlay.Moment, headline: str, text: str, ms: u64)
     needs { Native, std.sys.Clock, std.Log }
 {
     app.notice += 1
     let id = app.notice
-    if moment == .Demande {
+    if moment == .Asking {
         app.must_read = false
-        app.hud.accord_ns = 0
+        app.hud.approved_ns = 0
     }
-    if app.safe { std.Log.info("bande : $moment « $haut » « $texte »") }
-    app.say(moment, texte)
-    app.hud.haut = if haut.is_empty() && moment == .Fait_etape { app.hud.demande.clone() } else { haut.clone() }
+    if app.safe { std.Log.info("bande : $moment « $headline » « $text »") }
+    app.say(moment, text)
+    app.hud.headline = if headline.is_empty() && moment == .DoingStep { app.hud.request.clone() } else { headline.clone() }
     app.band_in(c)
     app.later(ms, .PutAway(id))
 }
 
-priv fn App.say(mut app: App, moment: flash.view.overlay.Moment, texte: str) {
+priv fn App.say(mut app: App, moment: flash.view.overlay.Moment, text: str) {
     app.hud.moment = moment
-    app.hud.haut = ""
-    app.hud.texte = texte.clone()
-    app.hud.reponse = ""
-    app.hud.mal = ""
-    app.hud.rappel = ""
-    app.hud.pense = false
+    app.hud.headline = ""
+    app.hud.text = text.clone()
+    app.hud.answer_hint = ""
+    app.hud.misheard = ""
+    app.hud.reminder = ""
+    app.hud.thinking = false
     app.dirty = true
 }
 
@@ -134,9 +134,9 @@ pub fn App.put_away(mut app: App, pilot: flash.pilot.Pilot) needs { Native, std.
         app.later(1000, .PutAway(app.notice))
         return
     } else if app.talk.on() {
-        app.say(.Attend, "")
-        app.hud.demande = ""
-        app.hud.etapes = 0
+        app.say(.Waiting, "")
+        app.hud.request = ""
+        app.hud.steps = 0
     } else {
         app.band_out()
     }
@@ -156,23 +156,23 @@ pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pil
             let acts = app.talk.listen(around)
             app.perform(c, pilot, move acts)
         }
-        let listening = app.hud.moment == .Attend || app.hud.moment == .Mots || app.hud.moment == .Relit
+        let listening = app.hud.moment == .Waiting || app.hud.moment == .Words || app.hud.moment == .Rereading
         if !app.band.up {
-            app.say(.Attend, "")
+            app.say(.Waiting, "")
         } else if st == .Recording {
-            app.hud.apart = ""
-            if listening { app.say(.Attend, "") }
+            app.hud.overheard = ""
+            if listening { app.say(.Waiting, "") }
         } else if st == .Transcribing && listening {
-            app.hud.moment = .Relit
+            app.hud.moment = .Rereading
         }
         app.band_in(c)
         return
     }
     app.notice += 1
-    app.hud.apart = ""
+    app.hud.overheard = ""
     if (st == .Recording || st == .Transcribing) && !c.rehearsing() {
-        let words = if st == .Recording { "" } else { app.hud.texte.clone() }
-        app.say(if st == .Recording { .Dicte } else { .Ecrit }, words)
+        let words = if st == .Recording { "" } else { app.hud.text.clone() }
+        app.say(if st == .Recording { .Dictating } else { .Writing }, words)
         app.band_in(c)
     } else {
         app.band_out()
@@ -190,7 +190,7 @@ pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pil
 pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
     let from = app.pointed
     app.pointed = .Some(to)
-    app.hud.main = .Some(from_eyes(app.screen, (app.band.x, app.band.y), app.hud.yeux(), to))
+    app.hud.hand = .Some(from_eyes(app.screen, (app.band.x, app.band.y), app.hud.eyes(), to))
     match from {
         .None => {
             put(mut app.hand, pointer_place(app.screen, to))
@@ -198,7 +198,7 @@ pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
         }
         .Some(a) => {
             show_float(mut app.hand, POINTER_TITLE)
-            let step = if app.hud.reduit { flash.view.pointer.STEPS.to_u64() } else { 1 }
+            let step = if app.hud.reduced { flash.view.pointer.STEPS.to_u64() } else { 1 }
             app.later(0, .Glide { from: a, to, step })
         }
     }
@@ -218,13 +218,13 @@ pub fn App.glide(mut app: App, from: (f64, f64), to: (f64, f64), step: u64) need
 pub fn App.pointer_away(mut app: App) needs { Native, std.sys.Clock } {
     hide_float(mut app.hand, POINTER_TITLE)
     app.pointed = .None
-    app.hud.main = .None
+    app.hud.hand = .None
 }
 
-priv fn App.show_note(mut app: App, c: flash.engine.Controller, move said: str, entier: bool) needs { Native } {
+priv fn App.show_note(mut app: App, c: flash.engine.Controller, move said: str, whole: bool) needs { Native } {
     app.noted += 1
     app.note.said = move said
-    app.note.entier = entier
+    app.note.whole = whole
     app.place(c)
     show_float(mut app.answer, NOTE_TITLE)
 }
@@ -278,7 +278,7 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
                 if app.safe { std.Log.info(if yes { "accord : oui" } else { "accord : non" }) }
                 pilot.hands.answer(yes)
                 app.must_read = false
-                app.hud.accord_ns = if yes { std.sys.Clock.now() } else { 0 }
+                app.hud.approved_ns = if yes { std.sys.Clock.now() } else { 0 }
             }
             .StopPilot => pilot.stop(),
             .Start(request) => {
@@ -292,17 +292,17 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
                 c.leave()
                 app.talk_closed()
             }
-            .Show { moment, haut, texte, ms } => app.show(c, moment, haut, texte, ms),
-            .Route(demande) => {
-                app.hud.demande = move demande
-                app.hud.etapes = 0
-                app.hud.accord_ns = 0
+            .Show { moment, headline, text, ms } => app.show(c, moment, headline, text, ms),
+            .Road(wanted) => {
+                app.hud.request = move wanted
+                app.hud.steps = 0
+                app.hud.approved_ns = 0
             }
-            .Etapes(n) => app.hud.etapes = n,
-            .Reponse(how) => app.hud.reponse = move how,
-            .Suite { texte, autres } => {
-                app.hud.suite = move texte
-                app.hud.autres = autres
+            .Steps(n) => app.hud.steps = n,
+            .AnswerHint(how) => app.hud.answer_hint = move how,
+            .UpNext { text, others } => {
+                app.hud.up_next = move text
+                app.hud.others = others
             }
             .ClearPreview => app.heard_it(),
             .Point(x, y) => app.point((x, y)),
@@ -313,12 +313,12 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
                 app.guard += 1
                 app.later(500, .Watch(app.guard))
             }
-            .Mal(heard) => {
-                app.hud.mal = move heard
-                app.hud.rappel = ""
+            .Misheard(heard) => {
+                app.hud.misheard = move heard
+                app.hud.reminder = ""
             }
-            .Apart(said) => app.aside(move said),
-            .Pense => app.hud.pense = true,
+            .Overheard(said) => app.aside(move said),
+            .Thinking => app.hud.thinking = true,
             .Silence { id, ms } => {
                 app.unplan { j => j is .Silence { .. } }
                 app.later(ms, .Silence { id, late: ms != QUIET_MS })
@@ -342,22 +342,22 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
 }
 
 priv fn App.heard_it(mut app: App) {
-    app.hud.apart = ""
-    if app.hud.moment == .Mots || app.hud.moment == .Relit { app.say(.Attend, "") }
+    app.hud.overheard = ""
+    if app.hud.moment == .Words || app.hud.moment == .Rereading { app.say(.Waiting, "") }
 }
 
 pub fn App.aside(mut app: App, move said: str) needs { std.sys.Clock } {
-    app.unplan { j => j is .ApartAway(_) }
-    app.hud.apart = ""
-    app.hud.rappel = ""
-    if app.hud.moment == .Demande { app.hud.rappel = said.clone() } else { app.hud.apart = said.clone() }
-    app.later(4000, .ApartAway(move said))
+    app.unplan { j => j is .OverheardAway(_) }
+    app.hud.overheard = ""
+    app.hud.reminder = ""
+    if app.hud.moment == .Asking { app.hud.reminder = said.clone() } else { app.hud.overheard = said.clone() }
+    app.later(4000, .OverheardAway(move said))
     app.dirty = true
 }
 
 pub fn App.reading(mut app: App) {
-    if !app.talk.on() || (app.hud.moment != .Attend && app.hud.moment != .Mots) { return }
-    app.hud.moment = .Relit
+    if !app.talk.on() || (app.hud.moment != .Waiting && app.hud.moment != .Words) { return }
+    app.hud.moment = .Rereading
     app.dirty = true
 }
 
@@ -367,9 +367,9 @@ priv fn App.talk_closed(mut app: App) needs { Native, std.sys.Clock, std.Log, fl
     let _ = app.hold.release()
     app.must_read = false
     app.band_out()
-    app.hud.apart = ""
-    app.hud.suite = ""
-    app.hud.autres = 0
+    app.hud.overheard = ""
+    app.hud.up_next = ""
+    app.hud.others = 0
     app.pointer_away()
     app.note_away(8000)
     if app.safe { std.Log.info("conversation finie") }
@@ -462,16 +462,16 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
             app.hud.wave.read()
             let words = !flash.core.text.trim(text).is_empty()
             if !app.talk.on() {
-                if app.hud.moment == .Dicte || app.hud.moment == .Ecrit { app.hud.texte = text.clone() }
+                if app.hud.moment == .Dictating || app.hud.moment == .Writing { app.hud.text = text.clone() }
             } else if words {
                 app.talk.talk.touch()
                 if pilot.running() {
-                    app.hud.apart = text.clone()
+                    app.hud.overheard = text.clone()
                 } else {
                     app.notice += 1
-                    app.say(.Mots, text)
-                    app.hud.demande = ""
-                    app.hud.etapes = 0
+                    app.say(.Words, text)
+                    app.hud.request = ""
+                    app.hud.steps = 0
                 }
             }
             app.tell(.Preview(move text))
@@ -513,8 +513,8 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
         .Error(why) => {
             if app.safe { std.Log.info("erreur : $why") }
             let (what, how) = what_then_how(why)
-            app.hud.apart = ""
-            app.perform(c, pilot, [says(.Bloque, what, how, if what.is_empty() { 5000 } else { 8000 })])
+            app.hud.overheard = ""
+            app.perform(c, pilot, [says(.Blocked, what, how, if what.is_empty() { 5000 } else { 8000 })])
             app.tell(.Error(move why))
         }
         .ModelMissing => {
@@ -572,9 +572,9 @@ pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot
 {
     if app.safe {
         match e {
-            .Compris(what) => std.Log.info("pilote compris : $what"),
+            .Understood(what) => std.Log.info("pilote compris : $what"),
             .Step(what) => std.Log.info("pilote étape : $what"),
-            .Confirm { geste, lieu, texte, reserve } => std.Log.info("pilote demande : $geste, « $lieu »$reserve, « $texte »"),
+            .Confirm { gesture, place, text, caveat } => std.Log.info("pilote demande : $gesture, « $place »$caveat, « $text »"),
             .Unanswered => std.Log.info("pilote demande : sans réponse"),
             .Point(x, y) => std.Log.info("pilote pointe : $x,$y"),
             .Done(said) => std.Log.info("pilote fini : $said"),

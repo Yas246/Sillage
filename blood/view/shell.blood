@@ -87,7 +87,7 @@ pub fn brand(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, slim: bo
     if slim { return }
     v.row("brand", ui.Box { h: .Fixed { pt: 50.0 }, gap: 10.0, align: .Center, pad: ui.Insets { left: 21.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
         flash.view.retro.logo(mut v, "logo", t, 28.0)
-        flash.view.kit.txt(mut v, "t", "ZeDriver", flash.view.theme.sa_voix(20.0, 26.0), t.ink)
+        flash.view.kit.txt(mut v, "t", "ZeDriver", flash.view.theme.his_voice(20.0, 26.0), t.ink)
     }
 }
 

@@ -1,75 +1,75 @@
 namespace flash.view.film
 
-pub const DUREE: f32 = 35.0
+pub const DURATION: f32 = 35.0
 
 const PAUL: str = "Réponds à Paul que j'arrive dans dix minutes"
 const PAUL2: str = "Réponds à Paul que j'arrive dans quinze minutes"
-const VENTES: str = "Ouvre Suivi des ventes et des stocks"
-const GROUPE: str = "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures et que chacun vient avec sa liste"
-const LISTE: str = "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste."
+const SALES: str = "Ouvre Suivi des ventes et des stocks"
+const GROUP: str = "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures et que chacun vient avec sa liste"
+const LIST: str = "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste."
 const MARC: str = "Demande à Marc s'il a payé la facture"
-const RESUME: str = "Résume-moi les messages du matin"
+const SUMMARY: str = "Résume-moi les messages du matin"
 
-struct Plan {
+struct Shot {
     t: f32
     moment: flash.view.overlay.Moment
-    haut: str = ""
-    texte: str = ""
-    demande: str = ""
-    etapes: u64 = 0
-    accord: bool = false
-    suite: bool = false
+    headline: str = ""
+    text: str = ""
+    request: str = ""
+    steps: u64 = 0
+    approval: bool = false
+    up_next: bool = false
 }
 
-fn mots(t: f32, texte: str) -> Plan { Plan { t, moment: .Mots, texte: texte.clone() } }
-fn compris(t: f32, texte: str) -> Plan { Plan { t, moment: .Compris, texte: texte.clone(), demande: texte.clone() } }
-fn etape(t: f32, demande: str, texte: str, etapes: u64) -> Plan { Plan { t, moment: .Fait_etape, texte: texte.clone(), demande: demande.clone(), etapes } }
-fn dit(t: f32, moment: flash.view.overlay.Moment, haut: str, texte: str, demande: str, etapes: u64) -> Plan {
-    Plan { t, moment, haut: haut.clone(), texte: texte.clone(), demande: demande.clone(), etapes }
+fn words(t: f32, text: str) -> Shot { Shot { t, moment: .Words, text: text.clone() } }
+fn understood(t: f32, text: str) -> Shot { Shot { t, moment: .Understood, text: text.clone(), request: text.clone() } }
+fn step(t: f32, request: str, text: str, steps: u64) -> Shot { Shot { t, moment: .DoingStep, text: text.clone(), request: request.clone(), steps } }
+fn said(t: f32, moment: flash.view.overlay.Moment, headline: str, text: str, request: str, steps: u64) -> Shot {
+    Shot { t, moment, headline: headline.clone(), text: text.clone(), request: request.clone(), steps }
 }
 
-fn plans() -> Vec<Plan> {
+fn shots() -> Vec<Shot> {
     [
-        dit(0.4, .Attend, "", "", "", 0u64),
-        mots(1.25, "Réponds à"), mots(1.6, "Réponds à Paul"), mots(2.05, "Réponds à Paul que j'arrive"), mots(2.5, PAUL),
-        compris(3.0, PAUL),
-        etape(4.0, PAUL, "J'ouvre Telegram", 0u64),
-        etape(5.0, PAUL, "Je clique sur « Paul Mensah, Tu arrives quand ?, 14:02, 1 non lu »", 1u64),
-        etape(6.0, PAUL, "J'écris « J'arrive dans dix minutes »", 2u64),
-        dit(7.5, .Corrige, "", "Non, plutôt quinze minutes", "", 0u64),
-        compris(8.35, PAUL2),
-        etape(9.2, PAUL2, "J'écris « J'arrive dans quinze minutes »", 0u64),
-        dit(10.1, .Demande, "« Envoyer » dans « Paul Mensah »", "J'arrive dans quinze minutes", PAUL2, 1u64),
-        Plan { accord: true, ..etape(13.0, PAUL2, "Je clique sur « Envoyer »", 1u64) },
-        Plan { suite: true, ..etape(14.35, PAUL2, "Je clique sur « Envoyer »", 1u64) },
-        Plan { suite: true, ..dit(14.9, .Arrive, "", "Le message est envoyé à Paul.", PAUL2, 2u64) },
-        compris(16.3, VENTES),
-        etape(17.0, VENTES, "J'ouvre Suivi des ventes et des stocks", 0u64),
-        dit(18.0, .Arrive, "", "Suivi des ventes et des stocks est ouverte", VENTES, 1u64),
-        dit(19.3, .Attend, "", "", "", 0u64),
-        mots(19.75, "Écris au groupe"), mots(20.05, "Écris au groupe Boutique de Lomé"),
-        mots(20.45, "Écris au groupe Boutique de Lomé que l'inventaire est samedi"),
-        mots(20.9, "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures et que"), mots(21.35, GROUPE),
-        dit(21.7, .Relit, "", GROUPE, "", 0u64),
-        compris(22.2, GROUPE),
-        etape(23.2, GROUPE, "Je clique sur « Boutique de Lomé, Kossi : la clé est chez moi, 13:20 »", 0u64),
-        etape(24.0, GROUPE, "J'écris « $LISTE »", 1u64),
-        dit(24.9, .Demande, "« Envoyer » dans « Boutique de Lomé »", LISTE, GROUPE, 2u64),
-        dit(27.2, .Arrete, "On n'y va pas.", "Rien n'est envoyé.", GROUPE, 2u64),
-        dit(28.3, .Attend, "", "", "", 0u64),
-        mots(28.6, "Demande à Marc"), mots(28.95, MARC),
-        compris(29.4, MARC),
-        dit(30.1, .Bloque, "", "Je ne trouve pas « Marc » à l'écran, je n'ai rien envoyé.", MARC, 0u64),
-        dit(31.7, .Attend, "", "", "", 0u64),
-        mots(31.95, "Résume-moi les"), mots(32.25, RESUME),
-        compris(32.65, RESUME),
-        dit(33.4, .Note, "", "La réponse est en haut à droite.", RESUME, 0u64),
+        said(0.4, .Waiting, "", "", "", 0u64),
+        words(1.25, "Réponds à"), words(1.6, "Réponds à Paul"), words(2.05, "Réponds à Paul que j'arrive"), words(2.5, PAUL),
+        understood(3.0, PAUL),
+        step(4.0, PAUL, "J'ouvre Telegram", 0u64),
+        step(5.0, PAUL, "Je clique sur « Paul Mensah, Tu arrives quand ?, 14:02, 1 non lu »", 1u64),
+        step(6.0, PAUL, "J'écris « J'arrive dans dix minutes »", 2u64),
+        said(7.5, .Correcting, "", "Non, plutôt quinze minutes", "", 0u64),
+        understood(8.35, PAUL2),
+        step(9.2, PAUL2, "J'écris « J'arrive dans quinze minutes »", 0u64),
+        said(10.1, .Asking, "« Envoyer » dans « Paul Mensah »", "J'arrive dans quinze minutes", PAUL2, 1u64),
+        Shot { approval: true, ..step(13.0, PAUL2, "Je clique sur « Envoyer »", 1u64) },
+        Shot { up_next: true, ..step(14.35, PAUL2, "Je clique sur « Envoyer »", 1u64) },
+        Shot { up_next: true, ..said(14.9, .Arrived, "", "Le message est envoyé à Paul.", PAUL2, 2u64) },
+        understood(16.3, SALES),
+        step(17.0, SALES, "J'ouvre Suivi des ventes et des stocks", 0u64),
+        said(18.0, .Arrived, "", "Suivi des ventes et des stocks est ouverte", SALES, 1u64),
+        said(19.3, .Waiting, "", "", "", 0u64),
+        words(19.75, "Écris au groupe"), words(20.05, "Écris au groupe Boutique de Lomé"),
+        words(20.45, "Écris au groupe Boutique de Lomé que l'inventaire est samedi"),
+        words(20.9, "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures et que"), words(21.35, GROUP),
+        said(21.7, .Rereading, "", GROUP, "", 0u64),
+        understood(22.2, GROUP),
+        step(23.2, GROUP, "Je clique sur « Boutique de Lomé, Kossi : la clé est chez moi, 13:20 »", 0u64),
+        step(24.0, GROUP, "J'écris « $LIST »", 1u64),
+        said(24.9, .Asking, "« Envoyer » dans « Boutique de Lomé »", LIST, GROUP, 2u64),
+        said(27.2, .Stopped, "On n'y va pas.", "Rien n'est envoyé.", GROUP, 2u64),
+        said(28.3, .Waiting, "", "", "", 0u64),
+        words(28.6, "Demande à Marc"), words(28.95, MARC),
+        understood(29.4, MARC),
+        said(30.1, .Blocked, "", "Je ne trouve pas « Marc » à l'écran, je n'ai rien envoyé.", MARC, 0u64),
+        said(31.7, .Waiting, "", "", "", 0u64),
+        words(31.95, "Résume-moi les"), words(32.25, SUMMARY),
+        understood(32.65, SUMMARY),
+        said(33.4, .Note, "", "La réponse est en haut à droite.", SUMMARY, 0u64),
     ]
 }
 
-const PAROLES: [f32; 16] = [1.05, 2.75, 6.45, 7.35, 12.0, 12.75, 13.25, 14.25, 19.5, 21.6, 26.6, 26.95, 28.4, 29.2, 31.8, 32.45]
+const SPEECH: [f32; 16] = [1.05, 2.75, 6.45, 7.35, 12.0, 12.75, 13.25, 14.25, 19.5, 21.6, 26.6, 26.95, 28.4, 29.2, 31.8, 32.45]
 
-fn hasard(n: u64) -> f32 {
+fn noise(n: u64) -> f32 {
     let x = n * 2_654_435_761u64 & 0xFFFF_FFFFu64
     x = x ^ x >> 15u64
     x = x * 2_246_822_519u64 & 0xFFFF_FFFFu64
@@ -77,81 +77,81 @@ fn hasard(n: u64) -> f32 {
     (x.to_f64() / 4_294_967_296.0f64).to_f32()
 }
 
-fn niveau(t: f32) -> f32 {
+fn level(t: f32) -> f32 {
     for i in 0..8u64 {
-        let (a, b) = (PAROLES[i * 2u64], PAROLES[i * 2u64 + 1u64])
+        let (a, b) = (SPEECH[i * 2u64], SPEECH[i * 2u64 + 1u64])
         if t < a || t > b { continue }
         let s = t / 0.19
         let n = s.to_u64()
         let u = s - n.to_f32()
-        let forme = if u < 0.25 { u / 0.25 } else { 1.0 - 0.75 * ((u - 0.25) / 0.75) }
-        let bord = std.num.min<f32>(std.num.min<f32>(1.0, (t - a) / 0.08), (b - t) / 0.12)
-        let pic = if hasard(n + 7000u64) < 0.13 { 0.15 } else { (0.35 + 0.65 * hasard(n)) * forme * bord }
-        return std.num.max<f32>(0.125, pic)
+        let envelope = if u < 0.25 { u / 0.25 } else { 1.0 - 0.75 * ((u - 0.25) / 0.75) }
+        let fade = std.num.min<f32>(std.num.min<f32>(1.0, (t - a) / 0.08), (b - t) / 0.12)
+        let peak = if noise(n + 7000u64) < 0.13 { 0.15 } else { (0.35 + 0.65 * noise(n)) * envelope * fade }
+        return std.num.max<f32>(0.125, peak)
     }
     0.125
 }
 
-fn a_cote(t: f32) -> str {
+fn overheard_at(t: f32) -> str {
     if t >= 6.6 && t < 7.5 { return if t < 6.85 { "Non," } else if t < 7.1 { "Non, plutôt" } else { "Non, plutôt quinze minutes" } }
     if t >= 13.4 && t < 14.35 { return if t < 13.65 { "Ensuite," } else if t < 13.95 { "Ensuite, ouvre" } else { "Ensuite, ouvre Suivi des ventes et des stocks" } }
     ""
 }
 
-fn main_de(t: f32) -> Option<(f32, f32)> {
+fn hand_at(t: f32) -> Option<(f32, f32)> {
     let (x, y): (f32, f32) = if t >= 5.0 && t < 6.0 { (392.0, 290.0) } else if t >= 6.0 && t < 7.5 { (760.0, 670.0) } else if t >= 9.2 && t < 12.99 { (780.0, 670.0) } else if t >= 12.99 && t < 14.9 { (1131.0, 670.0) } else if t >= 23.2 && t < 24.0 { (392.0, 222.0) } else if t >= 24.0 && t < 27.2 { (770.0, 670.0) } else { return .None }
     .Some((x - 513.0, y - 829.0))
 }
 
 fn ns(t: f32) -> u64 { (t * 1000.0 + 0.5).to_u64() * 1_000_000u64 }
 
-fn pose(mut h: flash.view.overlay.Hud, tout: Vec<Plan>, t: f32) {
+fn pose(mut h: flash.view.overlay.Hud, whole: Vec<Shot>, t: f32) {
     let i = 0u64
-    while i + 1u64 < tout.len() && tout[i + 1u64].t <= t { i += 1u64 }
-    let p = tout[i]
+    while i + 1u64 < whole.len() && whole[i + 1u64].t <= t { i += 1u64 }
+    let p = whole[i]
     h.moment = p.moment
-    h.haut = p.haut.clone()
-    h.texte = p.texte.clone()
-    h.demande = p.demande.clone()
-    h.etapes = p.etapes
-    h.accord_ns = if t >= 13.0 && t < 14.9 { ns(13.0) } else { 0u64 }
-    h.suite = if p.suite { VENTES } else { "" }
-    h.apart = a_cote(t)
-    h.micro = p.moment != .Relit
-    h.eveil = true
-    h.main = main_de(t)
+    h.headline = p.headline.clone()
+    h.text = p.text.clone()
+    h.request = p.request.clone()
+    h.steps = p.steps
+    h.approved_ns = if t >= 13.0 && t < 14.9 { ns(13.0) } else { 0u64 }
+    h.up_next = if p.up_next { SALES } else { "" }
+    h.overheard = overheard_at(t)
+    h.mic = p.moment != .Rereading
+    h.awake = true
+    h.hand = hand_at(t)
     let n = std.f32.floor(t / 0.05 + 0.001) * 0.05
-    for k in 0..6u64 { h.wave.recent[k] = niveau(n - k.to_f32() * 0.05) }
+    for k in 0..6u64 { h.wave.recent[k] = level(n - k.to_f32() * 0.05) }
 }
 
-pub fn joue(mut h: flash.view.overlay.Hud, de: f32, a: f32) -> u64 {
-    let tout = plans()
-    let i = (std.num.max<f32>(de, 0.4) * 60.0 + 0.5).to_u64()
+pub fn play(mut h: flash.view.overlay.Hud, from: f32, a: f32) -> u64 {
+    let whole = shots()
+    let i = (std.num.max<f32>(from, 0.4) * 60.0 + 0.5).to_u64()
     while i.to_f32() / 60.0 <= a + 0.0001 {
         let t = i.to_f32() / 60.0
-        pose(mut h, tout, t)
-        h.suis(ns(t))
+        pose(mut h, whole, t)
+        h.follow(ns(t))
         i += 1u64
     }
-    pose(mut h, tout, a)
-    h.suis(ns(a))
+    pose(mut h, whole, a)
+    h.follow(ns(a))
     ns(a)
 }
 
-pub fn attends(mut h: flash.view.overlay.Hud, a: f32) -> u64 {
-    h.moment = .Attend
-    h.micro = true
-    h.eveil = true
+pub fn wait(mut h: flash.view.overlay.Hud, a: f32) -> u64 {
+    h.moment = .Waiting
+    h.mic = true
+    h.awake = true
     let i = 24u64
     while i.to_f32() / 60.0 <= a + 0.0001 {
         let t = i.to_f32() / 60.0
-        h.lit = t >= 3.0
-        let parle = t >= 1.0 && t < 2.4 || t >= 6.0 && t < 8.0
+        h.reading = t >= 3.0
+        let speaking = t >= 1.0 && t < 2.4 || t >= 6.0 && t < 8.0
         let n = std.f32.floor(t / 0.05 + 0.001) * 0.05
-        for k in 0..6u64 { h.wave.recent[k] = if parle { 0.35 + 0.3 * std.f32.sin((n - k.to_f32() * 0.05) * 11.0) } else { 0.0 } }
-        h.suis(ns(t))
+        for k in 0..6u64 { h.wave.recent[k] = if speaking { 0.35 + 0.3 * std.f32.sin((n - k.to_f32() * 0.05) * 11.0) } else { 0.0 } }
+        h.follow(ns(t))
         i += 1u64
     }
-    h.suis(ns(a))
+    h.follow(ns(a))
     ns(a)
 }

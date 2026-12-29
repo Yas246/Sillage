@@ -1,9 +1,9 @@
-name: Windows, comparer des versions
+name: Windows, compare versions
 on:
   workflow_dispatch:
     inputs:
       runs:
-        description: Passages de windows.yml à comparer, séparés par des espaces
+        description: Runs of windows.yml to compare, separated by spaces
         required: true
 permissions:
   contents: read
@@ -21,7 +21,7 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
-      - name: Versions et modèle
+      - name: Versions and model
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -39,7 +39,7 @@ jobs:
           'wait ready 30', 'sleep 3000', "drop $voice", 'wait file 240', 'sleep 1500', "say $voice", 'key dictate tap', 'sleep 6500', 'key dictate tap', 'wait done 240', 'sleep 500', 'quit' | Set-Content $env:FLASH_SCRIPT
           for ($i = 0; $i -lt 2 * $runs.Count; $i++) {
             $r = $runs[($i + ${{ matrix.machine }}) % $runs.Count]
-            $env:APPDATA = Join-Path $PWD "duel/donnees-$i"
+            $env:APPDATA = Join-Path $PWD "duel/data-$i"
             $d = "$env:APPDATA/ZeDriver"
             New-Item -ItemType Directory -Force "$d/models" | Out-Null
             New-Item -ItemType HardLink -Path "$d/models/$model" -Target (Resolve-Path duel/turbo.bin) | Out-Null

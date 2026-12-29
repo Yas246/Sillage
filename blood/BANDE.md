@@ -7,8 +7,8 @@ Rétro) est dans `../IDENTITE.md`.
 | Fichier | Ce qu'il tient |
 |---|---|
 | `view/hud.blood` | `Moment` et `Hud` : les faits que l'app donne. Un champ faux, et la bande ment |
-| `view/bande.blood` | tout le dessin et tout le mouvement |
-| `view/mascotte.blood` | Rétro : ses poses, son horloge |
+| `view/bar.blood` | tout le dessin et tout le mouvement |
+| `view/mascot.blood` | Rétro : ses poses, son horloge |
 | `view/overlay.blood` | la fenêtre, la phrase pour les lecteurs d'écran, la planche des états |
 | `view/pointer.blood` | sa main, et la note, quand un texte est trop long pour la bande |
 | `view/letters.blood` | la largeur des lettres, pour décider sans mesurer |
@@ -26,41 +26,41 @@ On le lit du coin de l'œil, sans lire un mot.
 
 | Contour | Il veut dire | Moments |
 |---|---|---|
-| rond | c'est à toi, ou c'est fini | `Attend`, `Mots`, `Relit`, `Corrige`, `Arrive`, `Note`, `Bloque`, `Arrete`, `Pardon`, la dictée |
-| pointu à droite | il roule | `Compris`, `Fait_etape` |
-| coins coupés, bord épais corail | il t'attend | `Demande`, et rien d'autre |
+| rond | c'est à toi, ou c'est fini | `Waiting`, `Words`, `Rereading`, `Correcting`, `Arrived`, `Note`, `Blocked`, `Stopped`, `Pardon`, la dictée |
+| pointu à droite | il roule | `Understood`, `DoingStep` |
+| coins coupés, bord épais corail | il t'attend | `Asking`, et rien d'autre |
 
-Le corail du bord ne sert qu'à `Demande`. « Contraste » n'a pas de corail : le bord passe de 2 à
+Le corail du bord ne sert qu'à `Asking`. « Contraste » n'a pas de corail : le bord passe de 2 à
 5 points, et la forme suffit. Le vert ne paraît qu'une demi-seconde, après un « oui ».
 
 ## Les moments
 
 | Moment | Petite ligne | Phrase | Rétro |
 |---|---|---|---|
-| `Attend` | Je t'écoute. | On va où ? | écoute |
-| `Mots` | Je t'écoute. | tes mots ; trop longs, on voit les derniers | te regarde quand tu parles |
-| `Relit`, micro ouvert | Je t'écoute. | tes mots ; aucun encore : J'ai entendu, un instant. | pareil ; il cherche après 3 s |
-| `Relit`, micro fermé | Un instant. | tes mots ; aucun encore : J'ai entendu. | pareil, sans points |
-| `Compris` | J'ai compris, on y va. | ta demande, trois lignes au plus | clin d'œil |
-| `Corrige` | On change de route. | ta correction | te regarde |
-| `Fait_etape` | ta demande | ce qu'il fait | regarde sa main ; cherche après 8 s (`pense`) |
-| `Demande` | Ton feu vert ? | le geste, où, et le texte exact | tourné vers toi, immobile |
-| `Arrive`, `Note` | On y est. | le résultat | content, une fois |
-| `Bloque` | Ça bloque. | ce qui manque, et quoi faire | désolé |
-| `Arrete` | Je m'arrête. | ce qui n'est pas fait | un coup de frein |
+| `Waiting` | Je t'écoute. | On va où ? | écoute |
+| `Words` | Je t'écoute. | tes mots ; trop longs, on voit les derniers | te regarde quand tu parles |
+| `Rereading`, micro ouvert | Je t'écoute. | tes mots ; aucun encore : J'ai entendu, un instant. | pareil ; il cherche après 3 s |
+| `Rereading`, micro fermé | Un instant. | tes mots ; aucun encore : J'ai entendu. | pareil, sans points |
+| `Understood` | J'ai compris, on y va. | ta demande, trois lignes au plus | clin d'œil |
+| `Correcting` | On change de route. | ta correction | te regarde |
+| `DoingStep` | ta demande | ce qu'il fait | regarde sa main ; cherche après 8 s (`thinking`) |
+| `Asking` | Ton feu vert ? | le geste, où, et le texte exact | tourné vers toi, immobile |
+| `Arrived`, `Note` | On y est. | le résultat | content, une fois |
+| `Blocked` | Ça bloque. | ce qui manque, et quoi faire | désolé |
+| `Stopped` | Je m'arrête. | ce qui n'est pas fait | un coup de frein |
 | `Pardon` | Pardon ? | quoi redire | penche la tête |
-| `Dicte`, `Ecrit`, `Pause` | Je t'écoute. J'écris… En pause. | tes mots, ou la touche | selon le micro |
+| `Dictating`, `Writing`, `Pause` | Je t'écoute. J'écris… En pause. | tes mots, ou la touche | selon le micro |
 
 À côté :
 
-- `lit` : une phrase finie attend d'être lue (`Controller.waiting`). `Attend` se montre alors comme
-  `Relit`.
-- `apart` : ce que tu dis pendant qu'il fait prend la petite ligne. **Jamais sur une question.**
-- `rappel` : sur une question, ce qu'il faut faire d'abord (« Lis d'abord tout le texte. »), à la
+- `reading` : une phrase finie attend d'être lue (`Controller.waiting`). `Waiting` se montre alors comme
+  `Rereading`.
+- `overheard` : ce que tu dis pendant qu'il fait prend la petite ligne. **Jamais sur une question.**
+- `reminder` : sur une question, ce qu'il faut faire d'abord (« Lis d'abord tout le texte. »), à la
   place de « Dis « c'est d'accord » ou « non » ».
-- `mal` : un « oui » trop court. « Pas « oui », dis « c'est d'accord » ».
-- `reponse` : les touches, quand le micro est fermé.
-- `suite`, `autres` : la demande qui attend, dans une petite plaque de l'autre côté du bord.
+- `misheard` : un « oui » trop court. « Pas « oui », dis « c'est d'accord » ».
+- `answer_hint` : les touches, quand le micro est fermé.
+- `up_next`, `others` : la demande qui attend, dans une petite plaque de l'autre côté du bord.
 
 ## Ce qui ne change jamais
 
@@ -70,12 +70,12 @@ Le corail du bord ne sert qu'à `Demande`. « Contraste » n'a pas de corail : l
    suivante, quoi qu'il y ait encore en route.
 3. **« On va où ? » ne se dit que si rien de ce que tu as dit n'attend**, 200 ms ou 12 s, même si
    tu dis autre chose entre-temps. Sinon tu crois n'avoir pas été entendu.
-4. **Les points disent le micro**, et seulement lui. Ses yeux sont fermés seulement si `eveil` est
+4. **Les points disent le micro**, et seulement lui. Ses yeux sont fermés seulement si `awake` est
    faux.
-5. **Ce à quoi tu dis oui se lit en entier.** `deborde` décide, par le compte des lettres et jamais
+5. **Ce à quoi tu dis oui se lit en entier.** `overflows` décide, par le compte des lettres et jamais
    trop peu. S'il dit oui, tout va dans la note et la bande dit « À lire en entier en haut à droite. »
 6. **La note ne descend jamais sous 13 points.** Elle s'élargit d'abord, puis passe en colonnes. Si
-   rien ne suffit, `note_tient` dit non et rien n'est envoyé.
+   rien ne suffit, `note_fits` dit non et rien n'est envoyé.
 7. **Une phrase qui apprend quelque chose à la personne ne se coupe pas** : elle prend jusqu'à
    quatre lignes.
 8. **La route ne recule pas et ne promet rien.** Après n étapes finies, n / (n + 2) est allumé. Le
@@ -88,18 +88,18 @@ Le corail du bord ne sert qu'à `Demande`. « Contraste » n'a pas de corail : l
 
 ## Le mouvement
 
-Tout est une fonction du temps : `Fil` garde les dernières secondes, `dessine` peint n'importe
+Tout est une fonction du temps : `Timeline` garde les dernières secondes, `draw` peint n'importe
 quel instant. Rien ne s'accumule d'une image à l'autre. Les ressorts ne rebondissent pas ; changer
 de cible en route garde la place et la vitesse. S'arrêter est plus vif que partir.
 
 | Nom | Durée | Pour |
 |---|---|---|
-| `PLAQUE` | 0,30 s | la largeur, le contour quand il part |
-| `FREIN` | 0,22 s | la hauteur, les coins coupés, le bord épais |
-| `ROUTE` | 0,32 s | les traits qui s'écartent, une étape qui s'allume |
-| `ARRIVEE` | 0,40 s | la route qui s'allume jusqu'au bout |
-| `VOYAGE` | 0,30 s | ta phrase, qui monte et devient la destination |
-| `SIGNE` | 0,26 s | la coche, la croix, la barre |
+| `PLATE` | 0,30 s | la largeur, le contour quand il part |
+| `BRAKE` | 0,22 s | la hauteur, les coins coupés, le bord épais |
+| `ROAD` | 0,32 s | les traits qui s'écartent, une étape qui s'allume |
+| `ARRIVAL` | 0,40 s | la route qui s'allume jusqu'au bout |
+| `TRAVEL` | 0,30 s | ta phrase, qui monte et devient la destination |
+| `SIGN` | 0,26 s | la coche, la croix, la barre |
 
 - **Les mots** : l'ancien s'efface en 90 ms ; 70 ms après le début, le neuf paraît en 130 ms et
   monte de 5 points. Il attend 40 ms de plus si la plaque grandit de plus de 24.
@@ -132,11 +132,11 @@ de cible en route garde la place et la vitesse. S'arrêter est plus vif que part
 | bord, et à l'arrêt | 1, 2,5 | 2, 5 |
 
 La fenêtre fait 574 x 216, toujours. La plaque se pose à 20 points de son bord et grandit de
-l'autre côté. Les couleurs sont dans `theme.bande`.
+l'autre côté. Les couleurs sont dans `theme.bar_colors`.
 
 ## Ce qui se pose à côté
 
-Même fond, même bord, même coin que la bande (`bande.carte`), et ses couleurs : l'œil les relie.
+Même fond, même bord, même coin que la bande (`bar.card_style`), et ses couleurs : l'œil les relie.
 
 - **Sa main** : un disque jaune, cerné de nuit, au bord blanc, 28 points ; noir et blanc, 34 points,
   dans Contraste. Son milieu est sur le point touché. Jamais de flèche : un concurrent en a une.
@@ -150,11 +150,11 @@ Trois lignes à ne pas « simplifier » :
 
 - Pas de triangles : `ui` les peint sous les traits et leurs bords laissent un fil. Tout est fait de
   traits, 230 au plus par image (`ui` s'arrête à 256).
-- `au_plus` et `lignes_sures` comptent la place d'un texte sans la mesurer. `ui` ne connaît une
+- `at_most` et `sure_lines` comptent la place d'un texte sans la mesurer. `ui` ne connaît une
   largeur qu'une image plus tard, et n'en retient que mille : un long accord se couperait au hasard.
 - `m.question` est la largeur de « Ton feu vert ? », connue d'avance pour la même raison.
 
-Si Inter change de version, refais la table : `python3 view/lettres.py` (il faut `fonttools`).
+Si Inter change de version, refais la table : `python3 view/letters.py` (il faut `fonttools`).
 
 ## Ce qu'elle coûte
 
@@ -183,9 +183,9 @@ changé : micro ouvert, la bande est redessinée 40 fois par seconde, 66 quand q
 ## Regarder, avant de dire que c'est fini
 
     blood build flash.snap.main -o /tmp/snap
-    /tmp/snap --scene bande --look net --theme dark --size 1722x1660 --headless-render planche.png --frames 3
+    /tmp/snap --scene bar --look net --theme dark --size 1722x1660 --headless-render planche.png --frames 3
     /tmp/snap --scene film --at 10400 --look contraste --theme light --headless-render image.png --frames 4
-    /tmp/snap --scene attente --at 6000 --look net --theme light --headless-render attente.png --frames 4
+    /tmp/snap --scene waiting --at 6000 --look net --theme light --headless-render attente.png --frames 4
     /tmp/snap --scene note --look net --size 1280x720 --headless-render note.png --frames 3
 
 La première montre tous les moments, la deuxième un instant du film (`--motion reduced`, `--edge top`),

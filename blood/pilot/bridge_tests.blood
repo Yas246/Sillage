@@ -41,7 +41,7 @@ priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> ne
     for _ in 0..300 {
         let .Some(event) = pilot.wait_event(100_000_000) else { continue }
         match event {
-            .Compris(s) => {
+            .Understood(s) => {
                 seen.push("compris $s")
                 if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
             }
@@ -49,8 +49,8 @@ priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> ne
                 seen.push("étape $s")
                 if !stop_at.is_empty() && s.contains(stop_at) { pilot.stop() }
             }
-            .Confirm { geste, lieu, texte, .. } => {
-                seen.push("accord $geste | $lieu | $texte")
+            .Confirm { gesture, place, text, .. } => {
+                seen.push("accord $gesture | $place | $text")
                 pilot.hands.answer(yes)
             }
             .Point(_, _) | .Unanswered => {}

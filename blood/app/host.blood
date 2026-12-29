@@ -33,7 +33,7 @@ pub enum Job {
     Drawn
     Unhold
     BandAway
-    ApartAway(str)
+    OverheardAway(str)
     Reinsert(str)
     Second
     Beat
@@ -93,7 +93,7 @@ pub struct App {
     pub hotkeys: bool = false
     pub dark: bool = true
     pub tray: bool = false
-    pub face: Face = Face.Repos
+    pub face: Face = Face.Resting
     pub focus: Option<str> = .None
     pub follow: Vec<str> = []
     pub quit: bool = false
@@ -212,7 +212,7 @@ pub fn App.anchored(app: App) -> bool {
     !app.main_open && !app.session.up && !app.guide_win.up && !app.hand.up && !app.answer.up
 }
 
-pub fn App.motion(app: App) -> ui.MotionPref { if app.hud.reduit { .Reduced } else { .Full } }
+pub fn App.motion(app: App) -> ui.MotionPref { if app.hud.reduced { .Reduced } else { .Full } }
 
 priv fn hud_spec(size: (f32, f32), at: Float, visible: bool, ignores_mouse: bool, theme: ui.tokens.Theme, motion: ui.MotionPref) -> ui.app.WindowSpec {
     ui.app.WindowSpec {
@@ -264,7 +264,7 @@ pub fn declare(app: App, mut sh: ui.app.Shell<Win, flash.view.Msg>) {
         sh.window_with(.Pointer, POINTER_TITLE, hud_spec(flash.view.pointer.SIZE, app.hand, true, true, theme, motion))
     }
     if app.answer.up {
-        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.note_taille(app.note), app.answer, true, true, theme, motion))
+        sh.window_with(.Note, NOTE_TITLE, hud_spec(flash.view.pointer.note_size(app.note), app.answer, true, true, theme, motion))
     }
     app_fd(mut sh, app.engine_fd)
     app_fd(mut sh, app.mac_fd)
@@ -312,7 +312,7 @@ pub fn App.hear(mut app: App, move m: flash.view.Msg) {
 
 pub fn App.beat(mut app: App) needs { std.sys.Clock } {
     app.ui.now_ms = now_ms()
-    let (band, page) = (app.hud.voix_cle(), app.ui.voix_cle())
+    let (band, page) = (app.hud.voice_key(), app.ui.voice_key())
     if app.ui.engine == .Recording || app.ui.engine == .Session {
         app.quiet = match app.level {
             .Some(v) => v,
@@ -326,8 +326,8 @@ pub fn App.beat(mut app: App) needs { std.sys.Clock } {
         app.hud.wave.rest()
     }
     app.hear(.Beat)
-    if app.hud.voix_cle() != band { app.band_only = true }
-    if app.ui.voix_cle() != page { app.page_only = true }
+    if app.hud.voice_key() != band { app.band_only = true }
+    if app.ui.voice_key() != page { app.page_only = true }
 }
 
 pub fn App.collect(mut app: App) {

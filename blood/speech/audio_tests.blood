@@ -43,7 +43,7 @@ test "downsample_same_rate_is_noop" {
     assert out.len() == 1000
 }
 
-test "un wav 16 kHz mono sort échantillon pour échantillon" {
+test "a 16 kHz mono wav comes out sample for sample" {
     provide { std.sys.Host, flash.speech.Speech } {
         let path = test_wav()
         let bytes = std.sys.Fs.read(path)?
@@ -83,7 +83,7 @@ priv fn check_format(label: str, path: str, expected: u64) needs { flash.speech.
     assert peak_of(samples) > 0.1f32 && peak_of(samples) <= 1.2f32
 }
 
-test "les formats lus : aiff, caf, m4a (aac et alac), flac, aac, stéréo 44,1 kHz, mp3, ogg, mp4 vidéo" {
+test "formats read: aiff, caf, m4a (aac and alac), flac, aac, 44.1 kHz stereo, mp3, ogg, mp4 video" {
     provide { std.sys.Host, flash.speech.Speech } {
         let wav = test_wav()
         let expected = decode_file_to_16k(wav)?.len()
@@ -131,7 +131,7 @@ priv fn refusal(path: str) -> str needs { flash.speech.Speech } {
     }
 }
 
-test "un fichier absent ou illisible échoue avec un message" {
+test "a missing or unreadable file fails with a message" {
     provide { std.sys.Host, flash.speech.Speech } {
         let dir = std.r#test.TempDir.with_prefix("flash-audio")?
         defer std.r#test.TempDir.close_quiet(move dir)

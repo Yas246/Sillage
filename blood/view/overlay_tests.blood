@@ -1,93 +1,93 @@
 namespace flash.view.overlay.tests
 
-const LOIN: u64 = 10_000_000_000u64
+const FAR: u64 = 10_000_000_000u64
 const PLACES: [str; 6] = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
 const PAUL: str = "Réponds à Paul que j'arrive dans dix minutes"
 
-struct Mot { s: str, x: f32, y: f32, fin: f32, corps: f32, encre: ui.Color }
+struct Word { s: str, x: f32, y: f32, end_x: f32, body: f32, ink: ui.Color }
 
 struct Image {
-    mots: Vec<Mot> = []
+    words: Vec<Word> = []
     x: f32 = 0.0
     y: f32 = 0.0
     w: f32 = 0.0
     h: f32 = 0.0
-    sort: f32 = 0.0
-    fort: f32 = 0.0
-    traits: Vec<flash.view.bande.Ligne> = []
-    suite: Option<flash.view.bande.Suite> = Option.None
+    tip: f32 = 0.0
+    strong: f32 = 0.0
+    dashes: Vec<flash.view.bar.Stroke> = []
+    up_next: Option<flash.view.bar.UpNext> = Option.None
 }
 
-priv fn image_de(h: flash.view.overlay.Hud, f: flash.view.bande.Fil, now: u64, calme: bool) -> Image {
+priv fn image_of(h: flash.view.overlay.Hud, f: flash.view.bar.Timeline, now: u64, calm: bool) -> Image {
     let out = Image {}
     flash.view.letters.tests.measured() { mut v =>
-        let c = flash.view.bande.cadre(mut v, h, f, now, calme)
-        let mots: Vec<Mot> = []
-        for t in c.textes(mut v, f) { mots.push(Mot { s: t.s.clone(), x: t.x, y: t.y, fin: t.x + flash.view.letters.tests.largeur(t.s, t.font) * t.echelle, corps: t.font.effective_pt(), encre: t.encre }) }
-        out = Image { mots: move mots, x: c.x, y: c.y, w: c.f.w, h: c.f.h, sort: c.f.sort, fort: c.f.fort, traits: c.route(mut v, f), suite: c.suite(mut v, f) }
+        let c = flash.view.bar.layout_of(mut v, h, f, now, calm)
+        let words: Vec<Word> = []
+        for t in c.texts(mut v, f) { words.push(Word { s: t.s.clone(), x: t.x, y: t.y, end_x: t.x + flash.view.letters.tests.width_of(t.s, t.font) * t.scale, body: t.font.effective_pt(), ink: t.ink }) }
+        out = Image { words: move words, x: c.x, y: c.y, w: c.f.w, h: c.f.h, tip: c.f.tip, strong: c.f.strong, dashes: c.road(mut v, f), up_next: c.up_next(mut v, f) }
     }
     out
 }
 
-priv fn posee(h: flash.view.overlay.Hud) -> Image { image_de(h, flash.view.bande.pose_ici(h), LOIN, true) }
+priv fn at_rest(h: flash.view.overlay.Hud) -> Image { image_of(h, flash.view.bar.settled(h), FAR, true) }
 
-priv fn nomme(name: str, look: flash.view.theme.Style) -> flash.view.overlay.Hud {
+priv fn named(name: str, look: flash.view.theme.Style) -> flash.view.overlay.Hud {
     for n in flash.view.overlay.board.states(look) { if n.name == name { return n.hud.clone() } }
     assert false
     flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
 }
 
-priv fn pres(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.02 }
+priv fn near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.02 }
 
-priv fn gauche(i: Image) -> f32 {
+priv fn left(i: Image) -> f32 {
     let x: f32 = 9999.0
-    for m in i.mots { x = std.num.min<f32>(x, m.x) }
+    for m in i.words { x = std.num.min<f32>(x, m.x) }
     x
 }
 
 test "the_words_never_move" {
     for look in flash.view.theme.ALL {
-        for place in PLACES {
-            let (bord, align) = flash.view.overlay.placement(place)
+        for room in PLACES {
+            let (screen_edge, align) = flash.view.overlay.placement(room)
             let x: f32 = -1.0
             for n in flash.view.overlay.board.states(look) {
                 if n.name == "attend" || n.name == "dicte" || n.name == "entendu" { continue }
                 let h = n.hud.clone()
-                h.bord = bord
+                h.screen_edge = screen_edge
                 h.align = align
-                let g = gauche(posee(h))
+                let g = left(at_rest(h))
                 if x < 0.0 { x = g }
-                assert pres(g, x)
+                assert near(g, x)
             }
         }
     }
 }
 
 test "nothing_leaves_the_band" {
-    let (large, haute) = flash.view.overlay.SIZE
+    let (wide, full_h) = flash.view.overlay.SIZE
     for look in flash.view.theme.ALL {
-        let m = flash.view.bande.mesures(look)
-        for place in PLACES {
-            let (bord, align) = flash.view.overlay.placement(place)
+        let m = flash.view.bar.metrics_of(look)
+        for room in PLACES {
+            let (screen_edge, align) = flash.view.overlay.placement(room)
             for n in flash.view.overlay.board.states(look) {
                 let h = n.hud.clone()
-                h.bord = bord
+                h.screen_edge = screen_edge
                 h.align = align
-                h.suite = "Ouvre Suivi des ventes et des stocks de la Boutique de Lomé"
-                h.autres = 2u64
-                let i = posee(h)
-                assert i.x >= flash.view.overlay.EDGE - 0.01 && i.x + i.w + i.sort <= large - flash.view.overlay.EDGE + 0.01
-                assert i.y >= flash.view.bande.POSE - 0.01 && i.y + i.h <= haute - flash.view.bande.POSE + 0.01
-                for t in i.mots {
-                    assert t.x >= i.x + m.case && (t.fin <= i.x + i.w - 20.0 || reponse(t.s))
-                    assert t.y - t.corps * 0.8 >= i.y && t.y + t.corps * 0.3 <= i.y + i.h
+                h.up_next = "Ouvre Suivi des ventes et des stocks de la Boutique de Lomé"
+                h.others = 2u64
+                let i = at_rest(h)
+                assert i.x >= flash.view.overlay.EDGE - 0.01 && i.x + i.w + i.tip <= wide - flash.view.overlay.EDGE + 0.01
+                assert i.y >= flash.view.bar.OFFSET - 0.01 && i.y + i.h <= full_h - flash.view.bar.OFFSET + 0.01
+                for t in i.words {
+                    assert t.x >= i.x + m.cell_w && (t.end_x <= i.x + i.w - 20.0 || is_answer(t.s))
+                    assert t.y - t.body * 0.8 >= i.y && t.y + t.body * 0.3 <= i.y + i.h
                 }
-                for l in i.traits { assert l.a >= 0.0 && l.b <= m.place() + 0.01 }
-                match i.suite {
+                for l in i.dashes { assert l.a >= 0.0 && l.b <= m.room() + 0.01 }
+                match i.up_next {
                     .Some(q) => {
-                        assert q.x >= flash.view.overlay.EDGE - 0.01 && q.x + q.w + 9.0 <= large - flash.view.overlay.EDGE
-                        assert q.y >= 0.0 && q.y + m.suite_h <= haute
-                        assert q.y + m.suite_h <= i.y || q.y >= i.y + i.h
+                        assert q.x >= flash.view.overlay.EDGE - 0.01 && q.x + q.w + 9.0 <= wide - flash.view.overlay.EDGE
+                        assert q.y >= 0.0 && q.y + m.next_h <= full_h
+                        assert q.y + m.next_h <= i.y || q.y >= i.y + i.h
                     }
                     .None => assert false
                 }
@@ -96,25 +96,25 @@ test "nothing_leaves_the_band" {
     }
 }
 
-priv fn reponse(s: str) -> bool { s == "« non »" || s == flash.view.bande.DIS }
+priv fn is_answer(s: str) -> bool { s == "« non »" || s == flash.view.bar.SAY }
 
 test "how_to_answer_fits_beside_the_question" {
     for look in flash.view.theme.ALL {
-        let m = flash.view.bande.mesures(look)
-        let mince = flash.view.bande.police(m.petit, 400u32)
-        let gras = flash.view.bande.police(m.petit, 600u32)
-        assert std.f32.abs(m.question - flash.view.letters.tests.largeur("Ton feu vert ?", flash.view.bande.police(m.invite, 700u32))) < 0.2
-        let x = m.question + flash.view.bande.ECART_REPONSE
-        x += flash.view.letters.tests.largeur(flash.view.bande.DIS, gras) + 5.0
-        assert x + flash.view.letters.tests.largeur("Dis", mince) + flash.view.letters.tests.largeur("ou", mince) + flash.view.letters.tests.largeur("« non »", gras) + 10.0 <= m.place()
-        assert x + flash.view.letters.tests.largeur("Pas « oui », dis", mince) <= m.place()
-        let avant = posee(nomme("demande", look))
+        let m = flash.view.bar.metrics_of(look)
+        let thin = flash.view.bar.font_of(m.small, 400u32)
+        let bold = flash.view.bar.font_of(m.small, 600u32)
+        assert std.f32.abs(m.question - flash.view.letters.tests.width_of("Ton feu vert ?", flash.view.bar.font_of(m.prompt, 700u32))) < 0.2
+        let x = m.question + flash.view.bar.ANSWER_GAP
+        x += flash.view.letters.tests.width_of(flash.view.bar.SAY, bold) + 5.0
+        assert x + flash.view.letters.tests.width_of("Dis", thin) + flash.view.letters.tests.width_of("ou", thin) + flash.view.letters.tests.width_of("« non »", bold) + 10.0 <= m.room()
+        assert x + flash.view.letters.tests.width_of("Pas « oui », dis", thin) <= m.room()
+        let before = at_rest(named("demande", look))
         for s in ["Lis d'abord tout le texte.", "Lis d'abord, puis appuie encore.", "Redis-le maintenant."] {
-            let h = nomme("demande", look)
-            h.rappel = s.clone()
-            let i = posee(h)
-            assert a_ecrit(i, s) && !a_ecrit(i, flash.view.bande.DIS) && pres(i.h, avant.h)
-            for t in i.mots { assert t.fin <= i.x + i.w - m.sx + 0.5 }
+            let h = named("demande", look)
+            h.reminder = s.clone()
+            let i = at_rest(h)
+            assert wrote(i, s) && !wrote(i, flash.view.bar.SAY) && near(i.h, before.h)
+            for t in i.words { assert t.end_x <= i.x + i.w - m.sx + 0.5 }
             assert flash.view.overlay.spoken(h).ends_with(s)
         }
     }
@@ -123,25 +123,25 @@ test "how_to_answer_fits_beside_the_question" {
 test "no_name_is_cut_in_two" {
     for look in flash.view.theme.ALL {
         for n in flash.view.overlay.board.states(look) {
-            let tout = "${n.hud.haut} ${n.hud.texte}"
-            let i = posee(n.hud)
-            for nom in ["Paul Mensah", "Suivi des ventes et des stocks", "Boutique de Lomé"] {
-                if !tout.contains(nom) || n.name == "long" { continue }
-                let vu = false
-                for t in i.mots { if t.s.contains(nom) { vu = true } }
-                assert vu
+            let whole = "${n.hud.headline} ${n.hud.text}"
+            let i = at_rest(n.hud)
+            for full_name in ["Paul Mensah", "Suivi des ventes et des stocks", "Boutique de Lomé"] {
+                if !whole.contains(full_name) || n.name == "long" { continue }
+                let seen = false
+                for t in i.words { if t.s.contains(full_name) { seen = true } }
+                assert seen
             }
         }
     }
 }
 
-priv struct Route { traits: Vec<flash.view.bande.Trait>, encre: f32 }
+priv struct Road { dashes: Vec<flash.view.bar.Dash>, ink: f32 }
 
-priv fn route_de(phrase: str, look: flash.view.theme.Style) -> Route {
-    let out = Route { traits: [], encre: 0.0 }
+priv fn road_of(phrase: str, look: flash.view.theme.Style) -> Road {
+    let out = Road { dashes: [], ink: 0.0 }
     flash.view.letters.tests.measured() { mut v =>
-        let (t, encre) = flash.view.bande.traits(mut v, phrase, flash.view.bande.mesures(look))
-        out = Route { traits: move t, encre }
+        let (t, ink) = flash.view.bar.dashes_of(mut v, phrase, flash.view.bar.metrics_of(look))
+        out = Road { dashes: move t, ink }
     }
     out
 }
@@ -156,31 +156,31 @@ const PHRASES: [str; 4] = [
 test "the_road_only_grows_and_the_last_dash_waits" {
     for look in flash.view.theme.ALL {
         for phrase in PHRASES {
-            let r = route_de(phrase, look)
-            let der = r.traits[r.traits.len() - 1u64]
-            let avant: f32 = 0.0
+            let r = road_of(phrase, look)
+            let last = r.dashes[r.dashes.len() - 1u64]
+            let before: f32 = 0.0
             for n in 1u64..16u64 {
-                let la = flash.view.bande.faite(n, r.traits, r.encre)
-                assert la >= avant + 1.5
-                assert if r.traits.len() > 1u64 { la <= der.avant + 0.01 } else { la <= r.encre * 0.75 }
-                avant = la
+                let there = flash.view.bar.done_length(n, r.dashes, r.ink)
+                assert there >= before + 1.5
+                assert if r.dashes.len() > 1u64 { there <= last.before + 0.01 } else { there <= r.ink * 0.75 }
+                before = there
             }
         }
     }
-    let t = flash.view.theme.bande(.Net, true)
-    for l in posee(nomme("arrivé", .Net)).traits { assert l.encre == t.fait }
-    let allumes = 0u64
-    for l in posee(nomme("étape longue", .Net)).traits { if l.encre == t.reste { allumes += 1u64 } }
-    assert allumes > 0u64
+    let t = flash.view.theme.bar_colors(.Net, true)
+    for l in at_rest(named("arrivé", .Net)).dashes { assert l.ink == t.done }
+    let left_over = 0u64
+    for l in at_rest(named("étape longue", .Net)).dashes { if l.ink == t.rest { left_over += 1u64 } }
+    assert left_over > 0u64
 }
 
 test "forty_words_make_twenty_dashes" {
-    assert route_de(std.text.repeat("mot ", 40u64), .Net).traits.len() == 20u64
-    assert route_de(std.text.repeat("mot ", 24u64), .Net).traits.len() == 24u64
-    let r = route_de(PHRASES[3], .Contraste)
-    let m = flash.view.bande.mesures(.Contraste)
-    assert std.f32.abs(r.traits[r.traits.len() - 1u64].rb - m.place()) < 0.5
-    for i in 1u64..r.traits.len() { assert pres(r.traits[i].ra - r.traits[i - 1u64].rb, m.vide) }
+    assert road_of(std.text.repeat("mot ", 40u64), .Net).dashes.len() == 20u64
+    assert road_of(std.text.repeat("mot ", 24u64), .Net).dashes.len() == 24u64
+    let r = road_of(PHRASES[3], .Contraste)
+    let m = flash.view.bar.metrics_of(.Contraste)
+    assert std.f32.abs(r.dashes[r.dashes.len() - 1u64].rb - m.room()) < 0.5
+    for i in 1u64..r.dashes.len() { assert near(r.dashes[i].ra - r.dashes[i - 1u64].rb, m.gap) }
 }
 
 priv fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
@@ -191,26 +191,26 @@ priv fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
     bytes.to_str() ?? ""
 }
 
-struct Montre { h: flash.view.overlay.Hud, now: u64 }
+struct Showing { h: flash.view.overlay.Hud, now: u64 }
 
 priv fn scene(h: flash.view.overlay.Hud, now: u64) -> ui.Scene<flash.view.Msg> {
     let (w, hh) = flash.view.overlay.SIZE
     let sc = ui.Scene.open<flash.view.Msg>(4096u64, w, hh)
     sc.prefer(.Instant)
     let sh = ui.FakeShell {}
-    for _ in 0..3u64 { let _ = sc.step_with(Montre { h: h.clone(), now }, mut sh, flash.view.letters.tests.Letters {}, |s: Montre, mut v: ui.View<flash.view.Msg>| flash.view.overlay.hud(mut v, s.h, s.now)) }
+    for _ in 0..3u64 { let _ = sc.step_with(Showing { h: h.clone(), now }, mut sh, flash.view.letters.tests.Letters {}, |s: Showing, mut v: ui.View<flash.view.Msg>| flash.view.overlay.hud(mut v, s.h, s.now)) }
     sc
 }
 
 test "dots_mean_the_microphone" {
     for look in flash.view.theme.ALL {
         for name in ["attend", "étape", "demande", "arrivé"] {
-            let h = nomme(name, look)
-            h.micro = true
-            let ouvert = scene(h, 0u64).slab.v.decl.strokes.len()
-            h.micro = false
-            let ferme = scene(h, 0u64).slab.v.decl.strokes.len()
-            assert ouvert == ferme + (if look == .Net { 55u64 } else { 11u64 })
+            let h = named(name, look)
+            h.mic = true
+            let openness = scene(h, 0u64).slab.v.decl.strokes.len()
+            h.mic = false
+            let closed = scene(h, 0u64).slab.v.decl.strokes.len()
+            assert openness == closed + (if look == .Net { 55u64 } else { 11u64 })
         }
     }
 }
@@ -221,201 +221,201 @@ test "every_state_fits_its_image" {
             let sc = scene(n.hud, 0u64)
             assert sc.slab.v.decl.strokes.len() <= 230u64
             for f in ui.lint_layout(sc, ui.LayoutLintConfig {}) {
-                let dit = text_of(sc, f.node.to_u64())
-                if !reponse(dit) && dit != n.hud.haut { assert "${f.rule.slug()} ${f.detail}" == n.name }
+                let words_read = text_of(sc, f.node.to_u64())
+                if !is_answer(words_read) && words_read != n.hud.headline { assert "${f.rule.slug()} ${f.detail}" == n.name }
             }
         }
     }
 }
 
 test "he_never_sleeps_in_a_conversation" {
-    let f = flash.view.bande.Fil.new()
+    let f = flash.view.bar.Timeline.new()
     for n in flash.view.overlay.board.states(.Net) {
         let h = n.hud.clone()
-        h.eveil = true
-        let v = flash.view.bande.visage(h, f, LOIN)
-        assert (v == .Dort) == (n.name == "pause")
-        h.eveil = false
-        assert flash.view.bande.visage(h, f, LOIN) == .Dort
+        h.awake = true
+        let v = flash.view.bar.expression_of(h, f, FAR)
+        assert (v == .Sleeping) == (n.name == "pause")
+        h.awake = false
+        assert flash.view.bar.expression_of(h, f, FAR) == .Sleeping
     }
 }
 
 test "silence_draws_nothing" {
-    let h = nomme("attend", .Net)
+    let h = named("attend", .Net)
     h.wave = flash.view.stage.Wave.new()
     let t = 0u64
     while t < 21_000_000_000u64 {
-        h.suis(t)
+        h.follow(t)
         t += 50_000_000u64
     }
-    assert !flash.view.bande.bouge(h.fil, t, false, h.look)
-    assert h.prochain(t) is .None
-    let avant = h.voix_cle()
+    assert !flash.view.bar.moves(h.timeline, t, false, h.look)
+    assert h.next_wake(t) is .None
+    let before = h.voice_key()
     h.wave.recent[5] = h.wave.recent[4]
-    assert h.voix_cle() == avant
+    assert h.voice_key() == before
     h.wave.recent[0] = 0.8
-    assert h.voix_cle() != avant
-    h.micro = false
-    assert h.voix_cle() == 0u64
+    assert h.voice_key() != before
+    h.mic = false
+    assert h.voice_key() == 0u64
 }
 
 test "a_question_waits_for_a_yes_without_moving" {
-    let h = nomme("demande", .Net)
+    let h = named("demande", .Net)
     h.wave = flash.view.stage.Wave.new()
-    h.suis(0u64)
-    for s in 1u64..60u64 { h.suis(s * 1_000_000_000u64) }
-    assert !flash.view.bande.bouge(h.fil, 60_000_000_000u64, false, h.look)
-    assert h.prochain(60_000_000_000u64) is .None
+    h.follow(0u64)
+    for s in 1u64..60u64 { h.follow(s * 1_000_000_000u64) }
+    assert !flash.view.bar.moves(h.timeline, 60_000_000_000u64, false, h.look)
+    assert h.next_wake(60_000_000_000u64) is .None
 }
 
-priv fn posee_vite(h: flash.view.overlay.Hud, now: u64) {
-    let vrai = posee(h)
-    let vu = image_de(h, h.fil, now + 250_000_000u64, false)
-    assert vu.mots.len() == vrai.mots.len()
-    for i in 0..vu.mots.len() {
-        assert vu.mots[i].s == vrai.mots[i].s && vu.mots[i].encre == vrai.mots[i].encre && pres(vu.mots[i].x, vrai.mots[i].x)
-        assert std.f32.abs(vu.mots[i].y - vrai.mots[i].y) < 0.5
+priv fn settles_fast(h: flash.view.overlay.Hud, now: u64) {
+    let real = at_rest(h)
+    let seen = image_of(h, h.timeline, now + 250_000_000u64, false)
+    assert seen.words.len() == real.words.len()
+    for i in 0..seen.words.len() {
+        assert seen.words[i].s == real.words[i].s && seen.words[i].ink == real.words[i].ink && near(seen.words[i].x, real.words[i].x)
+        assert std.f32.abs(seen.words[i].y - real.words[i].y) < 0.5
     }
-    let tout_de_suite = image_de(h, h.fil, now + 50_000_000u64, false)
-    if vrai.fort > 0.5 { assert tout_de_suite.fort > 0.1 && vu.fort > 0.9 }
-    if vrai.fort < 0.5 { assert vu.fort < 0.1 }
+    let right_away = image_of(h, h.timeline, now + 50_000_000u64, false)
+    if real.strong > 0.5 { assert right_away.strong > 0.1 && seen.strong > 0.9 }
+    if real.strong < 0.5 { assert seen.strong < 0.1 }
 }
 
 test "the_truth_is_never_late" {
     for look in flash.view.theme.ALL {
-        for apres in ["demande", "mal", "arrêté", "bloqué", "pardon", "arrivé"] {
-            for ecart in [16_000_000u64, 120_000_000u64, 400_000_000u64, 900_000_000u64] {
-                let h = nomme("demande", look)
-                h.suis(0u64)
+        for after in ["demande", "mal", "arrêté", "bloqué", "pardon", "arrivé"] {
+            for delay in [16_000_000u64, 120_000_000u64, 400_000_000u64, 900_000_000u64] {
+                let h = named("demande", look)
+                h.follow(0u64)
                 let t = 3_000_000_000u64
-                let etape = nomme("étape", look)
-                h.moment = etape.moment
-                h.haut = ""
-                h.texte = etape.texte.clone()
-                h.accord_ns = t
-                h.suis(t)
-                t += ecart
-                let n = nomme(apres, look)
+                let doing = named("étape", look)
+                h.moment = doing.moment
+                h.headline = ""
+                h.text = doing.text.clone()
+                h.approved_ns = t
+                h.follow(t)
+                t += delay
+                let n = named(after, look)
                 h.moment = n.moment
-                h.haut = n.haut.clone()
-                h.texte = n.texte.clone()
-                h.demande = n.demande.clone()
-                h.mal = n.mal.clone()
-                h.etapes = n.etapes
-                h.accord_ns = 0u64
-                h.suis(t)
-                posee_vite(h, t)
+                h.headline = n.headline.clone()
+                h.text = n.text.clone()
+                h.request = n.request.clone()
+                h.misheard = n.misheard.clone()
+                h.steps = n.steps
+                h.approved_ns = 0u64
+                h.follow(t)
+                settles_fast(h, t)
             }
         }
     }
 }
 
 test "a_closed_microphone_puts_out_its_dots" {
-    let h = nomme("mots", .Net)
-    h.suis(0u64)
-    h.suis(2_000_000_000u64)
-    h.micro = false
-    h.suis(2_016_000_000u64)
-    let encore = scene(h, 2_100_000_000u64).slab.v.decl.strokes.len()
-    let ferme = scene(h, 2_320_000_000u64).slab.v.decl.strokes.len()
-    assert encore > ferme
-    h.fil.micro_ns = 0u64
-    assert scene(h, 2_320_000_000u64).slab.v.decl.strokes.len() == ferme
+    let h = named("mots", .Net)
+    h.follow(0u64)
+    h.follow(2_000_000_000u64)
+    h.mic = false
+    h.follow(2_016_000_000u64)
+    let still_lit = scene(h, 2_100_000_000u64).slab.v.decl.strokes.len()
+    let closed = scene(h, 2_320_000_000u64).slab.v.decl.strokes.len()
+    assert still_lit > closed
+    h.timeline.mic_ns = 0u64
+    assert scene(h, 2_320_000_000u64).slab.v.decl.strokes.len() == closed
 }
 
-priv fn a_ecrit(i: Image, s: str) -> bool { i.mots.any { m => m.s == s } }
+priv fn wrote(i: Image, s: str) -> bool { i.words.any { m => m.s == s } }
 
 test "a_sentence_is_read_with_the_microphone_open" {
     for look in flash.view.theme.ALL {
-        let h = nomme("mots", look)
-        h.suis(0u64)
+        let h = named("mots", look)
+        h.follow(0u64)
         let t = 2_000_000_000u64
-        let avant = image_de(h, h.fil, t, false)
-        h.moment = .Relit
-        h.suis(t)
+        let before = image_of(h, h.timeline, t, false)
+        h.moment = .Rereading
+        h.follow(t)
         for dt in [0u64, 60_000_000u64, 200_000_000u64] {
-            let i = image_de(h, h.fil, t + dt, false)
-            assert a_ecrit(i, "Je t'écoute.") && i.mots.len() == avant.mots.len() && i.traits.len() == avant.traits.len() && pres(i.w, avant.w) && pres(i.h, avant.h)
+            let i = image_of(h, h.timeline, t + dt, false)
+            assert wrote(i, "Je t'écoute.") && i.words.len() == before.words.len() && i.dashes.len() == before.dashes.len() && near(i.w, before.w) && near(i.h, before.h)
         }
-        h.micro = false
-        h.suis(t + 1_000_000_000u64)
-        let i = image_de(h, h.fil, t + 1_250_000_000u64, false)
-        assert a_ecrit(i, "Un instant.") && !a_ecrit(i, "Je t'écoute.")
+        h.mic = false
+        h.follow(t + 1_000_000_000u64)
+        let i = image_of(h, h.timeline, t + 1_250_000_000u64, false)
+        assert wrote(i, "Un instant.") && !wrote(i, "Je t'écoute.")
     }
 }
 
-const ENTENDU: str = "J'ai entendu, un instant."
+const HEARD: str = "J'ai entendu, un instant."
 const MS: u64 = 1_000_000u64
 
 test "what_was_heard_is_not_asked_again" {
     for look in flash.view.theme.ALL {
-        for moment in [flash.view.overlay.Moment.Relit, .Attend] {
-            let h = nomme("attend", look)
-            h.suis(0u64)
+        for moment in [flash.view.overlay.Moment.Rereading, .Waiting] {
+            let h = named("attend", look)
+            h.follow(0u64)
             let t = 2_000u64 * MS
-            let avant = image_de(h, h.fil, t, false)
-            assert a_ecrit(avant, "On va où ?") && a_ecrit(avant, "pour finir")
+            let before = image_of(h, h.timeline, t, false)
+            assert wrote(before, "On va où ?") && wrote(before, "pour finir")
             h.moment = moment
-            h.lit = true
-            h.suis(t)
+            h.reading = true
+            h.follow(t)
             for dt in [100u64, 200u64, 300u64, 1_000u64, 3_000u64, 12_000u64] {
-                h.suis(t + dt * MS)
-                let i = image_de(h, h.fil, t + dt * MS, false)
-                assert !a_ecrit(i, "On va où ?") && !a_ecrit(i, "pour finir") && a_ecrit(i, ENTENDU) == (dt > 240u64)
-                assert a_ecrit(i, "Je t'écoute.") && pres(i.w, avant.w) && pres(i.h, avant.h) && pres(gauche(i), gauche(avant))
-                assert h.fil.visage == (if dt < 3_000u64 { flash.view.mascotte.Visage.Ecoute } else { flash.view.mascotte.Visage.Reflechit })
+                h.follow(t + dt * MS)
+                let i = image_of(h, h.timeline, t + dt * MS, false)
+                assert !wrote(i, "On va où ?") && !wrote(i, "pour finir") && wrote(i, HEARD) == (dt > 240u64)
+                assert wrote(i, "Je t'écoute.") && near(i.w, before.w) && near(i.h, before.h) && near(left(i), left(before))
+                assert h.timeline.expression == (if dt < 3_000u64 { flash.view.mascot.Expression.Listening } else { flash.view.mascot.Expression.Thinking })
             }
-            for m in [flash.view.overlay.Moment.Attend, .Relit, .Attend] {
+            for m in [flash.view.overlay.Moment.Waiting, .Rereading, .Waiting] {
                 h.moment = m
                 h.wave.recent[0] = 0.6
-                h.suis(t + 12_500u64 * MS)
-                let i = image_de(h, h.fil, t + 12_501u64 * MS, false)
-                assert a_ecrit(i, ENTENDU) && !a_ecrit(i, "On va où ?") && h.fil.visage == .Entend
+                h.follow(t + 12_500u64 * MS)
+                let i = image_of(h, h.timeline, t + 12_501u64 * MS, false)
+                assert wrote(i, HEARD) && !wrote(i, "On va où ?") && h.timeline.expression == .Hearing
             }
-            h.lit = false
-            h.suis(t + 13_000u64 * MS)
-            assert a_ecrit(image_de(h, h.fil, t + 13_500u64 * MS, false), "On va où ?")
+            h.reading = false
+            h.follow(t + 13_000u64 * MS)
+            assert wrote(image_of(h, h.timeline, t + 13_500u64 * MS, false), "On va où ?")
         }
     }
 }
 
 test "a_quick_reading_shows_no_flash_of_words" {
     for look in flash.view.theme.ALL {
-        let h = nomme("attend", look)
-        h.suis(0u64)
-        h.lit = true
-        h.suis(2_000u64 * MS)
-        h.lit = false
-        h.moment = .Compris
-        h.texte = "Réponds à Paul que j'arrive"
-        h.demande = h.texte.clone()
-        h.suis(2_200u64 * MS)
+        let h = named("attend", look)
+        h.follow(0u64)
+        h.reading = true
+        h.follow(2_000u64 * MS)
+        h.reading = false
+        h.moment = .Understood
+        h.text = "Réponds à Paul que j'arrive"
+        h.request = h.text.clone()
+        h.follow(2_200u64 * MS)
         for dt in 200u64..700u64 {
-            let i = image_de(h, h.fil, (2_000u64 + dt) * MS, false)
-            assert !a_ecrit(i, ENTENDU) && !a_ecrit(i, "On va où ?")
+            let i = image_of(h, h.timeline, (2_000u64 + dt) * MS, false)
+            assert !wrote(i, HEARD) && !wrote(i, "On va où ?")
         }
     }
 }
 
 test "a_very_short_step_does_not_flicker" {
-    let h = nomme("étape", .Net)
-    h.suis(0u64)
+    let h = named("étape", .Net)
+    h.follow(0u64)
     let t = 2_000_000_000u64
-    h.texte = "J'ouvre Telegram"
-    h.suis(t)
-    h.texte = "Je cherche Paul"
-    h.suis(t + 100_000_000u64)
-    let vite = image_de(h, h.fil, t + 101_000_000u64, false)
-    let vrai = posee(h)
-    assert vite.mots.len() == vrai.mots.len()
-    for i in 0..vite.mots.len() { assert vite.mots[i].s == vrai.mots[i].s && vite.mots[i].encre == vrai.mots[i].encre && pres(vite.mots[i].y, vrai.mots[i].y) }
-    h.texte = "J'écris le message"
-    h.suis(t + 900_000_000u64)
-    assert !a_ecrit(image_de(h, h.fil, t + 901_000_000u64, false), "J'écris le message")
+    h.text = "J'ouvre Telegram"
+    h.follow(t)
+    h.text = "Je cherche Paul"
+    h.follow(t + 100_000_000u64)
+    let quick = image_of(h, h.timeline, t + 101_000_000u64, false)
+    let real = at_rest(h)
+    assert quick.words.len() == real.words.len()
+    for i in 0..quick.words.len() { assert quick.words[i].s == real.words[i].s && quick.words[i].ink == real.words[i].ink && near(quick.words[i].y, real.words[i].y) }
+    h.text = "J'écris le message"
+    h.follow(t + 900_000_000u64)
+    assert !wrote(image_of(h, h.timeline, t + 901_000_000u64, false), "J'écris le message")
 }
 
 test "the_longest_sentences_are_whole" {
-    let bloque = [
+    let blocked = [
         "Ton ordi manque de mémoire pour lire ta voix. Ferme quelques apps, ou choisis un modèle plus petit dans la page Modèles.",
         "Le modèle de voix ne s'ouvre pas. Télécharge-le à nouveau, ou choisis-en un autre, dans la page Modèles.",
         "Pour agir dans tes apps, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité.",
@@ -424,72 +424,72 @@ test "the_longest_sentences_are_whole" {
         "Le classeur « Suivi des ventes et des stocks » est enregistré, et Mawuli recevra la copie demain matin à 8 h",
     ]
     for look in flash.view.theme.ALL {
-        let m = flash.view.bande.mesures(look)
-        let corps = flash.view.bande.police(m.corps, m.gras)
-        for s in bloque {
-            let vrais = flash.view.kit.Mots { mots: flash.view.kit.glue(s), w: [], espace: flash.view.letters.tests.largeur(" ", corps) }
-            for q in vrais.mots { vrais.w.push(flash.view.letters.tests.largeur(q, corps)) }
-            assert vrais.lignes(m.place() - m.bout, 9u64).len() <= flash.view.bande.au_plus(.Bloque)
-            let h = nomme("bloqué", look)
-            h.texte = s.clone()
-            h.suite = "Réponds à Abla"
-            let i = posee(h)
+        let m = flash.view.bar.metrics_of(look)
+        let body = flash.view.bar.font_of(m.body, m.weight)
+        for s in blocked {
+            let real_words = flash.view.kit.Words { words: flash.view.kit.glue(s), w: [], space: flash.view.letters.tests.width_of(" ", body) }
+            for q in real_words.words { real_words.w.push(flash.view.letters.tests.width_of(q, body)) }
+            assert real_words.starts(m.room() - m.end_w, 9u64).len() <= flash.view.bar.at_most(.Blocked)
+            let h = named("bloqué", look)
+            h.text = s.clone()
+            h.up_next = "Réponds à Abla"
+            let i = at_rest(h)
             assert i.h >= m.h && i.y >= 0.0 && i.y + i.h <= flash.view.overlay.SIZE.1
-            for t in i.mots { assert t.fin <= i.x + i.w - m.sx + 0.5 && !t.s.contains("…") }
+            for t in i.words { assert t.end_x <= i.x + i.w - m.sx + 0.5 && !t.s.contains("…") }
         }
     }
 }
 
 test "less_motion_puts_everything_in_place" {
-    let h = nomme("compris", .Net)
-    h.reduit = true
-    h.suis(0u64)
-    let n = nomme("demande trois lignes", .Net)
+    let h = named("compris", .Net)
+    h.reduced = true
+    h.follow(0u64)
+    let n = named("demande trois lignes", .Net)
     h.moment = n.moment
-    h.haut = n.haut.clone()
-    h.texte = n.texte.clone()
-    h.demande = n.demande.clone()
-    h.suis(3_000_000_000u64)
-    let vrai = posee(h)
-    let vu = image_de(h, h.fil, 3_000_000_000u64, true)
-    assert pres(vu.h, vrai.h) && pres(vu.fort, vrai.fort) && pres(vu.sort, vrai.sort)
-    for q in image_de(h, h.fil, 3_150_000_000u64, true).mots {
-        let la = false
-        for m in vrai.mots { if m.s == q.s && pres(m.y, q.y) { la = true } }
-        assert la
+    h.headline = n.headline.clone()
+    h.text = n.text.clone()
+    h.request = n.request.clone()
+    h.follow(3_000_000_000u64)
+    let real = at_rest(h)
+    let seen = image_of(h, h.timeline, 3_000_000_000u64, true)
+    assert near(seen.h, real.h) && near(seen.strong, real.strong) && near(seen.tip, real.tip)
+    for q in image_of(h, h.timeline, 3_150_000_000u64, true).words {
+        let there = false
+        for m in real.words { if m.s == q.s && near(m.y, q.y) { there = true } }
+        assert there
     }
-    assert h.prochain(6_000_000_000u64) is .None
+    assert h.next_wake(6_000_000_000u64) is .None
 }
 
 test "the_story_keeps_its_words_in_place" {
     let h = flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
     let t: f32 = 1.5
-    let _ = flash.view.film.joue(mut h, 0.0, t)
+    let _ = flash.view.film.play(mut h, 0.0, t)
     let x: f32 = -1.0
     while t < 35.0 {
-        let now = flash.view.film.joue(mut h, t, t + 0.23)
+        let now = flash.view.film.play(mut h, t, t + 0.23)
         t += 0.23
-        let i = image_de(h, h.fil, now, false)
-        assert !i.mots.is_empty()
-        if x < 0.0 { x = gauche(i) }
-        assert pres(gauche(i), x)
+        let i = image_of(h, h.timeline, now, false)
+        assert !i.words.is_empty()
+        if x < 0.0 { x = left(i) }
+        assert near(left(i), x)
         assert i.y >= 0.0 && i.y + i.h <= flash.view.overlay.SIZE.1
     }
 }
 
-priv fn dit(name: str) -> str { flash.view.overlay.spoken(nomme(name, .Net)) }
+priv fn says(name: str) -> str { flash.view.overlay.spoken(named(name, .Net)) }
 
 test "spoken_says_the_plain_sentence" {
-    assert dit("attend") == "ZeDriver t'écoute."
-    assert dit("compris") == "J'ai compris : $PAUL"
-    assert dit("demande") == "J'attends ton accord. « Envoyer » dans « Paul Mensah » : « J'arrive dans dix minutes ». Dis « c'est d'accord », ou non."
-    assert dit("arrivé") == "C'est fait. Le message est envoyé à Paul."
-    assert dit("mots") == ""
-    let h = nomme("demande", .Net)
-    h.haut = "« Envoyer » dans « Paul Mensah », je crois avoir écrit :"
+    assert says("attend") == "ZeDriver t'écoute."
+    assert says("compris") == "J'ai compris : $PAUL"
+    assert says("demande") == "J'attends ton accord. « Envoyer » dans « Paul Mensah » : « J'arrive dans dix minutes ». Dis « c'est d'accord », ou non."
+    assert says("arrivé") == "C'est fait. Le message est envoyé à Paul."
+    assert says("mots") == ""
+    let h = named("demande", .Net)
+    h.headline = "« Envoyer » dans « Paul Mensah », je crois avoir écrit :"
     assert flash.view.overlay.spoken(h).contains("je crois avoir écrit : « J'arrive dans dix minutes ». Dis")
-    h.haut = "« Envoyer » dans « Paul Mensah », texte caché"
-    h.texte = ""
+    h.headline = "« Envoyer » dans « Paul Mensah », texte caché"
+    h.text = ""
     assert flash.view.overlay.spoken(h).contains("texte caché. Dis")
     for n in flash.view.overlay.board.states(.Net) {
         let s = flash.view.overlay.spoken(n.hud)
@@ -498,37 +498,37 @@ test "spoken_says_the_plain_sentence" {
 }
 
 test "a_consent_is_never_half_shown" {
-    let gestes = ["« Envoyer » dans « Boutique de Lomé »", "« Publier la page » dans « WWW MAMMOUTH pilotage »", "« Supprimer » dans « Équipe Produit, Comité de pilotage, Suivi des ventes et des stocks »"]
-    let mots = "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, WWW MAMMOUTH commande 48 000 tomates mûres, et Abla compte la réserve avant midi."
-    let montres = 0u64
-    let caches = 0u64
-    for geste in gestes {
-        let texte = ""
-        for mot in mots.split(" ") {
-            texte = if texte.is_empty() { mot.clone() } else { "$texte $mot" }
-            let trop = flash.view.overlay.deborde(geste, texte)
+    let gestures = ["« Envoyer » dans « Boutique de Lomé »", "« Publier la page » dans « WWW MAMMOUTH pilotage »", "« Supprimer » dans « Équipe Produit, Comité de pilotage, Suivi des ventes et des stocks »"]
+    let words = "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, WWW MAMMOUTH commande 48 000 tomates mûres, et Abla compte la réserve avant midi."
+    let shown_count = 0u64
+    let hidden_count = 0u64
+    for gesture in gestures {
+        let text = ""
+        for word in words.split(" ") {
+            text = if text.is_empty() { word.clone() } else { "$text $word" }
+            let too_long = flash.view.overlay.overflows(gesture, text)
             for look in flash.view.theme.ALL {
-                let m = flash.view.bande.mesures(look)
-                let h = nomme("demande", look)
-                h.haut = geste.clone()
-                h.texte = texte.clone()
+                let m = flash.view.bar.metrics_of(look)
+                let h = named("demande", look)
+                h.headline = gesture.clone()
+                h.text = text.clone()
                 let note = false
-                for t in posee(h).mots { if t.s == flash.view.bande.NOTE { note = true } }
-                assert note == trop
-                if trop {
-                    caches += 1u64
+                for t in at_rest(h).words { if t.s == flash.view.bar.NOTE { note = true } }
+                assert note == too_long
+                if too_long {
+                    hidden_count += 1u64
                     continue
                 }
-                let corps = flash.view.bande.police(m.corps, m.gras)
-                let vrais = flash.view.kit.Mots { mots: flash.view.kit.glue(flash.view.bande.cite(texte)), w: [], espace: flash.view.letters.tests.largeur(" ", corps) }
-                for q in vrais.mots { vrais.w.push(flash.view.letters.tests.largeur(q, corps)) }
-                assert vrais.lignes(m.place(), 9u64).len() <= 3u64
-                assert flash.view.letters.tests.largeur(geste, flash.view.bande.police(m.petit + 0.5, 600u32)) <= m.place()
-                montres += 1u64
+                let body = flash.view.bar.font_of(m.body, m.weight)
+                let real_words = flash.view.kit.Words { words: flash.view.kit.glue(flash.view.bar.quoted(text)), w: [], space: flash.view.letters.tests.width_of(" ", body) }
+                for q in real_words.words { real_words.w.push(flash.view.letters.tests.width_of(q, body)) }
+                assert real_words.starts(m.room(), 9u64).len() <= 3u64
+                assert flash.view.letters.tests.width_of(gesture, flash.view.bar.font_of(m.small + 0.5, 600u32)) <= m.room()
+                shown_count += 1u64
             }
         }
     }
-    assert montres > 30u64 && caches > 10u64
+    assert shown_count > 30u64 && hidden_count > 10u64
 }
 
 test "positions_and_clock" {

@@ -23,8 +23,8 @@ defaults:
     working-directory: blood
 
 jobs:
-  moteur:
-    name: Moteur de la voix
+  engine:
+    name: Voice engine
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -33,8 +33,8 @@ jobs:
         id: cache
         with:
           path: blood/speech/vendor/win
-          key: moteur-win-${{ env.VULKAN }}-${{ hashFiles('blood/speech/vendor/build.ps1') }}
-      - name: Kit Vulkan
+          key: engine-win-${{ env.VULKAN }}-${{ hashFiles('blood/speech/vendor/build.ps1') }}
+      - name: Vulkan kit
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           $setup = "$env:RUNNER_TEMP\vulkan.exe"
@@ -42,58 +42,58 @@ jobs:
           & $setup --accept-licenses --default-answer --confirm-command install | Out-Null
           "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN" >> $env:GITHUB_ENV
           "C:\VulkanSDK\$env:VULKAN\bin" >> $env:GITHUB_PATH
-      - name: Construire
+      - name: Build
         if: steps.cache.outputs.cache-hit != 'true'
         run: ./speech/vendor/build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: moteur
+          name: engine
           path: blood/speech/vendor/win/*.lib
           retention-days: 3
 
-  essai:
-    name: Essais (${{ matrix.paquet }})
-    needs: moteur
+  tests:
+    name: Tests (${{ matrix.package }})
+    needs: engine
     strategy:
       fail-fast: false
       matrix:
-        paquet: [core, view, mac, speech, engine, pilot, app]
+        package: [core, view, mac, speech, engine, pilot, app]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: moteur
+          name: engine
           path: blood/speech/vendor/win
       - uses: ./.github/actions/blood
         with:
           version: ${{ env.BLOOD }}
           token: ${{ github.token }}
-      - name: Essais
-        run: blood test ${{ matrix.paquet }}
-      - name: Vraies mains
-        if: (matrix.paquet == 'mac' || matrix.paquet == 'app') && !cancelled()
+      - name: Tests
+        run: blood test ${{ matrix.package }}
+      - name: Real hands
+        if: (matrix.package == 'mac' || matrix.package == 'app') && !cancelled()
         env:
           FLASH_VRAIES_MAINS: '1'
-        run: blood test ${{ matrix.paquet }} -k 'Windows :' --show-output
+        run: blood test ${{ matrix.package }} -k 'Windows:' --show-output
 
   app:
-    name: L'app
-    needs: moteur
+    name: The app
+    needs: engine
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: moteur
+          name: engine
           path: blood/speech/vendor/win
       - uses: ./.github/actions/blood
         with:
           version: ${{ env.BLOOD }}
           token: ${{ github.token }}
-      - name: Construire
+      - name: Build
         run: ./bundle.ps1
       - uses: actions/upload-artifact@v4
         with:
@@ -102,46 +102,46 @@ jobs:
             blood/build/ZeDriver-*-Windows.zip
             blood/build/ZeDriver-*-Windows.exe
           retention-days: 14
-      - name: L'installer, le mettre à jour, le désinstaller
-        run: ./installeur-essai.ps1 -Setup (Get-Item build/ZeDriver-*-Windows.exe).FullName
+      - name: Install it, update it, uninstall it
+        run: ./installer-trial.ps1 -Setup (Get-Item build/ZeDriver-*-Windows.exe).FullName
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: installeur
-          path: blood/build/installeur
+          name: installer
+          path: blood/build/installer
           retention-days: 14
       - uses: actions/cache@v4
-        id: modele
+        id: model
         with:
-          path: blood/build/modeles
-          key: dictee-turbo-small-base-nemotron
-      - name: Modèle de la dictée
-        if: steps.modele.outputs.cache-hit != 'true'
+          path: blood/build/models
+          key: dictation-turbo-small-base-nemotron
+      - name: Dictation model
+        if: steps.model.outputs.cache-hit != 'true'
         run: |
-          New-Item -ItemType Directory -Force build/modeles | Out-Null
-          foreach ($f in 'ggml-large-v3-turbo-q5_0.bin', 'ggml-small.bin', 'ggml-base.bin') { curl.exe -fsSL -o "build/modeles/$f" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$f" }
+          New-Item -ItemType Directory -Force build/models | Out-Null
+          foreach ($f in 'ggml-large-v3-turbo-q5_0.bin', 'ggml-small.bin', 'ggml-base.bin') { curl.exe -fsSL -o "build/models/$f" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$f" }
           $n = 'nemotron-3.5-asr-streaming-0.6b'
-          curl.exe -fsSL -o "build/modeles/$n-Q8_0.gguf" "https://huggingface.co/handy-computer/$n-gguf/resolve/main/$n-Q8_0.gguf"
-      - name: Ouvrir l'app et la photographier
-        run: ./essai.ps1
+          curl.exe -fsSL -o "build/models/$n-Q8_0.gguf" "https://huggingface.co/handy-computer/$n-gguf/resolve/main/$n-Q8_0.gguf"
+      - name: Open the app and photograph it
+        run: ./app-trial.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures
-          path: blood/build/essai
+          name: screenshots
+          path: blood/build/trial
           retention-days: 14
       - uses: actions/cache@v4
         if: always()
-        id: tete
+        id: head
         with:
-          path: blood/build/tete
+          path: blood/build/head
           key: qwen3.5-4b-q4_k_m
-      - name: Modèle qui agit
-        if: always() && steps.tete.outputs.cache-hit != 'true'
+      - name: Model that acts
+        if: always() && steps.head.outputs.cache-hit != 'true'
         run: |
-          New-Item -ItemType Directory -Force build/tete | Out-Null
-          curl.exe -fsSL -o build/tete/Qwen3.5-4B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf
-      - name: Lui demander d'agir
+          New-Item -ItemType Directory -Force build/head | Out-Null
+          curl.exe -fsSL -o build/head/Qwen3.5-4B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf
+      - name: Ask it to act
         if: always()
         continue-on-error: true
         env:
@@ -149,5 +149,5 @@ jobs:
           FLASHSTT_ONLY: '10,13,1'
         run: |
           $env:FLASHSTT_APP = "$PWD/build/windows/ZeDriver/zedriver.exe".Replace('\', '/')
-          $env:FLASHSTT_PILOT_MODEL = "$PWD/build/tete/Qwen3.5-4B-Q4_K_M.gguf".Replace('\', '/')
+          $env:FLASHSTT_PILOT_MODEL = "$PWD/build/head/Qwen3.5-4B-Q4_K_M.gguf".Replace('\', '/')
           blood test pilot -k does_what_is_asked --show-output --timeout 1200

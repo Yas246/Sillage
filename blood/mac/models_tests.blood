@@ -61,7 +61,7 @@ priv fn why_of(outcome: Result<(), DownloadError>) -> str {
     }
 }
 
-test "lire une page du serveur local" {
+test "read a page from the local server" {
     provide { std.sys.Host, flash.mac.Mac } {
         let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-http")?
         defer std.r#test.TempDir.close_quiet(move tmp)
@@ -79,7 +79,7 @@ test "lire une page du serveur local" {
     }
 }
 
-test "télécharger, reprendre, repartir de zéro" {
+test "download, resume, start over" {
     provide { std.sys.Host, flash.mac.Mac } {
         let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-dl")?
         defer std.r#test.TempDir.close_quiet(move tmp)
@@ -120,7 +120,7 @@ test "télécharger, reprendre, repartir de zéro" {
     }
 }
 
-test "la pause garde le .part, la reprise le finit, l'annulation l'efface" {
+test "pause keeps the .part, resume finishes it, cancel deletes it" {
     provide { std.sys.Host, flash.mac.Mac } {
         let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-pause")?
         defer std.r#test.TempDir.close_quiet(move tmp)
@@ -147,14 +147,14 @@ test "la pause garde le .part, la reprise le finit, l'annulation l'efface" {
     }
 }
 
-test "les adresses de recherche" {
+test "the search addresses" {
     assert urlencode("whisper large-v3_fr.~") == "whisper%20large-v3_fr.~"
     assert urlencode("é/&") == "%C3%A9%2F%26"
     assert search_url("  ") == "https://huggingface.co/api/models?limit=25&sort=downloads&direction=-1"
     assert search_url(" a b ") == "https://huggingface.co/api/models?search=a%20b&limit=25&sort=downloads&direction=-1"
 }
 
-test "les réponses de Hugging Face se lisent" {
+test "the answers from Hugging Face are read" {
     let found = std.bytes.of_str("[{\"modelId\":\"a/b\",\"downloads\":12,\"likes\":3},{\"id\":\"c/d\"},{\"downloads\":1}]")
     let repos = repos_in(found.view_of())?
     assert repos.len() == 2

@@ -10,7 +10,7 @@ struct Args {
     fonts: str = "app/assets/fonts"
     png: str = ""
     at: u64 = 0
-    reduit: bool = false
+    reduced: bool = false
     top: bool = false
 }
 
@@ -27,7 +27,7 @@ fn args(list: Vec<str>) -> Args {
             "--fonts" => a.fonts = move value
             "--headless-render" => a.png = move value
             "--at" => a.at = std.num.parse_u64(value) ?? 0u64
-            "--motion" => a.reduit = value == "reduced"
+            "--motion" => a.reduced = value == "reduced"
             "--edge" => a.top = value == "top"
             "--size" => {
                 let (w, h): (f32, f32) = size(value, a.w, a.h)
@@ -69,11 +69,11 @@ pub fn main() -> u8 {
             render(move state, a.fonts, a.w, a.h)
             return 0u8
         }
-        if a.scene == "bande" {
+        if a.scene == "bar" {
             board(a.look, a.theme, a.fonts, a.w, a.h)
             return 0u8
         }
-        if a.scene == "film" || a.scene == "attente" {
+        if a.scene == "film" || a.scene == "waiting" {
             film(a)
             return 0u8
         }
@@ -126,24 +126,24 @@ fn film(a: Args) needs { ui.WindowHost } {
     let h = flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
     h.look = flash.view.theme.Style.from_id(a.look)
     h.theme = a.theme.clone()
-    h.reduit = a.reduit
-    if a.top { h.bord = .Top }
+    h.reduced = a.reduced
+    if a.top { h.screen_edge = .Top }
     let t = a.at.to_f32() / 1000.0
-    let now = if a.scene == "attente" { flash.view.film.attends(mut h, t) } else { flash.view.film.joue(mut h, 0.0, t) }
-    let (w, haute) = flash.view.overlay.SIZE
+    let now = if a.scene == "waiting" { flash.view.film.wait(mut h, t) } else { flash.view.film.play(mut h, 0.0, t) }
+    let (w, full_h) = flash.view.overlay.SIZE
     let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
     defer r.close()
     for f in flash.view.theme.fonts() { r.font(f.face, "${a.fonts}/${f.file}") }
-    let fond = if a.theme == "dark" { 0x1B1F23u32 } else { 0xDFE5E9u32 }
-    while r.next(mut h, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, haute) },
+    let backdrop = if a.theme == "dark" { 0x1B1F23u32 } else { 0xDFE5E9u32 }
+    while r.next(mut h, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, full_h) },
         { _w, h, mut v =>
-            let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(fond, 1.0)) })
-            v.stack("fond", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: haute }, style: st }) { mut v => flash.view.overlay.hud(mut v, h, now) }
+            let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(backdrop, 1.0)) })
+            v.stack("backdrop", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: full_h }, style: st }) { mut v => flash.view.overlay.hud(mut v, h, now) }
         },
         { mut _s, move _m, mut _c => {} }) {}
 }
 
-const LETTRE: [str; 9] = [
+const LETTER: [str; 9] = [
     "Bonjour à tous. L'inventaire de la Boutique de Lomé est samedi à huit heures, et chacun vient avec sa liste.",
     "Kossi garde la clé et ouvre la réserve dès sept heures et demie. Abla compte les tissus, Yao les tomates et l'huile, et Mawuli note tout dans le classeur « Suivi des ventes et des stocks ».",
     "Si un carton est ouvert, on compte ce qui reste dedans et on l'écrit sur le carton, avec la date et son nom.",
@@ -156,39 +156,39 @@ const LETTRE: [str; 9] = [
 ]
 
 fn note(a: Args) needs { ui.WindowHost, std.sys.Stdio } {
-    let s = flash.view.pointer.Mark { entier: true, ecran: (a.w, a.h), theme: a.theme.clone(), look: flash.view.theme.Style.from_id(a.look) }
+    let s = flash.view.pointer.Mark { whole: true, screen: (a.w, a.h), theme: a.theme.clone(), look: flash.view.theme.Style.from_id(a.look) }
     let k = 0u64
     while k < 60u64 {
-        let plus = if s.said.is_empty() { LETTRE[0].clone() } else { "${s.said}${if k % 3u64 == 0u64 { "\n" } else { " " }}${LETTRE[k % 9u64]}" }
-        if !flash.view.pointer.note_tient(plus, s.ecran) || a.at > 0u64 && flash.core.text.count(plus) > a.at { break }
-        s.said = move plus
+        let extra = if s.said.is_empty() { LETTER[0].clone() } else { "${s.said}${if k % 3u64 == 0u64 { "\n" } else { " " }}${LETTER[k % 9u64]}" }
+        if !flash.view.pointer.note_fits(extra, s.screen) || a.at > 0u64 && flash.core.text.count(extra) > a.at { break }
+        s.said = move extra
         k += 1u64
     }
     std.sys.Stdio.eprintln("${flash.core.text.count(s.said)} signes")
-    let (large, haute) = flash.view.pointer.note_taille(s)
+    let (full_w, full_h) = flash.view.pointer.note_size(s)
     let (w, h) = (a.w, a.h)
-    let bande = flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
-    bande.look = s.look
-    bande.theme = a.theme.clone()
-    bande.moment = .Demande
-    bande.haut = "« Envoyer » dans « Boutique de Lomé »"
-    bande.texte = s.said.clone()
-    bande.demande = "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures"
-    bande.etapes = 2u64
-    bande.micro = true
-    bande.eveil = true
+    let bar = flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
+    bar.look = s.look
+    bar.theme = a.theme.clone()
+    bar.moment = .Asking
+    bar.headline = "« Envoyer » dans « Boutique de Lomé »"
+    bar.text = s.said.clone()
+    bar.request = "Écris au groupe Boutique de Lomé que l'inventaire est samedi à huit heures"
+    bar.steps = 2u64
+    bar.mic = true
+    bar.awake = true
     let r = ui.app.Runner.open<ui.app.Main, flash.view.Msg>()
     defer r.close()
     for f in flash.view.theme.fonts() { r.font(f.face, "${a.fonts}/${f.file}") }
     while r.next(mut s, { _s, mut sh => sh.window(ui.app.MAIN, "ZeDriver", w, h) },
         { _w, s, mut v =>
             let st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(if s.theme == "dark" { 0x1B1F23u32 } else { 0xDFE5E9u32 }, 1.0)) })
-            v.stack("fond", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: st }) { mut v =>
-                v.row("note", ui.Box { pad: ui.Insets { left: w - large, top: 24.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                    v.stack("n", ui.Box { w: .Fixed { pt: large }, h: .Fixed { pt: haute } }) { mut v => flash.view.pointer.note(mut v, s) }
+            v.stack("backdrop", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: st }) { mut v =>
+                v.row("note", ui.Box { pad: ui.Insets { left: w - full_w, top: 24.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+                    v.stack("n", ui.Box { w: .Fixed { pt: full_w }, h: .Fixed { pt: full_h } }) { mut v => flash.view.pointer.note(mut v, s) }
                 }
                 let (bw, bh) = flash.view.overlay.SIZE
-                v.row("bande", ui.Box { pad: ui.Insets { left: (w - bw) / 2.0, top: h - bh - 4.0, right: 0.0, bottom: 0.0 } }) { mut v => flash.view.overlay.hud(mut v, bande, 0u64) }
+                v.row("bar", ui.Box { pad: ui.Insets { left: (w - bw) / 2.0, top: h - bh - 4.0, right: 0.0, bottom: 0.0 } }) { mut v => flash.view.overlay.hud(mut v, bar, 0u64) }
             }
         },
         { mut _s, move _m, mut _c => {} }) {}

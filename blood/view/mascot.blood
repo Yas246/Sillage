@@ -1,0 +1,297 @@
+namespace flash.view.mascot
+
+pub const SIZE: f32 = 44.0
+pub const STEM: f32 = 0.44
+
+@derive(Copy, Eq, Show)
+pub enum Expression {
+    Sleeping, Listening, Hearing, Understood, Working, Thinking, Asking, Approved, Arrived, Blocked, Braking, Pardon,
+}
+
+pub const ALL: [Expression; 12] = [.Sleeping, .Listening, .Hearing, .Understood, .Working, .Thinking, .Asking, .Approved, .Arrived, .Blocked, .Braking, .Pardon]
+
+@derive(Copy)
+pub struct Pose {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub open_left: f32 = 0.92
+    pub open_right: f32 = 0.92
+    pub cheek_left: f32 = 0.0
+    pub cheek_right: f32 = 0.0
+    pub slope: f32 = 0.0
+    pub converge: f32 = 0.2
+    pub tilt: f32 = 0.0
+    pub swing: f32 = 0.0
+    pub turn: f32 = 0.0
+    pub stretch: f32 = 1.0
+    pub stem: f32 = 1.0
+}
+
+pub fn pose(v: Expression) -> Pose {
+    match v {
+        .Sleeping => Pose { open_left: 0.0, open_right: 0.0, tilt: -9.0, stretch: 1.03 }
+        .Listening => Pose { x: 0.35, y: 0.6, open_left: 0.9, open_right: 0.9, tilt: 5.0 }
+        .Hearing => Pose { y: -0.05, open_left: 1.08, open_right: 1.08, converge: 0.34, tilt: -6.0 }
+        .Understood => Pose { open_left: 1.02, open_right: 0.0, cheek_left: 0.12, cheek_right: 0.9, converge: 0.3, tilt: 9.0 }
+        .Working => Pose { x: 0.85, y: 0.35, open_left: 0.84, open_right: 0.84, slope: -7.0, converge: 0.0, turn: 0.45, tilt: 3.0 }
+        .Thinking => Pose { x: -0.6, y: -0.75, open_left: 1.0, open_right: 0.86, converge: 0.0, tilt: -11.0, turn: -0.25 }
+        .Asking => Pose { y: 0.02, open_left: 1.3, open_right: 1.3, converge: 0.36, stretch: 1.04 }
+        .Approved => Pose { y: -0.3, open_left: 1.2, open_right: 1.2, cheek_left: 0.48, cheek_right: 0.48, stretch: 1.07 }
+        .Arrived => Pose { open_left: 0.0, open_right: 0.0, cheek_left: 1.0, cheek_right: 1.0, tilt: 6.0, stretch: 0.96 }
+        .Blocked => Pose { x: -0.8, y: 0.45, open_left: 0.78, open_right: 0.78, slope: 15.0, converge: 0.0, tilt: 8.0, turn: -0.3, stretch: 0.97 }
+        .Braking => Pose { y: 0.1, open_left: 1.22, open_right: 1.22, converge: 0.15, tilt: 7.0 }
+        .Pardon => Pose { y: 0.12, open_left: 1.2, open_right: 0.74, converge: 0.34, tilt: 15.0 }
+    }
+}
+
+pub fn rest_ms(v: Expression) -> f32 {
+    match v {
+        .Sleeping => 700.0
+        .Listening => 340.0
+        .Hearing => 320.0
+        .Understood => 800.0
+        .Working => 360.0
+        .Thinking => 2.4e9
+        .Asking => 260.0
+        .Approved => 520.0
+        .Arrived => 1300.0
+        .Blocked => 520.0
+        .Braking => 1170.0
+        .Pardon => 420.0
+    }
+}
+
+fn clamp(n: f32) -> f32 { std.num.min<f32>(std.num.max<f32>(n, 0.0), 1.0) }
+fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+fn roll(k: f32) -> f32 {
+    let u = clamp(k)
+    let r = 2.0 - 2.0 * u
+    if u < 0.5 { 4.0 * u * u * u } else { 1.0 - r * r * r / 2.0 }
+}
+
+fn brake(k: f32) -> f32 {
+    let r = 1.0 - clamp(k)
+    1.0 - r * r * r * r
+}
+
+fn bump(t: f32, start: f32, duration: f32) -> f32 { std.f32.sin(std.f32.PI * clamp((t - start) / duration)) }
+
+fn blink(t: f32) -> f32 {
+    if t <= 0.0 || t >= 240.0 { return 1.0 }
+    if t < 110.0 { 1.0 - roll(t / 70.0) } else { roll((t - 110.0) / 130.0) }
+}
+
+pub const BLINKS: [f32; 4] = [4800.0, 11900.0, 12220.0, 19600.0]
+pub fn blinking(t: f32) -> f32 {
+    blink(t - BLINKS[0]) * blink(t - BLINKS[1]) * blink(t - BLINKS[2]) * blink(t - BLINKS[3])
+}
+
+fn swinging(t: f32, force: f32) -> f32 {
+    if t <= 0.0 { return 0.0 }
+    force * std.f32.sin(2.0 * std.f32.PI * t / 760.0) * std.f32.exp(-t / 520.0) * (1.0 - roll((t - 300.0) / 800.0))
+}
+
+fn between(a: Pose, b: Pose, eyes: f32, head: f32) -> Pose {
+    Pose {
+        x: mix(a.x, b.x, eyes), y: mix(a.y, b.y, eyes),
+        open_left: mix(a.open_left, b.open_left, eyes), open_right: mix(a.open_right, b.open_right, eyes),
+        cheek_left: mix(a.cheek_left, b.cheek_left, eyes), cheek_right: mix(a.cheek_right, b.cheek_right, eyes),
+        slope: mix(a.slope, b.slope, eyes), converge: mix(a.converge, b.converge, eyes),
+        tilt: mix(a.tilt, b.tilt, head), swing: mix(a.swing, b.swing, head),
+        turn: mix(a.turn, b.turn, head), stretch: mix(a.stretch, b.stretch, head), stem: mix(a.stem, b.stem, head),
+    }
+}
+
+pub fn toward_hand(dx: f32, dy: f32) -> Pose {
+    let far = std.num.max<f32>(std.f32.sqrt(dx * dx + dy * dy), 160.0)
+    let x = dx / far
+    Pose { x: x * 0.9, y: std.num.max<f32>(dy / far, -0.75), turn: x * 0.5, tilt: x * 5.0, ..pose(.Working) }
+}
+
+pub fn animate(v: Expression, t: f32, before: Pose, goal: Pose) -> Pose {
+    let (eyes, head): (f32, f32) = match v {
+        .Hearing => (120.0, 260.0)
+        .Understood => (110.0, 260.0)
+        .Working => (140.0, 320.0)
+        .Asking => (120.0, 220.0)
+        .Approved => (120.0, 200.0)
+        .Arrived => (110.0, 280.0)
+        .Blocked => (200.0, 480.0)
+        .Braking => (90.0, 260.0)
+        .Pardon => (160.0, 380.0)
+        _ => (140.0, 300.0)
+    }
+    let p = between(before, goal, brake(t / eyes), brake((t - 40.0) / head))
+    match v {
+        .Listening => Pose { open_left: p.open_left * blinking(t), open_right: p.open_right * blinking(t), ..p }
+        .Sleeping => between(before, goal, roll(t / 260.0), roll((t - 120.0) / 580.0))
+        .Hearing => Pose { stretch: 1.0 + 0.05 * bump(t, 0.0, 320.0), ..p }
+        .Understood => {
+            let wink = brake((t - 140.0) / 90.0) - roll((t - 400.0) / 160.0)
+            let face = between(before, Pose { open_right: 1.02, cheek_left: 0.0, cheek_right: 0.0, ..goal }, brake(t / eyes), brake((t - 40.0) / head))
+            let face_after = between(face, pose(.Listening), brake((t - 480.0) / 160.0), roll((t - 480.0) / 320.0))
+            Pose { open_right: face_after.open_right * (1.0 - wink), cheek_left: 0.12 * wink, cheek_right: 0.9 * wink, ..face_after }
+        }
+        .Thinking => {
+            let lap = t % 2400.0
+            let k = roll((lap - 900.0) / 300.0) - roll((lap - 2100.0) / 300.0)
+            let blinks = blink(lap - 940.0) * blink(lap - 2140.0)
+            let here = Pose { x: mix(goal.x, 0.6, k), tilt: mix(goal.tilt, 8.0, k), turn: mix(goal.turn, 0.25, k), ..goal }
+            let q = between(before, here, brake(t / eyes), brake((t - 40.0) / head))
+            Pose { open_left: q.open_left * blinks, open_right: q.open_right * blinks, ..q }
+        }
+        .Asking => Pose { stem: 1.0 + 0.12 * bump(t, 0.0, 260.0), ..p }
+        .Approved => Pose { stretch: mix(1.0, goal.stretch, brake(t / 160.0)) - 0.16 * bump(t, 0.0, 160.0), stem: 1.0 - 0.3 * bump(t, 90.0, 360.0), ..p }
+        .Arrived => {
+            let k = brake(t / 110.0) - roll((t - 820.0) / 180.0)
+            let after = roll((t - 820.0) / 420.0)
+            let q = between(p, between(goal, pose(.Hearing), 1.0, after), roll((t - 820.0) / 60.0), after)
+            Pose { open_left: 1.0 - k, open_right: 1.0 - k, cheek_left: k, cheek_right: k, stem: q.stem - 0.2 * bump(t, 60.0, 320.0), ..q }
+        }
+        .Braking => {
+            let q = between(before, Pose { tilt: 0.0, ..goal }, brake(t / eyes), brake((t - 40.0) / head))
+            Pose { swing: swinging(t, 17.0), tilt: q.tilt + swinging(t - 70.0, 9.0), ..q }
+        }
+        _ => p
+    }
+}
+
+pub fn wake(t: f32, goal: Pose) -> Pose {
+    let p = between(pose(.Sleeping), goal, 1.0, brake((t - 60.0) / 280.0))
+    Pose { open_left: p.open_left * roll(t / 160.0), open_right: p.open_right * roll((t - 90.0) / 160.0), ..p }
+}
+
+pub fn at_rest(v: Expression) -> Pose {
+    let t = match v {
+        .Thinking => 600.0
+        .Working => 1300.0
+        _ => rest_ms(v)
+    }
+    animate(v, t, Pose {}, pose(v))
+}
+
+@derive(Copy)
+struct Axes { ox: f32, oy: f32, e: f32, long: f32, wide: f32, stretch: f32, cp: f32, sp: f32, cb: f32, sb: f32 }
+
+fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+fn head(r: Axes, x: f32, y: f32) -> ui.canvas.Pt {
+    let u = x * r.wide
+    let w = y * r.stretch
+    let a = u * r.cp - w * r.sp
+    let b = r.long + u * r.sp + w * r.cp
+    pt(r.ox + (a * r.cb - b * r.sb) * r.e, r.oy + (a * r.sb + b * r.cb) * r.e)
+}
+
+const BODY: [f32; 48] = [
+    62.0, 0.0, 84.0, 2.0, 94.0, 12.0, 102.0, 20.0, 102.0, 36.0, 98.0, 52.0,
+    94.0, 72.0, 90.0, 84.0, 82.0, 98.0, 74.0, 112.0, 56.0, 116.0, 0.0, 116.0,
+    -56.0, 116.0, -74.0, 112.0, -82.0, 98.0, -90.0, 84.0, -94.0, 72.0, -98.0, 52.0,
+    -102.0, 36.0, -102.0, 20.0, -94.0, 12.0, -84.0, 2.0, -62.0, 0.0, 0.0, 0.0,
+]
+
+fn around(r: Axes, x: f32, y: f32, outset: f32) -> ui.canvas.Pt { head(r, x * (1.0 + outset / 100.0), 58.0 + (y - 58.0) * (1.0 + outset / 58.0)) }
+
+fn round_stroke(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
+
+fn disc(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, r: f32, ink: ui.Color) { c.line(p, pt(p.x + 0.01, p.y), round_stroke(r * 2.0, ink)) }
+
+fn eyelid(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, re: f32, h: f32, turn: f32, upper: bool, drop: f32, ink: ui.Color) {
+    let bulge = if h < 0.0 { -1.0 } else { 1.0 }
+    let side = if upper { 1.0 } else { -1.0 }
+    let depth = std.f32.abs(h)
+    let (co, si) = (std.f32.cos(turn), std.f32.sin(turn))
+    if bulge == side {
+        let wide = re - depth + side * drop
+        if wide < re * 0.03 { return }
+        half_ellipse(mut c, p, re + (wide + 0.9) * 0.5, bulge * (depth + (wide + 0.9) * 0.5), co, si, ui.canvas.StrokeStyle { width: wide + 0.9, ink: ink })
+        return
+    }
+    let reach = re + 1.0
+    let y = -side * (reach + drop) * 0.5
+    c.line(turned(p, -reach, y, co, si), turned(p, reach, y, co, si), ui.canvas.StrokeStyle { width: reach + drop + 0.6, ink: ink })
+    if depth > 0.3 { half_ellipse(mut c, p, re - depth * 0.5, bulge * depth * 0.5, co, si, ui.canvas.StrokeStyle { width: depth, ink: ink }) }
+}
+
+fn half_ellipse(mut c: ui.canvas.Ctx, p: ui.canvas.Pt, a: f32, b: f32, co: f32, si: f32, st: ui.canvas.StrokeStyle) {
+    let k = -b * 4.0 / 3.0
+    c.cubic_bezier(turned(p, -a, 0.0, co, si), turned(p, -a, k, co, si), turned(p, a, k, co, si), turned(p, a, 0.0, co, si), st)
+}
+
+fn turned(p: ui.canvas.Pt, x: f32, y: f32, co: f32, si: f32) -> ui.canvas.Pt { pt(p.x + x * co - y * si, p.y + x * si + y * co) }
+
+fn eye(mut c: ui.canvas.Ctx, r: Axes, p: Pose, is_right: bool, body: ui.Color, white: ui.Color, incline: f32, middle: f32) {
+    let sign = if is_right { 1.0 } else { -1.0 }
+    let openness = if is_right { p.open_right } else { p.open_left }
+    let cheek = if is_right { p.cheek_right } else { p.cheek_left }
+    let far = 1.0 - 0.14 * std.num.max<f32>(0.0, p.turn * sign)
+    let radius = 42.0 * (1.0 + std.num.max<f32>(0.0, openness - 1.0) * 0.3) * far
+    let cx = sign * 46.0 + p.turn * 13.0 + p.x * 3.0
+    let cy = 58.0 + p.y * 3.0
+    let visible = clamp(openness)
+    let depth = mix(mix(0.52, 1.0, clamp(visible * 1.8)), -0.5, cheek)
+    let ceiling = mix(0.36 - depth, 1.0, visible)
+    let drop = cheek * mix(0.12, 0.34, clamp(visible * 2.5)) * radius
+    let lid = head(r, cx, cy + drop)
+    let re = radius * r.e
+    let center = head(r, cx, cy)
+    let half = re + 0.6
+    let (left, right) = if is_right { (middle, center.x + half) } else { (center.x - half, middle) }
+    c.set_clip(ui.Rect.new(left, center.y - half, right - left, half * 2.0))
+    disc(mut c, center, re, white)
+    if visible > 0.16 {
+        let rp = radius * 0.6
+        let px = cx + (p.x - sign * p.converge) * (radius - rp) * 0.94
+        let py = cy + p.y * (radius - rp) * 0.94
+        disc(mut c, head(r, px, py), rp * r.e, body)
+        let (ex, ey, glint) = (px + rp * 0.34, py - rp * 0.36, radius * 0.17)
+        let u = (ex + glint - cx) / radius
+        let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * radius
+        if ey - glint > cy + drop - ceiling * arc && ey + glint < cy + drop + depth * arc { disc(mut c, head(r, ex, ey), glint * r.e, white) }
+    }
+    let slope = sign * p.slope * std.f32.PI / 180.0 * clamp(visible * 2.0)
+    eyelid(mut c, lid, re, re * ceiling, incline + slope, true, drop * r.e, body)
+    eyelid(mut c, lid, re, -re * depth, incline, false, drop * r.e, body)
+}
+
+@derive(Copy)
+pub struct Inks {
+    pub body: ui.Color
+    pub white: ui.Color
+    pub border: ui.Color
+    pub full: bool = false
+}
+
+pub fn draw(mut c: ui.canvas.Ctx, x: f32, y: f32, p: Pose, size: f32, extra: f32, k: Inks) {
+    let e = size / 200.0
+    let rad = std.f32.PI / 180.0
+    let long = 62.0 * p.stem * STEM + extra / e
+    let r = Axes {
+        ox: x, oy: y, e, long,
+        wide: (1.0 / std.f32.sqrt(p.stretch)) * (1.0 - 0.07 * std.f32.abs(p.turn)), stretch: p.stretch,
+        cp: std.f32.cos(p.tilt * rad), sp: std.f32.sin(p.tilt * rad),
+        cb: std.f32.cos(p.swing * rad), sb: -std.f32.sin(p.swing * rad),
+    }
+    let incline = (p.tilt - p.swing) * rad
+    let border = 2.4 * size / SIZE
+    if k.full {
+        c.line(head(r, -68.0, 32.0), head(r, 68.0, 32.0), round_stroke(62.0 * e, k.body))
+        c.line(head(r, -71.0, 50.0), head(r, 71.0, 50.0), round_stroke(56.0 * e, k.body))
+        c.line(head(r, -53.0, 76.0), head(r, 53.0, 76.0), round_stroke(80.0 * e, k.body))
+    }
+    let middle = head(r, p.turn * 13.0 + p.x * 3.0, 40.0)
+    eye(mut c, r, p, false, k.body, k.white, incline, middle.x)
+    eye(mut c, r, p, true, k.body, k.white, incline, middle.x)
+    c.clear_clip()
+    c.line(pt(x, y), head(r, 0.0, 0.0), ui.canvas.StrokeStyle { width: 26.0 * e + border, ink: k.border })
+    let (wide, outset): (f32, f32) = if k.full { (border, 0.0) } else { (border * 0.5, border * 0.25 / e) }
+    for s in 0..8u64 {
+        let i = s * 6u64
+        c.cubic_bezier(
+            if s == 0u64 { around(r, 0.0, 0.0, outset) } else { around(r, BODY[i - 2u64], BODY[i - 1u64], outset) },
+            around(r, BODY[i], BODY[i + 1u64], outset), around(r, BODY[i + 2u64], BODY[i + 3u64], outset), around(r, BODY[i + 4u64], BODY[i + 5u64], outset),
+            round_stroke(wide, k.border))
+    }
+    c.line(pt(x, y), head(r, 0.0, 10.0), ui.canvas.StrokeStyle { width: 26.0 * e, ink: k.body })
+}

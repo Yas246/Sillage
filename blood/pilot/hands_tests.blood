@@ -24,9 +24,9 @@ priv fn Bench.said(b: Bench) -> Vec<str> {
     loop {
         match b.events.try_recv() {
             .Ok(event) => all.push(match event {
-                .Compris(s) => "compris $s",
+                .Understood(s) => "compris $s",
                 .Step(s) => "étape $s",
-                .Confirm { geste, lieu, texte, reserve } => "accord $geste | $lieu$reserve | $texte",
+                .Confirm { gesture, place, text, caveat } => "accord $gesture | $place$caveat | $text",
                 .Unanswered => "sans réponse",
                 .Point(x, y) => "main",
                 .Done(s) => "fait $s",
@@ -575,19 +575,19 @@ priv fn asked_again(b: Bench) -> str needs { Desk, std.sys.Clock } {
     }
 }
 
-priv const TEL_QUEL: str = "Bonjour Paul,\n\n  le devis est  prêt :\n- 3 pagnes\n- livraison « mardi »\nRappelle-moi ;-) "
+priv const VERBATIM: str = "Bonjour Paul,\n\n  le devis est  prêt :\n- 3 pagnes\n- livraison « mardi »\nRappelle-moi ;-) "
 
 test "the_question_carries_the_field_exactly_as_it_is" {
     let b = bench(in_telegram())
     provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
         b.hands.begin()
-        std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = TEL_QUEL.clone() }
+        std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = VERBATIM.clone() }
         assert tried(b.hands, .Write("Merci", .None)) == "Écrit « Merci »"
         let _ = b.said()
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let asked = b.said()
-        assert asked[1] == "accord « Envoyer » | Paul | ${TEL_QUEL}Merci"
-        std.sync.Shared.with_mutex(b.mac) { mut m => assert m.sent[0].1 == "${TEL_QUEL}Merci" }
+        assert asked[1] == "accord « Envoyer » | Paul | ${VERBATIM}Merci"
+        std.sync.Shared.with_mutex(b.mac) { mut m => assert m.sent[0].1 == "${VERBATIM}Merci" }
     }
     b.close()
 }

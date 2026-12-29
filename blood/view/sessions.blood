@@ -156,7 +156,7 @@ fn archive(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
                 if some {
                     rows(mut v, s, l, l.t.inset, l.inner())
                 } else {
-                    flash.view.retro.vide(mut v, "none", l, s.eveil(), "Aucune session pour l'instant", "Chaque session terminée est gardée ici et dans un fichier texte, sur ta machine.") { mut _v => }
+                    flash.view.retro.empty_page(mut v, "none", l, s.awake(), "Aucune session pour l'instant", "Chaque session terminée est gardée ici et dans un fichier texte, sur ta machine.") { mut _v => }
                 }
             })
         })

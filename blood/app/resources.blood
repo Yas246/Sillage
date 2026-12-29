@@ -68,18 +68,18 @@ pub fn Resources.font(r: Resources, face: flash.view.theme.FontFace) -> str {
 }
 
 @derive(Copy, Eq, Show)
-pub enum Face { Repos, Ecoute, Pause }
+pub enum Face { Resting, Listening, Pause }
 
 pub fn face(ui: flash.view.Ui) -> Face {
     if ui.engine == .Paused { return .Pause }
-    if ui.micro() || ui.talking { .Ecoute } else { .Repos }
+    if ui.mic() || ui.talking { .Listening } else { .Resting }
 }
 
 pub fn Resources.icon(r: Resources, face: Face) -> str {
     let name = match face {
         .Pause => "tray-pause.png",
-        .Ecoute => "tray-rec.png",
-        .Repos => "tray-normal.png",
+        .Listening => "tray-rec.png",
+        .Resting => "tray-normal.png",
     }
     std.path.join(r.icons, name)
 }

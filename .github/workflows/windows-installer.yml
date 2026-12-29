@@ -1,10 +1,10 @@
-name: Installateur Windows
+name: Windows installer
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Une version publiée, par exemple 0.4.9
+        description: A published version, for example 0.4.9
         required: true
 
 permissions:
@@ -16,7 +16,7 @@ defaults:
     working-directory: blood
 
 jobs:
-  installateur:
+  installer:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
@@ -24,18 +24,18 @@ jobs:
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v4
-      - name: Construire
+      - name: Build
         run: |
           gh release download "v$env:VERSION" --pattern "ZeDriver-$env:VERSION-Windows.zip" --dir build
-          Expand-Archive "build/ZeDriver-$env:VERSION-Windows.zip" -DestinationPath build/publiee
-          ./installeur.ps1 -Version $env:VERSION -App build/publiee/ZeDriver
-      - name: L'installer, le mettre à jour, le désinstaller
-        run: ./installeur-essai.ps1 -Setup "build/ZeDriver-$env:VERSION-Windows.exe"
+          Expand-Archive "build/ZeDriver-$env:VERSION-Windows.zip" -DestinationPath build/published
+          ./installer.ps1 -Version $env:VERSION -App build/published/ZeDriver
+      - name: Install it, update it, uninstall it
+        run: ./installer-trial.ps1 -Setup "build/ZeDriver-$env:VERSION-Windows.exe"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: installateur
+          name: installer
           path: |
             blood/build/ZeDriver-*-Windows.exe
-            blood/build/installeur
+            blood/build/installer
           retention-days: 14

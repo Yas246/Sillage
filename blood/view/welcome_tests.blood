@@ -185,9 +185,9 @@ test "a_refused_microphone_is_named_and_recovers" {
 
 test "a_voice_moves_the_introduction_past_the_microphone" {
     let s = demo("welcome-mic", "net", "light")
-    assert at_step(s, .Mic) && !s.micro()
+    assert at_step(s, .Mic) && !s.mic()
     let _ = flash.view.update(mut s, .Welcome(.Listen))
-    assert s.micro()
+    assert s.mic()
     for _ in 0..40 {
         let _ = flash.view.update(mut s, .ProbeLevel(0.05))
         let _ = flash.view.update(mut s, .Beat)
@@ -195,7 +195,7 @@ test "a_voice_moves_the_introduction_past_the_microphone" {
     s.now_ms += 1000u64
     s.tick_welcome()
     assert at_step(s, .Key)
-    assert !s.micro()
+    assert !s.mic()
 }
 
 priv fn asked_for(fx: Vec<flash.view.Effect>) -> str {

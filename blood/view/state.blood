@@ -468,12 +468,12 @@ pub fn Ui.open_tab(mut ui: Ui, tab: Tab) {
     }
 }
 
-pub fn Ui.micro(ui: Ui) -> bool {
+pub fn Ui.mic(ui: Ui) -> bool {
     ui.engine == .Recording || ui.engine == .Session || ui.probing
 }
 
-pub fn Ui.eveil(ui: Ui) -> bool {
-    ui.micro() || ui.talking || ui.engine == .Transcribing || ui.working
+pub fn Ui.awake(ui: Ui) -> bool {
+    ui.mic() || ui.talking || ui.engine == .Transcribing || ui.working
 }
 
 pub fn Ui.leave_mic_test(mut ui: Ui) {
@@ -635,7 +635,7 @@ priv fn drawn(w: flash.view.stage.Wave) -> u64 {
     (w.voiced() * 2u64 + flat) * 33u64 + level
 }
 
-pub fn Ui.voix_cle(ui: Ui) -> (u64, u64) { (drawn(ui.wave), drawn(ui.probe)) }
+pub fn Ui.voice_key(ui: Ui) -> (u64, u64) { (drawn(ui.wave), drawn(ui.probe)) }
 
 pub fn Ui.beat(mut ui: Ui) {
     let live = ui.engine == .Recording || ui.engine == .Session

@@ -1,6 +1,6 @@
 namespace flash.pilot
 
-test "les touches de la Calculatrice de Windows, en français et en anglais" {
+test "the keys of the Windows calculator, in French and in English" {
     for names in [
         ["Zéro", "Un", "Deux", "Trois", "Quatre", "Cinq", "Six", "Sept", "Huit", "Neuf", "Est égal à", "Plus", "Moins", "Multiplier par", "Diviser par", "Séparateur décimal", "Effacer"],
         ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Equals", "Plus", "Minus", "Multiply by", "Divide by", "Decimal separator", "Clear"],

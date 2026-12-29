@@ -70,8 +70,8 @@ fn last(s: flash.view.Ui) -> Option<u64> {
 
 fn nothing(s: flash.view.Ui) -> bool { s.history.len() == 0u64 && !(s.state is .Recording) && !(s.state is .Transcribing) }
 
-const LUI: f32 = 96.0
-fn tige(l: flash.view.kit.Look) -> f32 { if l.width < 700.0 { 0.2 } else { 0.5 } }
+const HIM: f32 = 96.0
+fn stem(l: flash.view.kit.Look) -> f32 { if l.width < 700.0 { 0.2 } else { 0.5 } }
 
 fn unit(l: flash.view.kit.Look) -> f32 {
     if l.width < 700.0 { 11.0 } else { 13.0 }
@@ -172,8 +172,8 @@ fn bar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look,
     }
     let discardable = s.state is .Recording && !s.talking
     let go_w: f32 = if go.len() > 0u64 { v.measure_text(go, t.strong()) + 28.0 } else { 0.0 }
-    let jeter_w: f32 = if discardable { v.measure_text("Jeter", flash.view.theme.ui_font(13.0, 18.0, 400u32)) + 36.0 } else { 0.0 }
-    let how = width - (if go_w > 0.0 { go_w + 12.0 } else { 0.0 }) - (if jeter_w > 0.0 { jeter_w + 12.0 } else { 0.0 })
+    let discard_w: f32 = if discardable { v.measure_text("Jeter", flash.view.theme.ui_font(13.0, 18.0, 400u32)) + 36.0 } else { 0.0 }
+    let how = width - (if go_w > 0.0 { go_w + 12.0 } else { 0.0 }) - (if discard_w > 0.0 { discard_w + 12.0 } else { 0.0 })
     v.row("bar", ui.Box { gap: 12.0, align: .Center, min_h: 54.0 }) { mut v =>
         v.col("how", ui.Box { w: .Fixed { pt: how }, gap: 3.0 }) { mut v =>
             flash.view.kit.para(mut v, "state", name, t.part(), t.ink, how)
@@ -243,7 +243,7 @@ fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
     v.stack("sheet", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: height }, style: st }) { mut v =>
         if nothing(s) {
             v.col("lui", ui.Box { pad: ui.Insets { left: x, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
-                flash.view.retro.pend(mut v, "retro", t, LUI, tige(l), s.eveil(), false)
+                flash.view.retro.hang(mut v, "retro", t, HIM, stem(l), s.awake(), false)
             }
         }
         v.col("on", ui.Box { w: .Fixed { pt: x + content }, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
@@ -263,7 +263,7 @@ fn said(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     if last(s) is .Some(i) {
         flash.view.kit.clamp(mut v, "said", s.history[i].entry.text, font, t.ink, width, LINES - 1u64)
     } else if nothing(s) {
-        v.col("empty", ui.Box { pad: ui.Insets { left: 0.0, top: flash.view.retro.hauteur(LUI, tige(l)) - 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.col("empty", ui.Box { pad: ui.Insets { left: 0.0, top: flash.view.retro.height_of(HIM, stem(l)) - 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             flash.view.kit.line(mut v, "said", "Tes mots s'écriront ici.", t.part(), t.ink)
         }
     } else {

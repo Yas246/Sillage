@@ -183,7 +183,7 @@ certaines notes ci-dessous citent.
       Blood n'y ouvre pas la prise dont ils ont besoin. Le modèle du PC, lui, y est.
     - Il y reste toujours une fenêtre, cachée au besoin. Sans carte graphique, Windows
       se fige parfois (1 fois sur 180) quand la dernière emporte le dessin : pile dans
-      `d3d10warp`. `blood/gel.ps1`, par `windows-gel.yml`, rejoue ce cas sur huit machines.
+      `d3d10warp`. `blood/freeze.ps1`, par `windows-freeze.yml`, rejoue ce cas sur huit machines.
     - Sans carte graphique, la page et la voix se disputent les processeurs : on en laisse
       un à la page (`flash_speech_threads`). Les petits modèles vont deux fois plus vite
       fenêtre ouverte (4,3 s à 2,3 s), Turbo allégé perd 8 % (48 s à 52 s pour un fichier).
@@ -196,7 +196,7 @@ certaines notes ci-dessous citent.
       GitHub (`--prerelease`), sans lien sur le site pour l'instant.
       Sans carte graphique, Turbo allégé met 54 s pour 5,6 s de voix sur 4 processeurs.
     - Une version à essayer sort de `blood/bundle.ps1`, lancé par `.github/workflows/
-      windows.yml`, qui ouvre aussi l'app et la photographie (`blood/essai.ps1`).
+      windows.yml`, qui ouvre aussi l'app et la photographie (`blood/app-trial.ps1`).
 - **Un accord dit quoi et où** (2026-12-27, version Blood) : « Envoyer » dans « Paul » :
   « Bonne nuit » ? Le modèle avait écrit à Maman chez Paul, et « Cliquer sur
   « Envoyer » ? » ne le montrait pas. Un refus arrête la demande, sans autre essai, et
@@ -470,8 +470,8 @@ la dictée seule. L'ancienne adresse, `/telecharger/Flash-STT-Setup-x64.exe`, y 
 ne la supprime pas, elle a circulé.
 
 **Windows s'installe d'un double-clic** (Alade, 2026-12-28 : « On a pas un
-installateur ? »). `blood/bundle.ps1` finit par `installeur.ps1`, qui fait
+installateur ? »). `blood/bundle.ps1` finit par `installer.ps1`, qui fait
 `ZeDriver-<version>-Windows.exe` : c'est lui que donne le site, jamais le `.zip`. Il ne
 pose aucune question, ne demande pas l'administrateur, ferme l'ancienne copie et ouvre la
-nouvelle. `installeur-essai.ps1` l'essaie dans `windows.yml`. Pour une version déjà
-publiée : `gh workflow run windows-installeur.yml -f version=0.4.9`.
+nouvelle. `installer-trial.ps1` l'essaie dans `windows.yml`. Pour une version déjà
+publiée : `gh workflow run windows-installer.yml -f version=0.4.9`.

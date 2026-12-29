@@ -27,19 +27,19 @@ test "local time is plausible" {
     }
 }
 
-test "le paquet qui contient un exécutable" {
+test "the bundle that contains an executable" {
     let found = bundle_of("/Applications/ZeDriver.app/Contents/MacOS/zedriver") ?? ""
     assert found == "/Applications/ZeDriver.app"
     assert bundle_of("/Users/x/target/debug/zedriver").is_none()
     assert bundle_of("/x/.app/y").is_none()
 }
 
-test "le geste de glisser existe avant macOS 27.3" {
+test "the drag gesture exists before macOS 27.3" {
     assert drops_before(26, 0) && drops_before(27, 2) && drops_before(15, 6)
     assert !drops_before(27, 3) && !drops_before(28, 0)
 }
 
-test "accord et fenetres se lisent sans rien demander" {
+test "permission and windows are read without asking" {
     provide { flash.mac.Mac } {
         assert app_bundle().is_none()
         assert app_to_drag().is_none()
@@ -52,7 +52,7 @@ test "accord et fenetres se lisent sans rien demander" {
     }
 }
 
-test "les apps d'un dossier, un niveau de sous-dossier compris" {
+test "the apps of a folder, one level of subfolders included" {
     provide { std.sys.Host } {
         let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-apps")?
         defer std.r#test.TempDir.close_quiet(move tmp)
@@ -68,7 +68,7 @@ test "les apps d'un dossier, un niveau de sous-dossier compris" {
     }
 }
 
-test "les apps du Mac, avec leurs noms français" {
+test "the apps of the Mac, with their French names" {
     if std.os.windows() { return }
     provide { std.sys.Host } {
         let apps = provide { flash.mac.Mac } { list_apps("") }
@@ -82,14 +82,14 @@ test "les apps du Mac, avec leurs noms français" {
     }
 }
 
-test "le menu Démarrer sans ses notices ni ses désinstalleurs" {
+test "the Start menu without its manuals or uninstallers" {
     let found = listed_apps("Calculatrice\tMicrosoft.WindowsCalculator_8wekyb3d8bbwe!App\nUninstall Zed\tC:/Zed/unins.exe\nZed\t{6D80}\\Zed\\Zed.exe\nAide\thttps://exemple.fr\nLisez-moi\t{6D80}\\Zed\\lisez.TXT\nParamètres\twindows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel\n\nseul")
     assert found.len() == 3
     assert found[0].name == "Calculatrice" && found[0].target == "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
     assert found[1].name == "Zed" && found[2].shown() == "Paramètres"
 }
 
-test "aucun ordre, rien ne se passe" {
+test "no order, nothing happens" {
     provide { std.sys.Host, flash.mac.Mac } {
         let none: Vec<flash.core.command.Order> = []
         let (what, how) = carry_out(none)?
@@ -97,7 +97,7 @@ test "aucun ordre, rien ne se passe" {
     }
 }
 
-test "une seconde copie est refusée" {
+test "a second copy is refused" {
     provide { std.sys.Host, flash.mac.Mac } {
         let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-instance")?
         defer std.r#test.TempDir.close_quiet(move tmp)

@@ -1,75 +1,75 @@
 namespace flash.view.kit.tests
 
-const DUR: str = "\u{00A0}"
+const HARD_SPACE: str = "\u{00A0}"
 
-priv fn vue() -> ui.View<flash.view.Msg> { ui.View.new<flash.view.Msg>(64u64, 600.0, 200.0) }
+priv fn a_view() -> ui.View<flash.view.Msg> { ui.View.new<flash.view.Msg>(64u64, 600.0, 200.0) }
 
-priv fn police() -> ui.Font { flash.view.theme.ui_font(15.0, 22.0, 500u32) }
+priv fn font_of() -> ui.Font { flash.view.theme.ui_font(15.0, 22.0, 500u32) }
 
-priv fn vu(s: str) -> str { std.text.join(flash.view.kit.glue(s), "|").replace(DUR, "_") }
+priv fn glued(s: str) -> str { std.text.join(flash.view.kit.glue(s), "|").replace(HARD_SPACE, "_") }
 
 test "names_and_quotes_stay_together" {
-    assert vu("« Envoyer » dans « Paul Mensah » : oui ?") == "«_Envoyer_»|dans|«_Paul_Mensah_»_:|oui_?"
-    assert vu("Demande à Élodie Œuvrard Koffi") == "Demande|à|Élodie_Œuvrard|Koffi"
-    assert vu("Réglages Système > Micro") == "Réglages_Système_>|Micro"
-    assert vu("Paul Mensah, Tu arrives") == "Paul_Mensah,|Tu|arrives"
-    assert vu("J'ouvre Telegram") == "J'ouvre_Telegram"
+    assert glued("« Envoyer » dans « Paul Mensah » : oui ?") == "«_Envoyer_»|dans|«_Paul_Mensah_»_:|oui_?"
+    assert glued("Demande à Élodie Œuvrard Koffi") == "Demande|à|Élodie_Œuvrard|Koffi"
+    assert glued("Réglages Système > Micro") == "Réglages_Système_>|Micro"
+    assert glued("Paul Mensah, Tu arrives") == "Paul_Mensah,|Tu|arrives"
+    assert glued("J'ouvre Telegram") == "J'ouvre_Telegram"
 }
 
 test "a_cut_text_closes_its_quote" {
-    let v = vue()
+    let v = a_view()
     let long = "J'écris « Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. »"
-    let court = flash.view.kit.fit(mut v, long, police(), 260.0)
-    assert court.ends_with("… »") && court.starts_with("J'écris «")
-    assert v.measure_text(court, police()) <= 260.0
-    assert !court.contains(",…") && !court.contains(".…")
-    assert flash.view.kit.fit(mut v, "Un mot", police(), 260.0) == "Un mot"
-    let loin = "de Lomé est samedi à huit heures, et chacun vient avec sa liste, dans le classeur « Suivi des ventes » de la boutique. »"
-    let la = flash.view.kit.fit(mut v, loin, police(), 300.0)
-    assert la.starts_with("de Lomé") && la.ends_with("… »") && !la.contains("«") && v.measure_text(la, police()) <= 300.0
-    let suite = "Je clique sur « Envoyer » dans la fenêtre où Paul Mensah a écrit hier soir, tout en bas de la page"
-    let ici = flash.view.kit.fit(mut v, suite, police(), 300.0)
-    assert ici.starts_with("Je clique") && ici.ends_with("…") && v.measure_text(ici, police()) <= 300.0
-    let dur = flash.view.kit.fit(mut v, std.text.repeat("é", 200u64), police(), 100.0)
-    assert dur.ends_with("…") && v.measure_text(dur, police()) <= 100.0
+    let shortened = flash.view.kit.fit(mut v, long, font_of(), 260.0)
+    assert shortened.ends_with("… »") && shortened.starts_with("J'écris «")
+    assert v.measure_text(shortened, font_of()) <= 260.0
+    assert !shortened.contains(",…") && !shortened.contains(".…")
+    assert flash.view.kit.fit(mut v, "Un mot", font_of(), 260.0) == "Un mot"
+    let far = "de Lomé est samedi à huit heures, et chacun vient avec sa liste, dans le classeur « Suivi des ventes » de la boutique. »"
+    let there = flash.view.kit.fit(mut v, far, font_of(), 300.0)
+    assert there.starts_with("de Lomé") && there.ends_with("… »") && !there.contains("«") && v.measure_text(there, font_of()) <= 300.0
+    let sentence = "Je clique sur « Envoyer » dans la fenêtre où Paul Mensah a écrit hier soir, tout en bas de la page"
+    let here = flash.view.kit.fit(mut v, sentence, font_of(), 300.0)
+    assert here.starts_with("Je clique") && here.ends_with("…") && v.measure_text(here, font_of()) <= 300.0
+    let dur = flash.view.kit.fit(mut v, std.text.repeat("é", 200u64), font_of(), 100.0)
+    assert dur.ends_with("…") && v.measure_text(dur, font_of()) <= 100.0
 }
 
 test "lines_balance_and_never_end_on_a_small_word" {
-    let v = vue()
+    let v = a_view()
     let s = "« Bonjour à tous. L'inventaire est samedi à huit heures, venez avec Paul Mensah et chacun sa liste. »"
-    let all = flash.view.kit.lines(mut v, s, police(), 380.0, 3u64)
+    let all = flash.view.kit.lines(mut v, s, font_of(), 380.0, 3u64)
     assert all.len() >= 2u64 && all.len() <= 3u64
     for l in all {
-        assert v.measure_text(l, police()) <= 380.0
+        assert v.measure_text(l, font_of()) <= 380.0
         assert !l.ends_with(" à") && !l.ends_with(" et") && !l.ends_with("«")
     }
-    let trop = flash.view.kit.lines(mut v, std.text.repeat("mot ", 200u64), police(), 200.0, 3u64)
-    assert trop.len() == 3u64 && trop[2].ends_with("…")
+    let too_much = flash.view.kit.lines(mut v, std.text.repeat("mot ", 200u64), font_of(), 200.0, 3u64)
+    assert too_much.len() == 3u64 && too_much[2].ends_with("…")
 }
 
 test "the_tail_keeps_the_last_whole_words" {
-    let v = vue()
-    let t = flash.view.kit.tail(mut v, "un deux trois quatre cinq six sept", police(), 80.0)
-    assert t.ends_with("sept") && !t.contains("un ") && v.measure_text(t, police()) <= 80.0
-    assert flash.view.kit.tail(mut v, "un deux", police(), 400.0) == "un deux"
+    let v = a_view()
+    let t = flash.view.kit.tail(mut v, "un deux trois quatre cinq six sept", font_of(), 80.0)
+    assert t.ends_with("sept") && !t.contains("un ") && v.measure_text(t, font_of()) <= 80.0
+    assert flash.view.kit.tail(mut v, "un deux", font_of(), 400.0) == "un deux"
 }
 
 test "nothing_is_wider_than_its_line" {
-    let adresse = "Voir https://exemple.tg/boutique/inventaire/2026/decembre/liste-complete-des-articles-a-compter.pdf demain"
-    let nom = "Aux soins de Jean-Baptiste-Emmanuel-Marie Kouassi-N'Guessan-Amoussou-Bossou-Adjovi"
-    for s in [adresse, nom] {
-        let large: f32 = 0.0
-        let tout = ""
+    let address = "Voir https://exemple.tg/boutique/inventaire/2026/decembre/liste-complete-des-articles-a-compter.pdf demain"
+    let name = "Aux soins de Jean-Baptiste-Emmanuel-Marie Kouassi-N'Guessan-Amoussou-Bossou-Adjovi"
+    for s in [address, name] {
+        let wide: f32 = 0.0
+        let whole = ""
         flash.view.letters.tests.measured() { mut v =>
-            large = 0.0
-            tout = ""
-            for l in flash.view.kit.lines(mut v, s, police(), 200.0, 9u64) {
-                large = std.num.max<f32>(large, v.measure_text(l, police()))
-                tout = "$tout$l"
+            wide = 0.0
+            whole = ""
+            for l in flash.view.kit.lines(mut v, s, font_of(), 200.0, 9u64) {
+                wide = std.num.max<f32>(wide, v.measure_text(l, font_of()))
+                whole = "$whole$l"
             }
         }
-        assert large > 100.0 && large <= 200.0
-        assert tout.replace(" ", "") == s.replace(" ", "")
+        assert wide > 100.0 && wide <= 200.0
+        assert whole.replace(" ", "") == s.replace(" ", "")
     }
 }
 
@@ -77,7 +77,7 @@ test "sure_lines_lose_nothing_and_never_overflow" {
     let mail = "Bonjour Madame Wagner, comme convenu je vous envoie le compte rendu de MERCREDI 14 janvier.\nLe chantier de Kpalimé avance : 1 250 000 F ont été payés. Koffi Mawuli et Abla Woźniak passent à 8 h 30 avec les clés.\n\n"
     for s in [mail.repeat(40u64), "COMMANDE WAGNER : MMM, œuvre, 14 000 F à 9 h 30", "Un\n\nDeux", "", "Voir https://exemple.tg/boutique/inventaire/2026/decembre/liste-complete.pdf demain", "你好，库存盘点在周六早上八点"] {
         for width in [120.0f32, 180.0, 385.0] {
-            let all = flash.view.kit.lignes_sures(s, 13.0, width)
+            let all = flash.view.kit.sure_lines(s, 13.0, width)
             for l in all { assert flash.view.kit.wide_at_most(l, 13.0) <= width + 0.01 }
             assert std.text.join(all, "").replace(" ", "") == s.replace(" ", "").replace("\n", "")
         }

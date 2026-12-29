@@ -11,7 +11,7 @@ pub const QUIET_MS: u64 = 8_000
 pub const SLOW_MS: u64 = 20_000
 
 
-priv const ECRAN: (f32, f32) = (1440.0, 900.0)
+priv const SCREEN: (f32, f32) = (1440.0, 900.0)
 
 @derive(Copy)
 pub struct Around {
@@ -21,7 +21,7 @@ pub struct Around {
     pub state: flash.core.SystemState = .Idle
     pub obeyed: bool = false
     pub unread: bool = false
-    pub ecran: (f32, f32) = ECRAN
+    pub screen: (f32, f32) = SCREEN
 }
 
 pub enum Act {
@@ -35,16 +35,16 @@ pub enum Act {
     StopRecording
     CancelRecording
     Closed(bool)
-    Show { moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64 }
-    Route(str)
-    Etapes(u64)
-    Mal(str)
-    Apart(str)
-    Pense
+    Show { moment: flash.view.overlay.Moment, headline: str, text: str, ms: u64 }
+    Road(str)
+    Steps(u64)
+    Misheard(str)
+    Overheard(str)
+    Thinking
     Silence { id: u64, ms: u64 }
     MustRead(str)
-    Reponse(str)
-    Suite { texte: str, autres: u64 }
+    AnswerHint(str)
+    UpNext { text: str, others: u64 }
     ClearPreview
     Point(f64, f64)
     NoteAway(u64)
@@ -101,7 +101,7 @@ priv fn Conversation.tell_queue(mut c: Conversation, mut out: Vec<Act>) {
     if first == c.queued && more == c.behind { return }
     c.queued = first.clone()
     c.behind = more
-    out.push(.Suite { texte: move first, autres: more })
+    out.push(.UpNext { text: move first, others: more })
 }
 
 priv fn Conversation.understood(mut c: Conversation, what: str, mut out: Vec<Act>) {
@@ -109,8 +109,8 @@ priv fn Conversation.understood(mut c: Conversation, what: str, mut out: Vec<Act
     c.doing = false
     c.fixing = ""
     c.request = what.clone()
-    out.push(.Route(what.clone()))
-    out.push(says(.Compris, "", what, WORKING_MS))
+    out.push(.Road(what.clone()))
+    out.push(says(.Understood, "", what, WORKING_MS))
 }
 
 priv fn Conversation.fresh(mut c: Conversation, mut out: Vec<Act>) {
@@ -141,10 +141,10 @@ priv fn Conversation.answer(mut c: Conversation, yes: bool, around: Around, mut 
     out.push(.Answer(yes))
     if yes {
         c.agreed = true
-        out.push(says(.Fait_etape, "", "On y va.", WORKING_MS))
+        out.push(says(.DoingStep, "", "On y va.", WORKING_MS))
         c.fresh(mut out)
     } else {
-        out.push(says(.Arrete, "On n'y va pas.", c.kept_back(), 6000))
+        out.push(says(.Stopped, "On n'y va pas.", c.kept_back(), 6000))
         c.news += 1
     }
 }
@@ -154,7 +154,7 @@ priv fn Conversation.halt(mut c: Conversation, mut out: Vec<Act>) {
     c.correcting = false
     c.asked_away(mut out)
     out.push(.StopPilot)
-    out.push(says(.Arrete, "", "Rien de plus n'est fait.", 6000))
+    out.push(says(.Stopped, "", "Rien de plus n'est fait.", 6000))
     c.news += 1
     c.tell_queue(mut out)
 }
@@ -165,7 +165,7 @@ priv fn Conversation.correct(mut c: Conversation, request: str, move how: Act, m
     c.correcting = true
     c.asked_away(mut out)
     out.push(move how)
-    out.push(says(.Corrige, "", request, WORKING_MS))
+    out.push(says(.Correcting, "", request, WORKING_MS))
     c.news += 1
 }
 
@@ -176,14 +176,14 @@ pub fn Conversation.unreadable(mut c: Conversation) -> Vec<Act> {
     c.news += 1
     out.push(.Answer(false))
     out.push(.Play(.Reject))
-    out.push(says(.Bloque, "", c.too_long(), 6000))
+    out.push(says(.Blocked, "", c.too_long(), 6000))
     out
 }
 
 pub fn Conversation.silent(mut c: Conversation, id: u64, late: bool, here: bool, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if id != c.news || !around.running || around.waiting { return out }
-    if !c.fixing.is_empty() { out.push(.Route(c.fixing.clone())) }
+    if !c.fixing.is_empty() { out.push(.Road(c.fixing.clone())) }
     let how = if !late {
         "Je réfléchis à la suite…"
     } else if here {
@@ -191,8 +191,8 @@ pub fn Conversation.silent(mut c: Conversation, id: u64, late: bool, here: bool,
     } else {
         "C'est long, je continue. Échap m'arrête."
     }
-    out.push(says(.Fait_etape, "", how, WORKING_MS))
-    out.push(.Pense)
+    out.push(says(.DoingStep, "", how, WORKING_MS))
+    out.push(.Thinking)
     if !late { out.push(.Silence { id, ms: SLOW_MS - QUIET_MS }) }
     out
 }
@@ -291,7 +291,7 @@ pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around:
         .Yes => if around.unread { aside = "Lis d'abord tout le texte." }
         .Nothing => if around.waiting {
             if flash.pilot.talk.short_yes(request) {
-                out.push(.Mal(trimmed.clone()))
+                out.push(.Misheard(trimmed.clone()))
             } else if flash.pilot.talk.full_yes(request) {
                 aside = "Redis-le maintenant."
             }
@@ -304,7 +304,7 @@ pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around:
     }
     c.tell_queue(mut out)
     out.push(.ClearPreview)
-    if !aside.is_empty() { out.push(.Apart(move aside)) }
+    if !aside.is_empty() { out.push(.Overheard(move aside)) }
     move out
 }
 
@@ -331,9 +331,9 @@ pub fn Conversation.pilot_key(mut c: Conversation, around: Around) -> Vec<Act> n
     if around.waiting {
         let asked = around.asked_at ?? 0
         if around.unread {
-            out.push(.Apart("Lis d'abord tout le texte."))
+            out.push(.Overheard("Lis d'abord tout le texte."))
         } else if std.sys.Clock.now().saturating_sub(asked) < TOO_SOON {
-            out.push(.Apart("Lis d'abord, puis appuie encore."))
+            out.push(.Overheard("Lis d'abord, puis appuie encore."))
         } else {
             c.answer(true, around, mut out)
         }
@@ -379,12 +379,12 @@ pub fn Conversation.escape(mut c: Conversation, on: bool) -> bool {
     on || c.talk.on()
 }
 
-pub fn says(moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64) -> Act {
-    .Show { moment, haut: haut.clone(), texte: texte.clone(), ms }
+pub fn says(moment: flash.view.overlay.Moment, headline: str, text: str, ms: u64) -> Act {
+    .Show { moment, headline: headline.clone(), text: text.clone(), ms }
 }
 
 pub fn flash_line(what: str, how: str, bad: bool) -> Act {
-    says(if bad { .Bloque } else { .Arrive }, what, how, if bad { 5000 } else { 3500 })
+    says(if bad { .Blocked } else { .Arrived }, what, how, if bad { 5000 } else { 3500 })
 }
 
 pub fn what_then_how(why: str) -> (str, str) {
@@ -455,7 +455,7 @@ pub fn length(text: str) -> u64 {
 priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
     out.push(.Play(.Done))
     if length(said) <= IN_BAND {
-        out.push(says(.Arrive, "", said, 6000))
+        out.push(says(.Arrived, "", said, 6000))
         return
     }
     out.push(.Note(said.clone()))
@@ -463,14 +463,14 @@ priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
     if !talking { out.push(.NoteAway(20_000)) }
 }
 
-priv fn Conversation.question(mut c: Conversation, geste: str, lieu: str, texte: str, reserve: str, keys: str, around: Around, mut out: Vec<Act>) {
-    let haut = if lieu.is_empty() { "$geste$reserve" } else { "$geste dans « $lieu »$reserve" }
-    out.push(says(.Demande, haut, texte, WORKING_MS))
-    if !c.talk.on() { out.push(.Reponse("$keys : oui. Échap : non.")) }
-    if !flash.view.overlay.deborde(haut, texte) { return }
-    let whole = if texte.is_empty() { haut } else if !reserve.is_empty() || flash.view.overlay.deborde(haut, "") { "$haut\n\n$texte" } else { texte.clone() }
+priv fn Conversation.question(mut c: Conversation, gesture: str, place: str, text: str, caveat: str, keys: str, around: Around, mut out: Vec<Act>) {
+    let headline = if place.is_empty() { "$gesture$caveat" } else { "$gesture dans « $place »$caveat" }
+    out.push(says(.Asking, headline, text, WORKING_MS))
+    if !c.talk.on() { out.push(.AnswerHint("$keys : oui. Échap : non.")) }
+    if !flash.view.overlay.overflows(headline, text) { return }
+    let whole = if text.is_empty() { headline } else if !caveat.is_empty() || flash.view.overlay.overflows(headline, "") { "$headline\n\n$text" } else { text.clone() }
     c.asking_note = true
-    if flash.view.pointer.note_tient(whole, around.ecran) {
+    if flash.view.pointer.note_fits(whole, around.screen) {
         out.push(.MustRead(move whole))
         return
     }
@@ -485,11 +485,11 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             c.fresh(mut out)
             return out
         }
-        .Compris(what) => {
+        .Understood(what) => {
             out.push(.NoteAway(0))
             out.push(.Escape(true))
             if what == c.fixing {
-                out.push(says(.Corrige, "", what, WORKING_MS))
+                out.push(says(.Correcting, "", what, WORKING_MS))
             } else {
                 c.understood(what, mut out)
             }
@@ -499,7 +499,7 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
         }
         .Step(what) => {
             if !c.fixing.is_empty() {
-                out.push(.Route(c.fixing.clone()))
+                out.push(.Road(c.fixing.clone()))
                 c.fixing = ""
             }
             if c.agreed { c.sent = true }
@@ -508,13 +508,13 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             c.doing = true
             out.push(.NoteAway(0))
             out.push(.Escape(true))
-            out.push(.Etapes(c.steps))
-            out.push(says(.Fait_etape, "", what, WORKING_MS))
+            out.push(.Steps(c.steps))
+            out.push(says(.DoingStep, "", what, WORKING_MS))
             c.fresh(mut out)
             out.push(.Watch)
             return out
         }
-        .Confirm { geste, lieu, texte, reserve } => {
+        .Confirm { gesture, place, text, caveat } => {
             c.agreed = false
             if c.doing { c.steps += 1 }
             c.doing = false
@@ -522,14 +522,14 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             c.news += 1
             out.push(.Play(.Resume))
             for a in move c.ask(around) { out.push(move a) }
-            out.push(.Etapes(c.steps))
-            c.question(geste, lieu, texte, reserve, keys, around, mut out)
+            out.push(.Steps(c.steps))
+            c.question(gesture, place, text, caveat, keys, around, mut out)
             out.push(.Watch)
             return out
         }
         .Unanswered => {
             c.asked_away(mut out)
-            out.push(says(.Arrete, "", c.no_answer(), 6000))
+            out.push(says(.Stopped, "", c.no_answer(), 6000))
             c.fresh(mut out)
             return out
         }
@@ -544,7 +544,7 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
                     out.push(not_moved(c.request))
                 } else {
                     out.push(.Play(.Reject))
-                    out.push(says(.Bloque, "", why, 6000))
+                    out.push(says(.Blocked, "", why, 6000))
                 }
             }
         }
@@ -553,10 +553,10 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             c.asked_away(mut out)
             if !c.correcting {
                 out.push(match why {
-                    .Stopped => says(.Arrete, "", "Rien de plus n'est fait.", 6000),
-                    .Taken => says(.Arrete, "", flash.pilot.TAKEN, 6000),
-                    .Refused => if c.unshown { says(.Bloque, "", c.too_long(), 6000) } else { says(.Arrete, "On n'y va pas.", c.kept_back(), 6000) },
-                    .Unanswered => says(.Arrete, "", c.no_answer(), 6000),
+                    .Stopped => says(.Stopped, "", "Rien de plus n'est fait.", 6000),
+                    .Taken => says(.Stopped, "", flash.pilot.TAKEN, 6000),
+                    .Refused => if c.unshown { says(.Blocked, "", c.too_long(), 6000) } else { says(.Stopped, "On n'y va pas.", c.kept_back(), 6000) },
+                    .Unanswered => says(.Stopped, "", c.no_answer(), 6000),
                 })
             }
         }
@@ -577,7 +577,7 @@ pub fn Hold.due(h: Hold) -> Option<u64> { if h.kept.is_empty() { .None } else { 
 
 priv fn waits(a: Act) -> bool {
     match a {
-        .Show { .. } | .Route(_) | .Etapes(_) | .Suite { .. } | .Note(_) | .NoteAway(_) | .Pense => true,
+        .Show { .. } | .Road(_) | .Steps(_) | .UpNext { .. } | .Note(_) | .NoteAway(_) | .Thinking => true,
         .Play(s) => s == .Done || s == .Reject,
         _ => false,
     }
@@ -585,18 +585,18 @@ priv fn waits(a: Act) -> bool {
 
 priv fn presses(a: Act) -> bool {
     match a {
-        .Show { moment, .. } => moment == .Demande || moment == .Arrete || moment == .Corrige,
+        .Show { moment, .. } => moment == .Asking || moment == .Stopped || moment == .Correcting,
         _ => false,
     }
 }
 
 pub fn Hold.pass(mut h: Hold, move acts: Vec<Act>, shown: flash.view.overlay.Moment, now: u64) -> Vec<Act> {
     let out: Vec<Act> = []
-    let held = now < h.until && (shown == .Arrive || shown == .Note)
+    let held = now < h.until && (shown == .Arrived || shown == .Note)
     if held && (acts.any { a => presses(a) }) {
         let kept = std.mem.replace(mut h.kept, [])
         for a in move kept {
-            if a is .Route(_) || a is .Etapes(_) || a is .Suite { .. } { out.push(move a) }
+            if a is .Road(_) || a is .Steps(_) || a is .UpNext { .. } { out.push(move a) }
         }
         held = false
         h.until = 0
@@ -617,7 +617,7 @@ pub fn Hold.pass(mut h: Hold, move acts: Vec<Act>, shown: flash.view.overlay.Mom
 
 priv fn arrives(a: Act) -> bool {
     match a {
-        .Show { moment, .. } => moment == .Arrive || moment == .Note,
+        .Show { moment, .. } => moment == .Arrived || moment == .Note,
         _ => false,
     }
 }

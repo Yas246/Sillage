@@ -2,43 +2,43 @@ namespace flash.view.overlay
 
 @derive(Copy, Eq, Show)
 pub enum Moment {
-    Attend
-    Mots
-    Relit
-    Compris
-    Corrige
-    Fait_etape
-    Demande
-    Arrive
+    Waiting
+    Words
+    Rereading
+    Understood
+    Correcting
+    DoingStep
+    Asking
+    Arrived
     Note
-    Bloque
-    Arrete
+    Blocked
+    Stopped
     Pardon
-    Dicte
-    Ecrit
+    Dictating
+    Writing
     Pause
 }
 
 pub struct Hud {
-    pub moment: Moment = Moment.Attend
-    pub haut: str = ""
-    pub texte: str = ""
-    pub demande: str = ""
-    pub etapes: u64 = 0
-    pub accord_ns: u64 = 0
-    pub mal: str = ""
-    pub reponse: str = ""
-    pub rappel: str = ""
-    pub apart: str = ""
-    pub suite: str = ""
-    pub autres: u64 = 0
-    pub micro: bool = false
-    pub lit: bool = false
-    pub eveil: bool = false
-    pub pense: bool = false
-    pub main: Option<(f32, f32)> = Option.None
-    pub reduit: bool = false
-    pub bord: ScreenEdge = ScreenEdge.Bottom
+    pub moment: Moment = Moment.Waiting
+    pub headline: str = ""
+    pub text: str = ""
+    pub request: str = ""
+    pub steps: u64 = 0
+    pub approved_ns: u64 = 0
+    pub misheard: str = ""
+    pub answer_hint: str = ""
+    pub reminder: str = ""
+    pub overheard: str = ""
+    pub up_next: str = ""
+    pub others: u64 = 0
+    pub mic: bool = false
+    pub reading: bool = false
+    pub awake: bool = false
+    pub thinking: bool = false
+    pub hand: Option<(f32, f32)> = Option.None
+    pub reduced: bool = false
+    pub screen_edge: ScreenEdge = ScreenEdge.Bottom
     pub align: ui.Align = ui.Align.Center
 
     pub theme: str = "system"
@@ -46,27 +46,27 @@ pub struct Hud {
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
     pub wave: flash.view.stage.Wave
 
-    pub fil: flash.view.bande.Fil = flash.view.bande.Fil.new()
+    pub timeline: flash.view.bar.Timeline = flash.view.bar.Timeline.new()
 }
 
 pub fn Hud.new(move wave: flash.view.stage.Wave) -> Hud {
     Hud { wave: move wave }
 }
 
-pub fn Hud.vu(h: Hud) -> Moment { if h.moment == .Attend && h.lit { .Relit } else { h.moment } }
+pub fn Hud.seen(h: Hud) -> Moment { if h.moment == .Waiting && h.reading { .Rereading } else { h.moment } }
 
-pub fn Hud.suis(mut h: Hud, now: u64) {
-    let fil = std.mem.replace(mut h.fil, flash.view.bande.Fil.new())
-    flash.view.bande.suivre(mut fil, h, now)
-    h.fil = move fil
+pub fn Hud.follow(mut h: Hud, now: u64) {
+    let timeline = std.mem.replace(mut h.timeline, flash.view.bar.Timeline.new())
+    flash.view.bar.follow(mut timeline, h, now)
+    h.timeline = move timeline
 }
 
-pub fn Hud.repart(mut h: Hud) { h.fil = flash.view.bande.Fil.new() }
+pub fn Hud.restart(mut h: Hud) { h.timeline = flash.view.bar.Timeline.new() }
 
-pub fn Hud.prochain(h: Hud, now: u64) -> Option<u64> { flash.view.bande.prochain(h.fil, h, now) }
+pub fn Hud.next_wake(h: Hud, now: u64) -> Option<u64> { flash.view.bar.next_wake(h.timeline, h, now) }
 
-pub fn Hud.voix_cle(h: Hud) -> u64 { flash.view.bande.voix_cle(h) }
+pub fn Hud.voice_key(h: Hud) -> u64 { flash.view.bar.voice_key(h) }
 
-pub fn Hud.yeux(h: Hud) -> (f32, f32) { flash.view.bande.yeux(h) }
+pub fn Hud.eyes(h: Hud) -> (f32, f32) { flash.view.bar.eyes(h) }
 
-pub fn deborde(haut: str, texte: str) -> bool { flash.view.bande.deborde(haut, texte) }
+pub fn overflows(headline: str, text: str) -> bool { flash.view.bar.overflows(headline, text) }

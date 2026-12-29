@@ -1,4 +1,4 @@
-namespace flash.view.identite.tests
+namespace flash.view.identity.tests
 
 priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) { flash.view.shell.view(mut v, s) }
 
@@ -35,17 +35,17 @@ test "the_app_is_yellow_until_someone_chooses" {
         for theme in ["light", "dark"] {
             let t = opened(json.replace("{", "{\"theme\":\"$theme\"${if json == "{}" { "" } else { "," }}"))
             assert t.style == .Net && t.dark == (theme == "dark")
-            assert same(t.fill, hex(flash.view.theme.JAUNE)) && same(t.on_fill, hex(flash.view.theme.NUIT))
+            assert same(t.fill, hex(flash.view.theme.YELLOW)) && same(t.on_fill, hex(flash.view.theme.NIGHT))
         }
     }
 }
 
 test "a_chosen_colour_is_kept" {
     let ids = ["purple", "green", "orange", "pink"]
-    let clairs = [0x7440E8u32, 0x0B7F45u32, 0xB9510Au32, 0xCB2C74u32]
+    let lights = [0x7440E8u32, 0x0B7F45u32, 0xB9510Au32, 0xCB2C74u32]
     for i in 0..4u64 {
         let t = opened("{\"theme\":\"light\",\"accent\":\"${ids[i]}\"}")
-        assert same(t.fill, hex(clairs[i])) && same(t.accent, hex(clairs[i])) && same(t.rim, t.fill)
+        assert same(t.fill, hex(lights[i])) && same(t.accent, hex(lights[i])) && same(t.rim, t.fill)
     }
 }
 
@@ -57,7 +57,7 @@ test "every_swatch_is_remembered" {
         assert s.s.accent == a.id
         let t = flash.view.shell.theme(s)
         assert flash.view.theme.accents()[t.choice].id == a.id
-        assert same(t.fill, hex(flash.view.theme.JAUNE)) == (a.id == "yellow")
+        assert same(t.fill, hex(flash.view.theme.YELLOW)) == (a.id == "yellow")
     }
     assert flash.view.theme.accents()[flash.view.theme.accent_index("bleu")].name == "Bleu"
 }
@@ -94,8 +94,8 @@ test "words_read_and_shapes_show" {
                 let r = t.on_rail()
                 assert ratio(r.ink, r.rail) >= 4.5 && ratio(r.muted, r.rail) >= 4.5 && ratio(r.faint, r.rail) >= 4.5
                 assert ratio(r.on_fill, r.fill) >= 4.5 && ratio(r.fill, r.rail) >= 3.0
-                let k = flash.view.route.encres(t)
-                assert ratio(k.fait, k.sol) >= 3.0 && ratio(k.ici, k.sol) >= 3.0 && ratio(k.reste, k.sol) >= 3.0 && ratio(k.arret, k.sol) >= 3.0
+                let k = flash.view.road.inks(t)
+                assert ratio(k.done, k.ground) >= 3.0 && ratio(k.here, k.ground) >= 3.0 && ratio(k.rest, k.ground) >= 3.0 && ratio(k.halt, k.ground) >= 3.0
             }
         }
     }
@@ -103,9 +103,9 @@ test "words_read_and_shapes_show" {
 
 test "yellow_is_never_ink_on_light" {
     let t = flash.view.theme.Theme.new(.Net, false, "yellow")
-    let jaune = hex(flash.view.theme.JAUNE)
-    for c in [t.accent, t.rim, t.ink, t.muted, t.faint, t.alert, t.danger, t.line, t.ring, t.track_off] { assert !same(c, jaune) }
-    assert same(t.accent, hex(flash.view.theme.NUIT)) && same(t.rim, hex(flash.view.theme.NUIT))
+    let yellow = hex(flash.view.theme.YELLOW)
+    for c in [t.accent, t.rim, t.ink, t.muted, t.faint, t.alert, t.danger, t.line, t.ring, t.track_off] { assert !same(c, yellow) }
+    assert same(t.accent, hex(flash.view.theme.NIGHT)) && same(t.rim, hex(flash.view.theme.NIGHT))
 }
 
 test "contraste_is_black_and_white" {
@@ -145,35 +145,35 @@ test "he_hangs_where_nothing_is_and_nowhere_else" {
     }
 }
 
-priv fn portrait(eveil: f32, voix: f32, montre: bool) -> (u64, u64, f32) {
-    let p = flash.view.mascotte.Pose { tige: 1.0, ..flash.view.retro.pose(eveil, voix, montre) }
-    let r = flash.view.retro.repere(100.0, p, 190.0)
-    let k = flash.view.retro.encres(flash.view.theme.Theme.new(.Net, true, "yellow"))
+priv fn portrait(awake: f32, voice: f32, showing: bool) -> (u64, u64, f32) {
+    let p = flash.view.mascot.Pose { stem: 1.0, ..flash.view.retro.pose(awake, voice, showing) }
+    let r = flash.view.retro.axes_of(100.0, p, 190.0)
+    let k = flash.view.retro.inks_of(flash.view.theme.Theme.new(.Net, true, "yellow"))
     let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 220.0, 220.0), 0u64)
-    flash.view.retro.corps(mut c, r, k)
-    let traits = c.len()
+    flash.view.retro.draw_body(mut c, r, k)
+    let dashes = c.len()
     let y = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 220.0, 220.0), 0u64)
-    flash.view.retro.blanc_de(mut y, r, p, false, k.blanc)
-    flash.view.retro.blanc_de(mut y, r, p, true, k.blanc)
+    flash.view.retro.white_of(mut y, r, p, false, k.white)
+    flash.view.retro.white_of(mut y, r, p, true, k.white)
     assert c.dropped() == 0u64 && y.dropped() == 0u64
-    let (haut, bas) = flash.view.retro.bords(flash.view.retro.oeil(p, false), 0.0)
-    (traits, y.tri_len(), bas - haut)
+    let (high, low) = flash.view.retro.lids(flash.view.retro.eye_of(p, false), 0.0)
+    (dashes, y.tri_len(), low - high)
 }
 
 test "his_eyes_say_if_the_microphone_is_open" {
-    let (_, _, ferme) = portrait(0.0, 0.0, false)
-    let (_, _, ouvert) = portrait(1.0, 0.0, true)
-    let (_, _, entend) = portrait(1.0, 1.0, true)
-    assert ferme < 14.0
-    assert ouvert > 50.0 && entend > 50.0
+    let (_, _, closed_h) = portrait(0.0, 0.0, false)
+    let (_, _, open_h) = portrait(1.0, 0.0, true)
+    let (_, _, hearing_h) = portrait(1.0, 1.0, true)
+    assert closed_h < 14.0
+    assert open_h > 50.0 && hearing_h > 50.0
 }
 
 test "he_fits_in_a_canvas_at_every_moment" {
     for i in 0..21u64 {
         let e = i.to_f32() / 20.0
-        for montre in [true, false] {
-            let (traits, surfaces, _) = portrait(e, 1.0 - e, montre)
-            assert traits <= 128u64
+        for showing in [true, false] {
+            let (dashes, surfaces, _) = portrait(e, 1.0 - e, showing)
+            assert dashes <= 128u64
             assert surfaces <= 120u64
         }
     }
@@ -183,7 +183,7 @@ test "a_refused_microphone_keeps_him_asleep" {
     let s = demo("welcome-refused", "net", "light")
     let .Some(w) = s.welcome else { assert false; return }
     s.probing = true
-    assert s.eveil() && !flash.view.welcome.awake(s, w)
+    assert s.awake() && !flash.view.welcome.awake(s, w)
     for name in ["welcome", "welcome-mic", "welcome-look", "welcome-key", "welcome-start"] {
         let s = demo(name, "net", "light")
         let .Some(w) = s.welcome else { assert false; return }
@@ -198,14 +198,14 @@ test "a_refused_microphone_keeps_him_asleep" {
 
 test "the_road_fills_its_width_with_gaps_of_two_strokes" {
     for width in [96.0f32, 320.0, 700.0] {
-        for epais in [3.0f32, 5.0] {
-            let tous = flash.view.route.traits(flash.view.route.phrase(width), width, epais)
-            assert tous.len() >= 3u64
-            for i in 1u64..tous.len() {
-                let vide = tous[i].x - tous[i - 1u64].x - tous[i - 1u64].w
-                assert std.f32.abs(vide - epais * 2.0) < 0.01
+        for thickness in [3.0f32, 5.0] {
+            let all = flash.view.road.dashes_of(flash.view.road.phrase(width), width, thickness)
+            assert all.len() >= 3u64
+            for i in 1u64..all.len() {
+                let gap = all[i].x - all[i - 1u64].x - all[i - 1u64].w
+                assert std.f32.abs(gap - thickness * 2.0) < 0.01
             }
-            let last = tous[tous.len() - 1u64]
+            let last = all[all.len() - 1u64]
             assert std.f32.abs(last.x + last.w - width) < 0.05
         }
     }
@@ -259,7 +259,7 @@ test "reduced_motion_opens_his_eyes_at_once" {
     assert !sc.wants_frame_now()
 }
 
-priv layer Vrai(): ui.engine.MeasureTextHost {
+priv layer RealText(): ui.engine.MeasureTextHost {
     fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
         let signs = 0u64
         for b in text {
@@ -277,7 +277,7 @@ test "choosing_a_look_fits_the_smallest_window" {
         sc.prefer(.Instant)
         let sh = ui.FakeShell {}
         let ht = ui.engine.HostText { handle: 7u64, fallback_adv: 6.0, fontset_rev: 0u64 }
-        provide { ui.WindowHost, Vrai() } {
+        provide { ui.WindowHost, RealText() } {
             let _ = sc.step_host_text_measured_with(s, mut sh, ht, draw)
         }
         let .Some(next) = flash.view.kit.node_of(sc, "acts") else { assert false; return }

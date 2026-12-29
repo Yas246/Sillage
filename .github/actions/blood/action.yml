@@ -1,5 +1,5 @@
-name: Installer Blood
-description: Le compilateur, à la version de `blood/workspace.blood`, et les paquets du projet.
+name: Install Blood
+description: The compiler, at the version in `blood/workspace.blood`, and the project's packages.
 inputs:
   version:
     required: true
@@ -8,7 +8,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Compilateur
+    - name: Compiler
       shell: pwsh
       working-directory: ${{ runner.temp }}
       env:
@@ -22,7 +22,7 @@ runs:
         Expand-Archive $zip -DestinationPath blood
         $exe = Get-ChildItem blood -Recurse -Filter blood.exe | Select-Object -First 1
         $exe.DirectoryName >> $env:GITHUB_PATH
-    - name: Paquets
+    - name: Packages
       shell: pwsh
       working-directory: blood
       run: |

@@ -1,0 +1,55 @@
+namespace flash.view.mascot.tests
+
+fn near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.02 }
+
+fn same(a: flash.view.mascot.Pose, b: flash.view.mascot.Pose) -> bool {
+    near(a.x, b.x) && near(a.y, b.y) && near(a.open_left, b.open_left) && near(a.open_right, b.open_right) && near(a.cheek_left, b.cheek_left) && near(a.tilt / 10.0, b.tilt / 10.0)
+        && near(a.swing / 10.0, b.swing / 10.0) && near(a.stretch, b.stretch) && near(a.stem, b.stem)
+}
+
+test "closed_eyes_only_when_asleep" {
+    for v in flash.view.mascot.ALL {
+        let p = flash.view.mascot.at_rest(v)
+        assert (p.open_left < 0.2 && p.open_right < 0.2) == (v == .Sleeping)
+    }
+}
+
+test "nothing_moves_after_its_rest" {
+    for v in flash.view.mascot.ALL {
+        if v == .Thinking { continue }
+        let goal = flash.view.mascot.pose(v)
+        let t = flash.view.mascot.rest_ms(v)
+        let before = flash.view.mascot.pose(.Working)
+        assert same(flash.view.mascot.animate(v, t, before, goal), flash.view.mascot.animate(v, t + 3000.0, before, goal))
+    }
+}
+
+test "a_face_starts_where_the_last_one_was" {
+    let before = flash.view.mascot.pose(.Working)
+    for v in flash.view.mascot.ALL {
+        let p = flash.view.mascot.animate(v, 0.0, before, flash.view.mascot.pose(v))
+        assert near(p.x, before.x) && near(p.tilt / 10.0, before.tilt / 10.0)
+    }
+}
+
+test "he_costs_few_strokes" {
+    let k = flash.view.mascot.Inks { body: ui.Color.from_rgb(0u32, 1.0), white: ui.Color.from_rgb(0xFFFFFFu32, 1.0), border: ui.Color.from_rgb(0xFFC91Fu32, 1.0) }
+    let most = 0u64
+    for v in flash.view.mascot.ALL {
+        let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 520.0, 200.0), 0u64)
+        flash.view.mascot.draw(mut c, 35.0, 1.0, flash.view.mascot.at_rest(v), 44.0, 0.0, k)
+        most = std.num.max<u64>(most, c.len())
+        assert c.tri_len() == 0u64 && c.dropped() == 0u64
+    }
+    assert most <= 40u64
+}
+
+test "a_spring_can_be_his_clock" {
+    let token = motion.Token { enter: motion.Spring { duration: 1.0, bounce: 0.0 }, exit: motion.Spring { duration: 1.0, bounce: 0.0 } }
+    let t = ui.motion.Track.rest(0.0)
+    t.aim(1.0, token, .Full, 0u64)
+    let ms = 0u64
+    while ms < 6000u64 && t.is_active(ms * 1_000_000u64) { ms += 10u64 }
+    assert ms >= 1000u64
+    assert ms <= 2500u64
+}

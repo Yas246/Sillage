@@ -29,8 +29,8 @@ priv fn mail(n: u64) -> str {
     s[0u64..s.floor_char_boundary(n)].clone()
 }
 
-priv fn montre(m: flash.view.pointer.Mark) -> str {
-    let (width, height) = flash.view.pointer.note_taille(m)
+priv fn shown_text(m: flash.view.pointer.Mark) -> str {
+    let (width, height) = flash.view.pointer.note_size(m)
     let sc = ui.Scene.open<flash.view.Msg>(4096u64, width, height)
     sc.prefer(.Instant)
     let sh = ui.FakeShell {}
@@ -55,23 +55,23 @@ priv fn montre(m: flash.view.pointer.Mark) -> str {
 }
 
 test "a_consent_is_shown_whole_or_refused" {
-    let liste = "14 sacs de riz\n".repeat(40u64)
-    let adresse = "https://exemple.tg/".repeat(30u64)
-    let ecrans: Vec<(f32, f32)> = [(1280.0, 720.0), (1366.0, 768.0), (1440.0, 900.0), (2560.0, 1440.0)]
-    for ecran in ecrans {
-        for n in [200u64, 1500u64, 2000u64] { assert flash.view.pointer.note_tient(mail(n), ecran) }
-        assert flash.view.pointer.note_tient(liste, ecran)
-        assert !flash.view.pointer.note_tient(mail(40_000u64), ecran)
+    let list = "14 sacs de riz\n".repeat(40u64)
+    let address = "https://exemple.tg/".repeat(30u64)
+    let screens: Vec<(f32, f32)> = [(1280.0, 720.0), (1366.0, 768.0), (1440.0, 900.0), (2560.0, 1440.0)]
+    for screen in screens {
+        for n in [200u64, 1500u64, 2000u64] { assert flash.view.pointer.note_fits(mail(n), screen) }
+        assert flash.view.pointer.note_fits(list, screen)
+        assert !flash.view.pointer.note_fits(mail(40_000u64), screen)
         for look in flash.view.theme.ALL {
-            let plus = 2000u64
-            while flash.view.pointer.note_tient(mail(plus + 100u64), ecran) { plus += 100u64 }
-            for texte in [mail(300u64), mail(2000u64), mail(plus), liste.clone(), adresse.clone()] {
-                assert flash.view.pointer.note_tient(texte, ecran)
-                let m = flash.view.pointer.Mark { look, said: texte.clone(), entier: true, ecran, ..flash.view.pointer.Mark.new() }
-                let vu = montre(m)
-                assert vu.replace(" ", "") == texte.replace(" ", "").replace("\n", "")
-                let (w, h) = flash.view.pointer.note_taille(m)
-                assert w <= ecran.0 && h <= ecran.1 - 220.0
+            let longest = 2000u64
+            while flash.view.pointer.note_fits(mail(longest + 100u64), screen) { longest += 100u64 }
+            for text in [mail(300u64), mail(2000u64), mail(longest), list.clone(), address.clone()] {
+                assert flash.view.pointer.note_fits(text, screen)
+                let m = flash.view.pointer.Mark { look, said: text.clone(), whole: true, screen, ..flash.view.pointer.Mark.new() }
+                let seen = shown_text(m)
+                assert seen.replace(" ", "") == text.replace(" ", "").replace("\n", "")
+                let (w, h) = flash.view.pointer.note_size(m)
+                assert w <= screen.0 && h <= screen.1 - 220.0
             }
         }
     }
@@ -85,7 +85,7 @@ test "the_disc_is_centred_on_what_it_touches" {
         let sh = ui.FakeShell {}
         let _ = sc.step_with(m, mut sh, ui.OutlineText {}, |m: flash.view.pointer.Mark, mut v: ui.View<flash.view.Msg>| flash.view.pointer.pointer(mut v, m))
         let (x, y) = flash.view.pointer.origin((300.0f64, 200.0f64))
-        for r in [sc.rect_of(ui.Id.root().child("pointer").child("dot")), sc.rect_of(ui.Id.root().child("pointer").child("dot").child("coeur"))] {
+        for r in [sc.rect_of(ui.Id.root().child("pointer").child("dot")), sc.rect_of(ui.Id.root().child("pointer").child("dot").child("heart"))] {
             let .Some(r) = r else {
                 assert false
                 return

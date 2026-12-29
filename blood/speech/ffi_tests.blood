@@ -6,7 +6,7 @@ priv fn same(label: str, which: i32, size: u64, align: u64) needs { Speech, std.
     assert align == Speech.abi_struct_align(which)
 }
 
-test "les structures ont la taille et l'alignement de la bibliothèque" {
+test "structs have the size and alignment of the library" {
     provide { std.sys.Host, Speech } {
         same("model_load_params", 0, std.mem.size_of<ModelLoadParams>(), std.mem.align_of<ModelLoadParams>())
         same("session_params", 1, std.mem.size_of<SessionParams>(), std.mem.align_of<SessionParams>())
@@ -22,7 +22,7 @@ test "les structures ont la taille et l'alignement de la bibliothèque" {
     }
 }
 
-test "les valeurs par défaut de la bibliothèque arrivent dans les bons champs" {
+test "the library defaults land in the right fields" {
     provide { Speech } {
         let run = RunParams {}
         Speech.run_params_init(mut run)
@@ -56,11 +56,11 @@ test "les valeurs par défaut de la bibliothèque arrivent dans les bons champs"
     }
 }
 
-test "la bibliothèque liée est celle des déclarations" {
+test "the linked library is the declared one" {
     provide { Speech } { assert version() == TRANSCRIBE_VERSION }
 }
 
-test "le texte invalide du moteur est remplacé, pas refusé" {
+test "invalid text from the engine is replaced, not refused" {
     assert lossy([111u8, 107u8, 255u8, 33u8]) == "ok�!"
     assert lossy([]) == ""
 }

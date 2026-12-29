@@ -1,7 +1,7 @@
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$out = Join-Path $PSScriptRoot 'build/installeur'
+$out = Join-Path $PSScriptRoot 'build/installer'
 New-Item -ItemType Directory -Force $out | Out-Null
 $dir = Join-Path $env:LOCALAPPDATA 'Programs/ZeDriver'
 $menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'ZeDriver.lnk'
@@ -25,13 +25,13 @@ function Wait-Until($seconds, $check) {
 function Install-It($photo) {
     $it = Start-Process $Setup -PassThru
     Start-Sleep 2
-    Save-Screen "$photo-pendant"
+    Save-Screen "$photo-during"
     $alone = $it.WaitForExit(30000)
     if (-not $alone) {
-        Save-Screen "$photo-bloque"
+        Save-Screen "$photo-stuck"
         (New-Object -ComObject WScript.Shell).AppActivate('Installation - ZeDriver') | Out-Null
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-        if (-not $it.WaitForExit(30000)) { Save-Screen "$photo-perdu"; $it.Kill() }
+        if (-not $it.WaitForExit(30000)) { Save-Screen "$photo-lost"; $it.Kill() }
     }
     if ($it.HasExited -and $it.ExitCode -ne 0) { $script:failures += "$photo a échoué (code $($it.ExitCode))" }
     $alone
@@ -42,7 +42,7 @@ Write-Output '== 1. Un double-clic, aucune question'
 if (-not (Install-It 'installation')) { $failures += "l'installateur attend quelque chose" }
 if (-not (Wait-Until 30 { Get-App })) { $failures += "l'app ne s'ouvre pas après l'installation" }
 Start-Sleep 3
-Save-Screen 'ouverte'
+Save-Screen 'opened'
 foreach ($p in "$dir/zedriver.exe", "$dir/llama/llama-server.exe", "$dir/Resources/fonts/Inter-Regular.ttf", $menu, $desktop) {
     if (-not (Test-Path $p)) { $failures += "absent : $p" }
 }
@@ -50,10 +50,10 @@ $first = Get-App
 if ($first -and $first.Path -ne (Resolve-Path "$dir/zedriver.exe").Path) { $failures += "l'app ouverte n'est pas celle installée : $($first.Path)" }
 
 Write-Output "== 2. Par-dessus, pendant que l'app tourne"
-if (Test-Path "$dir/llama") { 'ancien' | Set-Content "$dir/llama/vieux.txt" }
-if (-not (Install-It 'mise-a-jour')) { $failures += 'la mise à jour attend quelque chose' }
+if (Test-Path "$dir/llama") { 'ancien' | Set-Content "$dir/llama/old.txt" }
+if (-not (Install-It 'update')) { $failures += 'la mise à jour attend quelque chose' }
 if (-not (Wait-Until 30 { $now = Get-App; $now -and (-not $first -or $now.Id -ne $first.Id) })) { $failures += "l'app ne se rouvre pas après la mise à jour" }
-if (Test-Path "$dir/llama/vieux.txt") { $failures += 'un fichier de la version d''avant est resté' }
+if (Test-Path "$dir/llama/old.txt") { $failures += 'un fichier de la version d''avant est resté' }
 
 Write-Output "== 3. Désinstaller, app ouverte et inscrite au démarrage"
 if (-not (Test-Path $run)) { New-Item $run | Out-Null }

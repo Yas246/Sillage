@@ -110,11 +110,11 @@ pub fn glyph(mut v: ui.View<flash.view.Msg>, key: str, icon: str, size: f32, col
     flash.view.icons.icon(mut v, key, icon, size, color)
 }
 
-const DUR: str = "\u{00A0}"
+const HARD_SPACE: str = "\u{00A0}"
 
-fn libre(s: str) -> str { s.replace(DUR, " ") }
+fn soft(s: str) -> str { s.replace(HARD_SPACE, " ") }
 
-fn majuscule(s: str) -> bool {
+fn is_capital(s: str) -> bool {
     if s.len() == 0u64 { return false }
     let b = s.byte(0u64)
     if b >= 65u8 && b <= 90u8 { return true }
@@ -123,121 +123,121 @@ fn majuscule(s: str) -> bool {
     b == 0xC3u8 && c >= 0x80u8 && c <= 0x9Eu8 && c != 0x97u8 || b == 0xC5u8 && c == 0x92u8
 }
 
-fn lettre_a_la_fin(s: str) -> bool {
+fn ends_with_letter(s: str) -> bool {
     let b = s.byte(s.len() - 1u64)
     b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b >= 0x80u8
 }
 
 pub fn glue(s: str) -> Vec<str> {
     let out: Vec<str> = []
-    let nom = false
-    for mot in s.split(" ") {
-        if mot.len() == 0u64 { continue }
+    let in_name = false
+    for word in s.split(" ") {
+        if word.len() == 0u64 { continue }
         if out.len() > 0u64 {
             let n = out.len() - 1u64
-            let avant = out[n].clone()
-            let seul = mot == "»" || mot.len() == 1u64 && (mot == ":" || mot == ";" || mot == "?" || mot == "!" || mot == ">")
-            let deux = !nom && majuscule(mot) && majuscule(dernier(avant)) && lettre_a_la_fin(avant)
-            if mot.starts_with("»") || seul || deux || avant == "«" || avant.ends_with("${DUR}«") {
-                out[n] = "$avant$DUR$mot"
-                nom = deux
+            let before = out[n].clone()
+            let alone = word == "»" || word.len() == 1u64 && (word == ":" || word == ";" || word == "?" || word == "!" || word == ">")
+            let pair = !in_name && is_capital(word) && is_capital(last_word(before)) && ends_with_letter(before)
+            if word.starts_with("»") || alone || pair || before == "«" || before.ends_with("${HARD_SPACE}«") {
+                out[n] = "$before$HARD_SPACE$word"
+                in_name = pair
                 continue
             }
         }
-        out.push(mot.clone())
-        nom = false
+        out.push(word.clone())
+        in_name = false
     }
     out
 }
 
-fn dernier(s: str) -> str {
-    let all = s.split(DUR)
+fn last_word(s: str) -> str {
+    let all = s.split(HARD_SPACE)
     all[all.len() - 1u64].clone()
 }
 
-fn petit_mot(s: str) -> bool {
+fn is_small_word(s: str) -> bool {
     let n = 0u64
     for _c in s.chars() { n += 1u64 }
     n <= 2u64 && !s.ends_with("»") && !s.ends_with("?") && !s.ends_with("!") && !s.ends_with(",") && !s.ends_with(".")
 }
 
-struct Mots {
-    mots: Vec<str>
+struct Words {
+    words: Vec<str>
     w: Vec<f32>
-    espace: f32
+    space: f32
 }
 
-fn Mots.lignes(m: Mots, width: f32, max: u64) -> Vec<u64> {
+fn Words.starts(m: Words, width: f32, max: u64) -> Vec<u64> {
     let n = m.w.len()
     if n == 0u64 { return [] }
     let out: Vec<u64> = [0u64]
     let x = m.w[0]
-    let debut = 0u64
+    let start = 0u64
     for i in 1u64..n {
-        let e = x + m.espace + m.w[i]
+        let e = x + m.space + m.w[i]
         if e <= width || out.len() == max {
             x = e
             continue
         }
-        let deux = m.w[i - 1u64] + m.espace + m.w[i]
-        if i - debut > 2u64 && petit_mot(m.mots[i - 1u64]) && deux <= width {
-            debut = i - 1u64
-            x = deux
+        let pair = m.w[i - 1u64] + m.space + m.w[i]
+        if i - start > 2u64 && is_small_word(m.words[i - 1u64]) && pair <= width {
+            start = i - 1u64
+            x = pair
         } else {
-            debut = i
+            start = i
             x = m.w[i]
         }
-        out.push(debut)
+        out.push(start)
     }
     out
 }
 
-fn Mots.large(m: Mots, lignes: Vec<u64>) -> f32 {
+fn Words.widest(m: Words, starts: Vec<u64>) -> f32 {
     let best: f32 = 0.0
-    for k in 0..lignes.len() {
-        let fin = if k + 1u64 < lignes.len() { lignes[k + 1u64] } else { m.w.len() }
+    for k in 0..starts.len() {
+        let ending = if k + 1u64 < starts.len() { starts[k + 1u64] } else { m.w.len() }
         let x: f32 = 0.0
-        for i in lignes[k]..fin { x += m.w[i] + (if i > lignes[k] { m.espace } else { 0.0 }) }
+        for i in starts[k]..ending { x += m.w[i] + (if i > starts[k] { m.space } else { 0.0 }) }
         best = std.num.max<f32>(best, x)
     }
     best
 }
 
-fn Mots.textes(m: Mots, lignes: Vec<u64>) -> Vec<str> {
+fn Words.texts(m: Words, starts: Vec<u64>) -> Vec<str> {
     let out: Vec<str> = []
-    for k in 0..lignes.len() {
-        let fin = if k + 1u64 < lignes.len() { lignes[k + 1u64] } else { m.w.len() }
-        out.push(std.text.join(m.mots.slice(lignes[k], fin), " "))
+    for k in 0..starts.len() {
+        let ending = if k + 1u64 < starts.len() { starts[k + 1u64] } else { m.w.len() }
+        out.push(std.text.join(m.words.slice(starts[k], ending), " "))
     }
     out
 }
 
-fn mots_de(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Mots {
-    let out = Mots { mots: [], w: [], espace: v.measure_text("a a", font) - v.measure_text("aa", font) }
-    for morceau in glue(s) {
-        let w = v.measure_text(morceau, font)
+fn words_of(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Words {
+    let out = Words { words: [], w: [], space: v.measure_text("a a", font) - v.measure_text("aa", font) }
+    for piece in glue(s) {
+        let w = v.measure_text(piece, font)
         if w <= width {
-            out.mots.push(morceau.clone())
+            out.words.push(piece.clone())
             out.w.push(w)
             continue
         }
-        for mot in morceau.split(DUR) {
-            let reste = mot.clone()
-            while !reste.is_empty() {
-                let n = reste.len()
-                while n > 1u64 && v.measure_text(reste[0u64..n], font) > width { n = reste.floor_char_boundary(n - 1u64) }
-                n = std.num.max<u64>(n, premier(reste))
-                let bout = reste[0u64..n].clone()
-                out.w.push(v.measure_text(bout, font))
-                out.mots.push(move bout)
-                reste = reste[n..reste.len()].clone()
+        for word in piece.split(HARD_SPACE) {
+            let rest = word.clone()
+            while !rest.is_empty() {
+                let n = rest.len()
+                while n > 1u64 && v.measure_text(rest[0u64..n], font) > width { n = rest.floor_char_boundary(n - 1u64) }
+                n = std.num.max<u64>(n, first_char(rest))
+                let chunk = rest[0u64..n].clone()
+                out.w.push(v.measure_text(chunk, font))
+                out.words.push(move chunk)
+                rest = rest[n..rest.len()].clone()
             }
         }
     }
     out
 }
 
-fn premier(s: str) -> u64 {
+fn first_char(s: str) -> u64 {
     let n = 1u64
     while n < s.len() && !s.is_char_boundary(n) { n += 1u64 }
     n
@@ -246,111 +246,111 @@ fn premier(s: str) -> u64 {
 pub fn lines_of(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Vec<str> {
     let out: Vec<str> = []
     for paragraph in s.split("\n") {
-        let m = mots_de(mut v, paragraph, font, width)
+        let m = words_of(mut v, paragraph, font, width)
         if m.w.is_empty() { out.push("") }
-        for row in m.textes(m.lignes(width, std.u64.MAX)) { out.push(libre(row)) }
+        for row in m.texts(m.starts(width, std.u64.MAX)) { out.push(soft(row)) }
     }
     out
 }
 
 pub fn wide_at_most(s: str, size: f32) -> f32 {
     let x: f32 = 0.0
-    for c in s.chars() { x += flash.view.letters.au_plus(c) }
+    for c in s.chars() { x += flash.view.letters.at_most(c) }
     x * size
 }
 
-pub fn lignes_sures(s: str, size: f32, width: f32) -> Vec<str> {
+pub fn sure_lines(s: str, size: f32, width: f32) -> Vec<str> {
     let out: Vec<str> = []
     for paragraph in s.split("\n") {
-        let m = Mots { mots: [], w: [], espace: flash.view.letters.au_plus(32u32) * size }
-        for morceau in glue(paragraph) {
-            let w = wide_at_most(morceau, size)
+        let m = Words { words: [], w: [], space: flash.view.letters.at_most(32u32) * size }
+        for piece in glue(paragraph) {
+            let w = wide_at_most(piece, size)
             if w <= width {
-                m.mots.push(morceau.clone())
+                m.words.push(piece.clone())
                 m.w.push(w)
                 continue
             }
-            for mot in morceau.split(DUR) {
+            for word in piece.split(HARD_SPACE) {
                 let x: f32 = 0.0
-                let de = 0u64
+                let from = 0u64
                 let i = 0u64
-                while i < mot.len() {
+                while i < word.len() {
                     let n = i + 1u64
-                    while n < mot.len() && !mot.is_char_boundary(n) { n += 1u64 }
-                    let l = wide_at_most(mot[i..n], size)
-                    if x + l > width && i > de {
-                        m.mots.push(mot[de..i].clone())
+                    while n < word.len() && !word.is_char_boundary(n) { n += 1u64 }
+                    let l = wide_at_most(word[i..n], size)
+                    if x + l > width && i > from {
+                        m.words.push(word[from..i].clone())
                         m.w.push(x)
-                        de = i
+                        from = i
                         x = 0.0
                     }
                     x += l
                     i = n
                 }
-                if de < mot.len() {
-                    m.mots.push(mot[de..mot.len()].clone())
+                if from < word.len() {
+                    m.words.push(word[from..word.len()].clone())
                     m.w.push(x)
                 }
             }
         }
         if m.w.is_empty() { out.push("") }
-        for row in m.textes(m.lignes(width, std.u64.MAX)) { out.push(libre(row)) }
+        for row in m.texts(m.starts(width, std.u64.MAX)) { out.push(soft(row)) }
     }
     out
 }
 
-fn au_moins(font: ui.Font, width: f32) -> u64 { (width / (font.effective_pt() * 0.25)).to_u64() * 2u64 + 8u64 }
+fn at_least(font: ui.Font, width: f32) -> u64 { (width / (font.effective_pt() * 0.25)).to_u64() * 2u64 + 8u64 }
 
 pub fn fit(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> str {
-    let tout = std.text.join(glue(s), " ")
-    let assez = au_moins(font, width)
-    if tout.len() <= assez && v.measure_text(tout, font) <= width { return libre(tout) }
-    let ouvre = "«$DUR"
-    let ferme = "$DUR»"
-    let i = tout.find(ouvre) ?? tout.len()
-    let debut = if i < tout.len() { i + ouvre.len() } else { 0u64 }
-    let avant = tout[0u64..debut].clone()
-    let dedans = tout[debut..tout.len()].clone()
-    let fin = ""
-    let j = dernier_de(dedans, ferme)
-    if j < dedans.len() {
-        fin = dedans[j..dedans.len()].clone()
-        dedans = dedans[0u64..j].clone()
+    let whole = std.text.join(glue(s), " ")
+    let enough = at_least(font, width)
+    if whole.len() <= enough && v.measure_text(whole, font) <= width { return soft(whole) }
+    let opening = "«$HARD_SPACE"
+    let closed = "$HARD_SPACE»"
+    let i = whole.find(opening) ?? whole.len()
+    let start = if i < whole.len() { i + opening.len() } else { 0u64 }
+    let before = whole[0u64..start].clone()
+    let inside = whole[start..whole.len()].clone()
+    let ending = ""
+    let j = last_of(inside, closed)
+    if j < inside.len() {
+        ending = inside[j..inside.len()].clone()
+        inside = inside[0u64..j].clone()
     }
-    let bout = dedans.split(" ")[0].clone()
-    if (i < tout.len() || !fin.is_empty()) && v.measure_text("$avant$bout…$fin", font) > width {
-        avant = ""
-        dedans = tout.clone()
-        fin = if tout.ends_with(ferme) && tout.count(ferme) > tout.count(ouvre) { ferme.clone() } else { "" }
-        if !fin.is_empty() { dedans = tout[0u64..(tout.len() - ferme.len())].clone() }
+    let chunk = inside.split(" ")[0].clone()
+    if (i < whole.len() || !ending.is_empty()) && v.measure_text("$before$chunk…$ending", font) > width {
+        before = ""
+        inside = whole.clone()
+        ending = if whole.ends_with(closed) && whole.count(closed) > whole.count(opening) { closed.clone() } else { "" }
+        if !ending.is_empty() { inside = whole[0u64..(whole.len() - closed.len())].clone() }
     }
-    if dedans.len() > assez { dedans = dedans[0u64..dedans.floor_char_boundary(assez)].clone() }
-    let mots = dedans.split(" ")
-    while mots.len() > 1u64 {
-        let _ = mots.pop() ?? ""
-        let essai = "$avant${sans_ponctuation(std.text.join(mots, " "))}…$fin"
-        if v.measure_text(essai, font) <= width { return libre(essai) }
+    if inside.len() > enough { inside = inside[0u64..inside.floor_char_boundary(enough)].clone() }
+    let words = inside.split(" ")
+    while words.len() > 1u64 {
+        let _ = words.pop() ?? ""
+        let attempt = "$before${unpunctuated(std.text.join(words, " "))}…$ending"
+        if v.measure_text(attempt, font) <= width { return soft(attempt) }
     }
-    let mot = mots[0].clone()
-    while mot.len() > 1u64 && v.measure_text("$avant$mot…$fin", font) > width {
-        mot = mot[0u64..mot.floor_char_boundary(mot.len() - 1u64)].clone()
+    let word = words[0].clone()
+    while word.len() > 1u64 && v.measure_text("$before$word…$ending", font) > width {
+        word = word[0u64..word.floor_char_boundary(word.len() - 1u64)].clone()
     }
-    libre("$avant$mot…$fin")
+    soft("$before$word…$ending")
 }
 
-fn dernier_de(s: str, motif: str) -> u64 {
-    let ici = s.len()
-    let de = 0u64
+fn last_of(s: str, pattern: str) -> u64 {
+    let here = s.len()
+    let from = 0u64
     loop {
-        let k = s.find_from(motif, de) ?? s.len()
+        let k = s.find_from(pattern, from) ?? s.len()
         if k >= s.len() { break }
-        ici = k
-        de = k + motif.len()
+        here = k
+        from = k + pattern.len()
     }
-    ici
+    here
 }
 
-fn sans_ponctuation(s: str) -> str {
+fn unpunctuated(s: str) -> str {
     let n = s.len()
     while n > 0u64 {
         let b = s.byte(n - 1u64)
@@ -364,47 +364,47 @@ fn sans_ponctuation(s: str) -> str {
 }
 
 pub fn lines(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32, max: u64) -> Vec<str> {
-    let tout = s.replace("\n", " ")
-    let assez = au_moins(font, width * max.to_f32())
-    if tout.len() > assez {
-        let fin = if tout.ends_with("»") { "$DUR»" } else { "" }
-        tout = "${tout[0u64..tout.floor_char_boundary(assez)]}$fin"
+    let whole = s.replace("\n", " ")
+    let enough = at_least(font, width * max.to_f32())
+    if whole.len() > enough {
+        let ending = if whole.ends_with("»") { "$HARD_SPACE»" } else { "" }
+        whole = "${whole[0u64..whole.floor_char_boundary(enough)]}$ending"
     }
-    let m = mots_de(mut v, tout, font, width)
-    let plein = m.lignes(width, max)
-    let n = plein.len()
-    if n > 0u64 && m.large(plein) > width {
-        let out = m.textes(plein)
+    let m = words_of(mut v, whole, font, width)
+    let full = m.starts(width, max)
+    let n = full.len()
+    if n > 0u64 && m.widest(full) > width {
+        let out = m.texts(full)
         out[n - 1u64] = fit(mut v, out[n - 1u64], font, width)
-        return libres(out)
+        return soft_all(out)
     }
-    if n < 2u64 { return libres(m.textes(plein)) }
+    if n < 2u64 { return soft_all(m.texts(full)) }
     let (a, b): (f32, f32) = (width * 0.5, width)
     for _k in 0..7 {
         let mi = (a + b) / 2.0
-        let essai = m.lignes(mi, n + 1u64)
-        if essai.len() <= n && m.large(essai) <= mi { b = mi } else { a = mi }
+        let attempt = m.starts(mi, n + 1u64)
+        if attempt.len() <= n && m.widest(attempt) <= mi { b = mi } else { a = mi }
     }
-    libres(m.textes(m.lignes(b, max)))
+    soft_all(m.texts(m.starts(b, max)))
 }
 
-fn libres(all: Vec<str>) -> Vec<str> {
+fn soft_all(all: Vec<str>) -> Vec<str> {
     let out: Vec<str> = []
-    for l in all { out.push(libre(l)) }
+    for l in all { out.push(soft(l)) }
     out
 }
 
-pub fn widths(mut v: ui.View<flash.view.Msg>, mots: Vec<str>, font: ui.Font) -> (Vec<f32>, f32) {
+pub fn widths(mut v: ui.View<flash.view.Msg>, words: Vec<str>, font: ui.Font) -> (Vec<f32>, f32) {
     let out: Vec<f32> = []
-    for mot in mots { out.push(v.measure_text(mot, font)) }
+    for word in words { out.push(v.measure_text(word, font)) }
     (out, v.measure_text("a a", font) - v.measure_text("aa", font))
 }
 
-pub fn tail_from(ws: Vec<f32>, espace: f32, width: f32) -> u64 {
+pub fn tail_from(ws: Vec<f32>, space: f32, width: f32) -> u64 {
     let i = ws.len()
     let x: f32 = 0.0
     while i > 0u64 {
-        let w = ws[i - 1u64] + (if i < ws.len() { espace } else { 0.0 })
+        let w = ws[i - 1u64] + (if i < ws.len() { space } else { 0.0 })
         if x + w > width && i < ws.len() { break }
         x += w
         i -= 1u64
@@ -413,9 +413,9 @@ pub fn tail_from(ws: Vec<f32>, espace: f32, width: f32) -> u64 {
 }
 
 pub fn tail(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> str {
-    let mots = glue(s)
-    let (ws, espace) = widths(mut v, mots, font)
-    libre(std.text.join(mots.slice(tail_from(ws, espace, width), mots.len()), " "))
+    let words = glue(s)
+    let (ws, space) = widths(mut v, words, font)
+    soft(std.text.join(words.slice(tail_from(ws, space, width), words.len()), " "))
 }
 
 pub fn clamp(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color, width: f32, max: u64) {

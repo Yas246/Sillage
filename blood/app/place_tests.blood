@@ -66,29 +66,29 @@ test "the_tray_follows_the_state_and_the_models" {
     let menu = tray_menu(ui)
     assert menu.len() == 5 || menu.len() == 6
     assert tray_tooltip(.Pause) == "ZeDriver, en pause"
-    assert tray_tooltip(.Ecoute) == "ZeDriver t'écoute"
-    assert tray_tooltip(.Repos) == "ZeDriver"
+    assert tray_tooltip(.Listening) == "ZeDriver t'écoute"
+    assert tray_tooltip(.Resting) == "ZeDriver"
     let res = Resources.workspace("/w")
     assert res.icon(.Pause) == "/w/app/assets/icons/tray-pause.png"
-    assert res.icon(.Ecoute) == "/w/app/assets/icons/tray-rec.png"
-    assert res.icon(.Repos) == "/w/app/assets/icons/tray-normal.png"
+    assert res.icon(.Listening) == "/w/app/assets/icons/tray-rec.png"
+    assert res.icon(.Resting) == "/w/app/assets/icons/tray-normal.png"
 }
 
 test "the_icon_says_the_microphone_not_the_engine" {
     let ui = flash.view.Ui.new(flash.core.Settings {})
-    assert face(ui) == .Repos
+    assert face(ui) == .Resting
     ui.probing = true
-    assert ui.engine == .Idle && face(ui) == .Ecoute
+    assert ui.engine == .Idle && face(ui) == .Listening
     ui.probing = false
     ui.engine = .Transcribing
-    assert face(ui) == .Repos
+    assert face(ui) == .Resting
     ui.talking = true
-    assert face(ui) == .Ecoute
+    assert face(ui) == .Listening
     ui.engine = .Idle
-    assert face(ui) == .Ecoute
+    assert face(ui) == .Listening
     ui.talking = false
     ui.engine = .Session
-    assert face(ui) == .Ecoute
+    assert face(ui) == .Listening
     ui.engine = .Paused
     assert face(ui) == .Pause
 }
@@ -107,14 +107,14 @@ test "the_file_dialog_takes_the_page_extensions" {
 }
 
 test "a_question_in_the_note_stays_on_screen_and_off_the_band" {
-    let texte = "Bonjour Awa. ".repeat(100)
+    let text = "Bonjour Awa. ".repeat(100)
     let mark = flash.view.pointer.Mark.new()
-    mark.said = texte.clone()
-    mark.entier = true
+    mark.said = text.clone()
+    mark.whole = true
     let s = screen()
-    mark.ecran = (s.w.to_f32(), s.h.to_f32())
-    assert flash.view.pointer.note_tient(texte, mark.ecran)
-    let size = flash.view.pointer.note_taille(mark)
+    mark.screen = (s.w.to_f32(), s.h.to_f32())
+    assert flash.view.pointer.note_fits(text, mark.screen)
+    let size = flash.view.pointer.note_size(mark)
     assert size.1 > flash.view.pointer.NOTE.1 || size.0 > flash.view.pointer.NOTE.0
     for margin in [NOTE_MARGIN, NOTE_UNDER] {
         let (x, y) = at_edge(s, "top-right", size, margin, 0.0)

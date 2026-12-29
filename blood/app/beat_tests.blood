@@ -15,7 +15,7 @@ test "silence_redraws_nothing_and_a_voice_never_redraws_everything" {
     provide { std.sys.Clock.Test } {
         let app = app_of()
         app.ui.engine = .Recording
-        app.hud.micro = true
+        app.hud.mic = true
         let _ = beat_at(mut app, 0.0005)
         for i in 0..200 {
             assert beat_at(mut app, if i % 2 == 0 { 0.0005 } else { 0.0009 }) == (false, false)
@@ -34,7 +34,7 @@ test "the_voice_goes_flat_when_the_mic_closes" {
     provide { std.sys.Clock.Test } {
         let app = app_of()
         app.ui.engine = .Recording
-        app.hud.micro = true
+        app.hud.mic = true
         for _ in 0..10 { let _ = beat_at(mut app, 0.08) }
         app.ui.engine = .Transcribing
         let (band, _) = beat_at(mut app, 0.0)
@@ -47,13 +47,13 @@ test "a_sentence_is_read_with_the_microphone_open" {
     provide { std.sys.Clock.Test } {
         let app = app_of()
         app.ui.engine = .Recording
-        app.hud.moment = .Mots
+        app.hud.moment = .Words
         app.reading()
-        assert app.hud.moment == .Mots
+        assert app.hud.moment == .Words
         let _ = app.talk.talk.open()
         app.reading()
-        assert app.hud.moment == .Relit && app.dirty && app.ui.micro()
-        for m in [flash.view.overlay.Moment.Demande, .Fait_etape, .Bloque] {
+        assert app.hud.moment == .Rereading && app.dirty && app.ui.mic()
+        for m in [flash.view.overlay.Moment.Asking, .DoingStep, .Blocked] {
             app.hud.moment = m
             app.reading()
             assert app.hud.moment == m
@@ -64,19 +64,19 @@ test "a_sentence_is_read_with_the_microphone_open" {
 test "his_reminder_is_shown_on_the_question" {
     provide { std.sys.Clock.Test } {
         let app = app_of()
-        app.hud.moment = .Demande
+        app.hud.moment = .Asking
         app.aside("Lis d'abord tout le texte.")
-        assert app.hud.rappel == "Lis d'abord tout le texte." && app.hud.apart == ""
-        app.hud.moment = .Fait_etape
+        assert app.hud.reminder == "Lis d'abord tout le texte." && app.hud.overheard == ""
+        app.hud.moment = .DoingStep
         app.aside("Je finis d'abord, redis-le après.")
-        assert app.hud.rappel == "" && app.hud.apart == "Je finis d'abord, redis-le après."
+        assert app.hud.reminder == "" && app.hud.overheard == "Je finis d'abord, redis-le après."
     }
 }
 
 test "less_motion_reaches_every_window" {
     let app = app_of()
     assert app.motion() is .Full
-    app.hud.reduit = true
+    app.hud.reduced = true
     assert app.motion() is .Reduced
     let at = Float {}
     for up in [true, false] {
