@@ -1,35 +1,20 @@
-/// Les morceaux système de l'app : raccourcis globaux (avec le relâchement),
-/// Échap pris le temps d'une écoute, icône près de l'horloge, démarrage avec le
-/// Mac, apparence, Dock. Ce qui arrive du Mac est rangé dans une file : on
-/// surveille `events_fd` (`Shell.fd`), puis on vide avec `next_event`.
 namespace flash.mac.host
 
-/// Ajouté à la commande de démarrage automatique par les autres systèmes. macOS
-/// l'ignore : il le dit à l'ouverture (`Event.Launched`).
 pub const AUTOSTART: str = "--autostart"
-/// L'identifiant réservé au raccourci Échap.
 pub const ESCAPE_ID: u32 = 1000
 
 @derive(Eq, Show)
 pub enum Event {
-    /// `pressed` faux : la touche est relâchée (touche maintenue).
     Hotkey { id: u32, pressed: bool },
-    /// Clic principal sur l'icône.
     TrayActivate,
-    /// Une ligne du menu de l'icône.
     TrayMenu { id: str },
-    /// Une seconde copie a été lancée, ou l'app rouverte depuis le Finder.
     SecondLaunch,
-    /// Le mode sombre ou les animations ont changé (`reduced_motion` se relit).
     Appearance { dark: bool },
-    /// L'app a fini de démarrer : par le Mac (ouverture de session) ou non.
     Launched { by_login: bool },
 }
 
-/// Descripteur lisible dès qu'un événement attend.
 pub fn events_fd() -> i32 needs { flash.mac.Mac } { flash.mac.Mac.events_fd() }
 
-/// L'événement suivant, sans attendre.
 pub fn next_event() -> Option<Event> needs { flash.mac.Mac } {
     let head: Vec<u32> = Vec.filled(3, 0u32)
     let text: Vec<u8> = Vec.filled(256, 0u8)
@@ -50,15 +35,11 @@ pub fn next_event() -> Option<Event> needs { flash.mac.Mac } {
     .None
 }
 
-// ---- Raccourcis ----
-
 pub const CMD: u32 = 256
 pub const SHIFT: u32 = 512
 pub const OPTION: u32 = 2048
 pub const CONTROL: u32 = 4096
 
-/// Un raccourci au sens de Carbon : la touche (position physique) et les
-/// modificateurs.
 @derive(Copy, Eq, Show)
 pub struct Shortcut { pub key_code: u32, pub mods: u32 }
 
@@ -72,7 +53,6 @@ priv fn modifier(part: str) -> u32 {
     }
 }
 
-/// Code virtuel de la touche (positions physiques du clavier ANSI).
 pub fn keycode(key: str) -> Option<u32> {
     let code: u32 = match key {
         "a" => 0, "s" => 1, "d" => 2, "f" => 3, "h" => 4, "g" => 5, "z" => 6, "x" => 7, "c" => 8, "v" => 9,
@@ -98,7 +78,6 @@ priv fn key_name(part: str) -> str {
     part.clone()
 }
 
-/// « shift+super+space » : des modificateurs sans doublon, puis une seule touche.
 pub fn parse_shortcut(combo: str) -> Option<Shortcut> {
     let mods: u32 = 0
     let key: Option<u32> = .None
@@ -118,7 +97,6 @@ pub fn parse_shortcut(combo: str) -> Option<Shortcut> {
     .Some(Shortcut { key_code: code, mods })
 }
 
-/// Inscrit un raccourci global sous `id`. Il remplace celui du même `id`.
 pub fn register_hotkey(id: u32, combo: str) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let .Some(s) = parse_shortcut(combo) else { fail flash.mac.Failed { why: "raccourci illisible : $combo" } }
     let status = flash.mac.Mac.hotkey_register(id, s.key_code, s.mods)
@@ -129,13 +107,10 @@ pub fn register_hotkey(id: u32, combo: str) needs { flash.mac.Mac } fails { flas
 
 pub fn unregister_hotkey(id: u32) -> bool needs { flash.mac.Mac } { flash.mac.Mac.hotkey_unregister(id) == 1u32 }
 
-/// Prend Échap (ou le rend). Ses appuis arrivent sous `ESCAPE_ID`.
 pub fn capture_escape(on: bool) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let _ = unregister_hotkey(ESCAPE_ID)
     if on { register_hotkey(ESCAPE_ID, "escape")? }
 }
-
-// ---- Icône près de l'horloge ----
 
 pub enum TrayItem {
     Action { id: str, label: str, enabled: bool },
@@ -175,14 +150,12 @@ priv fn encode_into(mut out: str, items: [TrayItem], depth: u32) {
     }
 }
 
-/// Le menu, une ligne par entrée, pour le C.
 pub fn encode_menu(items: [TrayItem]) -> str {
     let out = ""
     encode_into(mut out, items, 0)
     out
 }
 
-/// Pose l'icône (une image PNG), ou la remplace si elle est déjà là.
 pub fn tray_show(png: [u8], tooltip: str, menu: [TrayItem]) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let t = std.bytes.of_str(tooltip)
     let m = std.bytes.of_str(encode_menu(menu))
@@ -207,8 +180,6 @@ pub fn tray_set_tooltip(text: str) needs { flash.mac.Mac } {
 
 pub fn tray_remove() needs { flash.mac.Mac } { flash.mac.Mac.tray_remove() }
 
-// ---- Démarrage avec le Mac (SMAppService) ----
-
 @derive(Copy, Eq, Show)
 pub enum LoginItemStatus { NotRegistered, Enabled, RequiresApproval, NotFound }
 
@@ -229,7 +200,6 @@ priv fn register_login(on: bool) -> LoginItemStatus needs { flash.mac.Mac } fail
     let n = flash.mac.Mac.login_register(want, mut buf)
     let now = login_item_status()
     if n > 0 {
-        // Déjà dans l'état voulu, ou coupé par la personne : ce n'est pas un échec.
         let settled = if on { now == .Enabled || now == .RequiresApproval } else { now == .NotRegistered || now == .NotFound }
         if !settled {
             let why = flash.mac.written(buf, n)
@@ -243,15 +213,12 @@ pub fn open_login_settings() needs { flash.mac.Mac } { flash.mac.Mac.login_open_
 
 pub fn set_autostart(on: bool) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let now = register_login(on)?
-    // Coupé un jour dans les réglages du système : lui seul peut le rendre.
     if on && now == .RequiresApproval {
         open_login_settings()
         fail flash.mac.Failed { why: "Active ZeDriver dans la liste qui vient de s'ouvrir : le système l'avait coupé." }
     }
 }
 
-/// Démarrage auto déjà actif : l'entrée est réécrite, au cas où l'app a changé
-/// de place.
 pub fn refresh_autostart() needs { flash.mac.Mac } {
     if autostart() { let _ = rewritten() }
 }
@@ -263,28 +230,19 @@ priv fn rewritten() -> bool needs { flash.mac.Mac } {
     } catch { flash.mac.Failed { .. } => false }
 }
 
-/// À appeler tout au début de `main`, avant la première fenêtre : macOS ne dit
-/// qu'à ce moment-là qui a ouvert l'app. La réponse arrive en `Launched`.
 pub fn watch_launch() needs { flash.mac.Mac } { flash.mac.Mac.watch_launch() }
-
-// ---- Apparence et Dock ----
 
 pub fn system_dark() -> bool needs { flash.mac.Mac } { flash.mac.Mac.system_dark() == 1u32 }
 
-/// La personne a demandé moins d'animations (« Réduire les animations » sur Mac,
-/// « Effets d'animation » sur Windows).
 pub fn reduced_motion() -> bool needs { flash.mac.Mac } { flash.mac.Mac.reduced_motion() == 1u32 }
 
-/// Les changements de l'un ou de l'autre arrivent en `Appearance`.
 pub fn watch_appearance() needs { flash.mac.Mac } { flash.mac.Mac.watch_appearance() }
 
-/// Faux : plus d'icône dans le Dock, seulement la barre des menus.
 pub fn set_dock_visible(visible: bool) needs { flash.mac.Mac } {
     let v: u32 = if visible { 1u32 } else { 0u32 }
     flash.mac.Mac.set_dock_visible(v)
 }
 
-/// Rend la main à l'app d'avant (`step_aside`).
 pub fn hide_app() needs { flash.mac.Mac } { flash.mac.Mac.hide_app() }
 
 pub fn activate_app() needs { flash.mac.Mac } { flash.mac.Mac.activate_app() }

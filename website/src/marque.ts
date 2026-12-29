@@ -1,30 +1,17 @@
-// La route de ZeDriver et son nom. Le Z est une route, vue par celui qui conduit : large
-// à tes pieds, fine au loin. Le logo, lui, est la mascotte (`mascotte.ts`, `icons.mjs`).
-// Les règles sont dans `IDENTITE.md`.
-
 export const COULEURS = {
-  /** L'app elle-même, et ce qui est déjà parcouru. */
   jaune: "#ffc91f",
-  /** La route : la bande, et l'encre sur le jaune. */
   nuit: "#161b4d",
-  /** Les traits au sol, et les mots sur la nuit. */
   blanc: "#ffffff",
-  /** L'arrêt, et rien d'autre : il attend ta réponse, ou il est bloqué. */
   corail: "#ff7a63",
-  /** Ton feu vert, une demi-seconde. */
   vert: "#2fd08a",
-  /** Ce qui n'est pas ZeDriver : ton écran, tes apps. */
   ciel: "#8ab6ff",
-  /** Le micro est ouvert, dans la barre des menus seulement. */
   rouge: "#d92d3a",
-  /** En pause, dans la barre des menus seulement. */
   gris: "#6b6f86",
 } as const;
 
 type Point = readonly [x: number, y: number];
 type Coin = readonly [x: number, y: number, rayon: number];
 
-/** Un contour droit dont chaque coin a son rayon. */
 export function contour(coins: ReadonlyArray<Coin>): string {
   const parts = coins.map(([x, y, rayon], i) => {
     const avant = coins.at(i - 1) ?? [x, y, 0];
@@ -50,7 +37,6 @@ function net(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-/** La route sur une grille de 512, qui finit en `fin` : 640 la fait sortir du cadre. */
 export function route(fin: number): string {
   const bout = fin > 512 ? 0 : 14;
   return contour([
@@ -67,14 +53,12 @@ export function route(fin: number): string {
   ]);
 }
 
-/** Les trois traits au sol : « On va où ». De loin en près : départ, arrivée, épaisseur. */
 export const SOL: ReadonlyArray<{ de: Point; a: Point; large: number }> = [
   { de: [306, 196], a: [240, 248], large: 20 },
   { de: [170, 355], a: [262, 355], large: 32 },
   { de: [366, 355], a: [548, 355], large: 32 },
 ];
 
-/** Le nom, en Gabarito 900 (OFL), 1000 unités par cadratin, ligne de base à 0. */
 export const NOM = {
   largeur: 3841,
   capitale: 681,
@@ -83,7 +67,6 @@ export const NOM = {
     "M857 9Q782 9 726 -22Q670 -53 639 -110Q608 -167 608 -245Q608 -320 639 -378.5Q670 -437 726 -470.5Q782 -504 857 -504Q935 -504 990.5 -468.5Q1046 -433 1076 -375Q1106 -317 1106 -248Q1106 -230 1105 -215Q1104 -200 1102 -192H736V-309H960L951 -279Q951 -318 928.5 -342Q906 -366 859 -366Q816 -366 790.5 -341.5Q765 -317 765 -275V-219Q765 -173 793.5 -149Q822 -125 872 -125Q910 -125 933.5 -139.5Q957 -154 973 -176L1090 -115Q1060 -59 998.5 -25Q937 9 857 9ZM1162 0V-681H1411Q1522 -681 1598.5 -640.5Q1675 -600 1715 -524Q1755 -448 1755 -341Q1755 -234 1715 -157.5Q1675 -81 1598 -40.5Q1521 0 1410 0ZM1343 -96 1264 -176H1396Q1452 -176 1490.5 -192.5Q1529 -209 1549.5 -245.5Q1570 -282 1570 -341Q1570 -400 1550 -436Q1530 -472 1491.5 -488.5Q1453 -505 1397 -505H1257L1343 -552ZM1944 -490 1992 -352V0H1811V-490ZM1947 -241 1921 -252V-396L1931 -408Q1944 -425 1967.5 -447.5Q1991 -470 2022 -487Q2053 -504 2087 -504Q2104 -504 2116.5 -501.5Q2129 -499 2137 -494V-329H2103Q2042 -329 2001.5 -308Q1961 -287 1947 -241ZM2378 0H2196V-490H2378ZM2185 -647Q2185 -694 2213 -722Q2241 -750 2287 -750Q2334 -750 2361.5 -722Q2389 -694 2389 -647Q2389 -602 2361.5 -574.5Q2334 -547 2287 -547Q2241 -547 2213 -574.5Q2185 -602 2185 -647ZM2950 -490 2781 0H2605L2426 -490H2607L2723 -124H2663L2774 -490ZM3193 9Q3118 9 3062 -22Q3006 -53 2975 -110Q2944 -167 2944 -245Q2944 -320 2975 -378.5Q3006 -437 3062 -470.5Q3118 -504 3193 -504Q3271 -504 3326.5 -468.5Q3382 -433 3412 -375Q3442 -317 3442 -248Q3442 -230 3441 -215Q3440 -200 3438 -192H3072V-309H3296L3287 -279Q3287 -318 3264.5 -342Q3242 -366 3195 -366Q3152 -366 3126.5 -341.5Q3101 -317 3101 -275V-219Q3101 -173 3129.5 -149Q3158 -125 3208 -125Q3246 -125 3269.5 -139.5Q3293 -154 3309 -176L3426 -115Q3396 -59 3334.5 -25Q3273 9 3193 9ZM3633 -490 3681 -352V0H3500V-490ZM3636 -241 3610 -252V-396L3620 -408Q3633 -425 3656.5 -447.5Q3680 -470 3711 -487Q3742 -504 3776 -504Q3793 -504 3805.5 -501.5Q3818 -499 3826 -494V-329H3792Q3731 -329 3690.5 -308Q3650 -287 3636 -241Z",
 } as const;
 
-/** La signature : la route du Z passe sous le nom et s'en va jusqu'en `fin`. */
 export function signature(fin: number): string {
   return contour([
     [40, -691, 40],
@@ -104,23 +87,17 @@ export interface Trait {
   a: number;
 }
 
-/**
- * Ce que tu dis devient la route : un trait par mot, long comme le mot. Un mot d'une
- * lettre est un point. Les traits remplissent `largeur`, bouts ronds compris.
- */
 export function traits(phrase: string, largeur: number, large = 4): Array<Trait> {
   const lettres = phrase
     .split(/\s+/u)
     .map((mot) => mot.replaceAll(/[^\p{L}\p{N}]/gu, "").length)
     .filter((n) => n > 0);
-  // Trop de mots pour qu'on les distingue : deux voisins font un seul trait.
   while (lettres.length > 24) {
     for (let i = 0; i < lettres.length - 1; i += 1) {
       lettres.splice(i, 2, (lettres[i] ?? 0) + (lettres[i + 1] ?? 0));
     }
   }
   const vide = large * 2;
-  // Un point vaut son épaisseur ; le reste de la place se partage selon les lettres.
   const plus = lettres.reduce((n, mot) => n + mot - 1, 0);
   const place = largeur - lettres.length * large - (lettres.length - 1) * vide;
   const pas = plus === 0 ? 0 : Math.max(0, place) / plus;

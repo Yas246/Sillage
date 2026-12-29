@@ -1,11 +1,5 @@
-/// Diarisation des sessions (« qui parle quand »), la partie native de
-/// diarize.rs : un modèle Sortformer / Nemotron 3 Diarization lancé une fois
-/// sur tout l'audio, pour que les numéros d'intervenants restent stables.
-/// L'attribution des textes (label, timestamp…) est de la logique pure :
-/// flash.core.diarize, dont on rend les `Turn`.
 namespace flash.speech.diarize
 
-/// « chargement : … », « session : … » ou « analyse : … ».
 pub struct DiarizeError { pub message: str }
 
 impl std.Show for DiarizeError {
@@ -16,8 +10,6 @@ priv fn failed(step: str, move detail: str) -> DiarizeError {
     DiarizeError { message: "$step : $detail" }
 }
 
-/// Lance la diarisation sur tout l'audio (16 kHz mono). `backend` reprend le
-/// réglage du moteur : "auto" | "cpu" | "cuda".
 pub fn run(model_path: str, pcm: [f32], backend: str) -> Vec<flash.core.diarize.Turn> needs { flash.speech.Speech } fails { DiarizeError } {
     let request = match backend {
         "cpu" => flash.speech.BACKEND_CPU,

@@ -18,8 +18,6 @@ test "un modèle absent échoue au chargement" {
     }
 }
 
-// Un modèle qui transcrit n'est pas un modèle de diarisation : l'erreur vient à
-// l'ouverture de la session, et le modèle est rendu.
 @timeout(ms: 300000)
 test "un modèle sans diarisation est refusé" {
     provide { std.sys.Host, flash.speech.Speech } {
@@ -35,8 +33,6 @@ test "un modèle sans diarisation est refusé" {
     }
 }
 
-// Nemotron 3 réel (GGUF via FLASHSTT_TEST_DIARIZE) : notre version du moteur
-// doit charger le modèle et produire des tours de parole.
 @timeout(ms: 300000)
 test "sortformer_runs_on_real_audio" {
     provide { std.sys.Host, flash.speech.Speech } {

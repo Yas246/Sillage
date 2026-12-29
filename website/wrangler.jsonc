@@ -1,6 +1,3 @@
-// zedriver.zecreator.com (compte Cloudflare d'Alade), déployé à la main avec :
-// npm run deploy
-// L'installeur reste dans le R2 de flash-stt.bigwabi01.workers.dev.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "zedriver",

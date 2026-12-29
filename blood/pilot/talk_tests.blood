@@ -6,7 +6,6 @@ test "a_yes_only_answers_a_question" {
     assert hear("C'est d'accord.", LATE, true) == Said.Yes
     assert hear("Oui, je confirme !", LATE, true) == Said.Yes
     assert hear("Je confirme.", .None, true) == Said.Nothing
-    // Ce que Whisper écrit pour « hum », « Louis » ou « oui, vas-y ».
     for unsure in ["Oui.", "Oui, my break.", "Vas-y !", "D'accord."] {
         assert hear(unsure, LATE, true) == Said.Nothing
     }
@@ -14,9 +13,7 @@ test "a_yes_only_answers_a_question" {
         assert hear(other, LATE, true) != Said.Yes
     }
     assert hear("Vas-y.", .None, false) == Said.Nothing
-    // Dit avant que la question ne soit à l'écran.
     assert hear("Je confirme.", .Some(false), true) == Said.Nothing
-    // Une phrase qui contient oui n'est pas un accord.
     assert hear("Oui mais dis plutôt quinze minutes", LATE, true) is .Instead(_)
 }
 
@@ -41,7 +38,6 @@ test "talking_over_its_work_is_not_an_order" {
 }
 
 test "a_clear_order_said_during_its_work_waits_its_turn" {
-    // Vécu : la calculatrice s'ouvre, on dit l'opération, elle était perdue.
     for order in ["200 plus 100 on the calculator", "Fais l'opération 200 plus 100", "plus 50", "Ouvre Telegram", "Écris à Maman que j'arrive"] {
         assert hear(order, .None, true) == Said.Then(order.clone())
     }
@@ -51,7 +47,6 @@ test "a_correction_replaces_what_is_being_done" {
     for asked in ["Non, plutôt quinze minutes", "Finalement, écris à Maman", "En fait dis plutôt demain", "Actually, I meant Monday"] {
         assert hear(asked, .None, true) == Said.Rather(asked.clone())
     }
-    // Sans dire quoi, ou dit à quelqu'un d'autre : rien.
     for not_one in ["Non, pas ça", "Non mais laisse", "Plutôt lent", "Il est plutôt lent aujourd'hui", "Je prendrais plutôt un café"] {
         assert hear(not_one, .None, true) == Said.Nothing
     }

@@ -77,7 +77,6 @@ test "the_same_text_is_not_written_twice" {
     let screen = "App : Notes\n[2] ligne « Courses »\n[4] champ « Texte de la note » contient « Idées de vacances, Lisbonne »\n[14] champ « Titre » (vide)\n"
     assert already_there(screen, .Write("Idées de  vacances", .Some(4)), false)
     assert !already_there(screen, .Write("Courses", .Some(4)), false)
-    // Le nom du champ n'est pas son contenu.
     assert !already_there(screen, .Write("Texte de la note", .Some(4)), false)
     assert !already_there(screen, .Write("Idées de vacances", .Some(14)), false)
     assert !already_there(screen, .Click(4), false)
@@ -89,7 +88,6 @@ test "a_message_is_the_whole_field" {
     assert !already_there(screen, .Write("J'arrive", .Some(6)), true) && already_there(screen, .Write("J'arrive", .Some(6)), false)
 }
 
-// Vécu : « non », puis un autre message. Il envoyait l'ancien sans rien écrire.
 test "an_old_message_is_not_sent_for_a_new_one" {
     let screen = "App : Telegram\n[0] champ « Rechercher » contient « Paul »\n[6] champ « Écrire un message » contient « J'arrive dans dix minutes. »\n[7] bouton « Envoyer »\n"
     let none: Vec<str> = []
@@ -98,9 +96,7 @@ test "an_old_message_is_not_sent_for_a_new_one" {
     assert stale("Réponds à Paul que je suis en retard", screen, .Click(7), none)
     assert !stale("Réponds à Paul que je suis en retard", screen, .Press("entree"), wrote)
     assert !stale("Réponds à Paul que je suis en retard", screen, .Click(6), none)
-    // Le même message, redemandé : il n'a plus qu'à partir.
     assert !stale("Réponds à Paul que j'arrive dans dix minutes", screen, .Press("entree"), none)
-    // « Envoie-le », ou rien dans le champ.
     assert !stale("Envoie-le à Paul", screen, .Press("entree"), none)
     assert !stale("Réponds à Paul que je suis en retard", "[0] champ « Rechercher » contient « Paul »\n[6] champ « Écrire un message » (vide)\n", .Press("entree"), none)
 }

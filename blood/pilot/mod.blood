@@ -1,38 +1,19 @@
-/// Piloter l'ordinateur : une demande, des étapes. Les mains sont ici, les
-/// mêmes pour tous ; la tête est un modèle sur ce Mac (`local`) ou un agent
-/// branché de l'extérieur (`bridge`) : Claude Code, Codex ou OpenCode.
-///
-/// Le garde-fou est dans les mains, pas dans la tête : ce qui envoie, paie ou
-/// supprime attend l'appui de la personne, quel que soit celui qui pilote.
 namespace flash.pilot
 
-/// Pourquoi il s'arrête quand c'est la personne qui l'a voulu : jamais un échec.
 @derive(Copy, Eq, Show)
 pub enum Halt {
-    /// Elle a dit stop, ou pressé Échap.
     Stopped,
-    /// Elle a repris la souris.
     Taken,
-    /// Elle a dit non.
     Refused,
-    /// Elle n'a pas répondu. Ce n'est pas un non : on ne le dit pas pareil.
     Unanswered,
 }
 
 @derive(Eq)
 pub enum PilotEvent {
-    /// La demande telle qu'il la comprend, entière. Une seconde fois si elle est
-    /// réécrite : « non, plutôt quinze minutes » devient la demande corrigée.
     Compris(str),
-    /// Ce qui est en train de se faire.
     Step(str),
-    /// Attend l'accord de la personne : le geste, la fenêtre où il tombe et le
-    /// texte qui part, entiers. C'est là-dessus qu'elle dit oui. `reserve` : ce
-    /// qu'elle doit savoir de ce texte (caché, illisible, changé), à la suite.
     Confirm { geste: str, lieu: str, texte: str, reserve: str },
-    /// La question est restée sans réponse : elle n'est plus posée.
     Unanswered,
-    /// La main va ici, en points depuis le coin de l'écran principal.
     Point(f64, f64),
     Done(str),
     Failed(str),
@@ -43,41 +24,29 @@ pub enum PilotEvent {
 pub enum Act {
     Open(str),
     Click(u64),
-    /// Deux clics : ouvre un fichier ou un dossier.
     Twice(u64),
-    /// Prend le premier et le pose sur le second.
     Drag(u64, u64),
-    /// Une commande des menus du haut, par son nom.
     Menu(str),
-    /// Texte, et le champ où l'écrire si le curseur n'y est pas déjà.
     Write(str, Option<u64>),
     Press(str),
-    /// Un ordre que l'ordinateur sait faire lui-même.
     Order(flash.core.command.Order),
 }
 
-/// L'écran tel qu'on le donne à lire, et ce sur quoi on peut agir.
 @derive(Eq)
 pub struct View {
     pub text: str = ""
     pub clicks: Vec<u64> = []
     pub fields: Vec<u64> = []
-    /// Une calculatrice est devant : une opération s'y tape en entier.
     pub sums: bool = false
 }
 
-/// Ce que voit et touche celui qui pilote. Les essais ont le leur.
 pub service World {
     fn look() -> View fails { flash.mac.Failed };
-    /// Fait un geste, et dit ce qui s'est passé.
     fn act(act: Act) -> str fails { flash.mac.Failed };
     fn stopped() -> bool;
-    /// Les apps qu'on peut ouvrir.
     fn apps() -> Vec<str>;
 }
 
-/// Une touche telle qu'on la dit à la personne. Le modèle, lui, garde le nom de
-/// `KEYS`.
 pub fn key_said(name: str) -> str {
     match name {
         "entree" => "Entrée",
@@ -107,37 +76,23 @@ pub fn key_said(name: str) -> str {
     }
 }
 
-/// Les touches qu'on peut demander.
 pub const KEYS: [str; 23] = [
     "entree", "tab", "espace", "effacer", "haut", "bas", "gauche", "droite", "page_bas", "page_haut", "tout_selectionner", "copier", "coller", "annuler", "nouveau", "chercher", "nouvel_onglet",
     "echap", "enregistrer", "retablir", "recharger", "fermer_onglet", "onglet_suivant",
 ]
 
-/// Un « stop » vaut aussi pour les gestes déjà en route d'un agent extérieur
-/// (20 s, en ns).
 priv const CALM: u64 = 20_000_000_000
-/// Le trajet du curseur jusqu'à ce qu'il touche, en millisecondes.
 pub const REACH: u64 = 140
-/// Après un geste, on relit l'écran jusqu'à ce qu'il ait changé et ne bouge
-/// plus, au lieu d'attendre toujours autant (en ns).
 priv const GLANCE: u64 = 60_000_000
-/// Rien n'a changé après ce temps : rien ne changera.
 priv const UNMOVED: u64 = 450_000_000
-/// Une page qui bouge sans arrêt n'est pas attendue plus longtemps.
 priv const RESTLESS: u64 = 900_000_000
-/// Lire coûte plus que d'attendre : on ne relit pas plusieurs fois.
 priv const SLOW_READ: u64 = 120_000_000
-/// Une lecture plus vieille est refaite.
 priv const STILL_GOOD: u64 = 200_000_000
-/// La souris bouge de plus que ça (en points) : la personne reprend la main.
 priv const NUDGE: f64 = 40.0
 pub const TAKEN: str = "Tu as repris la souris, je m'arrête."
-/// Sans réponse à une demande d'accord : non (45 s, en ns).
 priv const PATIENCE: u64 = 45_000_000_000
-/// Ce qui a été dit n'était pas un ordre : rien n'a été touché.
 pub const NOT_ASKED: str = "Je n'ai pas entendu de demande claire, je n'ai rien touché."
 pub const NO_ACCESS: str = if std.os.windows() { "Windows ne laisse pas ZeDriver agir ici." } else { "Autorise d'abord ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité." }
-/// Tours de conversation que la tête garde en mémoire.
 pub const REMEMBERED: u64 = 6
 pub const HALTED: str = "La personne a tout arrêté. Ne fais plus rien."
 pub const REFUSED: str = "La personne n'a pas donné son accord. N'essaie pas autrement."
@@ -148,39 +103,24 @@ priv enum Answer { Waiting, Yes, No }
 
 priv struct HandsState {
     apps: Vec<flash.core.command.App> = []
-    /// Dernier texte écrit : ce qu'Entrée enverrait.
     written: str = ""
-    /// Dernier texte écrit et pas encore parti.
     draft: str = ""
-    /// Celui d'une demande arrêtée ou refusée, tant qu'il est dans son champ : la
-    /// suivante le remplace au lieu d'écrire à la suite. Un texte de la personne
-    /// n'est jamais remplacé.
     redo: str = ""
-    /// La personne n'a pas voulu de ce qui vient d'être proposé.
     refused: bool = false
-    /// La fenêtre lue en dernier : où le geste va tomber.
     title: str = ""
     ask: Option<Answer> = .None
     asked_at: Option<u64> = .None
-    /// La dernière question est restée sans réponse.
     unanswered: bool = false
     stop: bool = false
-    /// Après un arrêt, les gestes d'un agent extérieur sont refusés un moment.
     stopped_at: Option<u64> = .None
-    /// Le texte de la dernière lecture, et cette lecture si elle vient de servir
-    /// à voir que l'écran ne bouge plus.
     screen: str = ""
     settled: Option<View> = .None
     settled_at: u64 = 0
     settled_pid: i32 = 0
-    /// La souris de la personne au dernier geste, tant qu'une demande est en
-    /// cours. `.None` : on ne la regarde pas.
     mouse: Option<(f64, f64)> = .None
     taken: bool = false
 }
 
-/// Les vraies mains. L'interface répond et arrête, celui qui pilote agit : les
-/// deux passent par le même état.
 pub struct Hands {
     priv state: std.sync.Shared<std.sync.Mutex<HandsState>>
     priv events: std.sync.Sink<PilotEvent>
@@ -200,7 +140,6 @@ pub fn Hands.tell(h: Hands, move event: PilotEvent) {
     let _ = h.events.try_send(move event)
 }
 
-/// Une nouvelle demande : un ancien « stop » et un ancien texte ne valent plus.
 pub fn Hands.begin(h: Hands) {
     std.sync.Shared.with_mutex(h.state) { mut s =>
         if (s.stop || s.refused) && !s.draft.is_empty() { s.redo = s.draft.clone() }
@@ -218,19 +157,15 @@ pub fn Hands.begin(h: Hands) {
     }
 }
 
-/// À partir d'ici, bouger la souris arrête tout. Rappelé après chaque geste :
-/// nos propres clics la déplacent aussi.
 pub fn Hands.mind_the_mouse(h: Hands) needs { Desk } {
     let at = Desk.mouse()
     std.sync.Shared.with_mutex(h.state) { mut s => s.mouse = at }
 }
 
-/// La demande est finie : la souris ne veut plus rien dire.
 pub fn Hands.leave_the_mouse(h: Hands) {
     std.sync.Shared.with_mutex(h.state) { mut s => s.mouse = .None }
 }
 
-/// Arrêté parce que la personne a repris la souris.
 pub fn Hands.taken(h: Hands) -> bool {
     std.sync.Shared.with_mutex(h.state) { mut s => s.taken }
 }
@@ -247,14 +182,10 @@ priv fn unless_taken(h: Hands) needs { Desk, std.sys.Clock } fails { flash.mac.F
     fail flash.mac.Failed { why: TAKEN }
 }
 
-/// Sur une ligne : un nom de fenêtre ou de bouton en a parfois plusieurs.
 priv fn one_line(text: str) -> str { std.text.join(flash.core.text.words(text), " ") }
 
-/// Ce que la personne va accepter : le texte, et ce qu'elle doit en savoir (vide :
-/// c'est bien celui du champ).
 priv struct Stake { texte: str, reserve: str }
 
-/// `before` : ce que montrait la question d'avant, si le champ a changé depuis.
 priv fn stake(held: flash.mac.screen.Field, written: str, before: Option<flash.mac.screen.Field>) -> Stake {
     let changed = before.is_some()
     match held {
@@ -266,7 +197,6 @@ priv fn stake(held: flash.mac.screen.Field, written: str, before: Option<flash.m
         }
         _ => if written.is_empty() { return Stake { texte: "", reserve: ", je ne vois pas le texte" } }
     }
-    // Rien ne le confirme à l'écran : la personne doit le savoir.
     believed(written)
 }
 
@@ -274,32 +204,20 @@ priv fn believed(written: str) -> Stake {
     Stake { texte: written.clone(), reserve: if written.is_empty() { "" } else { ", je crois avoir écrit :" } }
 }
 
-/// Ce qui se voit d'un texte : ni les signes sans dessin, ni les blancs du début et
-/// de la fin, ni la sorte d'espace.
 priv fn seen_of(text: str) -> str {
     let out = text.clone()
     for gone in ["\u{200B}", "\u{200E}", "\u{200F}", "\u{2060}", "\u{FEFF}", "\u{00AD}"] { out = out.replace(gone, "") }
     out.replace("\u{00A0}", " ").replace("\u{202F}", " ").trim().clone()
 }
 
-/// Une app qui ajoute une espace ou une ligne à la fin n'a rien changé.
 priv fn same_to_the_eye(a: flash.mac.screen.Field, b: flash.mac.screen.Field) -> bool {
     if a is .Text(x) && b is .Text(y) { return seen_of(x) == seen_of(y) }
     a == b
 }
 
-/// Sur combien de temps se posent, au plus, les questions d'un même geste, et ce
-/// qu'il faut pour en poser une autre (ns).
 priv const IN_ALL: u64 = 55_000_000_000
 priv const ENOUGH: u64 = 15_000_000_000
 
-/// Demande l'accord sur la fenêtre et le texte entiers. « Envoyer ? » seul laissait
-/// partir un message chez quelqu'un d'autre, et un texte coupé faisait dire oui à ce
-/// qu'on n'avait pas lu. `going` : ce geste envoie. Ce qui part est alors ce que le
-/// champ contient, pas ce qu'on croit y avoir écrit : un brouillon y était peut-être.
-///
-/// L'accord ne vaut que pour l'app et le texte montrés : si le texte change pendant
-/// la question, elle se repose avec le nouveau.
 priv fn ask_first(h: Hands, geste: str, app: str, pid: i32, going: bool) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (title, written) = std.sync.Shared.with_mutex(h.state) { mut s => (s.title.clone(), s.written.clone()) }
     let lieu = one_line(if title.is_empty() { app.clone() } else { move title })
@@ -323,13 +241,11 @@ priv fn ask_first(h: Hands, geste: str, app: str, pid: i32, going: bool) needs {
     }
 }
 
-/// Répondre ne prend pas le focus, mais la personne a pu bouger.
 priv fn still_front(pid: i32) needs { Desk } fails { flash.mac.Failed } {
     let (now, _) = front()?
     if now != pid { fail flash.mac.Failed { why: MOVED } }
 }
 
-/// Ce que ce bouton jette ou change ne dépend pas de ce qui est écrit.
 priv fn drops(label: str) -> bool {
     for w in flash.core.command.plain(label).split(" ") {
         match w {
@@ -341,7 +257,6 @@ priv fn drops(label: str) -> bool {
     false
 }
 
-/// Ce bouton fait partir ce qui est écrit.
 priv fn sends(label: str) -> bool {
     for w in flash.core.command.plain(label).split(" ") {
         match w {
@@ -356,7 +271,6 @@ pub fn Hands.waiting(h: Hands) -> bool {
     std.sync.Shared.with_mutex(h.state) { mut s => s.ask.is_some() }
 }
 
-/// Depuis quand une réponse est attendue (`std.sys.Clock.now()`, en ns).
 pub fn Hands.asked_at(h: Hands) -> Option<u64> {
     std.sync.Shared.with_mutex(h.state) { mut s => if s.ask.is_some() { s.asked_at } else { .None } }
 }
@@ -379,7 +293,6 @@ pub fn Hands.halt(h: Hands) needs { std.sys.Clock } {
     }
 }
 
-/// Arrêté pour de bon (le « stop » de la demande en cours), sans le délai.
 pub fn Hands.halted(h: Hands) -> bool {
     std.sync.Shared.with_mutex(h.state) { mut s => s.stop }
 }
@@ -394,7 +307,6 @@ pub fn Hands.stopped(h: Hands) -> bool needs { std.sys.Clock } {
     }
 }
 
-/// Un ancien « stop » ne vaut plus pour une demande faite plus tard.
 pub fn Hands.calm_down(h: Hands) needs { std.sys.Clock } {
     let now = std.sys.Clock.now()
     std.sync.Shared.with_mutex(h.state) { mut s =>
@@ -410,11 +322,6 @@ priv fn unless_stopped(h: Hands) needs { std.sys.Clock } fails { flash.mac.Faile
     if h.stopped() { fail flash.mac.Failed { why: HALTED } }
 }
 
-/// Attend l'accord de la personne. Sans réponse, non. Moins d'une minute :
-/// au-delà, bien des agents abandonnent l'appel.
-///
-/// Une seule question à la fois : un « oui » ne doit jamais valoir pour une
-/// autre que celle qui est à l'écran.
 pub fn Hands.confirm(h: Hands, geste: str, lieu: str, texte: str, reserve: str) needs { std.sys.Clock } fails { flash.mac.Failed } {
     unless_stopped(h)?
     let start = std.sys.Clock.now()
@@ -448,12 +355,10 @@ pub fn Hands.confirm(h: Hands, geste: str, lieu: str, texte: str, reserve: str) 
     unless_stopped(h)?
 }
 
-/// La personne n'a pas répondu à la dernière question.
 pub fn Hands.unanswered(h: Hands) -> bool {
     std.sync.Shared.with_mutex(h.state) { mut s => s.unanswered }
 }
 
-/// Les apps installées, à relire avant chaque demande.
 pub fn Hands.learn_apps(h: Hands) needs { Desk } {
     let found = Desk.apps()
     std.sync.Shared.with_mutex(h.state) { mut s => s.apps = move found }
@@ -495,9 +400,6 @@ priv fn front() -> (i32, str) needs { Desk } fails { flash.mac.Failed } {
     (pid, stem(path))
 }
 
-/// Le nom que la personne donne à l'app, comme dans la liste des apps : le
-/// fichier de « Calculatrice » s'appelle Calculator, et le modèle la rouvrait
-/// sans voir qu'elle était déjà devant.
 priv fn called(h: Hands, path: str) -> str {
     let known = std.sync.Shared.with_mutex(h.state) { mut s =>
         let name: Option<str> = .None
@@ -518,7 +420,6 @@ priv fn here(h: Hands) -> (i32, str) needs { Desk } fails { flash.mac.Failed } {
     (pid, called(h, path))
 }
 
-/// La fenêtre lue, en texte.
 pub fn describe(seen: Shown) -> View {
     let clicks: Vec<u64> = []
     let fields: Vec<u64> = []
@@ -529,7 +430,6 @@ pub fn describe(seen: Shown) -> View {
     for line in seen.lines {
         match line {
             .Item(i) => {
-                // Touche par touche, un modèle s'y perd.
                 if pad is .Some(p) {
                     if p.holds(i) { continue }
                 }
@@ -555,7 +455,6 @@ pub fn describe(seen: Shown) -> View {
 pub fn Hands.look(h: Hands) -> View needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (pid, app) = here(h)?
     let now = std.sys.Clock.now()
-    // `calm_screen` vient de la lire : inutile de recommencer.
     let ready = std.sync.Shared.with_mutex(h.state) { mut s =>
         let held = std.mem.replace(mut s.settled, .None)
         if s.settled_pid == pid && now.saturating_sub(s.settled_at) < STILL_GOOD { move held } else { Option<View>.None }
@@ -567,7 +466,6 @@ pub fn Hands.look(h: Hands) -> View needs { Desk, std.sys.Clock } fails { flash.
     glance(h, pid, app)
 }
 
-/// Lit la fenêtre, et retient ce qu'elle montre.
 priv fn glance(h: Hands, pid: i32, app: str) -> View needs { Desk } {
     let shown = Desk.read(pid, app)
     let view = describe(shown)
@@ -578,8 +476,6 @@ priv fn glance(h: Hands, pid: i32, app: str) -> View needs { Desk } {
     view
 }
 
-/// Attend que le geste ait fini d'agir : l'écran a changé, puis deux lectures
-/// de suite disent la même chose. La dernière sert de regard suivant.
 priv fn calm_screen(h: Hands, before: str) needs { Desk, std.sys.Clock } {
     let start = std.sys.Clock.now()
     let last = ""
@@ -616,7 +512,6 @@ priv fn item(id: u64) -> (str, str) needs { Desk } fails { flash.mac.Failed } {
     (label.clone(), kind.clone())
 }
 
-/// Montre où l'on va agir, et laisse à l'œil le temps d'y arriver.
 priv fn reach(h: Hands, id: u64) needs { Desk, std.sys.Clock } {
     if Desk.middle(id) is .Some(at) {
         h.tell(.Point(at.0, at.1))
@@ -645,7 +540,6 @@ priv fn press(h: Hands, name: str) -> str needs { Desk, std.sys.Clock } fails { 
     let field = Desk.focused()
     let searching = searches(field)
     let said = key_said(name)
-    // Entrée envoie, Effacer jette, Espace appuie sur le bouton choisi.
     let going = name == "entree" && !searching
     if going || ((name == "effacer" || name == "espace") && field.is_none()) {
         let (_, app) = here(h)?
@@ -704,7 +598,6 @@ priv fn open(h: Hands, name: str) -> str needs { Desk } fails { flash.mac.Failed
     "$called est ouverte"
 }
 
-/// Un nom qui envoie, paie ou supprime attend l'accord de la personne.
 priv fn allowed(h: Hands, label: str) needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     if !flash.core.command.risky(label) { return }
     let (pid, app) = here(h)?
@@ -715,7 +608,6 @@ priv fn allowed(h: Hands, label: str) needs { Desk, std.sys.Clock } fails { flas
     still_front(pid)?
 }
 
-/// Un fichier qui, ouvert, exécute ou installe quelque chose.
 priv fn runs(label: str) -> bool {
     let low = label.lower()
     for end in [".pkg", ".mpkg", ".dmg", ".command", ".sh", ".scpt", ".workflow", ".terminal", ".jar"] {
@@ -741,7 +633,6 @@ priv fn twice(h: Hands, id: u64) -> str needs { Desk, std.sys.Clock } fails { fl
     "Double-cliqué sur « $label »"
 }
 
-/// Poser sur la Corbeille supprime : le nom de l'arrivée compte, même sur une ligne.
 priv fn drag(h: Hands, id: u64, onto: u64) -> str needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let _ = front()?
     let (label, _) = item(id)?
@@ -782,18 +673,12 @@ priv fn click(h: Hands, id: u64) -> str needs { Desk, std.sys.Clock } fails { fl
     "Cliqué sur « $label »"
 }
 
-/// Une touche de la calculatrice après l'autre (ms) : l'œil suit.
 priv const BETWEEN: u64 = 45
-/// L'affichage suit la dernière touche en moins de temps que ça (ns).
 priv const ANSWERS: u64 = 1_200_000_000
 
-/// Comment taper une opération. Deux chemins : si le premier ne donne rien à
-/// l'écran, l'autre recommence du début.
 @derive(Copy, Eq)
 priv enum Way {
-    /// Ses boutons, un par un.
     Buttons,
-    /// Le pavé numérique.
     Numbers,
 }
 
@@ -803,7 +688,6 @@ priv fn still_there(h: Hands, pid: i32) needs { Desk, std.sys.Clock } fails { fl
     if now != pid { fail flash.mac.Failed { why: MOVED } }
 }
 
-/// Tape l'opération. Faux : ce chemin ne connaît pas toutes les touches.
 priv fn punch(h: Hands, pid: i32, app: str, op: str, way: Way) -> bool needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let pad = flash.pilot.pad.found(Desk.read(pid, app))
     let fresh = !flash.core.sum.goes_on(op)
@@ -820,7 +704,6 @@ priv fn punch(h: Hands, pid: i32, app: str, op: str, way: Way) -> bool needs { D
             if flash.mac.screen.number_key(k).is_none() { return false }
         }
     }
-    // Une nouvelle opération n'ajoute rien à celle d'avant.
     if fresh {
         still_there(h, pid)?
         let clear: Option<u64> = match pad {
@@ -846,8 +729,6 @@ priv fn punch(h: Hands, pid: i32, app: str, op: str, way: Way) -> bool needs { D
     true
 }
 
-/// Tape l'opération dans la calculatrice, et ne dit le résultat que s'il s'y
-/// lit : « c'est fait » sans rien à l'écran est pire qu'un refus.
 priv fn reckon(h: Hands, op: str) -> str needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (pid, app) = here(h)?
     let said = flash.core.sum.spelled(op)
@@ -867,13 +748,10 @@ priv fn reckon(h: Hands, op: str) -> str needs { Desk, std.sys.Clock } fails { f
                     if flash.core.sum.shows(line, x) { return "$said = $figure" }
                 }
             } else if !lines.is_empty() && lines != before {
-                // Le dernier nombre affiché : l'opération est au-dessus.
                 return "$said = ${flash.core.sum.last_figure(lines[lines.len() - 1]) ?? "?"}"
             }
             std.sys.Clock.sleep(std.time.nanos(GLANCE))
         }
-        // Tapée, mais cette calculatrice ne laisse pas lire son affichage :
-        // recommencer n'apprendrait rien.
         if flash.pilot.pad.readings(Desk.read(pid, app)).is_empty() {
             if wanted is .Some(x) { return "$said = ${flash.core.sum.figure(x)}, mais je n'arrive pas à lire la calculatrice pour vérifier" }
             return "J'ai tapé $said, mais je n'arrive pas à lire la calculatrice"
@@ -887,8 +765,6 @@ priv fn reckon(h: Hands, op: str) -> str needs { Desk, std.sys.Clock } fails { f
     fail flash.mac.Failed { why: "J'ai tapé $said, mais la calculatrice n'affiche pas$missing" }
 }
 
-/// Une opération se fait sans modèle : sur la calculatrice si elle est devant
-/// ou nommée, sinon la réponse suffit. `.None` : c'est autre chose.
 pub fn sums(request: str) -> Option<str> needs { World } fails { flash.mac.Failed } {
     let .Some(ask) = flash.core.sum.asked(request) else { return .None }
     let view = try { World.look()? } catch { flash.mac.Failed { .. } => View {} }
@@ -907,9 +783,6 @@ pub fn sums(request: str) -> Option<str> needs { World } fails { flash.mac.Faile
     .Some(World.act(.Write(ask.op, .None))?)
 }
 
-/// Ce qui se fait sans modèle : une opération, un réglage, une app à ouvrir ou
-/// à fermer, une page des réglages, une app à désinstaller. `.None` : il faut
-/// réfléchir.
 pub fn sure(request: str) -> Option<str> needs { World } fails { flash.mac.Failed } {
     if sums(request)? is .Some(said) { return .Some(said.clone()) }
     if flash.core.system.asked(request) is .Some(deed) { return .Some(World.act(.Order(.Do(deed)))?) }
@@ -917,13 +790,11 @@ pub fn sure(request: str) -> Option<str> needs { World } fails { flash.mac.Faile
     let apps: Vec<flash.core.command.App> = []
     for name in World.apps() {
         let app = flash.core.command.App.new(name, none, name)
-        // Sur Windows : beaucoup disent encore « les réglages ».
         if name == "Paramètres" { app.also("Réglages") }
         apps.push(move app)
     }
     if flash.core.command.removal(request, apps) is .Some(app) { return .Some(World.act(.Order(.Remove(app.clone())))?) }
     let .Some(all) = flash.core.command.orders(request, apps) else { return .None }
-    // Un seul geste à réfléchir, et toute la demande est à réfléchir.
     for one in all {
         if !one.direct() { return .None }
     }
@@ -938,7 +809,6 @@ pub fn sure(request: str) -> Option<str> needs { World } fails { flash.mac.Faile
     .Some(std.text.join(said, ". "))
 }
 
-/// Les noms viennent de la demande : on reprend l'app telle qu'installée.
 priv fn installed(h: Hands, app: flash.core.command.App) -> flash.core.command.App fails { flash.mac.Failed } {
     let .Some(found) = found_app(h, app.name) else { fail flash.mac.Failed { why: "Aucune app installée ne s'appelle « ${app.name} »" } }
     found
@@ -961,7 +831,6 @@ priv fn carry(h: Hands, order: flash.core.command.Order) -> str needs { Desk, st
             step(h, deed.doing())
             Desk.carry(order)?
         }
-        // Une touche irait sinon dans ZeDriver.
         .Press(_) | .Shortcut(_) => {
             let _ = front()?
             Desk.carry(order)?
@@ -976,7 +845,6 @@ priv fn carry(h: Hands, order: flash.core.command.Order) -> str needs { Desk, st
 priv fn write(h: Hands, text: str, id: Option<u64>) -> str needs { Desk, std.sys.Clock } fails { flash.mac.Failed } {
     let (pid, app) = here(h)?
     if flash.core.sum.written(text) is .Some(op) {
-        // Une calculatrice n'a pas de champ où écrire, seulement des touches.
         if flash.pilot.pad.found(Desk.read(pid, app)).is_some() || flash.pilot.pad.named(app) { return reckon(h, op)? }
     }
     if id is .Some(field) {
@@ -990,7 +858,6 @@ priv fn write(h: Hands, text: str, id: Option<u64>) -> str needs { Desk, std.sys
     if Desk.focused().is_none() {
         fail flash.mac.Failed { why: "Le curseur n'est dans aucun champ : donne le numéro du champ" }
     }
-    // Un retour à la ligne enverrait le message dans bien des apps.
     let one_line = one_line(text)
     step(h, "J'écris « $one_line »")
     unless_stopped(h)?
@@ -998,7 +865,6 @@ priv fn write(h: Hands, text: str, id: Option<u64>) -> str needs { Desk, std.sys
         let ours = std.sync.Shared.with_mutex(h.state) { mut s =>
             let old = flash.mac.screen.cut(s.redo, 300)
             let there = !old.is_empty() && s.screen.split("\n").any { line => line.starts_with("[$field] champ ") && line.ends_with(" contient « $old »") }
-            // Écrire d'abord dans la recherche ne le fait pas oublier.
             if there { s.redo = "" }
             there
         }
@@ -1032,7 +898,6 @@ pub fn Hands.act(h: Hands, act: Act) -> str needs { Desk, std.sys.Clock } fails 
         }
         .Order(order) => {
             let said = carry(h, order)?
-            // Un réglage ne change rien à la fenêtre : rien à attendre.
             if order is .Do(_) { return said }
             said
         }
@@ -1043,7 +908,6 @@ pub fn Hands.act(h: Hands, act: Act) -> str needs { Desk, std.sys.Clock } fails 
     done
 }
 
-/// Les mains, vues par la tête.
 pub layer Real(hands: Hands): World needs { Desk, std.sys.Clock } {
     fn look() -> View fails { flash.mac.Failed } { hands.look()? }
     fn act(act: Act) -> str fails { flash.mac.Failed } { hands.act(act)? }
@@ -1051,18 +915,11 @@ pub layer Real(hands: Hands): World needs { Desk, std.sys.Clock } {
     fn apps() -> Vec<str> { hands.apps() }
 }
 
-/// Où sont les programmes et les dossiers de la personne. Lu une fois, au
-/// départ : les essais donnent le leur, et aucun vrai agent n'y est trouvé.
 pub struct Places {
     pub home: str
-    /// Le PATH reçu.
     pub path: str
-    /// Ce programme, que les agents relancent en `mcp`.
     pub exe: str
-    /// Dossiers où chercher avant le PATH : une app lancée du Finder n'a presque
-    /// rien dans le sien.
     pub known: Vec<str>
-    /// L'environnement à passer aux programmes lancés.
     pub vars: Vec<(str, str)>
 }
 
@@ -1078,7 +935,6 @@ pub fn Places.here() -> Places needs { std.sys.Env, std.sys.Process } {
     Places { home: move home, path: move path, exe: move exe, known: move known, vars: std.sys.Env.vars() }
 }
 
-/// Qui réfléchit.
 @derive(Copy, Eq, Show)
 pub enum Brain {
     Local,
@@ -1087,30 +943,22 @@ pub enum Brain {
     OpenCode,
 }
 
-/// Sans demande depuis ce temps, le modèle rend sa mémoire (300 s, en ns).
 pub const IDLE: u64 = 300_000_000_000
 
 priv enum Command {
     Start { request: str, brain: Brain },
-    /// La personne ouvre la conversation : le modèle se charge pendant qu'elle
-    /// parle, pas après.
     Warm,
     Quit,
 }
 
 priv struct PilotState {
     running: bool = false
-    /// Le réglage « Laisser un agent piloter ».
     open_door: bool = false
     listening: bool = false
-    /// Ce qui a été demandé dans cette conversation, et ce qui en est sorti.
     past: Vec<(str, str)> = []
-    /// Dernier geste venu d'un agent extérieur.
     last_touch: Option<u64> = .None
 }
 
-/// Le pilotage. L'app fait tourner `work` dans une tâche à part, et lit ce qui
-/// se passe avec `next_event` ou `wait_event`.
 pub struct Pilot {
     pub hands: Hands
     priv root: str
@@ -1121,7 +969,6 @@ pub struct Pilot {
     priv events: std.sync.Channel<PilotEvent>
     priv doors: std.sync.Channel<std.os.Fd>
     priv quit: std.sync.Shared<std.sync.Atomic<bool>>
-    /// La dernière lecture de l'écran, pour `MacDesk`.
     pub seen: std.sync.Shared<std.sync.Mutex<LastSeen>>
 }
 
@@ -1132,7 +979,6 @@ pub fn Pilot.new(root: str) -> Pilot needs { flash.mac.Mac, std.sys.Env, std.sys
     Pilot.with(root, move places, IDLE)
 }
 
-/// Avec des dossiers et un délai de repos choisis (essais).
 pub fn Pilot.with(root: str, move places: Places, idle: u64) -> Pilot {
     let events: std.sync.Channel<PilotEvent> = std.sync.Channel.new(0)
     let hands = Hands.new(events.sink())
@@ -1150,7 +996,6 @@ pub fn Pilot.with(root: str, move places: Places, idle: u64) -> Pilot {
     }
 }
 
-/// Après la fin de `work` : rend tout.
 pub fn Pilot.close(move p: Pilot) needs { std.sys.Net } {
     let Pilot { hands, root: _, places: _, idle: _, state, commands, events, doors, quit, seen } = move p
     hands.release()
@@ -1174,7 +1019,6 @@ pub fn Pilot.places(p: Pilot) -> Places {
 
 pub fn Pilot.quitting(p: Pilot) -> bool { flash.pilot.local.raised(p.quit) }
 
-/// La prise est ouverte une seule fois ; vrai pour celui qui doit l'ouvrir.
 pub fn Pilot.claim_door(p: Pilot) -> bool {
     std.sync.Shared.with_mutex(p.state) { mut s =>
         let first = !s.listening
@@ -1187,7 +1031,6 @@ pub fn Pilot.door_failed(p: Pilot) {
     std.sync.Shared.with_mutex(p.state) { mut s => s.listening = false }
 }
 
-/// Confie la prise ouverte à la tâche qui l'écoute.
 pub fn Pilot.send_door(p: Pilot, move fd: std.os.Fd) needs { std.sys.Net } {
     match p.doors.send(move fd) {
         .Ok(_) => {}
@@ -1235,16 +1078,13 @@ priv fn busy(p: Pilot) -> bool {
     std.sync.Shared.with_mutex(p.state) { mut s => s.running }
 }
 
-/// Un agent extérieur se sert des mains, sans que l'app l'ait lancé.
 pub fn Pilot.touched(p: Pilot) needs { Desk, std.sys.Clock } {
     let now = std.sys.Clock.now()
     std.sync.Shared.with_mutex(p.state) { mut s => s.last_touch = .Some(now) }
     if !p.hands.knows_apps() { p.hands.learn_apps() }
-    // Un ancien « stop » ne vaut plus pour une demande faite plus tard.
     if !busy(p) { p.hands.calm_down() }
 }
 
-/// Ouvre ou ferme la porte aux agents extérieurs.
 pub fn Pilot.let_agents_in(p: Pilot, on: bool) needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.Log } {
     std.sync.Shared.with_mutex(p.state) { mut s => s.open_door = on }
     if on { flash.pilot.bridge.listen(p) }
@@ -1254,7 +1094,6 @@ pub fn Pilot.door_open(p: Pilot) -> bool {
     std.sync.Shared.with_mutex(p.state) { mut s => s.open_door || s.running }
 }
 
-/// Une nouvelle conversation ne sait rien de la précédente.
 pub fn Pilot.forget(p: Pilot) {
     std.sync.Shared.with_mutex(p.state) { mut s => s.past.clear() }
 }
@@ -1262,7 +1101,6 @@ pub fn Pilot.forget(p: Pilot) {
 pub fn Pilot.remember(p: Pilot, request: str, end: str) {
     std.sync.Shared.with_mutex(p.state) { mut s =>
         s.past.push((request.clone(), end.clone()))
-        // Jamais plus d'un tour en trop.
         if s.past.len() > REMEMBERED {
             match try std.Vec.remove(mut s.past, 0) {
                 .Ok(_) => {}
@@ -1272,7 +1110,6 @@ pub fn Pilot.remember(p: Pilot, request: str, end: str) {
     }
 }
 
-/// La conversation, telle qu'on la donne à lire à la tête.
 pub fn Pilot.before(p: Pilot) -> str {
     std.sync.Shared.with_mutex(p.state) { mut s =>
         let out: str = ""
@@ -1281,8 +1118,6 @@ pub fn Pilot.before(p: Pilot) -> str {
     }
 }
 
-/// Fait ce qui est demandé, dans la tâche du pilotage. Une demande à la fois :
-/// pendant qu'il travaille, une autre est ignorée.
 pub fn Pilot.start(p: Pilot, request: str, brain: Brain) {
     let free = std.sync.Shared.with_mutex(p.state) { mut s =>
         let free = !s.running
@@ -1290,15 +1125,10 @@ pub fn Pilot.start(p: Pilot, request: str, brain: Brain) {
         free
     }
     if !free { return }
-    // Ici et pas dans la tâche : un « stop » dit juste après ne doit pas être
-    // effacé par le début de la demande.
     p.hands.begin()
     let _ = p.commands.send(.Start { request: request.clone(), brain })
 }
 
-/// À l'ouverture d'une conversation, pour que la première demande n'attende pas
-/// le modèle. Qui ne fait que dicter ne le charge jamais. Un agent n'a rien à
-/// charger.
 pub fn Pilot.warm(p: Pilot, brain: Brain) {
     if brain == .Local && !busy(p) { let _ = p.commands.send(.Warm) }
 }
@@ -1307,7 +1137,6 @@ pub fn Pilot.stop(p: Pilot) needs { std.sys.Clock } {
     p.hands.halt()
 }
 
-/// À la sortie de l'app : rien ne doit rester derrière.
 pub fn Pilot.shut_down(p: Pilot) needs { std.sys.Clock, std.sys.Fs } {
     p.stop()
     p.quit.with { x => x.store(true, .Relaxed) }
@@ -1319,7 +1148,6 @@ priv fn finish(p: Pilot, brain: Brain, request: str, done: std.Result<str, str>,
     let stopped = p.hands.halted()
     let taken = p.hands.taken()
     p.hands.leave_the_mouse()
-    // Une phrase en l'air n'éclaire pas la demande suivante.
     let heard_nothing = match done {
         .Ok(_) => false,
         .Err(why) => why == NOT_ASKED,
@@ -1347,13 +1175,11 @@ priv fn finish(p: Pilot, brain: Brain, request: str, done: std.Result<str, str>,
     } else {
         match done {
             .Ok(said) => .Done(said.clone()),
-            // `REFUSED` parle aux agents, jamais à la personne.
             .Err(why) => if why.contains(REFUSED) { .Stopped(if silent { .Unanswered } else { .Refused }) } else { .Failed(why.clone()) },
         }
     })
 }
 
-/// Le serveur gardé d'une demande à l'autre, ou un neuf.
 priv fn loaded(p: Pilot, move slot: Option<flash.pilot.local.Server>) -> std.Result<flash.pilot.local.Server, str> needs { std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Clock, std.Log } {
     match move slot {
         .Some(server) => {
@@ -1372,7 +1198,6 @@ priv fn loaded(p: Pilot, move slot: Option<flash.pilot.local.Server>) -> std.Res
     }
 }
 
-/// Rend la mémoire du modèle.
 priv fn rest(move slot: Option<flash.pilot.local.Server>) needs { std.sys.Process } {
     match move slot {
         .Some(server) => server.stop(),
@@ -1380,28 +1205,22 @@ priv fn rest(move slot: Option<flash.pilot.local.Server>) needs { std.sys.Proces
     }
 }
 
-/// `request` ressort complétée : c'est elle qu'on garde en mémoire. `led` : son
-/// début est déjà fait, elle n'est plus entière.
 priv fn think_here(p: Pilot, server: flash.pilot.local.Server, mut request: str, before: str, led: bool, move did: Vec<str>, move way: flash.pilot.straight.Way) -> str needs { Desk, std.sys.Net, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let .Some(whole) = flash.pilot.local.meant(server, request, before)? else { fail flash.mac.Failed { why: NOT_ASKED } }
     if !led && whole != request { p.hands.tell(.Compris(whole.clone())) }
-    // Complétée, elle dit peut-être maintenant l'app et la personne.
     let now = if whole == request { move way } else { flash.pilot.straight.Way.of(whole, p.hands.apps()) }
     request = move whole
     provide { Real(p.hands) } { flash.pilot.local.carry_on(server, request, move did, move now)? }
 }
 
-/// Le début déjà fait, puis ce que la suite a donné.
 priv fn after_that(first: str, move done: std.Result<str, str>) -> std.Result<str, str> {
     if first.is_empty() { return move done }
     match move done {
         .Ok(said) => .Ok("$first. $said"),
-        // « Baisse le son, je t'entends mal » : il n'y avait rien d'autre à faire.
         .Err(why) => if why == NOT_ASKED { .Ok(first.clone()) } else { .Err("$first. Ensuite : $why") },
     }
 }
 
-/// Fait les réglages demandés au début, et dit ce qui est fait et ce qui reste.
 pub fn begun(request: str) -> (str, str) needs { World } fails { flash.mac.Failed } {
     let .Some(found) = flash.core.command.lead(request) else { return ("", request.clone()) }
     let said: Vec<str> = []
@@ -1416,11 +1235,8 @@ priv fn led(request: str) -> std.Result<(str, str), str> needs { World } {
     }
 }
 
-/// Une demande, de bout en bout. Rend le serveur à garder.
 priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked: str, brain: Brain) -> Option<flash.pilot.local.Server> needs { Desk, std.sys.Fs, std.sys.Net, std.sys.Unix, std.sys.Process, std.sys.Random, std.sys.Clock, std.Log } {
     Desk.forget()
-    // Sans l'accord, aucun geste ne marchera : on le dit, on n'essaie pas. Un
-    // réglage du système, lui, n'en a pas besoin.
     let alone = match flash.core.system.asked(asked) {
         .Some(deed) => deed is .Set(_, _),
         .None => false,
@@ -1437,7 +1253,6 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
     let started = std.sys.Clock.now()
     let before = p.before()
     let request = asked.clone()
-    // Ce qui est sûr se fait tout de suite, sans attendre un modèle.
     let sure: Option<std.Result<str, str>> = provide { Real(p.hands) } {
         match try sure(request) {
             .Ok(.Some(said)) => .Some(.Ok(said.clone())),
@@ -1457,7 +1272,6 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
         }
     }
     request = move rest
-    // Puis ce qui est évident : souvent, c'est tout.
     let gone: std.Result<flash.pilot.straight.Gone, str> = provide { Real(p.hands) } {
         match try flash.pilot.straight.go(request) {
             .Ok(g) => .Ok(move g),
@@ -1503,7 +1317,6 @@ priv fn run_request(p: Pilot, move slot: Option<flash.pilot.local.Server>, asked
     }
 }
 
-/// Les demandes, une à la fois, jusqu'à la fermeture.
 priv fn serve_requests(p: Pilot) needs { Desk, std.sys.Fs, std.sys.Net, std.sys.Unix, std.sys.Process, std.sys.Random, std.sys.Clock, std.Log } {
     let slot: Option<flash.pilot.local.Server> = .None
     loop {
@@ -1519,7 +1332,6 @@ priv fn serve_requests(p: Pilot) needs { Desk, std.sys.Fs, std.sys.Net, std.sys.
                 .Warm => {
                     let held = std.mem.replace(mut slot, .None)
                     let fresh = held.is_none()
-                    // Déjà chargé, il a encore tout en tête.
                     match loaded(p, move held) {
                         .Ok(server) => {
                             let ready = move server
@@ -1530,7 +1342,6 @@ priv fn serve_requests(p: Pilot) needs { Desk, std.sys.Fs, std.sys.Net, std.sys.
                             let old = std.mem.replace(mut slot, .Some(move ready))
                             rest(move old)
                         }
-                        // Pas de modèle : la demande le dira.
                         .Err(_) => {}
                     }
                 }
@@ -1548,10 +1359,6 @@ priv fn serve_requests(p: Pilot) needs { Desk, std.sys.Fs, std.sys.Net, std.sys.
     rest(move slot)
 }
 
-/// Le pilotage et la prise des agents. Rend la main après `shut_down`.
-///
-/// Le Mac se donne depuis `main`, seul endroit permis pour un service en C :
-/// `provide { std.tasks.PoolTasks, flash.mac.Mac } { provide { flash.pilot.MacDesk(pilot.seen, pilot.home()) } { pilot.work() } }`
 pub fn Pilot.work(p: Pilot) needs { Desk, std.sys.Fs, std.sys.Net, std.sys.Unix, std.sys.Process, std.sys.Random, std.sys.Clock, std.tasks.Tasks, std.Log } {
     scope {
         let door = fork { flash.pilot.bridge.attend(p) }

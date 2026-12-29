@@ -1,7 +1,3 @@
-// Lire et presser ce qui est à l'écran, par UI Automation : l'équivalent
-// Windows de l'Accessibilité. Les noms rendus sont ceux du Mac (« AXButton »,
-// « AXTitle »), pour que la marche dans l'arbre et les choix restent en Blood
-// (`screen.blood`), les mêmes partout.
 #include "flash_win.h"
 #include <oleauto.h>
 #include <stdlib.h>
@@ -12,8 +8,6 @@ static const GUID kAutomation = { 0xe22ad333, 0xb25f, 0x460c, { 0x83, 0xd0, 0x05
 static const GUID kAutomationOld = { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } };
 static const GUID kIAutomation = { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } };
 static const GUID kIAutomation2 = { 0x34723aff, 0x0c9d, 0x49d0, { 0x98, 0x96, 0x7a, 0xb5, 0x2d, 0xf8, 0xcd, 0x8a } };
-
-// ---- L'automate, un pour tout le programme ----
 
 static IUIAutomation *g_uia;
 static IUIAutomationCacheRequest *g_cache;
@@ -33,7 +27,6 @@ static BOOL CALLBACK open_uia(PINIT_ONCE once, void *unused, void **context) {
         && FAILED(CoCreateInstance(&kAutomationOld, NULL, CLSCTX_INPROC_SERVER, &kIAutomation, (void **)&g_uia))) return TRUE;
     IUIAutomation2 *newer = NULL;
     if (SUCCEEDED(IUIAutomation_QueryInterface(g_uia, &kIAutomation2, (void **)&newer))) {
-        // Une app figée ne doit pas nous figer.
         IUIAutomation2_put_ConnectionTimeout(newer, 1000);
         IUIAutomation2_put_TransactionTimeout(newer, 1000);
         IUIAutomation2_Release(newer);
@@ -52,8 +45,6 @@ static IUIAutomation *uia(void) {
     return g_shown != NULL && g_cache != NULL ? g_uia : NULL;
 }
 
-// ---- Les poignées ----
-
 enum { APP = 1, ELEMENT, CLOSER };
 
 typedef struct {
@@ -67,7 +58,6 @@ static uint32_t g_used, g_capacity, g_free, g_epoch;
 static uint64_t g_live;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 
-// Prend la possession de `ref` (ou la relâche) et rend sa poignée.
 static uint64_t keep(uint32_t kind, IUIAutomationElement *ref, DWORD pid) {
     if (kind != APP && ref == NULL) return 0;
     AcquireSRWLockExclusive(&g_lock);
@@ -108,7 +98,6 @@ static Slot *slot_of(uint64_t handle) {
     return s->kind != 0 && s->generation == (uint32_t)(handle >> 32) ? s : NULL;
 }
 
-// Ce que tient la poignée, retenu pour la durée d'un appel ; `ref` est à relâcher.
 static uint32_t borrow(uint64_t handle, IUIAutomationElement **ref, DWORD *pid) {
     uint32_t kind = 0;
     *ref = NULL;
@@ -143,7 +132,6 @@ void flash_ax_free(uint64_t handle) {
     if (ref != NULL) IUIAutomationElement_Release(ref);
 }
 
-// Une nouvelle lecture : ce qui date d'avant la précédente est rendu.
 void flash_ax_epoch(void) {
     AcquireSRWLockExclusive(&g_lock);
     g_epoch++;
@@ -163,8 +151,6 @@ uint64_t flash_ax_live(void) {
 }
 
 uint64_t flash_ax_app(int32_t pid) { return pid > 0 ? keep(APP, NULL, (DWORD)pid) : 0; }
-
-// ---- Fenêtres d'une app ----
 
 typedef struct {
     DWORD pid;
@@ -204,8 +190,6 @@ static IUIAutomationElement *element_of(HWND window) {
     return out;
 }
 
-// ---- Propriétés ----
-
 static bool is(const uint8_t *name, size_t len, const char *what) { return strlen(what) == len && memcmp(name, what, len) == 0; }
 
 static bool flag(IUIAutomationElement *e, PROPERTYID what) {
@@ -216,7 +200,6 @@ static bool flag(IUIAutomationElement *e, PROPERTYID what) {
     return on;
 }
 
-// Un texte d'au plus 2047 octets ; -1 s'il n'y en a pas (ou s'il est plus long).
 static int64_t text_of(IUIAutomationElement *e, PROPERTYID what, uint8_t *out, size_t cap) {
     VARIANT v;
     VariantInit(&v);
@@ -252,11 +235,9 @@ static const char *role_of(IUIAutomationElement *e) {
         case UIA_HyperlinkControlTypeId: return "AXLink";
         case UIA_MenuItemControlTypeId: return "AXMenuItem";
         case UIA_CheckBoxControlTypeId: return "AXCheckBox";
-        // Un onglet est un choix parmi d'autres, comme sur Mac.
         case UIA_RadioButtonControlTypeId: case UIA_TabItemControlTypeId: return "AXRadioButton";
         case UIA_ComboBoxControlTypeId: return writable(e) ? "AXComboBox" : "AXPopUpButton";
         case UIA_EditControlTypeId: return flag(e, UIA_ValueIsReadOnlyPropertyId) ? "AXStaticText" : "AXTextField";
-        // Une page web est aussi un « document », mais on n'écrit pas dedans.
         case UIA_DocumentControlTypeId: return writable(e) ? "AXTextArea" : "AXWebArea";
         case UIA_SpinnerControlTypeId: return "AXTextField";
         case UIA_ListItemControlTypeId: case UIA_TreeItemControlTypeId: case UIA_DataItemControlTypeId: return "AXRow";
@@ -306,13 +287,11 @@ static int64_t string_of(IUIAutomationElement *e, const uint8_t *name, size_t le
     if (is(name, len, "AXTitle")) return plain ? -1 : text_of(e, UIA_NamePropertyId, out, cap);
     if (is(name, len, "AXHelp")) return text_of(e, UIA_HelpTextPropertyId, out, cap);
     if (is(name, len, "AXValue")) {
-        // Jamais ce qu'il y a dans un mot de passe.
         if (flag(e, UIA_IsPasswordPropertyId)) return -1;
         if (plain) {
             int64_t n = text_of(e, UIA_NamePropertyId, out, cap);
             return n >= 0 ? n : text_of(e, UIA_ValueValuePropertyId, out, cap);
         }
-        // La « valeur » d'un lien est son adresse, pas un texte à l'écran.
         return takes_text(role) ? text_of(e, UIA_ValueValuePropertyId, out, cap) : -1;
     }
     return -1;
@@ -329,8 +308,6 @@ int64_t flash_ax_string(uint64_t element, const uint8_t *name, size_t len, uint8
     return n;
 }
 
-// Tout ce que contient un champ : sa longueur en octets, même si `out` n'en reçoit
-// que le début. -1 : rien de lisible, ou un mot de passe.
 int64_t flash_ax_text(uint64_t element, uint8_t *out, size_t cap) {
     IUIAutomationElement *e;
     if (borrow(element, &e, NULL) != ELEMENT) {
@@ -340,7 +317,6 @@ int64_t flash_ax_text(uint64_t element, uint8_t *out, size_t cap) {
     VARIANT v;
     VariantInit(&v);
     int64_t n = -1;
-    // Sans ce motif, Windows répond « vide » pour un champ qu'il ne sait pas lire.
     bool told = flag(e, UIA_IsValuePatternAvailablePropertyId) && !flag(e, UIA_IsPasswordPropertyId) && takes_text(role_of(e));
     if (told && SUCCEEDED(IUIAutomationElement_GetCachedPropertyValue(e, UIA_ValueValuePropertyId, &v)) && v.vt == VT_BSTR) {
         int need = v.bstrVal == NULL ? 0 : WideCharToMultiByte(CP_UTF8, 0, v.bstrVal, -1, NULL, 0, NULL, NULL);
@@ -404,7 +380,6 @@ static uint64_t kids_of(IUIAutomationElement *e, uint64_t *out, size_t cap) {
 uint64_t flash_ax_children(uint64_t element, const uint8_t *name, size_t len, uint64_t *out, size_t cap) {
     IUIAutomationElement *e;
     uint32_t kind = borrow(element, &e, NULL);
-    // Windows ne donne déjà que les lignes faites : pas de liste à part.
     uint64_t n = kind == ELEMENT && is(name, len, "AXChildren") ? kids_of(e, out, cap) : 0;
     if (e != NULL) IUIAutomationElement_Release(e);
     return n;
@@ -415,7 +390,6 @@ uint32_t flash_ax_frame(uint64_t element, double *out, size_t n) {
     uint32_t kind = borrow(element, &e, NULL);
     uint32_t ok = 0;
     if (kind == ELEMENT && n >= 4) {
-        // Il a pu bouger depuis la lecture.
         IUIAutomationElement *now = NULL;
         if (uia() != NULL && SUCCEEDED(IUIAutomationElement_BuildUpdatedCache(e, g_cache, &now)) && now != NULL) {
             ok = frame_of(now, out) ? 1u : 0u;
@@ -425,8 +399,6 @@ uint32_t flash_ax_frame(uint64_t element, double *out, size_t n) {
     if (e != NULL) IUIAutomationElement_Release(e);
     return ok;
 }
-
-// ---- Agir ----
 
 #define WITH_PATTERN(id, Type, body) \
     do { \
@@ -465,8 +437,6 @@ uint32_t flash_ax_press(uint64_t element, const uint8_t *action, size_t len) {
     return ok ? 1u : 0u;
 }
 
-// Un navigateur ne décrit sa page qu'après la première question : on la pose
-// une fois par app, et Blood relit un peu plus tard.
 static bool first_time(DWORD pid) {
     static DWORD asked[64];
     static uint32_t next;
@@ -496,9 +466,6 @@ uint32_t flash_ax_turn_on(uint64_t element, const uint8_t *attribute, size_t len
     return ok ? 1u : 0u;
 }
 
-// Tout d'un coup. `lengths` : rôle, sous-rôle, titre, description, valeur, texte
-// d'attente, aide (-1 : absent), mis bout à bout dans `text`. `frame` : gauche,
-// haut, largeur, hauteur, puis 1 si connus. Rend le nombre d'enfants, ou -1.
 int64_t flash_ax_node(uint64_t element, uint8_t *text, size_t text_cap, int64_t *lengths, size_t lengths_n, double *frame, size_t frame_n, uint64_t *kids, size_t kids_cap) {
     static const char *const names[7] = { "AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue", "AXHelp" };
     if (lengths_n < 7 || frame_n < 5) return -1;
@@ -513,8 +480,6 @@ int64_t flash_ax_node(uint64_t element, uint8_t *text, size_t text_cap, int64_t 
         if (lengths[i] > 0) at += (size_t)lengths[i];
     }
     frame[4] = frame_of(e, frame) ? 1.0 : 0.0;
-    // Un groupe entier hors de l'écran (page défilée) ne se visite pas ; un cadre
-    // vide ne suffit pas à le dire, des conteneurs n'en ont pas.
     uint64_t n = frame[4] == 1.0 && flag(e, UIA_IsOffscreenPropertyId) ? 0 : kids_of(e, kids, kids_cap);
     IUIAutomationElement_Release(e);
     return (int64_t)n;

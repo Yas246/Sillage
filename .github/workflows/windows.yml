@@ -1,4 +1,3 @@
-# L'app Blood sur une vraie machine Windows : personne ici n'en a une.
 name: Windows
 
 on:
@@ -15,7 +14,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Le même compilateur que `blood/workspace.blood`.
   BLOOD: 0.0.24
   VULKAN: 1.4.357.0
 
@@ -74,7 +72,6 @@ jobs:
           token: ${{ github.token }}
       - name: Essais
         run: blood test ${{ matrix.paquet }}
-      # Ouvre, tape, lit et clique dans de vraies apps : personne n'est devant.
       - name: Vraies mains
         if: (matrix.paquet == 'mac' || matrix.paquet == 'app') && !cancelled()
         env:
@@ -133,7 +130,6 @@ jobs:
           name: captures
           path: blood/build/essai
           retention-days: 14
-      # Le modèle qui agit, sur une machine sans carte graphique : le pire des cas.
       - uses: actions/cache@v4
         if: always()
         id: tete

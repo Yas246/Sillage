@@ -1,12 +1,7 @@
-/// Où chercher les modèles : le dossier de l'app, puis le cache Hugging Face
-/// partagé (un GGUF téléchargé par une autre app, ex. Handy, est détecté sans
-/// copie). Mêmes règles que `flash.core.models`, mais sans `Env` : un fil du
-/// moteur ne peut pas le lire, le dossier personnel est pris une fois.
 namespace flash.engine
 
 pub struct Shelf {
     pub dir: str
-    /// Vide : pas de cache à consulter.
     pub hub: str
 }
 
@@ -19,7 +14,6 @@ priv fn exists(path: str) -> bool needs { std.sys.Fs } {
     try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
 }
 
-/// `<hub>/models--handy-computer--<nom>/snapshots/*/<fichier>`.
 priv fn Shelf.cached(s: Shelf, id: str) -> Option<str> needs { std.sys.Fs } {
     if !id.ends_with(".gguf") || s.hub.is_empty() { return .None }
     let entries = try { std.sys.Fs.list(s.hub)? } catch { std.sys.IoError { .. } => return .None }
@@ -35,12 +29,10 @@ priv fn Shelf.cached(s: Shelf, id: str) -> Option<str> needs { std.sys.Fs } {
     .None
 }
 
-/// Le modèle `id` est-il sur le disque ?
 pub fn Shelf.installed(s: Shelf, id: str) -> bool needs { std.sys.Fs } {
     exists(std.path.join(s.dir, id)) || s.cached(id).is_some()
 }
 
-/// Son chemin : dossier de l'app d'abord.
 pub fn Shelf.resolve(s: Shelf, id: str) -> str needs { std.sys.Fs } {
     let local = std.path.join(s.dir, id)
     if exists(local) { return local }

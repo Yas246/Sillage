@@ -1,8 +1,5 @@
-/// Presse-papier : copie, lecture, restauration.
 namespace flash.mac.clipboard
 
-/// `board` vide : le presse-papier de la personne. Un autre nom est un
-/// presse-papier privé (les essais ne touchent jamais au sien).
 pub fn copy_to(board: str, text: str) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let b = std.bytes.of_str(board)
     let t = std.bytes.of_str(text)
@@ -31,13 +28,10 @@ pub fn copy(text: str) needs { flash.mac.Mac } fails { flash.mac.Failed } { copy
 
 pub fn get() -> str needs { flash.mac.Mac } fails { flash.mac.Failed } { get_from("")? }
 
-/// Sauvegarde le contenu actuel (pour restauration après collage auto).
 pub fn save() -> Option<str> needs { flash.mac.Mac } {
     try { Option<str>.Some(get()?) } catch { flash.mac.Failed { .. } => .None }
 }
 
-/// Restaure un contenu sauvegardé. Silencieux en cas d'échec, le collage a
-/// déjà réussi, on ne veut pas d'erreur parasite.
 pub fn restore(prev: Option<str>) needs { flash.mac.Mac } {
     if prev is .Some(text) { let _ = copied(text) }
 }

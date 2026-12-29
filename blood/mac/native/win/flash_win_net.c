@@ -1,11 +1,8 @@
-// HTTP par WinHTTP, à la demande : Blood ouvre, lit morceau par morceau et
-// ferme. Pause, annulation et fichiers sont décidés en Blood.
 #include "flash_win.h"
 #include <stdlib.h>
 #include <string.h>
 #include <winhttp.h>
 
-// Au-delà, on laisse le réseau attendre que Blood ait écrit.
 #define BUFFERED (8u * 1024u * 1024u)
 #define PIECE (64u * 1024u)
 
@@ -20,7 +17,6 @@ typedef struct {
     int64_t length;
     DWORD status, error;
     bool answered, finished, closed;
-    // Deux tiennent la demande : Blood et le fil du réseau.
     LONG holders;
 } Request;
 
@@ -36,8 +32,6 @@ static bool step(BOOL ok, DWORD *error) {
     return ok != FALSE;
 }
 
-// Garde la poignée pour que `flash_http_close` puisse la couper ; faux si c'est
-// déjà fermé.
 static bool hold(Request *r, HINTERNET *place, HINTERNET handle, DWORD *error) {
     if (handle == NULL) {
         *error = GetLastError();
@@ -61,12 +55,9 @@ static bool open_request(Request *r, DWORD *error) {
     if (!hold(r, &r->session, WinHttpOpen(L"ZeDriver", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, NULL, NULL, 0), error)) return false;
     WinHttpSetTimeouts(r->session, 30000, 30000, 60000, 60000);
     if (!hold(r, &r->connection, WinHttpConnect(r->session, host, u.nPort, 0), error)) return false;
-    // Le chemin et ce qui suit « ? » se touchent dans l'adresse.
     const wchar_t *path = u.dwUrlPathLength > 0 ? u.lpszUrlPath : (u.dwExtraInfoLength > 0 ? u.lpszExtraInfo : L"/");
     DWORD secure = u.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
     if (!hold(r, &r->request, WinHttpOpenRequest(r->connection, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, secure | WINHTTP_FLAG_REFRESH), error)) return false;
-    // Hugging Face renvoie vers son stockage : Windows y emporte ces en-têtes,
-    // donc la reprise suit.
     wchar_t head[96];
     if (r->from > 0) swprintf(head, 96, L"Accept-Encoding: identity\r\nRange: bytes=%llu-", (unsigned long long)r->from);
     else swprintf(head, 96, L"Accept-Encoding: identity");
@@ -89,7 +80,6 @@ static void read_head(Request *r) {
     ReleaseSRWLockExclusive(&r->lock);
 }
 
-// Range ce morceau, en attendant la place ; faux si c'est fermé.
 static bool store(Request *r, const uint8_t *piece, size_t n) {
     AcquireSRWLockExclusive(&r->lock);
     while (r->count + n > BUFFERED && !r->closed) SleepConditionVariableSRW(&r->changed, &r->lock, INFINITE, 0);
@@ -157,7 +147,6 @@ uint64_t flash_http_open(const uint8_t *url, size_t len, uint64_t from) {
     return (uint64_t)(uintptr_t)r;
 }
 
-// `head` : statut, puis taille annoncée (-1 si inconnue). 0 : pas de réponse.
 uint32_t flash_http_response(uint64_t handle, int64_t *head, size_t n) {
     Request *r = (Request *)(uintptr_t)handle;
     if (r == NULL || n < 2) return 0;
@@ -170,7 +159,6 @@ uint32_t flash_http_response(uint64_t handle, int64_t *head, size_t n) {
     return ok ? 1u : 0u;
 }
 
-// Octets lus ; 0 à la fin, -1 sur erreur, -2 si rien n'est venu à temps.
 int64_t flash_http_read(uint64_t handle, uint8_t *out, size_t cap, uint64_t timeout_ms) {
     Request *r = (Request *)(uintptr_t)handle;
     if (r == NULL || cap == 0) return -1;
@@ -216,7 +204,6 @@ void flash_http_close(uint64_t handle) {
     if (r == NULL) return;
     AcquireSRWLockExclusive(&r->lock);
     r->closed = true;
-    // Fermer la demande débloque le fil s'il attend le réseau.
     HINTERNET request = r->request;
     r->request = NULL;
     WakeAllConditionVariable(&r->changed);

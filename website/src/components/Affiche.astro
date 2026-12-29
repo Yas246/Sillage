@@ -1,5 +1,4 @@
 ---
-// L'affiche : la phrase, la route qui naît dessous, un trait par mot, et le film.
 import { traits } from "../marque";
 import { EXPRESSIONS, versLaMain } from "../mascotte";
 import { DEPART, DEPART_PETIT } from "../trace";
@@ -11,8 +10,6 @@ import Route from "./Route.astro";
 const here = Astro.site?.host ?? "";
 const PHRASE = "Dis-le, ton ordi le fait.";
 const words = PHRASE.split(" ");
-// Sur un téléphone, la phrase a deux lignes et la route n'en a qu'une : les traits se
-// partagent alors sa longueur.
 const PETIT = { de: 21, place: 326, large: 9 };
 const small = traits(PHRASE, PETIT.place, PETIT.large);
 ---
@@ -70,9 +67,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     background: var(--jaune);
   }
 
-  /* Le logo : lui et le nom. La page est jaune comme sa tuile, il pend donc à son bord
-     du haut. Sur un téléphone, il n'y a que lui, et c'est lui qui suit la route. Sur un
-     écran large, il reste un portrait, et le grand travaille dans le creux du titre. */
   .affiche > :global(.guide),
   .affiche > :global(.logo) {
     --taille: var(--logo);
@@ -111,14 +105,12 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     font: 900 1.6rem/1 var(--titre);
   }
 
-  /* Sur un petit téléphone, le nom et le téléchargement d'abord. */
   @media (max-width: 379px) {
     .haut .haut__plus {
       display: none;
     }
   }
 
-  /* On pointe un mot : son trait se pose dessous. */
   .haut nav span {
     padding-block: 0.3rem;
     background: linear-gradient(var(--nuit) 0 0) 0 100% / 0 3px no-repeat;
@@ -232,7 +224,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
 
     .affiche > :global(.guide) {
-      /* Son bas s'arrête au-dessus des petites lettres, quelle que soit la largeur. */
       --taille: calc((3.5rem + 57 / 1440 * 100cqw) / 0.673);
 
       left: calc(686 / 1440 * 100cqw - var(--taille) * 0.75);
@@ -257,7 +248,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       letter-spacing: -0.01em;
     }
 
-    /* Un mot, un trait : aussi long que lui, au milieu de la route. */
     .mot .trait {
       display: block;
       top: calc(172 * var(--u));
@@ -308,8 +298,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       grid-template-columns: minmax(0, 1fr) min(59.4cqw, max(42cqw, (100svh - 23.3cqw - 1.25rem) * 1.6));
       gap: 2.5cqw;
       align-items: start;
-      /* La place du film quand il est le plus grand : la partie garde sa hauteur sur un
-         écran bas, et la route reste droite. */
       min-height: calc(59.4cqw / 1.6 + 8cqw);
       padding: 3cqw 10.8cqw 5cqw var(--bord);
     }
@@ -332,8 +320,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
   }
 
-  /* On entre : la route sort de sous le titre et chaque mot y pose son trait, dans
-     l'ordre où on le dirait. Puis elle tourne et descend. Lui la suit des yeux. */
   @media (prefers-reduced-motion: no-preference) {
     .depart svg {
       animation: naitre 820ms var(--rouler) backwards;
@@ -352,7 +338,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
     }
   }
 
-  /* Au premier tour de roue, les mots du titre sont la route déjà faite. */
   @supports (animation-timeline: view()) {
     .trait--mot {
       animation-name: avancer;
@@ -360,7 +345,6 @@ const small = traits(PHRASE, PETIT.place, PETIT.large);
       animation-range: calc(var(--i) * 28px + 8px) calc(var(--i) * 28px + 36px);
     }
 
-    /* La suite, dans l'ordre : après les mots, avant la partie d'après. */
     .scene :global(.trait) {
       animation-timeline: scroll(root);
       animation-range: calc(var(--i) * var(--pas) + 150px) calc((var(--i) + 1) * var(--pas) + 150px);

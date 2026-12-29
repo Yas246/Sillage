@@ -1,19 +1,9 @@
-/// L'autorisation du Mac, d'un geste : l'app à glisser dans la liste
-/// Accessibilité. La tuile est dans la page et dans une petite bande qui suit
-/// la fenêtre Réglages Système, pour que le départ et l'arrivée du geste
-/// soient toujours visibles ensemble.
-///
-/// La bande est une fenêtre `OverlayHud` de `SIZE` qui, elle,
-/// prend la souris (`ignores_mouse: false`). Appuyer sur la tuile émet
-/// `Msg.DragApp` : à l'app de lancer le glisser du fichier.
 namespace flash.view.guide
 
-/// Avec la place de l'ombre autour.
 pub const SIZE: (f32, f32) = (396.0, 132.0)
 pub const EDGE: f32 = 18.0
 
 pub struct Guide {
-    /// L'app installée, à glisser.
     pub app: Option<str> = Option.None
     pub accent: str = "blue"
     pub theme: str = "system"
@@ -25,10 +15,6 @@ pub fn Guide.new(app: Option<str>) -> Guide {
     Guide { app: app.clone() }
 }
 
-/// L'icône de l'app : la mascotte sur sa tuile jaune, tournée vers toi. C'est le même
-/// dessin que dans la bande, aux mesures de l'icône installée (`website/icons.mjs`,
-/// `portrait`) : 440 sur 512, et la tige entière. `ui` n'ouvre pas le PNG de l'app sans
-/// l'envoyer d'abord à la fenêtre.
 pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, size: f32) {
     let tuile = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xFFC91Fu32, 1.0)), radius: size * 112.0 / 512.0 })
     v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: tuile }) { mut v =>
@@ -36,22 +22,18 @@ pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, size: f32) {
             let nuit = ui.Color.from_rgb(0x161B4Du32, 1.0)
             let taille = size * 440.0 / 512.0
             let portrait = flash.view.mascotte.Pose { tige: 1.02, ..flash.view.mascotte.pose(.Entend) }
-            // Dans la bande sa tige est raccourcie (`TIGE`) : ici on lui rend le reste.
             let reste = 62.0 * 1.02 * (1.0 - flash.view.mascotte.TIGE) * taille / 200.0
             let encres = flash.view.mascotte.Encres { corps: nuit, blanc: ui.Color.from_rgb(0xFFFFFFu32, 1.0), bord: nuit, plein: true }
             flash.view.mascotte.dessine(mut c, size * 0.5, 0.0, portrait, taille, reste, encres)
         }
     }
-    // Un dessin : la commande qui le porte a déjà son nom.
     v.decorative()
 }
 
-/// La largeur de la tuile à sa taille naturelle.
 pub fn tile_width(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme) -> f32 {
     std.f32.ceil(v.measure_text("ZeDriver", t.strong())) + 1.0 + 26.0 + 10.0 + 20.0
 }
 
-/// L'app elle-même, à prendre et à lâcher dans la liste.
 pub fn tile(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, width: f32) {
     let hover = t.hovered(t.surface)
     let st = v.style(ui.Style {
@@ -71,7 +53,6 @@ pub fn tile(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme,
     v.describe_click_label("ZeDriver, à glisser dans la liste Accessibilité")
 }
 
-/// La bande, dans sa fenêtre.
 pub fn view(mut v: ui.View<flash.view.Msg>, s: Guide) {
     let t = flash.view.theme.Theme.new(s.look, flash.view.theme.is_dark(s.theme, s.system_dark), s.accent)
     let width = SIZE.0 - EDGE * 2.0

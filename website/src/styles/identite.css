@@ -1,32 +1,21 @@
-/* L'identité de ZeDriver, en variables. Ce qu'elles veulent dire : `IDENTITE.md`.
-   Les couleurs sont celles de `src/marque.ts` : change les deux ensemble. */
 :root {
-  /* L'app elle-même, et la route déjà parcourue. Jamais en texte sur du clair. */
   --jaune: #ffc91f;
-  /* La route, la bande, et l'encre sur toutes les couleurs. */
   --nuit: #161b4d;
-  /* Les traits au sol, les mots sur la nuit. */
   --blanc: #fff;
-  /* L'arrêt, et rien d'autre : il attend ta réponse, ou il est bloqué. */
   --corail: #ff7a63;
-  /* Ton feu vert, le temps de le voir. */
   --vert: #2fd08a;
-  /* Ce qui n'est pas ZeDriver : ton écran, tes apps. */
   --ciel: #8ab6ff;
   --brume: #e4edff;
 
-  /* Sur la nuit : les mots qui accompagnent, et la route qui reste à faire. */
   --nuit-doux: #b9bde0;
   --nuit-reste: #6b72b0;
 
   --titre: "Gabarito", "Arial Rounded MT Bold", system-ui, sans-serif;
   --texte: "Figtree", system-ui, sans-serif;
 
-  /* La bande, et ce qui se touche : le même coin, un tiers de la hauteur. */
   --coin-bande: 20px;
   --coin-bouton: 16px;
 
-  /* Rouler : ce qui avance part et s'arrête en douceur. Freiner : ce qui arrive. */
   --rouler: cubic-bezier(0.65, 0, 0.35, 1);
   --freiner: cubic-bezier(0.23, 1, 0.32, 1);
   --sortie: var(--freiner);

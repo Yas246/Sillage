@@ -1,20 +1,14 @@
 ---
-// Un bout de la route, haut comme la partie qu'il traverse. Ses traits sont les mots
-// d'une phrase de cette partie. `--x0` et `--x1` sont son bord gauche en haut et en bas,
-// `--l0` et `--l1` sa largeur : chaque partie les donne, le bas de l'une au haut de l'autre.
 import { mots } from "../trace";
 
 interface Bout {
   phrase: string;
-  /** La hauteur prévue et l'épaisseur du trait, en pixels : elles donnent le bon écart. */
   haut: number;
   large: number;
-  /** Le vide aux deux bouts, quand quelque chose les cache. */
   marge?: number;
 }
 
 interface Props {
-  /** Sur un écran large, puis sur un écran étroit, où la route est plus fine. */
   grand: Bout;
   petit: Bout;
 }
@@ -68,7 +62,6 @@ const sets = [
     }
   }
 
-  /* Le milieu de la route : un trait suit sa pente, un quart de sa largeur. */
   .trait {
     --m: calc((var(--de) + var(--a)) / 2);
     --c0: calc(var(--x0) + var(--l0) / 2);

@@ -1,9 +1,6 @@
-/// Ce que le moteur et le pilotage racontent : la bande, la conversation, puis
-/// la page. Et les gestes que la conversation demande.
 namespace flash.app
 
 pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot) -> Around needs { std.sys.Clock } {
-    // Une question se lit d'abord : un « oui » doit avoir commencé après.
     let asked_at = pilot.hands.asked_at()
     if app.must_read && asked_at is .Some(t) && app.read_from is .Some(seen) && seen > t { asked_at = .Some(seen) }
     Around {
@@ -17,15 +14,12 @@ pub fn App.around(app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot
     }
 }
 
-/// La question ne se lit que dans la note, et celle-ci n'est pas à l'écran, ou
-/// l'écran a changé et ne la montre plus toute.
 pub fn App.unread(app: App) -> bool {
     app.must_read && (app.read_from.is_none() || !flash.view.pointer.note_tient(app.note.said, app.note.ecran))
 }
 
 pub fn App.note_screen(app: App) -> (f32, f32) { (app.screen.w.to_f32(), app.screen.h.to_f32()) }
 
-/// La tête choisie dans les réglages.
 pub fn brain(name: str) -> flash.pilot.Brain {
     match name {
         "claude" => .Claude,
@@ -35,7 +29,6 @@ pub fn brain(name: str) -> flash.pilot.Brain {
     }
 }
 
-/// Les touches telles qu'on les montre : « Maj + Cmd + Espace ».
 pub fn shown_keys(combo: str) -> str {
     let out = ""
     let parts = combo.split("+")
@@ -57,9 +50,6 @@ pub fn engine_sound(s: flash.view.Sound) -> flash.mac.sounds.SoundKind {
     }
 }
 
-// ---- La bande ----
-
-/// L'écran où est la personne : c'est là que tout s'ouvre.
 pub fn App.find_screen(mut app: App) needs { Native } {
     let seen: Vec<f64> = Vec.filled(5, 0.0f64)
     Native.screen(mut seen)
@@ -68,7 +58,6 @@ pub fn App.find_screen(mut app: App) needs { Native } {
     }
 }
 
-/// Un écran à jour, puis les places des fenêtres flottantes.
 pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
     app.find_screen()
     let s = c.settings()
@@ -100,7 +89,6 @@ pub fn App.place(mut app: App, c: flash.engine.Controller) needs { Native } {
 }
 
 pub fn App.band_in(mut app: App, c: flash.engine.Controller) needs { Native } {
-    // La bande suit l'écran de la souris, mais ne saute pas sous les yeux.
     app.unplan { j => j is .BandAway }
     if !app.band.up {
         app.place(c)
@@ -109,13 +97,11 @@ pub fn App.band_in(mut app: App, c: flash.engine.Controller) needs { Native } {
     show_float(mut app.band, BAND_TITLE)
 }
 
-/// Les points s'éteignent, il ferme les yeux, puis la fenêtre s'efface.
 pub fn App.band_out(mut app: App) needs { std.sys.Clock } {
     if !app.band.up || app.band.leaving.is_some() || (app.pending { j => j is .BandAway }) { return }
     app.later(if app.hud.reduit { 0 } else { DOZE }, .BandAway)
 }
 
-/// Ce que dit la bande, retiré après `ms` si rien ne l'a remplacé.
 pub fn App.show(mut app: App, c: flash.engine.Controller, moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64)
     needs { Native, std.sys.Clock, std.Log }
 {
@@ -132,7 +118,6 @@ pub fn App.show(mut app: App, c: flash.engine.Controller, moment: flash.view.ove
     app.later(ms, .PutAway(id))
 }
 
-/// Le moment, et sa phrase. Ce qui ne vaut que pour l'ancien s'en va.
 priv fn App.say(mut app: App, moment: flash.view.overlay.Moment, texte: str) {
     app.hud.moment = moment
     app.hud.haut = ""
@@ -144,8 +129,6 @@ priv fn App.say(mut app: App, moment: flash.view.overlay.Moment, texte: str) {
     app.dirty = true
 }
 
-/// Le message est lu : la bande s'en va, ou se remet à écouter. Tant qu'il
-/// travaille, elle ne dit pas « On va où ? ».
 pub fn App.put_away(mut app: App, pilot: flash.pilot.Pilot) needs { Native, std.sys.Clock } {
     if pilot.running() {
         app.later(1000, .PutAway(app.notice))
@@ -160,17 +143,13 @@ pub fn App.put_away(mut app: App, pilot: flash.pilot.Pilot) needs { Native, std.
     app.dirty = true
 }
 
-/// L'état du moteur change : la bande et la pastille suivent.
 pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, st: flash.core.SystemState)
     needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
 {
     if st == .Recording { app.talk.mic_asked = false }
     app.dirty = true
-    // Le moteur annonce après coup un micro que la conversation a déjà refermé.
     let dropped = std.mem.replace(mut app.dropping, false)
     if dropped && st == .Recording { return }
-    // En conversation, le micro reste ouvert d'une phrase à l'autre. S'il se ferme
-    // (une question, un ordi très lent), la bande ne bouge pas.
     if app.talk.on() && (st == .Recording || st == .Transcribing || st == .Idle) {
         if st == .Idle {
             let around = app.around(c, pilot)
@@ -191,7 +170,6 @@ pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pil
     }
     app.notice += 1
     app.hud.apart = ""
-    // Pendant l'introduction, la page montre déjà la voix et les mots.
     if (st == .Recording || st == .Transcribing) && !c.rehearsing() {
         let words = if st == .Recording { "" } else { app.hud.texte.clone() }
         app.say(if st == .Recording { .Dicte } else { .Ecrit }, words)
@@ -209,9 +187,6 @@ pub fn App.show_state(mut app: App, c: flash.engine.Controller, pilot: flash.pil
     }
 }
 
-// ---- La main et la note ----
-
-/// La main glisse vers ce qu'elle va toucher ; lui y regarde déjà.
 pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
     let from = app.pointed
     app.pointed = .Some(to)
@@ -223,7 +198,6 @@ pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
         }
         .Some(a) => {
             show_float(mut app.hand, POINTER_TITLE)
-            // Sans animations, elle se pose sans traverser l'écran.
             let step = if app.hud.reduit { flash.view.pointer.STEPS.to_u64() } else { 1 }
             app.later(0, .Glide { from: a, to, step })
         }
@@ -232,7 +206,6 @@ pub fn App.point(mut app: App, to: (f64, f64)) needs { Native, std.sys.Clock } {
 }
 
 pub fn App.glide(mut app: App, from: (f64, f64), to: (f64, f64), step: u64) needs { std.sys.Clock } {
-    // Une autre cible a pris le relais.
     if app.pointed is .Some(now) && (now.0 != to.0 || now.1 != to.1) { return }
     if app.pointed is .None { return }
     let at = flash.view.pointer.glide(from, to, step.to_u32())
@@ -248,18 +221,14 @@ pub fn App.pointer_away(mut app: App) needs { Native, std.sys.Clock } {
     app.hud.main = .None
 }
 
-/// Pose la note. `entier` : elle porte ce que la personne va accepter, et
-/// grandit jusqu'à le montrer tout.
 priv fn App.show_note(mut app: App, c: flash.engine.Controller, move said: str, entier: bool) needs { Native } {
     app.noted += 1
     app.note.said = move said
     app.note.entier = entier
-    // Déjà là, sa taille change quand même.
     app.place(c)
     show_float(mut app.answer, NOTE_TITLE)
 }
 
-/// Range la note après `ms`, sauf si une autre est arrivée.
 pub fn App.note_away(mut app: App, ms: u64) needs { Native, std.sys.Clock } {
     if ms == 0 {
         hide_float(mut app.answer, NOTE_TITLE)
@@ -268,9 +237,6 @@ pub fn App.note_away(mut app: App, ms: u64) needs { Native, std.sys.Clock } {
     }
 }
 
-// ---- Échap ----
-
-/// Prend Échap aux autres apps le temps qu'il faut, puis le rend.
 pub fn App.capture_escape(mut app: App, on: bool) needs { flash.mac.Mac, std.Log } {
     let want = app.talk.escape(on)
     app.hold_escape(want)
@@ -288,9 +254,6 @@ pub fn App.hold_escape(mut app: App, want: bool) needs { flash.mac.Mac, std.Log 
     } catch { flash.mac.Failed { why } => std.Log.warn("Échap : $why") }
 }
 
-// ---- La conversation ----
-
-/// Fait ce que la conversation demande, dans l'ordre.
 pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move acts: Vec<Act>)
     needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
 {
@@ -300,7 +263,6 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
         app.unplan { j => j is .Unhold }
         app.timers.push(Timer { due: at, job: .Unhold })
     }
-    // Le veilleur passe chaque seconde : rien à faire, rien à redessiner.
     if ready.is_empty() { return }
     for a in move ready {
         match move a {
@@ -308,8 +270,6 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
             .WatchTalk(turn) => app.later(1000, .TalkWatch(turn)),
             .Forget => {
                 pilot.forget()
-                // Les deux modèles à la fois se gêneraient, et c'est la voix qui
-                // presse : l'autre part dès qu'elle est là (`.Model`).
                 app.to_warm = !c.voice_there()
                 if !app.to_warm { pilot.warm(brain(c.settings().pilot_brain)) }
             }
@@ -381,14 +341,11 @@ pub fn App.perform(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.
     app.dirty = true
 }
 
-/// Ses mots sont traités : la bande ne les garde pas.
 priv fn App.heard_it(mut app: App) {
     app.hud.apart = ""
     if app.hud.moment == .Mots || app.hud.moment == .Relit { app.say(.Attend, "") }
 }
 
-/// Un mot de lui, quatre secondes. Sur une question, la bande ne montre pas ce que dit la
-/// personne : ce qu'il lui répond a donc sa propre place.
 pub fn App.aside(mut app: App, move said: str) needs { std.sys.Clock } {
     app.unplan { j => j is .ApartAway(_) }
     app.hud.apart = ""
@@ -398,14 +355,12 @@ pub fn App.aside(mut app: App, move said: str) needs { std.sys.Clock } {
     app.dirty = true
 }
 
-/// Sa phrase se lit, et le micro reste ouvert. Ce qui se fait garde sa place.
 pub fn App.reading(mut app: App) {
     if !app.talk.on() || (app.hud.moment != .Attend && app.hud.moment != .Mots) { return }
     app.hud.moment = .Relit
     app.dirty = true
 }
 
-/// La conversation est finie : la bande, la main et la note se rangent.
 priv fn App.talk_closed(mut app: App) needs { Native, std.sys.Clock, std.Log, flash.mac.Mac } {
     app.capture_escape(false)
     app.notice += 1
@@ -422,8 +377,6 @@ priv fn App.talk_closed(mut app: App) needs { Native, std.sys.Clock, std.Log, fl
     app.tell(.TalkClosed)
 }
 
-// ---- Le moteur ----
-
 priv fn louder(held: Option<f32>, v: f32) -> Option<f32> {
     match held {
         .Some(h) => .Some(if h > v { h } else { v }),
@@ -439,7 +392,6 @@ pub fn App.on_engine(mut app: App, c: flash.engine.Controller, pilot: flash.pilo
         .Session(inner) => app.on_session(move inner),
         .Escape(on) => app.capture_escape(on),
         .Probe(v) => {
-            // Le micro répond enfin : l'accueil retire son refus tout de suite.
             if app.ui.welcome is .Some(w) && w.refused { app.dirty = true }
             app.hear(.ProbeLevel(v))
         }
@@ -514,7 +466,6 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
             } else if words {
                 app.talk.talk.touch()
                 if pilot.running() {
-                    // Ce qui se fait reste lisible pendant qu'on parle.
                     app.hud.apart = text.clone()
                 } else {
                     app.notice += 1
@@ -540,15 +491,12 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
         .Reading => app.reading(),
         .Asked { text: request, began: then, voiced } => {
             if app.safe { std.Log.info(if voiced { "demandé : « $request »" } else { "un bruit, personne n'a parlé" }) }
-            // Dit au moteur à la fin de ce tour (`Controller.heard`).
             app.answered = true
             if app.talk.on() {
-                // Deux horloges : seule une durée passe de l'une à l'autre.
                 let began = std.sys.Clock.now().saturating_sub(std.perf.now_ns().saturating_sub(then))
                 let around = app.around(c, pilot)
                 let acts = if voiced { app.talk.asked(request, began, around) } else { nobody() }
                 app.perform(c, pilot, move acts)
-                // Le micro ne s'est pas fermé : la page oublie quand même ces mots.
                 if c.state() == .Recording { app.tell(.EngineState { state: .Recording, talking: app.talk.on() }) }
             }
             app.tell(.Acted)
@@ -558,8 +506,6 @@ priv fn App.on_dictation(mut app: App, c: flash.engine.Controller, pilot: flash.
             if app.talk.on() { app.heard_it() }
             app.tell(.Done(move text))
         }
-        // On dicte depuis une autre app : la fenêtre, qui dit aussi l'erreur,
-        // est souvent fermée.
         .Error(why) => {
             if app.safe { std.Log.info("erreur : $why") }
             let (what, how) = what_then_how(why)
@@ -617,8 +563,6 @@ pub fn state_name(st: flash.core.SystemState) -> str {
     }
 }
 
-// ---- Le pilotage ----
-
 pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move e: flash.pilot.PilotEvent)
     needs { Native, std.sys.Clock, std.Log, flash.mac.Mac, flash.engine.Desk }
 {
@@ -635,7 +579,6 @@ pub fn App.on_pilot(mut app: App, c: flash.engine.Controller, pilot: flash.pilot
         }
     }
     let keys = shown_keys(c.settings().hotkey)
-    // Ce que la note peut montrer dépend de l'écran où elle va s'ouvrir.
     if e is .Confirm { .. } { app.find_screen() }
     let around = app.around(c, pilot)
     let acts = app.talk.on_pilot(e, keys, around)

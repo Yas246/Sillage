@@ -1,9 +1,7 @@
-/// Le battement de la voix : ce qui se redessine, et surtout ce qui ne bouge pas.
 namespace flash.app
 
 fn app_of() -> App { App.new(flash.core.Settings {}, true, Resources.workspace("/w"), "/w", Test {}) }
 
-/// Un pas de voix à ce niveau : (la bande change, la page change).
 fn beat_at(mut app: App, level: f32) -> (bool, bool) needs { std.sys.Clock } {
     app.level = .Some(level)
     app.hear(.Level(level))
@@ -19,7 +17,6 @@ test "silence_redraws_nothing_and_a_voice_never_redraws_everything" {
         app.ui.engine = .Recording
         app.hud.micro = true
         let _ = beat_at(mut app, 0.0005)
-        // Micro ouvert, pièce calme, dix secondes : rien.
         for i in 0..200 {
             assert beat_at(mut app, if i % 2 == 0 { 0.0005 } else { 0.0009 }) == (false, false)
         }
@@ -29,7 +26,6 @@ test "silence_redraws_nothing_and_a_voice_never_redraws_everything" {
             if band { moved += 1 }
         }
         assert moved >= 18
-        // Ni les niveaux ni les battements ne redessinent toutes les fenêtres.
         assert !app.dirty
     }
 }
@@ -57,7 +53,6 @@ test "a_sentence_is_read_with_the_microphone_open" {
         let _ = app.talk.talk.open()
         app.reading()
         assert app.hud.moment == .Relit && app.dirty && app.ui.micro()
-        // Ce qui se fait, ou une question, garde sa place.
         for m in [flash.view.overlay.Moment.Demande, .Fait_etape, .Bloque] {
             app.hud.moment = m
             app.reading()
@@ -66,8 +61,6 @@ test "a_sentence_is_read_with_the_microphone_open" {
     }
 }
 
-/// « Lis d'abord tout le texte. » se dit pendant la question, là où la bande cache ce que
-/// dit la personne : sans sa place à lui, un « oui » resterait sans réponse à l'écran.
 test "his_reminder_is_shown_on_the_question" {
     provide { std.sys.Clock.Test } {
         let app = app_of()

@@ -1,12 +1,8 @@
-/// Logger minimal : fichier appdata/logs/flashstt.log + console.
-/// Niveau configurable à chaud.
 namespace flash.core.logging
 
-/// Niveau du réglage `log_level`.
 @derive(Copy, Eq, Show)
 pub enum LevelFilter { Off, Error, Warn, Info, Debug, Trace }
 
-/// 0=off 1=error 2=warn 3=info 4=debug 5=trace
 pub fn LevelFilter.number(level: LevelFilter) -> u64 {
     match level {
         .Off => 0,
@@ -18,7 +14,6 @@ pub fn LevelFilter.number(level: LevelFilter) -> u64 {
     }
 }
 
-/// La valeur du réglage `log_level` ; inconnue, elle vaut `info`.
 pub fn LevelFilter.from_setting(s: str) -> LevelFilter {
     match s {
         "off" => .Off,
@@ -49,7 +44,6 @@ priv fn name_of(level: std.log.Level) -> str {
     }
 }
 
-/// Changer le niveau pendant que l'app tourne.
 pub shareable service Control {
     fn set_level(level: LevelFilter);
 }
@@ -58,7 +52,6 @@ pub fn set_level(level: LevelFilter) needs { Control } {
     Control.set_level(level)
 }
 
-/// Horodatage "HH:MM:SS" (UTC, comme l'app Rust).
 priv fn clock_text(secs: u64) -> str {
     let rem = secs % 86400
     let out: str = ""
@@ -70,7 +63,6 @@ priv fn clock_text(secs: u64) -> str {
     out
 }
 
-/// La ligne écrite pour un message.
 pub fn line(secs: u64, level: std.log.Level, msg: str) -> str {
     "[${clock_text(secs)}] [${name_of(level)}] $msg\n"
 }
@@ -80,7 +72,6 @@ priv fn level_cell(level: LevelFilter) -> std.sync.Atomic<u64> {
 }
 
 priv fn append(path: str, text: str) needs { std.sys.Fs, std.sys.Stdio } {
-    // Un journal qui ne s'écrit pas ne doit rien interrompre.
     try {
         let fd: std.os.Fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
         defer std.sys.Fs.close_quiet(move fd)
@@ -90,7 +81,6 @@ priv fn append(path: str, text: str) needs { std.sys.Fs, std.sys.Stdio } {
     }
 }
 
-/// Le fichier à utiliser : `path`, ou `fallback` s'il ne s'ouvre pas.
 priv fn usable(path: str, fallback: str) -> str needs { std.sys.Fs } {
     try {
         let dir: str = std.path.parent(path) ?? ""
@@ -103,8 +93,6 @@ priv fn usable(path: str, fallback: str) -> str needs { std.sys.Fs } {
     }
 }
 
-/// Le journal de l'app : `provide { flash.core.logging.File(path, fallback, level) }`.
-/// `fallback` (un fichier temporaire) sert quand `path` ne s'ouvre pas.
 pub layer File(path: str, fallback: str, level: LevelFilter): std.Log, Control needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     let current: std.sync.Atomic<u64> = level_cell(level)
     let target_path: str = usable(path, fallback)
@@ -131,9 +119,7 @@ pub layer File(path: str, fallback: str, level: LevelFilter): std.Log, Control n
     }
 }
 
-/// Dernières lignes du fichier de log (pour la visionneuse Avancé).
 pub fn tail(log_path: str, lines: u64) -> Vec<str> needs { std.sys.Fs } {
-    // Pas encore de journal, ou illisible : rien à montrer.
     let content: str = std.sys.Fs.read_text(log_path) ?? ""
     let all = content.lines()
     let start = all.len().saturating_sub(lines)

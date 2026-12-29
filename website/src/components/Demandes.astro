@@ -1,6 +1,4 @@
 ---
-// Trois demandes. Chaque mot dit devient un trait, et les traits deviennent le résultat :
-// `data-suite` donne le mot d'où part chaque morceau de la fenêtre.
 import Bande from "./Bande.astro";
 import Route from "./Route.astro";
 
@@ -221,8 +219,6 @@ const RESULTS = [
     line-height: 1.35;
   }
 
-  /* Les trajets raccourcissent avec la route qui avance vers eux, et ce qui reste à
-     dire se range de l'autre côté. */
   @media (min-width: 1000px) {
     .demandes {
       --x0: var(--b1);

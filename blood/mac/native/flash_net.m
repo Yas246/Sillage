@@ -1,10 +1,7 @@
-// HTTP par NSURLSession, à la demande : Blood ouvre, lit morceau par morceau
-// et ferme. Pause, annulation et fichiers sont décidés en Blood.
 #import <Foundation/Foundation.h>
 #include <time.h>
 #import "flash_common.h"
 
-// Au-delà, on laisse le réseau attendre que Blood ait écrit.
 #define FLASH_BUFFERED (8u * 1024u * 1024u)
 
 @interface FlashRequest : NSObject <NSURLSessionDataDelegate>
@@ -50,7 +47,6 @@
     [self.ready broadcast];
     [self.ready unlock];
 }
-// Hugging Face renvoie vers son stockage : la reprise doit suivre.
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))done {
     (void)session;
     (void)task;
@@ -91,7 +87,6 @@ uint64_t flash_http_open(const uint8_t *url, size_t len, uint64_t from) {
     }
 }
 
-// `head` : statut, puis taille annoncée (-1 si inconnue). 0 : pas de réponse.
 uint32_t flash_http_response(uint64_t handle, int64_t *head, size_t n) {
     FlashRequest *r = request_of(handle);
     if (r == nil || n < 2) return 0;
@@ -104,7 +99,6 @@ uint32_t flash_http_response(uint64_t handle, int64_t *head, size_t n) {
     return ok ? 1u : 0u;
 }
 
-// Octets lus ; 0 à la fin, -1 sur erreur, -2 si rien n'est venu à temps.
 int64_t flash_http_read(uint64_t handle, uint8_t *out, size_t cap, uint64_t timeout_ms) {
     FlashRequest *r = request_of(handle);
     if (r == nil || cap == 0) return -1;

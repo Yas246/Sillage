@@ -1,8 +1,3 @@
-// Ce que `ui` ne sait pas faire sur Windows, et rien d'autre : la barre de titre
-// sombre, le fichier lâché sur la fenêtre, les deux boîtes de fichier, l'écran où
-// poser les bandes, et le veilleur du modèle.
-//
-// Ce qui arrive de là est rangé dans une file ; on ne rappelle jamais Blood.
 #define _WIN32_WINNT 0x0A00
 #define NTDDI_VERSION 0x0A000000
 #include <windows.h>
@@ -18,7 +13,6 @@
 #include <string.h>
 #include <wchar.h>
 
-// Du pont Windows (`flash.mac`), dont ce paquet dépend.
 void flash_win_ui_thread(void);
 void flash_win_wake_ui(void);
 uint32_t flash_win_awake(void);
@@ -26,8 +20,6 @@ uint64_t flash_win_put(const wchar_t *text, uint8_t *out, size_t cap);
 wchar_t *flash_win_wide(const uint8_t *text, size_t len);
 
 enum { kQuit = 1, kHoverOn = 2, kHoverOff = 3, kDrop = 4, kPicked = 5, kSaved = 6 };
-
-// ---- La file ----
 
 #define SAID 64
 static struct {
@@ -80,22 +72,16 @@ void flash_app_setenv(const char *name, const char *value) {
     (void)SetEnvironmentVariableA(name, value);
 }
 
-// ---- Fin ----
-
 static DWORD WINAPI gone(void *ms) {
     Sleep((DWORD)(uintptr_t)ms);
     TerminateProcess(GetCurrentProcess(), 0);
     return 0;
 }
 
-// Tout est enregistré, il ne reste qu'à défaire les fenêtres. Windows s'y fige
-// parfois sans carte graphique : l'app quittée ne doit pas rester là, cachée.
 void flash_app_gone_within(uint32_t ms) {
     HANDLE thread = CreateThread(NULL, 0, gone, (void *)(uintptr_t)ms, 0, NULL);
     if (thread != NULL) CloseHandle(thread);
 }
-
-// ---- Fenêtres ----
 
 typedef struct {
     const wchar_t *title;
@@ -107,10 +93,7 @@ static BOOL CALLBACK titled(HWND window, LPARAM user) {
     DWORD pid = 0;
     wchar_t title[128];
     GetWindowThreadProcessId(window, &pid);
-    // Pas GetWindowText : pour nos propres fenêtres il attend le fil qui les tient,
-    // sans limite, et des bibliothèques en ouvrent sur des fils qui n'écoutent pas.
     if (pid != GetCurrentProcessId() || InternalGetWindowText(window, title, 128) == 0 || wcscmp(title, s->title) != 0) return TRUE;
-    // Celle à l'écran d'abord : une fenêtre fermée reste un moment dans la liste.
     if (s->found == NULL || IsWindowVisible(window)) s->found = window;
     return IsWindowVisible(window) ? FALSE : TRUE;
 }
@@ -123,19 +106,14 @@ static HWND window_titled(const uint8_t *title, size_t n) {
     return s.found;
 }
 
-// Appelé au départ, sur le fil de l'interface : c'est lui qu'on réveillera.
-// Windows n'a pas de Cmd+Q : on quitte par le menu de l'icône.
 void flash_app_hook_quit(void) { flash_win_ui_thread(); }
 
-// Les bandes apparaissent et partent d'un coup : `ui` tient leur transparence.
 void flash_app_hook_fade(void) {}
 void flash_app_fade(const uint8_t *title, size_t n, uint32_t visible) { (void)title; (void)n; (void)visible; }
 void flash_app_alpha(const uint8_t *title, size_t n, uint32_t percent) { (void)title; (void)n; (void)percent; }
 void flash_app_lights(const uint8_t *title, size_t n) { (void)title; (void)n; }
 void flash_app_menu(const uint8_t *key, size_t n) { (void)key; (void)n; }
-// `ui` pose bien ses fenêtres sur Windows.
 void flash_app_place(const uint8_t *title, size_t n, double x, double y) { (void)title; (void)n; (void)x; (void)y; }
-// Aucune liste d'autorisations où tirer l'app.
 uint32_t flash_app_drag(const uint8_t *title, size_t n, const uint8_t *path, size_t path_n) { (void)title; (void)n; (void)path; (void)path_n; return 0; }
 
 uint32_t flash_app_describe(const uint8_t *title, size_t n, double *out, size_t out_n) {
@@ -158,11 +136,8 @@ uint32_t flash_app_describe(const uint8_t *title, size_t n, double *out, size_t 
 void flash_app_appearance(const uint8_t *title, size_t n, uint32_t dark) {
     HWND window = window_titled(title, n);
     BOOL on = dark != 0;
-    // DWMWA_USE_IMMERSIVE_DARK_MODE, absent des anciens en-têtes.
     if (window != NULL) DwmSetWindowAttribute(window, 20, &on, sizeof on);
 }
-
-// ---- Fichier lâché sur la fenêtre ----
 
 static WNDPROC g_before;
 static wchar_t *g_extensions;
@@ -211,8 +186,6 @@ void flash_app_drop(const uint8_t *title, size_t n, const uint8_t *exts, size_t 
     DragAcceptFiles(window, TRUE);
 }
 
-// ---- Boîtes de fichier ----
-
 typedef struct {
     HWND owner;
     bool save;
@@ -231,13 +204,11 @@ static DWORD WINAPI ask_file(void *user) {
 }
 
 static void show_dialog(Dialog *d) {
-    // Sur un fil à part : l'app continue de vivre derrière la boîte.
     HANDLE thread = CreateThread(NULL, 0, ask_file, d, 0, NULL);
     if (thread != NULL) CloseHandle(thread);
     else free(d);
 }
 
-// « nom\0*.a;*.b\0\0 », la forme que Windows attend.
 static void set_filter(Dialog *d, const wchar_t *name, const wchar_t *exts) {
     size_t at = 0, room = sizeof d->filter / sizeof *d->filter - 2;
     for (; *name != 0 && at < room; name++) d->filter[at++] = *name;
@@ -285,10 +256,6 @@ void flash_app_save(const uint8_t *window, size_t window_n, const uint8_t *name,
     show_dialog(d);
 }
 
-// ---- Écran ----
-
-// La hauteur de l'écran principal, puis la place libre (sans la barre des
-// tâches) de celui où est la souris : points de `ui`, origine en haut à gauche.
 void flash_app_screen(double *out, size_t n) {
     if (n < 5) return;
     for (size_t i = 0; i < n; i++) out[i] = 0;
@@ -313,11 +280,8 @@ void flash_app_screen(double *out, size_t n) {
     }
 }
 
-// ---- Le veilleur du modèle ----
-
 static DWORD WINAPI wait_for_end(void *unused) {
     (void)unused;
-    // L'app tient l'autre bout : il se ferme avec elle, même brutalement.
     uint8_t sink[64];
     DWORD n = 0;
     HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
@@ -326,11 +290,8 @@ static DWORD WINAPI wait_for_end(void *unused) {
     ExitProcess(0);
 }
 
-// `zedriver.exe head <programme> <options…>` : lance le modèle et disparaît avec
-// lui, ou l'emporte. Il pèse plusieurs Go : rien ne doit rester derrière l'app.
 uint32_t flash_app_watch(void) {
     const wchar_t *line = GetCommandLineW();
-    // Saute notre nom, puis « head ».
     for (int skip = 0; skip < 2; skip++) {
         bool quoted = false;
         while (*line != 0 && (quoted || *line != L' ')) {

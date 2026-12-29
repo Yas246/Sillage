@@ -1,5 +1,3 @@
-/// Un réglage à changer : ce que les vues de réglages émettent dans
-/// `Msg.Change` et `Msg.Adjust`.
 namespace flash.view
 
 @derive(Eq)
@@ -8,19 +6,16 @@ pub enum Change {
     InsertionMode(flash.core.InsertionMode)
     PilotBrain(str)
     Language(str)
-    /// Secondes, 0 = sans limite.
     MaxRecording(u32)
     AudioDevice(str)
     RestoreClipboard(bool)
     PilotDoor(bool)
     VoiceCommands(bool)
     Sounds(bool)
-    /// 0 à 100.
     Volume(u32)
     SilenceMs(u32)
     VadThreshold(f32)
     InsertDelayMs(u32)
-    /// « system », « light » ou « dark ».
     Theme(str)
     Accent(str)
     Look(str)
@@ -42,8 +37,6 @@ pub enum Change {
     HotkeySession(str)
     HotkeyDictate(str)
     Welcomed
-    /// Tout revient au départ, sauf l'identifiant de contributeur (il suit les
-    /// fichiers collectés) et l'introduction, déjà vue.
     Reset
 }
 

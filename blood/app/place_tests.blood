@@ -1,10 +1,7 @@
-/// Les six places des fenêtres flottantes, et ce que le programme dit de
-/// lui-même : icône, menu, raccourcis, dossiers.
 namespace flash.app
 
 fn screen() -> Screen { Screen { main_height: 900.0, x: 0.0, y: 0.0, w: 1440.0, h: 900.0, down: false } }
 
-/// Un écran de Windows, où une barre des tâches prend 48 points en bas.
 fn screen_down() -> Screen { Screen { main_height: 900.0, x: 0.0, y: 0.0, w: 1440.0, h: 852.0, down: true } }
 
 test "the_band_has_six_places" {
@@ -15,7 +12,6 @@ test "the_band_has_six_places" {
     assert at_edge(screen(), "bottom-left", size, MARGIN, INSET) == (16.0f32, 20.0f32)
     assert at_edge(screen(), "bottom-center", size, MARGIN, INSET) == (460.0f32, 20.0f32)
     assert at_edge(screen(), "bottom-right", size, MARGIN, INSET) == (904.0f32, 20.0f32)
-    // Une valeur inconnue va au bas, au milieu.
     assert at_edge(screen(), "n'importe", size, MARGIN, INSET) == (460.0f32, 20.0f32)
 }
 
@@ -36,7 +32,6 @@ test "a_second_screen_keeps_its_own_corner" {
 test "the_note_hangs_top_right_and_the_pointer_touches_its_target" {
     let note = at_edge(screen(), "top-right", (396.0, 320.0), NOTE_MARGIN, 0.0)
     assert note == (1044.0f32, 550.0f32)
-    // Le milieu du disque est au milieu de sa fenêtre de 52 points.
     let (x, y) = pointer_place(screen(), (100.0, 200.0))
     assert x == 74.0 && y == 900.0 - (200.0 - 26.0) - 52.0
 }
@@ -44,12 +39,10 @@ test "the_note_hangs_top_right_and_the_pointer_touches_its_target" {
 test "he_looks_where_the_hand_goes" {
     let size = flash.view.overlay.SIZE
     let eyes: (f32, f32) = (55.0, 44.0)
-    // La bande en bas au centre : ce qui est plus haut à l'écran est au-dessus de ses yeux.
     let band = at_edge(screen(), "bottom-center", size, MARGIN, INSET)
     let (dx, dy) = from_eyes(screen(), band, eyes, (100.0, 200.0))
     assert dx == 100.0 - band.0 - 55.0 && dy == 200.0 - (900.0 - 20.0 - size.1) - 44.0
     assert dx < 0.0 && dy < 0.0
-    // Pareil sur Windows, qui compte depuis le haut.
     let band = at_edge(screen_down(), "top-left", size, MARGIN, INSET)
     let (dx, dy) = from_eyes(screen_down(), band, eyes, (171.0, 264.0))
     assert dx == 100.0 && dy == 200.0
@@ -84,14 +77,11 @@ test "the_tray_follows_the_state_and_the_models" {
 test "the_icon_says_the_microphone_not_the_engine" {
     let ui = flash.view.Ui.new(flash.core.Settings {})
     assert face(ui) == .Repos
-    // L'essai du micro à l'accueil : le moteur, lui, ne fait rien.
     ui.probing = true
     assert ui.engine == .Idle && face(ui) == .Ecoute
     ui.probing = false
-    // Une dictée relue : le micro est fermé.
     ui.engine = .Transcribing
     assert face(ui) == .Repos
-    // Entre deux phrases d'une conversation, elle ne clignote pas.
     ui.talking = true
     assert face(ui) == .Ecoute
     ui.engine = .Idle

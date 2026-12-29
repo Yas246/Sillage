@@ -1,39 +1,24 @@
-/// La signature de l'app : ta voix se dessine, en points dans Net, en traits
-/// dans Contraste, puis tes mots prennent sa place. Plus la syllabe est forte,
-/// plus elle monte ; un silence laisse un blanc. La bande, elle, a ses propres
-/// points (`bande.blood`) : elle ne prend ici que les mesures de la voix.
 namespace flash.view.stage
 
-/// Le volume est mesuré toutes les 50 ms.
 pub const STEP_MS: u64 = 50
-/// Une syllabe toutes les 3 mesures, à peu près.
 pub const STEPS: u64 = 3
-/// En dessous, c'est la pièce qu'on entend, pas une voix.
 const QUIET: f32 = 0.3
-/// Syllabes gardées quand un aperçu arrive : ce qui a été dit pendant qu'il
-/// se calculait.
 const LATE: u64 = 5
 const MOST: u64 = 160
-/// Mesures gardées pour la voix en direct : maintenant, puis 50 ms plus tôt…
 pub const RECENT: u64 = 6
-/// Le silence : une mesure ne descend pas plus bas.
 pub const FLOOR: f32 = 0.125
 
-/// Une syllabe : sa hauteur de 0 à 1, et les mesures qui la composent. Une
-/// hauteur nulle : un silence.
 @derive(Copy)
 pub struct Syllable {
     pub peak: f32 = 0.0
     pub steps: [f32; 3] = [0.0, 0.0, 0.0]
 }
 
-/// La voix, partagée par la fenêtre et la bande.
 pub struct Wave {
     said: Vec<Syllable>
     now: [f32; 3]
     steps: u64
     pub level: f32
-    /// Les dernières mesures, de `FLOOR` à 1.
     pub recent: [f32; 6]
 }
 
@@ -44,12 +29,10 @@ pub fn Wave.new() -> Wave {
     }
 }
 
-/// Volume perçu : la voix normale (RMS 0,02 à 0,1) occupe toute l'échelle.
 pub fn Wave.height(rms: f32) -> f32 {
     std.num.min<f32>(std.f32.sqrt(std.num.max<f32>(rms, 0.0) * 8.0), 1.0)
 }
 
-/// Nouvelle mesure. Vrai si le dessin a changé : il faut redessiner.
 pub fn Wave.push(mut w: Wave, rms: f32) -> bool {
     let h = Wave.height(rms)
     w.level = h
@@ -58,7 +41,6 @@ pub fn Wave.push(mut w: Wave, rms: f32) -> bool {
         w.recent[i] = w.recent[i - 1u64]
         continue(i - 1u64)
     }
-    // Adouci en bas : le bruit de la pièce frémit à peine.
     w.recent[0] = std.num.max<f32>(std.f32.pow(h, 1.6), FLOOR)
     w.now[w.steps] = h
     w.steps += 1u64
@@ -80,7 +62,6 @@ pub fn Wave.push(mut w: Wave, rms: f32) -> bool {
     true
 }
 
-/// Un aperçu est arrivé : ses mots remplacent la voix.
 pub fn Wave.read(mut w: Wave) {
     if w.said.len() > LATE {
         let n = w.said.len() - LATE
@@ -88,7 +69,6 @@ pub fn Wave.read(mut w: Wave) {
     }
 }
 
-/// Rien de dit.
 pub fn Wave.rest(mut w: Wave) {
     w.said = Vec.new()
     w.now = [0.0, 0.0, 0.0]
@@ -97,7 +77,6 @@ pub fn Wave.rest(mut w: Wave) {
     w.recent = [FLOOR, FLOOR, FLOOR, FLOOR, FLOOR, FLOOR]
 }
 
-/// Syllabes dites, silences non comptés.
 pub fn Wave.voiced(w: Wave) -> u64 {
     loop (i = 0u64, n = 0u64) {
         if i >= w.said.len() { break n }
@@ -105,14 +84,11 @@ pub fn Wave.voiced(w: Wave) -> u64 {
     }
 }
 
-/// Pas le moindre bruit : le micro est coupé, pas la pièce silencieuse.
 pub fn Wave.is_flat_line(w: Wave) -> bool { w.level <= 0.00000012 }
 
 pub fn Wave.is_flat(w: Wave) -> bool { w.said.len() == 0u64 && w.steps == 0u64 }
 
-/// Démonstration (captures) : une phrase qui se prononce.
 pub fn Wave.sample(n: u64) -> Wave {
-    // Attaque franche puis chute, comme une vraie syllabe.
     let said: [[f32; 3]; 18] = [
         [0.3, 0.5, 0.35], [0.9, 0.7, 0.5], [0.3, 0.12, 0.2], [0.55, 0.7, 0.3], [0.0, 0.0, 0.0],
         [0.1, 0.25, 0.2], [0.8, 0.62, 0.7], [0.45, 0.2, 0.06], [0.0, 0.0, 0.0],
@@ -131,7 +107,6 @@ pub fn Wave.sample(n: u64) -> Wave {
     w
 }
 
-/// Les `max` dernières syllabes, coupées en « mots » par les silences.
 fn Wave.words(w: Wave, max: u64) -> Vec<Vec<Syllable>> {
     let from = if w.said.len() > max { w.said.len() - max } else { 0u64 }
     cut(w.said, from)
@@ -156,11 +131,6 @@ fn cut(said: Vec<Syllable>, from: u64) -> Vec<Vec<Syllable>> {
     out
 }
 
-// ---------------------------------------------------------------- le tracé
-
-// Les mesures du tracé suivent `unit`, la hauteur d'une minuscule des mots
-// posés à côté (`Theme.dictated`).
-/// D'une mesure à l'autre, et épaisseur d'un trait.
 const PITCH: f32 = 0.4
 const BAR: f32 = 0.2
 
@@ -170,10 +140,8 @@ fn pen(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle {
 
 fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
 
-/// La largeur d'un mot tracé.
 fn word_width(syllables: u64, u: f32) -> f32 { u * PITCH * (syllables * STEPS).to_f32() }
 
-/// Un mot tracé, posé sur la ligne de base `base`.
 fn paint_word(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, word: Vec<Syllable>, base: f32, u: f32) {
     match t.style {
         .Net => paint_points(mut c, word, base, u, t.accent, t.dark)
@@ -181,12 +149,9 @@ fn paint_word(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, word: Vec<Syllabl
     }
 }
 
-/// Dans Contraste : une forme d'onde, un trait par mesure de 50 ms. Un creux
-/// dans une syllabe se voit : le trait devient un point.
 fn paint_bars(mut c: ui.canvas.Ctx, word: Vec<Syllable>, base: f32, u: f32, color: ui.Color) {
     let st = pen(u * BAR, color)
     let pitch = u * PITCH
-    // Centré sur le milieu des minuscules.
     let mid = base - u * 0.62
     loop (i = 0u64) {
         if i >= word.len() * STEPS { break }
@@ -198,7 +163,6 @@ fn paint_bars(mut c: ui.canvas.Ctx, word: Vec<Syllable>, base: f32, u: f32, colo
     }
 }
 
-/// Dans Net : les mêmes mesures en colonnes de points.
 fn paint_points(mut c: ui.canvas.Ctx, word: Vec<Syllable>, base: f32, u: f32, color: ui.Color, dark: bool) {
     let dot = u * 0.23
     let pitch = u * PITCH
@@ -220,7 +184,6 @@ fn paint_points(mut c: ui.canvas.Ctx, word: Vec<Syllable>, base: f32, u: f32, co
     }
 }
 
-/// La voix en simple barre de niveau.
 fn paint_meter(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, level: f32, x: f32, y: f32, width: f32) {
     c.line(pt(x + 3.0, y + 3.0), pt(x + width - 3.0, y + 3.0), pen(6.0, t.muted.scale_alpha(flash.view.theme.linear_alpha(0.28, t.dark))))
     let full = width * std.num.min<f32>(level, 1.0)
@@ -229,27 +192,17 @@ fn paint_meter(mut c: ui.canvas.Ctx, t: flash.view.theme.Theme, level: f32, x: f
     }
 }
 
-// ---------------------------------------------------------------- la ligne
-
-/// Ce qu'il faut pour écrire une ligne dictée (la voix est passée à côté).
 pub struct Line {
     pub state: flash.core.SystemState
-    /// Texte reconnu jusqu'ici (remplace le précédent, jamais concaténé).
     pub preview: str
     pub width: f32
-    /// La hauteur d'une minuscule, en points : elle règle les mots et le tracé.
     pub unit: f32
-    /// Nombre de lignes offertes aux mots.
     pub lines: u64
     pub t: flash.view.theme.Theme
-    /// Barre de niveau à la place du tracé (réglage « Barre »).
     pub meter_bar: bool = false
-    /// Sur une ligne : la place réelle, quand `width` annonce plus large (0 :
-    /// la même).
     pub shown: f32 = 0.0
 }
 
-/// Ce qui est écrit, et si c'est du texte dicté ou un état (plus discret).
 pub fn words(state: flash.core.SystemState, preview: str, voice: bool) -> (str, bool) {
     match state {
         .Recording => if preview.len() > 0u64 { (preview.clone(), true) }
@@ -279,7 +232,6 @@ fn chars(s: str) -> u64 {
     }
 }
 
-/// Les `n` derniers caractères.
 fn last_chars(s: str, n: u64) -> str {
     let total = chars(s)
     if total <= n { return s.clone() }
@@ -292,7 +244,6 @@ fn last_chars(s: str, n: u64) -> str {
     }
 }
 
-/// Les derniers mots entiers d'un long texte.
 fn tail(s: str, max: u64) -> str {
     let all = split_words(s)
     let from = loop (i = all.len(), n = 0u64) {
@@ -311,7 +262,6 @@ fn tail(s: str, max: u64) -> str {
     last_chars(out, max)
 }
 
-/// Ce qui suit le texte sur la ligne.
 enum Mark {
     Word(Vec<Syllable>)
     Meter
@@ -326,8 +276,6 @@ fn mark_width(m: Mark, u: f32) -> f32 {
     }
 }
 
-/// Une marque seule dans son canevas. Un canevas est limité à 256 traits :
-/// plusieurs mots dans le même les perdaient.
 fn paint_mark(mut c: ui.canvas.Ctx, l: Line, mark: Mark, base: f32, level: f32) {
     let t = l.t
     let u = l.unit
@@ -343,7 +291,6 @@ fn paint_mark(mut c: ui.canvas.Ctx, l: Line, mark: Mark, base: f32, level: f32) 
     }
 }
 
-/// Les marques `from..to`, à la suite.
 fn marks_row(mut v: ui.View<flash.view.Msg>, key: str, l: Line, marks: Vec<Mark>, from: u64, to: u64, base: f32, height: f32, level: f32) {
     let width = loop (i = from, x = 0.0) {
         if i >= to { break x }
@@ -359,25 +306,20 @@ fn marks_row(mut v: ui.View<flash.view.Msg>, key: str, l: Line, marks: Vec<Mark>
     }
 }
 
-/// Le texte dicté, suivi de la voix pas encore lue.
 pub fn write(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave) {
     write_on(mut v, key, l, wave, l.unit * 4.0)
 }
 
-/// La même, avec sa hauteur de ligne, plus serrée là où les mots tiennent sur
-/// plusieurs lignes.
 pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, height: f32) {
     let t = l.t
     let u = l.unit
     let font = t.dictated(u, height)
     let listening = l.state is .Recording
     let one = l.lines == 1u64
-    // Largeur moyenne d'un signe, et d'une syllabe tracée.
     let sign = font.size_pt * 0.52
     let syllable = word_width(1u64, u)
     let fits = std.f32.floor(l.width / sign).to_u64() * l.lines
     let room = if one && l.preview.len() == 0u64 {
-        // De quoi remplir la ligne et sortir par la gauche.
         std.f32.floor(l.width / syllable).to_u64() + 1u64
     } else if one {
         fits / 3u64
@@ -389,7 +331,6 @@ pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, h
         if i >= voice.len() { break n }
         continue(i + 1u64, n + voice[i].len() + 1u64)
     }
-    // La place du tracé, comptée en signes.
     let drawn = std.f32.floor(syllables.to_f32() * syllable / sign).to_u64()
     let (said, spoken) = words(l.state, l.preview, drawn > 0u64)
     let taken = drawn + 2u64 * l.lines
@@ -407,7 +348,6 @@ pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, h
     let st = v.style(ui.Style { font, color: .Some(color) })
     let space = v.measure_text("a a", font) - v.measure_text("aa", font)
     if one {
-        // Trop long, ce qui est ancien sort par la gauche.
         let after = loop (i = 0u64, x = 0.0) {
             if i >= marks.len() { break x }
             continue(i + 1u64, x + mark_width(marks[i], u) + u * 0.3)
@@ -418,7 +358,6 @@ pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, h
             continue(i + 1u64)
         }
         let text = join(all, first, all.len())
-        // Trop long, ce qui est ancien sort par la gauche ; le plus récent reste.
         let width = if l.shown > 0.0 { l.shown } else { l.width }
         let over = first > 0u64 || v.measure_text(text, font) + space + after > width
         let clip = v.style(ui.Style { clip_children: over })
@@ -430,7 +369,6 @@ pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, h
         }
         return
     }
-    // Plusieurs lignes : les mots puis les marques vont à la ligne à la main.
     let rows: Vec<Row> = Vec.new()
     let row = Row { words: (0u64, 0u64), marks: (0u64, 0u64) }
     let x = 0.0
@@ -464,7 +402,6 @@ pub fn write_on(mut v: ui.View<flash.view.Msg>, key: str, l: Line, wave: Wave, h
         continue(i + 1u64)
     }
     rows.push(row)
-    // Page pleine : on voit la fin ; sinon le texte part du haut.
     let first = if full && rows.len() > l.lines { rows.len() - l.lines } else { 0u64 }
     let shown = std.num.min<u64>(rows.len() - first, l.lines)
     v.col(key, ui.Box { w: .Fixed { pt: l.width }, h: .Fixed { pt: height * l.lines.to_f32() }, justify: if full { .End } else { .Start } }) { mut v =>

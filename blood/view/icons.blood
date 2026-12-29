@@ -1,5 +1,3 @@
-/// Pictogrammes 20 px, trait de 1,5. Chacun est un chemin SVG (les cercles et
-/// rectangles de l'original sont écrits en arcs), tracé au canevas.
 namespace flash.view.icons
 
 pub const ALERT: str = "M2.8 10a7.2 7.2 0 1 0 14.4 0a7.2 7.2 0 1 0-14.4 0M10 6v5M10 13.8v.1"
@@ -31,7 +29,6 @@ pub const BACK: str = "M12 5l-5 5 5 5"
 
 const PI: f32 = 3.1415927
 
-/// Dessine `icon` dans un carré de `size` points.
 pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, icon: str, size: f32, color: ui.Color) {
     let scale = size / 20.0
     v.canvas(key, ui.Size { w: size, h: size }) { mut c, _ =>
@@ -39,13 +36,11 @@ pub fn icon(mut v: ui.View<flash.view.Msg>, key: str, icon: str, size: f32, colo
     }
 }
 
-/// Lecteur de chemin : la position dans le texte.
 struct Reader {
     at: u64
 }
 
 fn is_command(b: u8) -> bool {
-    // M m L l H h V v A a C c Z z
     b == 77u8 || b == 109u8 || b == 76u8 || b == 108u8 || b == 72u8 || b == 104u8
         || b == 86u8 || b == 118u8 || b == 65u8 || b == 97u8 || b == 67u8 || b == 99u8
         || b == 90u8 || b == 122u8
@@ -84,7 +79,6 @@ fn number(d: str, mut r: Reader) -> f32 {
     sign * value
 }
 
-/// Le drapeau d'un arc : un seul chiffre, parfois collé au suivant.
 fn flag(d: str, mut r: Reader) -> bool {
     skip(d, mut r)
     let set = r.at < d.len() && d.byte(r.at) == 49u8
@@ -92,7 +86,6 @@ fn flag(d: str, mut r: Reader) -> bool {
     set
 }
 
-/// Trace le chemin `d` (repère 20×20) à partir de (`x0`, `y0`).
 pub fn paint(mut c: ui.canvas.Ctx, d: str, x0: f32, y0: f32, scale: f32, st: ui.canvas.StrokeStyle) {
     let r = Reader { at: 0u64 }
     let cmd: u8 = 77u8
@@ -121,7 +114,6 @@ pub fn paint(mut c: ui.canvas.Ctx, d: str, x0: f32, y0: f32, scale: f32, st: ui.
             y = oy + number(d, mut r)
             start_x = x
             start_y = y
-            // Les couples suivants sont des traits.
             cmd = if relative { 108u8 } else { 76u8 }
         } else if cmd == 76u8 || cmd == 108u8 {
             x = ox + number(d, mut r)
@@ -172,7 +164,6 @@ fn cubic(mut c: ui.canvas.Ctx, x1: f32, y1: f32, ax: f32, ay: f32, bx: f32, by: 
     }
 }
 
-/// Arc circulaire donné par ses extrémités (notation SVG, rayons égaux).
 fn arc(mut c: ui.canvas.Ctx, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32, large: bool, sweep: bool, x0: f32, y0: f32, scale: f32, st: ui.canvas.StrokeStyle) {
     let hx = (x1 - x2) / 2.0
     let hy = (y1 - y2) / 2.0

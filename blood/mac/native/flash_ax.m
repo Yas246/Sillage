@@ -1,5 +1,3 @@
-// Accessibilité : des poignées sur les éléments des apps. La marche dans
-// l'arbre et les choix sont en Blood (`screen.blood`).
 #import <ApplicationServices/ApplicationServices.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -17,7 +15,6 @@ static uint32_t g_used, g_capacity, g_free, g_epoch;
 static uint64_t g_live;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
-// Prend la possession de `ref` (ou le relâche) et rend sa poignée.
 static uint64_t keep(CFTypeRef ref) {
     if (ref == NULL) return 0;
     pthread_mutex_lock(&g_lock);
@@ -55,7 +52,6 @@ static Slot *slot_of(uint64_t handle) {
     return s->ref != NULL && s->generation == (uint32_t)(handle >> 32) ? s : NULL;
 }
 
-// Une référence retenue pour la durée d'un appel ; l'appelant la relâche.
 static CFTypeRef borrow(uint64_t handle) {
     pthread_mutex_lock(&g_lock);
     Slot *s = slot_of(handle);
@@ -82,7 +78,6 @@ void flash_ax_free(uint64_t handle) {
     if (ref != NULL) CFRelease(ref);
 }
 
-// Une nouvelle lecture : ce qui date d'avant la précédente est rendu.
 void flash_ax_epoch(void) {
     pthread_mutex_lock(&g_lock);
     g_epoch++;
@@ -102,7 +97,6 @@ uint64_t flash_ax_live(void) {
 uint64_t flash_ax_app(int32_t pid) {
     AXUIElementRef app = AXUIElementCreateApplication(pid);
     if (app == NULL) return 0;
-    // Une app figée ne doit pas nous figer.
     AXUIElementSetMessagingTimeout(app, 1.0f);
     return keep(app);
 }
@@ -111,7 +105,6 @@ static CFStringRef name_of(const uint8_t *name, size_t len) {
     return CFStringCreateWithBytes(NULL, name, (CFIndex)len, kCFStringEncodingUTF8, false);
 }
 
-// La valeur d'un attribut (à relâcher), ou NULL.
 static CFTypeRef copy(uint64_t element, const uint8_t *name, size_t len) {
     CFTypeRef of = borrow(element);
     if (of == NULL) return NULL;
@@ -134,7 +127,6 @@ uint64_t flash_ax_get(uint64_t element, const uint8_t *name, size_t len) {
 
 #define FLASH_TEXT 2048
 
-// Un texte d'au plus 2047 octets ; -1 s'il n'y en a pas (ou s'il est plus long).
 static int64_t text_of(CFTypeRef v, uint8_t *out, size_t cap) {
     char buf[FLASH_TEXT];
     if (v == NULL || CFGetTypeID(v) != CFStringGetTypeID() || !CFStringGetCString((CFStringRef)v, buf, sizeof buf, kCFStringEncodingUTF8)) return -1;
@@ -151,8 +143,6 @@ int64_t flash_ax_string(uint64_t element, const uint8_t *name, size_t len, uint8
     return n;
 }
 
-// Tout ce que contient un champ : sa longueur en octets, même si `out` n'en reçoit
-// que le début. -1 : rien de lisible.
 int64_t flash_ax_text(uint64_t element, uint8_t *out, size_t cap) {
     CFTypeRef v = copy(element, (const uint8_t *)"AXValue", 7);
     CFIndex need = -1;
@@ -227,10 +217,6 @@ uint32_t flash_ax_turn_on(uint64_t element, const uint8_t *attribute, size_t len
     return ok ? 1u : 0u;
 }
 
-// Onze attributs d'un coup. `lengths` : rôle, sous-rôle, titre, description,
-// valeur, texte d'attente, aide (-1 : absent), mis bout à bout dans `text`.
-// `frame` : gauche, haut, largeur, hauteur, puis 1 si connus. Rend le nombre
-// d'enfants (les lignes visibles d'abord), ou -1.
 int64_t flash_ax_node(uint64_t element, uint8_t *text, size_t text_cap, int64_t *lengths, size_t lengths_n, double *frame, size_t frame_n, uint64_t *kids, size_t kids_cap) {
     static const CFStringRef names_c[11] = { CFSTR("AXRole"), CFSTR("AXSubrole"), CFSTR("AXTitle"), CFSTR("AXDescription"), CFSTR("AXValue"),
         CFSTR("AXPlaceholderValue"), CFSTR("AXPosition"), CFSTR("AXSize"), CFSTR("AXVisibleRows"), CFSTR("AXChildren"), CFSTR("AXHelp") };

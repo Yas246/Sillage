@@ -1,6 +1,3 @@
-/// Tout ce qui touche la personne : presse-papier, frappe, apps et sons. Les
-/// essais fournissent un faux bureau, jamais celui-ci : aucun test ne touche à
-/// son presse-papier, à ses apps ni à ses haut-parleurs.
 namespace flash.engine
 
 pub shareable service Desk {
@@ -13,11 +10,9 @@ pub shareable service Desk {
     fn restore(prev: Option<str>)
     fn paste() fails { flash.mac.Failed }
     fn carry_out(all: [flash.core.command.Order]) -> (str, str) fails { flash.mac.Failed }
-    /// `home` : le dossier personnel, pour ses `Applications`.
     fn list_apps(home: str) -> Vec<flash.core.command.App>
 }
 
-/// Le vrai ordinateur.
 pub layer LiveDesk: Desk needs { flash.mac.Mac, std.sys.Fs, std.sys.Process } {
     fn play(kind: flash.mac.sounds.SoundKind) { flash.mac.sounds.play(kind) }
     fn sounds(enabled: bool, volume: u32) { flash.mac.sounds.configure(enabled, volume) }
@@ -30,6 +25,5 @@ pub layer LiveDesk: Desk needs { flash.mac.Mac, std.sys.Fs, std.sys.Process } {
     fn carry_out(all: [flash.core.command.Order]) -> (str, str) fails { flash.mac.Failed } {
         flash.mac.platform.carry_out(all)?
     }
-    // Le dossier personnel est reçu : `Env` ne passe pas d'un fil à l'autre.
     fn list_apps(home: str) -> Vec<flash.core.command.App> { flash.mac.platform.list_apps(home) }
 }

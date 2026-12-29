@@ -1,34 +1,18 @@
-/// Les essais du programme entier (`FLASH_SAFE=1`) : un micro nourri de
-/// fichiers WAV et un scénario qui presse, attend et regarde. Rien de tout
-/// cela n'existe hors essai.
-///
-/// `FLASH_SCRIPT` : une commande par ligne. `wait T [s]`, `sleep ms`,
-/// `say f.wav`, `key record|dictate|pause|session|escape down|up|tap`,
-/// `talk open|close`, `toggle`, `page p`, `tab t`, `set clé valeur`, `open`,
-/// `close`, `second`, `tray id`, `drop fichier`, `pick`, `export`,
-/// `guide`, `welcome`, `intro look|begin|listen|step`, `point x y`, `shot dossier`, `windows`, `bench n`,
-/// `perf étiquette`, `quit`.
 namespace flash.app
 
-/// Un morceau de 30 ms à 16 kHz.
 priv const CHUNK: u64 = 480
-/// Entre deux lignes, le temps que la boucle redessine (ms).
 priv const BETWEEN: u64 = 30
 
 pub struct Test {
     pub lines: Vec<str> = []
     pub at: u64 = 0
-    /// Ce qui s'est passé, dans l'ordre : `wait` avance dans cette liste.
     pub marks: Vec<str> = []
     pub seen: u64 = 0
     pub waiting: Option<(str, u64)> = .None
-    /// Fichiers à dire, chacun dans une prise de parole.
     pub say: Vec<str> = []
     pub tape: Vec<f32> = []
     pub tape_at: u64 = 0
-    /// Une prise est en cours d'alimentation.
     pub feeding: bool = false
-    /// Demandes à la boucle, qui seule tient les fenêtres.
     pub shot: Option<str> = .None
     pub bench: u64 = 0
     pub failures: u64 = 0
@@ -49,26 +33,20 @@ pub fn Test.load(path: str) -> Test needs { std.sys.Fs, std.Log } {
     t
 }
 
-/// Note ce qui vient de se passer (essais seulement).
 pub fn App.mark(mut app: App, tag: str) {
     if app.safe && !app.trial.lines.is_empty() { app.trial.marks.push(tag.clone()) }
 }
 
-/// Alimente le micro de remplacement : le fichier en cours, puis du silence
-/// tant que la prise dure (la détection de voix en a besoin pour finir).
 pub fn App.feed(mut app: App, c: flash.engine.Controller)
     needs { std.sys.Clock, std.Log, std.sys.Env, flash.speech.Speech }
 {
     app.later(30, .Feed)
-    // Le micro de l'introduction et des réglages se nourrit aussi.
     if c.state() != .Recording && !app.ui.probing {
         app.trial.feeding = false
         app.trial.tape = []
         app.trial.tape_at = 0
         return
     }
-    // Un fichier à la fois ; le suivant dès que le précédent est passé, même
-    // au milieu d'une prise déjà ouverte.
     let spent = app.trial.tape_at >= app.trial.tape.len()
     let next: Option<str> = if spent && !app.trial.say.is_empty() {
         let first = app.trial.say[0].clone()
@@ -159,7 +137,6 @@ priv fn changed(s: flash.core.Settings, key: str, value: str) -> flash.core.Sett
     out
 }
 
-/// Joue les lignes du scénario jusqu'à la prochaine attente.
 pub fn App.step_script(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot)
     needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Env, std.Log, flash.mac.Mac, flash.engine.Desk, flash.engine.Pipe, flash.core.logging.Control }
 {
@@ -253,7 +230,6 @@ pub fn App.step_script(mut app: App, c: flash.engine.Controller, pilot: flash.pi
         "shot" => app.trial.shot = .Some(first.clone()),
         "windows" => app.describe_windows(),
         "bench" => app.trial.bench = number(first),
-        // L'article du menu de l'app, comme Cmd+W ou Cmd+Q, sans toucher au clavier.
         "menu" => Native.menu(std.bytes.of_str(first)),
         "quit" => app.quit = true,
         _ => std.Log.error("scénario : commande inconnue « $line »"),
@@ -262,7 +238,6 @@ pub fn App.step_script(mut app: App, c: flash.engine.Controller, pilot: flash.pi
     app.later(wait_ms, .Script)
 }
 
-/// Une ligne au journal par fenêtre : cadre, visible, souris, clé, niveau.
 pub fn App.describe_windows(app: App) needs { Native, std.Log } {
     for title in [MAIN_TITLE, BAND_TITLE, SESSION_TITLE, GUIDE_TITLE, POINTER_TITLE, NOTE_TITLE] {
         let out: Vec<f64> = Vec.filled(9, 0.0f64)

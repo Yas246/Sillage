@@ -169,7 +169,6 @@ test "an_app_is_named_as_the_person_knows_it" {
         let (what, how) = o.0.told()
         std.test.assert_eq("nom", "$what $how", o.1)
     }
-    // Un nom de plus sert à l'appeler, jamais à le montrer.
     let none: Vec<str> = []
     let settings = App.new("Paramètres", none, "p")
     settings.also("Réglages")
@@ -178,7 +177,6 @@ test "an_app_is_named_as_the_person_knows_it" {
 
 test "names_on_screen_are_matched_from_near_to_far" {
     assert closeness("nouveau message", "Nouveau message") == .Some(0)
-    // En Rust, `None < Some(_)` : ici les deux doivent exister.
     let .Some(a) = closeness("message", "Nouveau message") else {
         std.test.fail_msg("message non trouvé")
         return
@@ -194,8 +192,6 @@ test "names_on_screen_are_matched_from_near_to_far" {
     assert risky("Éteindre…") && risky("Redémarrer…") && risky("Log Out Paul…") && risky("Shut Down…") && !risky("Fermer la fenêtre")
 }
 
-// « Baisse la luminosité et réponds à Paul » : le réglage d'abord, le reste au
-// modèle. Jamais ce qui vient à la fin, qui peut être le texte d'un message.
 test "settings_said_first_are_split_from_the_rest" {
     let cases: [(str, str); 8] = [
         ("Baisse la luminosité et réponds à Paul que j'arrive", "Light By(-20) / réponds à Paul que j'arrive"),

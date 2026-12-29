@@ -1,21 +1,11 @@
-/// Deux apparences, chacune en clair et en sombre. `Theme` porte les couleurs
-/// et les formes, les écritures passent par ses méthodes (`title`, `label`, …) :
-/// les vues ne nomment jamais une police ni une couleur.
 namespace flash.view.theme
 
-// Les faces que l'app (et `snap`) doit enregistrer avant le premier dessin :
-// voir `fonts()`. 16 = `ui.FACE_USER`.
 pub const FACE_INTER: u8 = 16u8
 pub const FACE_INTER_MEDIUM: u8 = 17u8
 pub const FACE_INTER_SEMIBOLD: u8 = 18u8
-/// Inter avec des chiffres alignés (`tnum`).
 pub const FACE_INTER_TNUM: u8 = 19u8
-/// La voix de ZeDriver : seulement ses phrases à lui, celles écrites dans le code. Jamais
-/// un nom ni un mot dicté, la police n'a que le latin de base.
 pub const FACE_GABARITO: u8 = 20u8
 
-/// Une face à enregistrer : `file` est à prendre dans `app/assets/fonts`,
-/// `features` (OpenType) à poser avec `Window.font_features` s'il n'est pas vide.
 pub struct FontFace {
     pub face: u8
     pub file: str
@@ -32,18 +22,14 @@ pub fn fonts() -> [FontFace; 5] {
     ]
 }
 
-/// Les deux apparences (réglage `look`).
 @derive(Copy, Eq, Show)
 pub enum Style {
-    /// Les couleurs de la marque : la nuit, le blanc, et le jaune en surface.
     Net
-    /// Pour lire sans effort : grand, franc, bien cerné.
     Contraste
 }
 
 pub const ALL: [Style; 2] = [Style.Net, Style.Contraste]
 
-/// Une apparence inconnue, ou retirée depuis (« cahier »), donne Net.
 pub fn Style.from_id(id: str) -> Style {
     if id == "contraste" { Style.Contraste } else { Style.Net }
 }
@@ -62,12 +48,6 @@ pub fn Style.name(s: Style) -> str {
     }
 }
 
-/// La couleur au choix, jaune par défaut. Le jaune est une surface, jamais un mot ni un
-/// trait sur du clair : ce qui s'écrit ou se trace y est nuit.
-///
-/// Jusqu'à la 0.4.10, chaque enregistrement écrivait « blue », choisi ou non : rien ne
-/// distingue sur le disque le bleu voulu du bleu d'origine. « blue » veut donc dire
-/// « jamais choisi », et le bleu se choisit sous un nouveau nom, « bleu ».
 pub struct Accent {
     pub id: str
     pub name: str
@@ -77,7 +57,6 @@ pub struct Accent {
 
 pub fn accents() -> [Accent; 6] {
     [
-        // Dans Contraste, il n'y a ni jaune ni nuit : le même dessin, en noir et blanc.
         Accent { id: "yellow", name: "Jaune", on_dark: 0xFFFFFFu32, on_light: 0x000000u32 },
         Accent { id: "bleu", name: "Bleu", on_dark: 0x9CC9F5u32, on_light: 0x1F3FB0u32 },
         Accent { id: "purple", name: "Violet", on_dark: 0xCDB6F5u32, on_light: 0x6A2C91u32 },
@@ -87,7 +66,6 @@ pub fn accents() -> [Accent; 6] {
     ]
 }
 
-/// La place d'une couleur dans `accents` ; 0, le jaune, si elle n'a jamais été choisie.
 pub fn accent_index(id: str) -> u64 {
     let all = accents()
     loop (i = 0u64) {
@@ -97,7 +75,6 @@ pub fn accent_index(id: str) -> u64 {
     }
 }
 
-/// Dans Net, les teintes sont plus vives (sombre, clair).
 fn signal(ix: u64) -> (u32, u32) {
     if ix == 1u64 { (0xA3B8FFu32, 0x3B5BF0u32) }
     else if ix == 2u64 { (0xCDB8FFu32, 0x7440E8u32) }
@@ -107,11 +84,9 @@ fn signal(ix: u64) -> (u32, u32) {
     else { (JAUNE, NUIT) }
 }
 
-/// Les couleurs de la marque (`IDENTITE.md`).
 pub const JAUNE: u32 = 0xFFC91Fu32
 pub const NUIT: u32 = 0x161B4Du32
 
-/// Le réglage `theme` : « light », « dark », sinon celui du système.
 pub fn is_dark(theme: str, system_dark: bool) -> bool {
     if theme == "light" { false } else if theme == "dark" { true } else { system_dark }
 }
@@ -120,74 +95,46 @@ pub fn is_dark(theme: str, system_dark: bool) -> bool {
 pub struct Theme {
     pub dark: bool
     pub style: Style
-    /// Fond de la navigation.
     pub rail: ui.Color
-    /// Fond des panneaux et des groupes de réglages.
     pub surface: ui.Color
-    /// Marge des panneaux.
     pub inset: f32
     pub radius: f32
-    /// Rayon des boutons et des cases.
     pub round: f32
-    /// Marge autour de la page (0 : elle va jusqu'aux bords, sans panneau).
     pub gutter: f32
-    /// Épaisseur des filets.
     pub edge: f32
     pub page: ui.Color
-    /// Fond des boutons et des champs sur la page claire.
     pub raised: ui.Color
-    /// Filets des panneaux.
     pub line: ui.Color
-    /// Séparateurs légers.
     pub fine: ui.Color
-    /// Le rouge qui signale : un enregistrement, un problème.
     pub alert: ui.Color
     pub ink: ui.Color
     pub muted: ui.Color
-    /// La couleur choisie, pour ce qui se trace et ce qui s'écrit : nuit sur du clair
-    /// quand c'est le jaune.
     pub accent: ui.Color
     pub on_accent: ui.Color
-    /// La couleur choisie en surface : le bouton principal, ce qui est pris, ce qui est
-    /// fait. `on_fill` s'écrit dessus, `rim` la cerne là où elle se perdrait dans la page.
     pub fill: ui.Color
     pub on_fill: ui.Color
     pub rim: ui.Color
     pub danger: ui.Color
-    /// Voile posé au survol (couleur et opacité).
     pub hover: ui.Color
-    /// Fond du bandeau qui demande une autorisation.
     pub notice: ui.Color
 
-    // Les couleurs des commandes, reprises des pièces du kit d'origine.
-    /// Fond d'un bouton neutre.
     pub neutral: ui.Color
-    /// Liseré d'un bouton neutre ou d'un champ (opacité comprise).
     pub ring: ui.Color
-    /// Liseré d'un bouton « contour ».
     pub ring_muted: ui.Color
-    /// Creux d'un choix à plusieurs cases, et ses relatifs.
     pub groove: ui.Color
-    /// Rail d'un curseur.
     pub track: ui.Color
-    /// Interrupteur éteint.
     pub track_off: ui.Color
     pub knob: ui.Color
     pub knob_on: ui.Color
-    /// Texte discret des boutons sans fond.
     pub faint: ui.Color
-    /// Le trait vide d'une jauge, sur la page.
     pub ahead: ui.Color
-    /// La place de la couleur choisie dans `accents`.
     pub choice: u64
 }
 
 fn rgb(c: u32) -> ui.Color { ui.Color.from_rgb(c, 1.0) }
 
-/// Une couleur posée à `a` sur un fond, comme le navigateur la mélangerait.
 pub fn over(bg: ui.Color, fg: ui.Color, a: f32) -> ui.Color { ui.Color.over_srgb(bg, fg, a) }
 
-/// Les couleurs propres à une apparence.
 @derive(Copy)
 struct Palette {
     rail: u32
@@ -249,7 +196,6 @@ fn palette(style: Style, dark: bool) -> Palette {
     }
 }
 
-/// Le thème des réglages : apparence, clair ou sombre, couleur choisie.
 pub fn Theme.new(style: Style, dark: bool, accent: str) -> Theme {
     Theme.at(style, dark, accent_index(accent))
 }
@@ -268,7 +214,6 @@ fn Theme.at(style: Style, dark: bool, ix: u64) -> Theme {
     }
     let ink = rgb(p.ink)
     let accent = rgb(tint)
-    // Le jaune ne se voit pas sur du blanc : la surface est jaune, son tour est nuit.
     let jaune = style == Style.Net && ix == 0u64
     let fill = if jaune { rgb(JAUNE) } else { accent }
     let on_fill = if jaune { rgb(NUIT) } else { rgb(p.on_accent) }
@@ -280,8 +225,6 @@ fn Theme.at(style: Style, dark: bool, ix: u64) -> Theme {
         .Contraste => if dark { white.with_alpha(0.16) } else { black.with_alpha(0.09) }
     }
     let page = rgb(p.page)
-    // Un bouton neutre est une surface pâle, sans ombre ni liseré ; sur un panneau
-    // sombre, un voile clair le garde visible.
     let neutral = if dark { over(rgb(p.surface), ink, 0.13) } else if style == Style.Net { rgb(0xE3E7F5u32) } else { rgb(p.raised) }
     Theme {
         dark, style,
@@ -290,8 +233,6 @@ fn Theme.at(style: Style, dark: bool, ix: u64) -> Theme {
         alert: rgb(p.alert), ink, muted: rgb(p.muted), accent, on_accent: rgb(p.on_accent),
         fill, on_fill, rim, danger: rgb(p.danger), hover, notice: rgb(p.notice),
         neutral,
-        // Composés d'avance : `ui` mélange les voiles en lumière linéaire, ce
-        // qui les éclaircit beaucoup sur fond sombre.
         ring: over(page, ink, if dark { 0.11 } else { 0.10 }),
         ring_muted: over(page, ink, if dark { 0.24 } else { 0.08 }),
         groove: rgb(p.groove), track: rgb(p.track), track_off: rgb(p.track_off),
@@ -301,8 +242,6 @@ fn Theme.at(style: Style, dark: bool, ix: u64) -> Theme {
     }
 }
 
-/// Les mêmes pièces posées sur la navigation : dans Net elle est nuit, le jour comme la
-/// nuit, comme la route.
 pub fn Theme.on_rail(t: Theme) -> Theme {
     if t.style == Style.Contraste { return t }
     let d = Theme.at(t.style, true, t.choice)
@@ -314,46 +253,31 @@ pub fn Theme.on_rail(t: Theme) -> Theme {
     }
 }
 
-/// Ce qui est pris dans une liste ou des onglets, posé sur `bg` : une teinte de la couleur
-/// choisie. La forme se voit à son tour, `rim`.
 pub fn Theme.picked(t: Theme, bg: ui.Color) -> ui.Color {
-    // Du jaune posé sur la nuit donne du brun : là, c'est la nuit qui s'éclaircit.
     if t.style == Style.Net && t.dark { return over(bg, t.ink, 0.10) }
-    // Le jaune est clair : il en faut deux fois plus que des autres pour le voir.
     over(bg, t.fill, if t.style == Style.Contraste { 0.08 } else if t.choice == 0u64 { 0.30 } else { 0.14 })
 }
 
-/// Le fond survolé, posé sur `bg`.
 pub fn Theme.hovered(t: Theme, bg: ui.Color) -> ui.Color { over(bg, t.hover, t.hover.a) }
 
-/// Contraste cerne de barres.
 pub fn Theme.barred(t: Theme) -> bool { t.style == Style.Contraste }
 
-/// La transparence à demander à `ui`, qui mélange en lumière linéaire, pour
-/// obtenir l'effet d'un voile `a` mélangé en sRGB (comme l'app d'origine).
 pub fn linear_alpha(a: f32, dark: bool) -> f32 {
     if dark { a * a } else { 1.0 - (1.0 - a) * (1.0 - a) }
 }
 
-// ---------------------------------------------------------------- la bande
-
-/// Les couleurs de la bande. Dans Net, toujours celles de la marque : ni le thème clair ni
-/// la couleur choisie n'y changent rien.
 @derive(Copy)
 pub struct Bande {
     pub plaque: ui.Color
     pub encre: ui.Color
     pub muet: ui.Color
-    /// Le bord au repos, et quand elle attend ton feu vert.
     pub bord: ui.Color
     pub arret: ui.Color
     pub alerte: ui.Color
     pub vert: ui.Color
-    /// Les traits : tes mots, ce qui reste, ce qui est fait.
     pub mots: ui.Color
     pub reste: ui.Color
     pub fait: ui.Color
-    /// Les points de ta voix, et l'éclat d'un point éteint.
     pub voix: ui.Color
     pub eteint: f32
     pub lui: flash.view.mascotte.Encres
@@ -390,10 +314,6 @@ pub fn bande(style: Style, sombre: bool) -> Bande {
     }
 }
 
-// ---------------------------------------------------------------- écritures
-
-/// Une face et sa hauteur de ligne. Contraste agrandit tout ; Inter paraît
-/// grand à taille égale, Net le réduit d'un demi-point.
 fn face(t: Theme, size: f32, line: f32, weight: u32) -> ui.Font {
     match t.style {
         .Net => ui_font(size - 0.5, line, weight)
@@ -408,8 +328,6 @@ fn set(size: f32, line: f32, slot: u8) -> ui.Font {
     }
 }
 
-/// La police des textes et des commandes, à une taille et une graisse données
-/// (400, 500 ou 600). `size` n'est ni agrandi ni réduit.
 pub fn ui_font(size: f32, line: f32, weight: u32) -> ui.Font {
     let slot = if weight >= 600u32 {
         FACE_INTER_SEMIBOLD
@@ -421,11 +339,8 @@ pub fn ui_font(size: f32, line: f32, weight: u32) -> ui.Font {
     set(size, line, slot)
 }
 
-/// La voix de ZeDriver, en Gabarito.
 pub fn sa_voix(size: f32, line: f32) -> ui.Font { set(size, line, FACE_GABARITO) }
 
-/// Les phrases en grand : les consignes de l'introduction, le nom d'une session.
-/// `size` : le corps dans Net, agrandi dans Contraste.
 pub fn Theme.display(t: Theme, size: f32, line: f32) -> ui.Font {
     match t.style {
         .Net => set(size, line, FACE_INTER_MEDIUM)
@@ -433,22 +348,16 @@ pub fn Theme.display(t: Theme, size: f32, line: f32) -> ui.Font {
     }
 }
 
-/// Les mots dictés, à la taille de la voix tracée à côté (`unit`, voir `stage`).
 pub fn Theme.dictated(t: Theme, unit: f32, line: f32) -> ui.Font { t.display(unit * 1.62, line) }
 
-/// La consigne d'une étape de l'introduction, toujours écrite dans le code.
 pub fn Theme.big(t: Theme) -> ui.Font { if t.style == Style.Net { sa_voix(30.0, 36.0) } else { sa_voix(33.0, 36.0) } }
 
-/// La même, à côté de Rétro dans une petite fenêtre : une taille pour les deux apparences.
 pub fn beside_him() -> ui.Font { sa_voix(28.0, 36.0) }
 
-/// Titre d'une page, écrit dans le code.
 pub fn Theme.title(t: Theme) -> ui.Font { if t.style == Style.Net { sa_voix(25.0, 30.0) } else { sa_voix(30.0, 36.0) } }
 
-/// Titre d'une partie ou d'une question, écrit dans le code.
 pub fn Theme.part(t: Theme) -> ui.Font { if t.style == Style.Net { sa_voix(17.0, 22.0) } else { sa_voix(19.0, 25.0) } }
 
-/// Un nom en grand, qui vient d'ailleurs : un modèle, une app.
 pub fn Theme.name(t: Theme) -> ui.Font {
     match t.style {
         .Net => set(20.0, 28.0, FACE_INTER_SEMIBOLD)
@@ -466,11 +375,8 @@ pub fn Theme.body(t: Theme) -> ui.Font { face(t, 14.5, 23.0, 400u32) }
 
 pub fn Theme.small(t: Theme) -> ui.Font { face(t, 13.0, 19.0, 400u32) }
 
-/// Chiffres alignés : durées, tailles, pourcentages.
 pub fn Theme.number(t: Theme) -> ui.Font { ui.Font { face: FACE_INTER_TNUM, ..t.small() } }
 
-/// Où tombe la ligne de base dans une ligne de `font` (montante et descendante
-/// d'Inter, ou de Gabarito), pour poser la voix et les petits mots dessus.
 pub fn baseline(font: ui.Font) -> f32 {
     let haut = if font.face == FACE_GABARITO { 0.94 - 0.26 } else { 0.969 - 0.241 }
     font.line_height / 2.0 + font.size_pt * haut / 2.0

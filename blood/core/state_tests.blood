@@ -10,7 +10,6 @@ test "legal_transition_succeeds" {
 
 test "transcribing_to_recording_is_forbidden" {
     provide { std.Log.Null } {
-        // Règle d'or héritée du v2 : jamais de transcription concurrente.
         let fsm = StateMachine.new(.Transcribing)
         assert !fsm.try_transition(.Recording)
     }

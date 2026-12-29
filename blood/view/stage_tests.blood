@@ -1,6 +1,5 @@
 namespace flash.view.stage
 
-/// `n` syllabes au volume `rms` : combien de fois le dessin a changé.
 priv fn say(mut w: Wave, rms: f32, n: u64) -> u64 {
     let wrote = 0u64
     for _i in 0..(n * STEPS) {
@@ -28,15 +27,12 @@ test "preview_replaces_and_only_its_tail_shows" {
 
 test "syllables_draw_and_a_silence_leaves_one_gap" {
     let w = Wave.new()
-    // le silence ne dessine rien
     assert say(mut w, 0.0, 4u64) == 0u64
     assert say(mut w, 0.08, 3u64) == 3u64
-    // un seul espace par silence
     assert say(mut w, 0.0, 5u64) == 1u64
     assert say(mut w, 0.02, 2u64) == 2u64
     let written = w.words(100u64)
     assert written.len() == 2u64 && written[0].len() == 3u64 && written[1].len() == 2u64
-    // plus fort, plus haut
     assert written[0][0].peak > written[1][0].peak
     for _i in 0..20 {
         let _ = say(mut w, 0.08, 1u64)
@@ -56,7 +52,6 @@ test "the_wave_is_what_the_mic_measured" {
     let _ = w.push(0.0)
     let s = w.words(1u64)[0][0]
     assert s.steps[0] > s.steps[1] && s.steps[2] == 0.0 && s.peak == s.steps[0]
-    // En direct : maintenant d'abord, puis de plus en plus ancien.
     let live = w.recent
     assert live[0] == FLOOR && live[1] > live[0] && live[2] > live[1] && live[3] == FLOOR
 }

@@ -1,16 +1,10 @@
-/// Faire ce que l'ordinateur sait faire lui-même, puis relire son état avant de
-/// dire que c'est fait. Le C ne fait que lire et poser ; tout se décide ici.
 namespace flash.mac.system
 
-/// L'ordinateur, réglage par réglage. Les essais ont le leur.
 pub service Panel {
-    /// La valeur, ou `ABSENT`, ou `REFUSED`.
     fn get(what: flash.core.system.Setting) -> i32;
     fn set(what: flash.core.system.Setting, value: i32) -> bool;
-    /// 1 : ça joue ; 0 : rien ne joue ; -1 : on ne peut pas savoir.
     fn playing() -> i32;
     fn media(what: flash.core.system.Media) -> bool;
-    /// 0 normale, 1 agrandie, 2 plein écran, -1 aucune.
     fn window() -> i32;
     fn frame(to: u32) -> bool;
     fn desktop_shown() -> bool;
@@ -62,7 +56,6 @@ pub layer Real: Panel needs { flash.mac.Mac } {
     fn wait_ms(ms: u64) { flash.mac.Mac.sleep_ms(ms) }
 }
 
-/// Fait ce geste sur le vrai ordinateur, et dit l'état où il est.
 pub fn run(deed: flash.core.system.Deed) -> str needs { flash.mac.Mac } fails { flash.mac.Failed } {
     provide { Real } { carry(deed)? }
 }
@@ -79,9 +72,6 @@ pub fn carry(deed: flash.core.system.Deed) -> str needs { Panel } fails { flash.
 
 priv fn failed(why: str) -> flash.mac.Failed { flash.mac.Failed { why: why.clone() } }
 
-// ---- Réglages ----
-
-/// Un appareil arrondit : le son des AirPods va par seizièmes.
 priv const NEAR: i32 = 4
 
 priv fn close(what: flash.core.system.Setting, a: i32, b: i32) -> bool {
@@ -89,7 +79,6 @@ priv fn close(what: flash.core.system.Setting, a: i32, b: i32) -> bool {
     if what.graded() { gap <= NEAR } else { gap == 0 }
 }
 
-/// Une radio met du temps à s'allumer.
 priv fn patience(what: flash.core.system.Setting) -> u64 {
     match what {
         .Wifi | .Bluetooth | .Airplane => 5000,
@@ -117,7 +106,6 @@ priv fn denied(what: flash.core.system.Setting) -> str {
     }
 }
 
-/// Lit, ou dit pourquoi cela ne se lit pas.
 priv fn read(what: flash.core.system.Setting) -> i32 needs { Panel } fails { flash.mac.Failed } {
     let now = Panel.get(what)
     if now == REFUSED { fail failed(denied(what)) }
@@ -128,13 +116,9 @@ priv fn read(what: flash.core.system.Setting) -> i32 needs { Panel } fails { fla
 priv fn settle(what: flash.core.system.Setting, change: flash.core.system.Change) -> str needs { Panel } fails { flash.mac.Failed } {
     let now = read(what)?
     let want = flash.core.system.aim(what, change, now)
-    // Monter un son coupé, c'est vouloir l'entendre.
     let hushed = what == .Sound && want > 0 && Panel.get(.Silence) == 1
     if hushed { let _ = Panel.set(.Silence, 0) }
-    // À un cran près le son n'a « pas bougé » : seul l'état exact est « déjà ».
     if now == want && !hushed { return flash.core.system.already(what, now) }
-    // Une deuxième fois si la première n'a rien fait : un écran rate parfois un
-    // ordre donné pendant qu'il en finit un autre.
     for _ in 0..2 {
         if !Panel.set(what, want) { continue }
         let end = Panel.now_ms() + patience(what)
@@ -151,11 +135,8 @@ priv fn settle(what: flash.core.system.Setting, change: flash.core.system.Change
     fail failed(if what.graded() && after >= 0 { "J'ai essayé, mais $name reste à $after %" } else { "J'ai essayé, mais $name n'a pas changé" })
 }
 
-// ---- Lecture ----
-
 priv fn play(what: flash.core.system.Media) -> str needs { Panel } fails { flash.mac.Failed } {
     let before = Panel.playing()
-    // La touche du clavier bascule : « pause » relancerait ce qui est arrêté.
     if what == .Pause && before == 0 { return "Rien ne joue en ce moment" }
     if what == .Play && before == 1 { return "Ça joue déjà" }
     if !Panel.media(what) { fail failed("Aucune app n'a de musique ou de vidéo en cours") }
@@ -167,7 +148,6 @@ priv fn play(what: flash.core.system.Media) -> str needs { Panel } fails { flash
     let want: i32 = if what == .Play { 1 } else { 0 }
     let done = became(want, 3000)
     if before < 0 || done { return if what == .Play { "C'est reparti" } else { "En pause" } }
-    // Une app garde parfois la sortie ouverte un moment : on dit ce qu'on sait.
     if what == .Pause { return "J'ai demandé la pause" }
     fail failed("J'ai essayé, mais rien ne se lance : ouvre d'abord ta musique")
 }
@@ -181,8 +161,6 @@ priv fn became(playing: i32, ms: u64) -> bool needs { Panel } {
     }
 }
 
-// ---- Fenêtres ----
-
 priv const NO_WINDOW: str = "Aucune fenêtre devant"
 
 priv fn resize(what: flash.core.system.Frame) -> str needs { Panel } fails { flash.mac.Failed } {
@@ -193,7 +171,6 @@ priv fn resize(what: flash.core.system.Frame) -> str needs { Panel } fails { fla
         .Full => 2,
         _ => 0,
     }
-    // En plein écran, elle a déjà toute la place.
     if before == to || (to == 1 && before == 2) {
         return if to == 0 { "La fenêtre a déjà sa taille normale" } else if before == 2 { "La fenêtre est déjà en plein écran" } else { "La fenêtre est déjà agrandie" }
     }
@@ -201,7 +178,6 @@ priv fn resize(what: flash.core.system.Frame) -> str needs { Panel } fails { fla
     if to == 0 { "La fenêtre a repris sa taille" } else if to == 2 && Panel.window() == 2 { "En plein écran" } else { "La fenêtre est agrandie" }
 }
 
-/// Une app sans plein écran s'agrandit au mieux.
 priv fn resized(to: i32) -> bool needs { Panel } {
     let end = Panel.now_ms() + 2500
     loop {

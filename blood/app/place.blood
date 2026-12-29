@@ -1,11 +1,5 @@
-/// Où poser les fenêtres flottantes. Les mêmes règles que l'app Rust : la
-/// bande et la pastille à 20 points du bord et 16 du coin, la note à 30 points
-/// du haut, collée à droite. Sur Mac, `ui` compte depuis le bas de l'écran
-/// principal ; sur Windows, depuis le haut.
 namespace flash.app
 
-/// L'écran où poser : hauteur de l'écran principal, puis le cadre de celui où
-/// est la souris (points, dans le repère de `ui`).
 @derive(Copy, Eq, Show)
 pub struct Screen {
     pub main_height: f64 = 900.0
@@ -13,20 +7,15 @@ pub struct Screen {
     pub y: f64 = 0.0
     pub w: f64 = 1440.0
     pub h: f64 = 900.0
-    /// Le repère de `ui` compte vers le bas.
     pub down: bool = std.os.windows()
 }
 
 pub const MARGIN: f32 = 20.0
 pub const INSET: f32 = 16.0
 pub const NOTE_MARGIN: f32 = 30.0
-/// La même, quand elle porte une question et que la bande est en haut : dessous.
 pub const NOTE_UNDER: f32 = 218.0
-/// Entre la bande du guide et le coin de la fenêtre des réglages.
 pub const GUIDE_GAP: f32 = 14.0
 
-/// Le coin d'une fenêtre (bas gauche sur Mac, haut gauche sur Windows) de `size` posée en `position`
-/// (« top-left », « bottom-center »… ; une valeur inconnue va en bas au centre).
 pub fn at_edge(screen: Screen, position: str, size: (f32, f32), margin: f32, inset: f32) -> (f32, f32) {
     let (edge, align) = flash.view.overlay.placement(position)
     let (w, h) = size
@@ -41,15 +30,10 @@ pub fn at_edge(screen: Screen, position: str, size: (f32, f32), margin: f32, ins
     (x, y)
 }
 
-/// Un coin haut gauche compté depuis le haut de l'écran principal (ce que
-/// disent l'Accessibilité et la liste des fenêtres), pour une fenêtre haute de
-/// `h`, rendu dans le repère de `ui`.
 pub fn from_top(screen: Screen, x: f32, y: f32, h: f32) -> (f32, f32) {
     (x, if screen.down { y } else { screen.main_height.to_f32() - y - h })
 }
 
-/// La bande du guide, au bas à droite de la fenêtre des réglages (`frame` :
-/// gauche, haut, largeur, hauteur).
 pub fn guide_place(screen: Screen, frame: [f64; 4]) -> (f32, f32) {
     let (w, h) = flash.view.guide.SIZE
     let gap = GUIDE_GAP - flash.view.guide.EDGE
@@ -58,15 +42,11 @@ pub fn guide_place(screen: Screen, frame: [f64; 4]) -> (f32, f32) {
     from_top(screen, x, y, h)
 }
 
-/// La fenêtre de la main pour que son disque soit posé en `at` (points depuis le
-/// haut de l'écran).
 pub fn pointer_place(screen: Screen, at: (f64, f64)) -> (f32, f32) {
     let (x, y) = flash.view.pointer.origin(at)
     from_top(screen, x, y, flash.view.pointer.SIZE.1)
 }
 
-/// Où est `at` (points depuis le haut de l'écran), vu du milieu de ses yeux :
-/// `band` est le coin de la fenêtre de la bande, `eyes` leur place dedans.
 pub fn from_eyes(screen: Screen, band: (f32, f32), eyes: (f32, f32), at: (f64, f64)) -> (f32, f32) {
     let (x, top) = from_top(screen, band.0, band.1, flash.view.overlay.SIZE.1)
     (at.0.to_f32() - x - eyes.0, at.1.to_f32() - top - eyes.1)

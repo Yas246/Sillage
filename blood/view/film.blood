@@ -1,5 +1,3 @@
-/// Une vraie conversation de 35 secondes, message après message, comme l'app les envoie à la
-/// bande. Pour les captures et les tests : rien ici ne dessine, et rien ne sert à l'app.
 namespace flash.view.film
 
 pub const DUREE: f32 = 35.0
@@ -12,8 +10,6 @@ const LISTE: str = "Bonjour à tous. L'inventaire est samedi à huit heures, cha
 const MARC: str = "Demande à Marc s'il a payé la facture"
 const RESUME: str = "Résume-moi les messages du matin"
 
-/// Un message de l'app : l'heure, le moment, la petite ligne, la phrase, la demande, les
-/// étapes finies.
 struct Plan {
     t: f32
     moment: flash.view.overlay.Moment
@@ -71,7 +67,6 @@ fn plans() -> Vec<Plan> {
     ]
 }
 
-/// Quand la personne parle.
 const PAROLES: [f32; 16] = [1.05, 2.75, 6.45, 7.35, 12.0, 12.75, 13.25, 14.25, 19.5, 21.6, 26.6, 26.95, 28.4, 29.2, 31.8, 32.45]
 
 fn hasard(n: u64) -> f32 {
@@ -82,7 +77,6 @@ fn hasard(n: u64) -> f32 {
     (x.to_f64() / 4_294_967_296.0f64).to_f32()
 }
 
-/// Une voix : des syllabes, toujours les mêmes pour le même instant.
 fn niveau(t: f32) -> f32 {
     for i in 0..8u64 {
         let (a, b) = (PAROLES[i * 2u64], PAROLES[i * 2u64 + 1u64])
@@ -98,14 +92,12 @@ fn niveau(t: f32) -> f32 {
     0.125
 }
 
-/// Ce qu'elle dit pendant qu'il fait.
 fn a_cote(t: f32) -> str {
     if t >= 6.6 && t < 7.5 { return if t < 6.85 { "Non," } else if t < 7.1 { "Non, plutôt" } else { "Non, plutôt quinze minutes" } }
     if t >= 13.4 && t < 14.35 { return if t < 13.65 { "Ensuite," } else if t < 13.95 { "Ensuite, ouvre" } else { "Ensuite, ouvre Suivi des ventes et des stocks" } }
     ""
 }
 
-/// Où va sa main, sur un écran de 1440 par 900 où la bande est en bas au milieu.
 fn main_de(t: f32) -> Option<(f32, f32)> {
     let (x, y): (f32, f32) = if t >= 5.0 && t < 6.0 { (392.0, 290.0) } else if t >= 6.0 && t < 7.5 { (760.0, 670.0) } else if t >= 9.2 && t < 12.99 { (780.0, 670.0) } else if t >= 12.99 && t < 14.9 { (1131.0, 670.0) } else if t >= 23.2 && t < 24.0 { (392.0, 222.0) } else if t >= 24.0 && t < 27.2 { (770.0, 670.0) } else { return .None }
     .Some((x - 513.0, y - 829.0))
@@ -113,7 +105,6 @@ fn main_de(t: f32) -> Option<(f32, f32)> {
 
 fn ns(t: f32) -> u64 { (t * 1000.0 + 0.5).to_u64() * 1_000_000u64 }
 
-/// Ce que l'app dit à la bande à l'instant `t`.
 fn pose(mut h: flash.view.overlay.Hud, tout: Vec<Plan>, t: f32) {
     let i = 0u64
     while i + 1u64 < tout.len() && tout[i + 1u64].t <= t { i += 1u64 }
@@ -133,8 +124,6 @@ fn pose(mut h: flash.view.overlay.Hud, tout: Vec<Plan>, t: f32) {
     for k in 0..6u64 { h.wave.recent[k] = niveau(n - k.to_f32() * 0.05) }
 }
 
-/// Fait avancer `h` de l'instant `de` à l'instant `a`, soixante fois par seconde, comme
-/// l'app. L'histoire commence à 0,4 s ; rend l'heure de `a`.
 pub fn joue(mut h: flash.view.overlay.Hud, de: f32, a: f32) -> u64 {
     let tout = plans()
     let i = (std.num.max<f32>(de, 0.4) * 60.0 + 0.5).to_u64()
@@ -149,8 +138,6 @@ pub fn joue(mut h: flash.view.overlay.Hud, de: f32, a: f32) -> u64 {
     ns(a)
 }
 
-/// L'ordi charge encore ce qui lit la voix. À 1 s, elle parle ; à 3 s sa phrase est finie
-/// et attend ; de 6 s à 8 s, elle en dit une autre. Rend l'heure de `a`.
 pub fn attends(mut h: flash.view.overlay.Hud, a: f32) -> u64 {
     h.moment = .Attend
     h.micro = true

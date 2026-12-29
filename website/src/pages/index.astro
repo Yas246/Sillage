@@ -32,9 +32,6 @@ import Page from "../layouts/Page.astro";
 </script>
 
 <style is:global>
-  /* La diagonale, d'une partie à la suivante : son bord gauche et sa largeur à chaque
-     passage, écrits par `ligne.mjs`. Sur un écran étroit, elle longe le texte à
-     droite, traverse à l'arrêt, puis le longe à gauche. */
   .page {
     --droite: calc(70 / 390 * 100cqw);
     --gauche: calc(82 / 390 * 100cqw);
@@ -56,7 +53,6 @@ import Page from "../layouts/Page.astro";
     --w6: calc(190 / 1440 * 100cqw);
   }
 
-  /* Après l'arrêt, la route attend ton oui. */
   @supports (animation-timeline: view()) {
     .page:not(:has([value="oui"]:checked)) .apres .trait {
       background-size: 100% 0;

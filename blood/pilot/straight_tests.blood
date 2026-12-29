@@ -9,7 +9,6 @@ test "the_named_app_is_found" {
     ] {
         assert (place(one.0, APPS) ?? "") == one.1
     }
-    // Elle n'est pas le lieu, il y en a deux, ou il faut d'abord aller ailleurs.
     for said in ["Ouvre la note sur Telegram", "Cherche des infos sur Notes", "Réponds à Paul dans dix minutes", "Mets ce fichier dans Photos", "Cherche dans Notes et dans Mail"] {
         assert place(said, APPS).is_none()
     }
@@ -25,13 +24,10 @@ test "a_message_says_where_to_whom_and_what" {
         ("Réponds à Paul sur Telegram que j'arrive dans dix minutes.", ("Telegram", "Paul", "J'arrive dans dix minutes.")),
         ("Dis à Paul Mensah que ça marche, je regarde demain", ("", "Paul Mensah", "Ça marche, je regarde demain")),
         ("Dis à Maman que j'arrive dans dix minutes sur WhatsApp", ("WhatsApp", "Maman", "J'arrive dans dix minutes")),
-        // À tourner : le modèle écrit, le reste est évident.
         ("Dis à Paul sur Telegram que je l'appelle ce soir", ("Telegram", "Paul", "")),
         ("Dis à Maman bonne nuit sur Telegram", ("Telegram", "Maman", "")),
-        // L'app fait partie du message, ou peut-être.
         ("Dis à Paul que je suis sur Telegram", ("", "Paul", "")),
         ("Dis à Paul que j'ai vu ça sur Telegram", ("", "Paul", "")),
-        // Deux choses, ou deux personnes : seule l'app est sûre.
         ("Réponds à Paul sur Telegram que j'arrive et ouvre Notes", ("Telegram", "", "")),
         ("Réponds à Paul sur Telegram que j'arrive, ouvre Notes", ("Telegram", "", "")),
         ("Dis à Maman bonne nuit et à Paul bonjour sur Telegram", ("Telegram", "", "")),
@@ -39,7 +35,6 @@ test "a_message_says_where_to_whom_and_what" {
         ("Écris à Paul que j'arrive mais n'envoie pas", ("-", "", "")),
         ("Prépare un brouillon pour Paul", ("-", "", "")),
         ("Écris un mail à Sophie dans Mail", ("Mail", "", "")),
-        // Pas un ordre.
         ("Hier j'ai écrit à Paul sur Telegram", ("-", "", "")),
         ("Et à Maman aussi", ("-", "", "")),
     ] {
@@ -70,14 +65,11 @@ test "each_step_is_taken_only_when_plain" {
     let w = Way.of("Réponds à Paul sur Telegram que j'arrive", APPS)
     assert act(w.next("App : Notes\nFenêtre : Courses\n")) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Open("Telegram"))
     w.did(.Open("Telegram"), true, "App : Notes\nFenêtre : Courses\n")
-    // Le groupe « Paul et Marie » n'est pas Paul.
     assert act(w.next(LIST)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Click(1))
     w.did(.Click(1), true, LIST)
-    // Le champ d'une autre discussion est là, mais rien ne dit que c'est la sienne.
     assert w.next("${LIST}[6] champ « Écrire un message » (vide)\n").is_none()
     let open = "${LIST}Paul Mensah\n[6] champ « Écrire un message » (vide)\n[7] bouton « Envoyer »\n"
     assert act(w.next(open)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Write("J'arrive", .Some(6)))
-    // Un brouillon à la personne : on n'écrit pas à la suite.
     assert w.next("${LIST}Paul Mensah\n[6] champ « Écrire un message » contient « Coucou »\n").is_none()
     w.did(.Write("J'arrive", .Some(6)), true, open)
     let full = "${LIST}Paul Mensah\n[6] champ « Écrire un message » contient « J'arrive »\n[7] bouton « Envoyer »\n"
@@ -85,7 +77,6 @@ test "each_step_is_taken_only_when_plain" {
     assert act(w.next(full.replace("[7] bouton « Envoyer »", "[7] bouton « Joindre »"))) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Press("entree"))
     w.did(.Click(7), true, full)
     assert w.next(open) == Option<flash.pilot.local.Choice>.Some(flash.pilot.local.Choice.Done("C'est envoyé à Paul."))
-    // Le champ n'est pas vidé : rien ne dit que c'est parti.
     assert w.next(full).is_none()
 }
 
@@ -97,9 +88,7 @@ test "someone_not_in_the_list_is_looked_for" {
     assert w.next(looked) == Option<flash.pilot.local.Choice>.Some(flash.pilot.local.Choice.Cannot("Je ne trouve pas « Marc » dans Telegram, je n'ai rien envoyé."))
     assert act(w.next("${looked}[9] ligne « Marc Dossou »\n")) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Click(9))
     assert w.next("${looked}Aucun résultat pour Marc\n") is .Some(.Cannot(_))
-    // Nommé, mais pas là où on l'attend : le modèle regarde.
     assert w.next("${looked}[9] ligne « Discussion avec Marc »\n").is_none()
-    // Aucune app dite, ou une barre d'adresse : on n'écrit son nom nulle part.
     assert Way.of("Écris à Marc que je suis en retard", APPS).next(LIST).is_none()
     let web = Way.of("Écris à Marc dans Chrome que je suis en retard", APPS)
     assert web.next("App : Google Chrome\nFenêtre : Nouvel onglet\n[1] champ « Barre d'adresse et de recherche » (vide)\n").is_none()
@@ -117,7 +106,6 @@ test "a_web_search_needs_no_thought" {
     }
     let w = Way.of("Cherche la météo à Cotonou dans Chrome", APPS)
     let page = "App : Google Chrome\nFenêtre : Facture\n[1] champ « Barre d'adresse et de recherche » contient « banque.fr/facture »\n"
-    // Une page est ouverte : on ne tape pas à la suite de son adresse.
     assert act(w.next(page)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Press("nouvel_onglet"))
     w.did(.Press("nouvel_onglet"), true, page)
     assert w.next(page).is_none()
@@ -143,7 +131,6 @@ test "a_note_needs_no_thought" {
     let old = "App : Notes\nFenêtre : Notes\n[0] champ « Rechercher » (vide)\n[4] champ « Texte de la note » contient « Courses »\n"
     assert act(w.next(old)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Press("nouveau"))
     w.did(.Press("nouveau"), true, old)
-    // La note d'avant est encore là : on n'écrit pas dedans.
     assert w.next(old).is_none()
     let new = old.replace("contient « Courses »", "(vide)")
     assert act(w.next(new)) == Option<flash.pilot.Act>.Some(flash.pilot.Act.Write("appeler le plombier demain", .Some(4)))
@@ -156,7 +143,6 @@ test "a_doubt_goes_to_the_model" {
     let w = Way.of("Réponds à Paul sur Telegram que j'arrive", APPS)
     assert w.next(two).is_none()
     assert w.next("App : Telegram\nFenêtre : Telegram\n[2] ligne « Paula, Ok, 12:40 »\n[3] bouton « Appeler Paul »\n").is_none()
-    // Une note qui s'appelle Paul n'est pas une discussion.
     assert w.next("App : Telegram\nFenêtre : Paul\n[4] champ « Texte de la note » (vide)\n").is_none()
     w.did(.Click(2), false, two)
     assert w.next(LIST).is_none()

@@ -1,9 +1,4 @@
-﻿; L'installateur de ZeDriver pour Windows : un double-clic, et l'app s'ouvre. Aucune
-; question, aucun mot de passe d'administrateur. Appelé par `installeur.ps1`, avec
-; /DVERSION=0.4.12 /DAPP=<dossier de l'app> /DOUT=<dossier d'arrivée>.
-
-[Setup]
-; Ne change jamais : c'est à lui que Windows reconnaît une mise à jour.
+﻿[Setup]
 AppId={{7B0E5A53-6C1B-4B7E-9C55-2D1F0B8E9A41}
 AppName=ZeDriver
 AppVersion={#VERSION}
@@ -21,7 +16,6 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
-; `PrepareToInstall` s'en charge, sans page de plus.
 CloseApplications=no
 SetupIconFile=app\assets\icons\icon.ico
 UninstallDisplayIcon={app}\zedriver.exe
@@ -35,7 +29,6 @@ OutputBaseFilename=ZeDriver-{#VERSION}-Windows
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [InstallDelete]
-; Ce qu'une version d'avant livrait et que celle-ci ne livre plus.
 Type: filesandordirs; Name: "{app}\llama"
 Type: filesandordirs; Name: "{app}\Resources"
 
@@ -47,7 +40,6 @@ Name: "{autoprograms}\ZeDriver"; Filename: "{app}\zedriver.exe"
 Name: "{autodesktop}\ZeDriver"; Filename: "{app}\zedriver.exe"
 
 [Registry]
-; « Démarrer avec Windows », que l'app inscrit elle-même : s'en va avec elle.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "ZeDriver"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
@@ -57,8 +49,6 @@ Filename: "{app}\zedriver.exe"; Flags: nowait
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /t /im zedriver.exe"; Flags: runhidden; RunOnceId: "fermer"
 
 [Code]
-// Une copie ouverte tient ses fichiers. Et la nouvelle, la voyant, ne s'ouvrirait pas,
-// même si l'ancienne vient d'un dossier extrait ailleurs.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
@@ -68,8 +58,6 @@ begin
   Result := '';
 end;
 
-// Sans autre page, Inno montre quand même « Prêt à installer » : on passe. Un clic fait
-// avant que la fenêtre soit là ne compte pas, d'où la minuterie.
 function SetTimer(Wnd, Id, Elapse, Proc: LongWord): LongWord; external 'SetTimer@user32.dll stdcall';
 function KillTimer(Wnd, Id: LongWord): LongWord; external 'KillTimer@user32.dll stdcall';
 
@@ -87,7 +75,6 @@ begin
     SetTimer(0, 0, 100, CreateCallback(@Tick));
 end;
 
-// Les modèles pèsent 3 Go : ils ne restent pas sans qu'on le dise.
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Data: String;

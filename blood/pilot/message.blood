@@ -1,21 +1,12 @@
-/// Les mots d'un message à quelqu'un : « réponds à Paul que j'arrive ». Le
-/// modèle tourne ce qui parle de l'autre (« que je l'appelle » : « Je
-/// t'appelle »), mais il en ajoute : « que j'arrive » donnait « Je t'arrive ».
-/// Ici, ce qui n'a rien à tourner reste ce que la personne a dit.
 namespace flash.pilot.message
 
-/// Un mot sans accent ni majuscule, et où il est dans le texte. Des nombres qui
-/// se suivent n'en font qu'un, `#` : « dix » et « 10 » disent la même chose.
 priv struct Word {
     said: str
     from: u64
     to: u64
 }
 
-/// Ceux qui peuvent parler de l'autre, donc à tourner. « le train » en est
-/// aussi : rien ici ne dit si « le » est le train ou Paul.
 priv const THIRD: [str; 14] = ["il", "ils", "elle", "elles", "le", "la", "les", "l", "lui", "leur", "leurs", "son", "sa", "ses"]
-/// Les autres mots de personne. « ne » en est : le modèle le remet, à raison.
 priv const OTHERS: [str; 27] = [
     "je", "j", "me", "m", "moi", "tu", "te", "t", "toi", "nous", "vous", "on", "se", "s", "mon", "ma", "mes", "ton", "ta", "tes", "notre", "nos", "votre", "vos", "eux", "ne", "n",
 ]
@@ -52,7 +43,6 @@ priv fn words_in(text: str) -> Vec<Word> {
     joined(out)
 }
 
-/// « vingt-cinq » et « 8 heures » : un seul nombre.
 priv fn joined(all: Vec<Word>) -> Vec<Word> {
     let out: Vec<Word> = []
     for w in all {
@@ -68,8 +58,6 @@ priv fn joined(all: Vec<Word>) -> Vec<Word> {
     out
 }
 
-/// Ce que la personne veut faire dire : après « que », quand elle s'adresse à
-/// quelqu'un. `.None` : ce n'est pas un message.
 pub fn told(request: str) -> Option<str> {
     let all = words_in(request)
     let tells = false
@@ -77,7 +65,6 @@ pub fn told(request: str) -> Option<str> {
     for i in 0..all.len() {
         let w = all[i].said.clone()
         if (w == "que" || w == "qu") && tells && someone && i + 1 < all.len() {
-            // « parce que », « ce que », « est-ce que ».
             if among(["parce", "ce", "est"], all[i - 1].said) { continue }
             return .Some(request[all[i + 1].from..request.len()].clone())
         }
@@ -90,7 +77,6 @@ pub fn told(request: str) -> Option<str> {
 
 priv fn person(said: str) -> bool { among(THIRD, said) || among(OTHERS, said) }
 
-/// Les mots de personne entre deux autres, « j' » et « je » confondus.
 priv fn people(all: Vec<Word>, from: u64, to: u64) -> str {
     let out: str = ""
     for i in from..to {
@@ -109,17 +95,12 @@ priv fn turns(all: Vec<Word>, from: u64, to: u64) -> bool {
     false
 }
 
-/// La première lettre en majuscule.
 priv fn capital(text: str) -> str {
     if text.is_empty() { return "" }
     let first = std.text.decode_char(text, 0)
     "${text[0..first.len].upper()}${text[first.len..text.len()]}"
 }
 
-/// Le message à écrire à la place de `written`, quand le modèle a changé de
-/// personne là où il n'y avait rien à tourner. `.None` : on garde le sien. Il
-/// faut que tous les autres mots soient ceux de la personne : une recherche, une
-/// tournure à lui ou une traduction ne sont jamais touchées.
 pub fn own_words(request: str, written: str) -> Option<str> {
     let .Some(clause) = told(request) else { return .None }
     let mine = words_in(clause)
@@ -127,7 +108,6 @@ pub fn own_words(request: str, written: str) -> Option<str> {
     if his.is_empty() { return .None }
     let out: str = ""
     let changed = false
-    // Où s'arrête, de chaque côté, le dernier mot reconnu.
     let mine_end: u64 = 0
     let his_end: u64 = 0
     let i: u64 = 0
@@ -145,13 +125,11 @@ pub fn own_words(request: str, written: str) -> Option<str> {
         }
         let over = j >= his.len()
         if !over && (i >= mine.len() || mine[i].said != his[j].said) { return .None }
-        // Il s'arrête avant la fin : « … sur Telegram » n'est pas du message.
         if over && i < mine.len() && b == j { a = i }
         let same = people(mine, a, i) == people(his, b, j)
         if !same && !turns(mine, a, i) {
             if over && i < mine.len() { return .None }
             changed = true
-            // La ponctuation de la fin reste la sienne.
             let to = if over { if i > a { mine[i - 1].to } else { mine_end } } else { mine[i].from }
             out.push(clause[mine_end..to])
             if over { out.push(written[his[j - 1].to..written.len()]) }
@@ -168,7 +146,6 @@ pub fn own_words(request: str, written: str) -> Option<str> {
     if changed { .Some(capital(out)) } else { .None }
 }
 
-/// Ce texte est le message, aux mots de personne près. « Paul » seul se cherche.
 pub fn is_it(request: str, written: str) -> bool {
     let .Some(clause) = told(request) else { return false }
     let mine = plain_words(clause)
@@ -188,7 +165,6 @@ priv fn plain_words(text: str) -> Vec<str> {
     out
 }
 
-/// Il a écrit la demande elle-même : « Dis à Maman qu'elle me manque ».
 pub fn is_the_request(request: str, written: str) -> bool {
     let .Some(clause) = told(request) else { return false }
     let short = flash.core.command.plain(clause)
@@ -196,7 +172,6 @@ pub fn is_the_request(request: str, written: str) -> bool {
     text.len() > short.len() && text.ends_with(short) && flash.core.command.plain(request).ends_with(text)
 }
 
-/// Le message tel quel, s'il n'a rien à tourner.
 pub fn as_said(request: str) -> Option<str> {
     let .Some(clause) = told(request) else { return .None }
     let all = words_in(clause)

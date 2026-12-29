@@ -1,22 +1,14 @@
-/// Modèles : celui qui écrit, le tableau pour en choisir un autre, puis la
-/// recherche sur Hugging Face, repliée. Les lignes de modèle servent aussi à
-/// l'accueil et à l'introduction.
 namespace flash.view.models
 
-/// Un repère grossier : un rang sur cinq et le mot qui va avec. Tiré des
-/// descriptions du catalogue, jamais d'une mesure ; rang 0 quand on ne
-/// sait pas.
 pub struct Level {
     pub rank: u8
     pub word: str
 }
 
-/// Ce qui permet de comparer un modèle aux autres.
 pub struct Facts {
     pub speed: Level
     pub precision: Level
     pub languages: str
-    /// À qui ou à quelle machine il convient, en quelques mots.
     pub fit: str
 }
 
@@ -42,10 +34,7 @@ pub fn facts(id: str) -> Facts {
     }
 }
 
-/// Ce que ça donne en dictant : mesuré quand on l'a fait, sinon ce qu'en dit
-/// le catalogue.
 pub fn in_use(m: flash.core.ModelInfo) -> str {
-    // Les temps ci-dessous sont ceux d'un Mac : ailleurs, on ne les promet pas.
     if std.os.windows() && m.description.len() > 0u64 { return m.description.clone() }
     match m.id {
         "ggml-large-v3-turbo-q5_0.bin" => "Il écrit quand tu as fini de parler : environ 0,6 s d'attente, ou aucune si tu marques une pause avant d'arrêter (mesuré sur un Mac M4 Pro).",
@@ -54,7 +43,6 @@ pub fn in_use(m: flash.core.ModelInfo) -> str {
     }
 }
 
-/// La page Modèles.
 pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let sub = "Le modèle met ta voix en texte, sur ${flash.view.MACHINE} et sans internet."
     flash.view.kit.framed(mut v, "models", l, "Modèles", sub, flash.view.kit.MEASURE, 0.0, { mut _v => }, { mut v =>
@@ -66,9 +54,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
     })
 }
 
-// ---- Celui qui écrit ----
-
-/// La place d'un modèle dans le catalogue.
 fn entry(s: flash.view.Ui, id: str) -> Option<u64> {
     for i in 0..s.catalog.len() {
         if s.catalog[i].info.id == id { return Option.Some(i) }
@@ -76,8 +61,6 @@ fn entry(s: flash.view.Ui, id: str) -> Option<u64> {
     Option.None
 }
 
-/// Les conseillés d'abord, puis les autres. L'ordre ne dépend pas de ce qui est
-/// installé : les lignes ne sautent pas.
 fn order(s: flash.view.Ui) -> Vec<u64> {
     let out: Vec<u64> = []
     for id in flash.view.catalog.SUGGESTED {
@@ -95,9 +78,6 @@ fn order(s: flash.view.Ui) -> Vec<u64> {
     out
 }
 
-/// En haut, le modèle qu'il faut prendre tant qu'aucun n'est prêt. Une fois
-/// actif, il n'est plus que dans le tableau : l'afficher deux fois faisait
-/// croire à un doublon.
 fn now(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     if s.model_ready() { return }
     if arriving(s) is .Some(at) {
@@ -141,8 +121,6 @@ fn now(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look)
     })
 }
 
-/// Le modèle mis en avant : nom, phrase, le geste (`label` et `go`), et dessous
-/// ce que `under` dessine sur la largeur donnée.
 fn lead(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, name: str, size: Option<u64>, about: str, label: str, move go: Option<flash.view.Msg>, under: |mut ui.View<flash.view.Msg>, f32| -> ()) {
     let t = l.t
     let big = t.name()
@@ -184,7 +162,6 @@ fn words(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, name: str, size
     }
 }
 
-/// `s` sur une ligne d'au plus `room` points, coupé par « … » s'il le faut.
 fn one_line(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, color: ui.Color, room: f32) {
     if v.measure_text(s, font) <= room {
         flash.view.kit.txt(mut v, key, s, font, color)
@@ -194,9 +171,6 @@ fn one_line(mut v: ui.View<flash.view.Msg>, key: str, s: str, font: ui.Font, col
     v.col(key, ui.Box { w: .Fixed { pt: room } }) { mut v => flash.view.kit.txt(mut v, "cut", spans[0u64].text, font, color) }
 }
 
-// ---- Le tableau ----
-
-/// Largeurs des colonnes de chiffres et de mots ; le nom prend le reste.
 @derive(Copy)
 struct Columns {
     name: f32
@@ -209,12 +183,10 @@ struct Columns {
 
 const GAP: f32 = 16.0
 
-/// Contraste agrandit les textes : les colonnes suivent.
 fn scale(t: flash.view.theme.Theme) -> f32 {
     if t.style == flash.view.theme.Style.Contraste { 1.12 } else { 1.0 }
 }
 
-/// `None` : trop étroit pour un tableau, les repères passent sous le nom.
 fn columns(l: flash.view.kit.Look) -> Option<Columns> {
     let k = scale(l.t)
     let room = std.num.min<f32>(l.width - l.pad() * 2.0, flash.view.kit.MEASURE) - l.t.inset * 2.0
@@ -230,7 +202,6 @@ fn compare(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
             let cols: Option<Columns> = match columns(l) {
                 .None => Option.None
                 .Some(c) => {
-                    // Contraste élargit « Télécharger » : la colonne suit.
                     let extra = std.num.max<f32>(flash.view.kit.button_width(mut v, l, "Télécharger") + 2.0 - c.action, 0.0)
                     Option.Some(Columns { name: c.name - extra, action: c.action + extra, ..c })
                 }
@@ -285,10 +256,8 @@ fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-/// Le mot, et cinq crans dessous pour comparer d'un coup d'œil.
 fn level(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, at: Level, width: f32) {
     let t = l.t
-    // Sur les bords foncés de Contraste, un cran vide passerait pour plein.
     let off = if t.style == flash.view.theme.Style.Net { t.line } else { t.fine }
     v.col("level", ui.Box { gap: 5.0 }) { mut v =>
         flash.view.kit.para(mut v, "word", at.word, t.small(), if at.rank > 0u8 { t.ink } else { t.muted }, width)
@@ -306,7 +275,6 @@ fn level(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, at: Level, widt
     }
 }
 
-/// La barre de ce modèle, sauf si elle est déjà en haut de la page.
 fn running(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32) {
     let on_top = s.page == flash.view.Page.Models && (arriving(s) is .Some(a) && s.downloads[a].id == m.info.id)
     if s.download_of(m.info.id) is .Some(at) && !on_top {
@@ -314,8 +282,6 @@ fn running(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
     }
 }
 
-/// Sans modèle prêt, le premier téléchargé devient l'actif : c'est lui qu'on
-/// montre en haut. Rend sa place dans `s.downloads`.
 pub fn arriving(s: flash.view.Ui) -> Option<u64> {
     if s.model_ready() { return Option.None }
     let best = Option<u64>.None
@@ -333,8 +299,6 @@ fn active(s: flash.view.Ui, m: flash.core.CatalogEntry) -> bool {
     m.installed && s.s.model_name == m.info.id
 }
 
-/// Nom (coupé s'il le faut), taille si `sized`, et « Conseillé », qui passe à
-/// la ligne quand la place manque.
 fn name(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32, sized: bool) {
     let t = l.t
     let size = if sized { flash.view.kit.megabytes(m.info.size_mb) } else { "" }
@@ -354,12 +318,10 @@ fn name(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.Ca
     }
 }
 
-/// La largeur que prend `control`.
 fn control_width(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry) -> f32 {
     let t = l.t
     if active(s, m) { return 22.0 + v.measure_text("Actif", t.strong()) }
     let font = flash.view.theme.ui_font(13.0, 18.0, 500u32)
-    // 24 de marges et 2 de bord.
     if m.installed { return v.measure_text("Utiliser", font) + 26.0 }
     if s.download_of(m.info.id) is .Some(at) {
         let on_top = arriving(s) is .Some(a) && s.downloads[a].id == m.info.id
@@ -368,8 +330,6 @@ fn control_width(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view
     v.measure_text("Télécharger", font) + 26.0
 }
 
-/// Actif, utiliser ou télécharger. Rien pendant un téléchargement : la barre
-/// dessous porte ses propres boutons.
 fn control(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry) {
     let t = l.t
     if active(s, m) {
@@ -386,20 +346,15 @@ fn control(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
             flash.view.kit.txt(mut v, "percent", percent(s.downloads[at]), t.number(), t.muted)
         }
     } else {
-        // Moins appuyé que « Utiliser » : il y en a un par ligne.
         flash.view.kit.button(mut v, "get", l, "Télécharger", .Line, flash.view.Msg.Download { repo: m.info.repo.clone(), id: m.info.id.clone() })
         v.describe_click_label("Télécharger ${m.info.name}")
     }
 }
 
-/// Une ligne de modèle pour les listes courtes (accueil, introduction), large
-/// de `width` points.
 pub fn model(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32) {
     stacked(mut v, key, s, l, m, width, false)
 }
 
-/// Nom, taille et phrase à gauche, le geste à droite. `compared` : avec les
-/// repères du tableau dessous.
 pub fn stacked(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32, compared: bool) {
     let t = l.t
     let about = if compared && active(s, m) {
@@ -428,7 +383,6 @@ pub fn stacked(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: fl
     }
 }
 
-/// « Vitesse », « Précision » et les langues, sur une rangée ou deux.
 fn marks(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.CatalogEntry, width: f32) {
     let t = l.t
     let k = scale(t)
@@ -449,7 +403,6 @@ fn marks(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.core.C
 fn pair(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, label: str, at: Level, width: f32) {
     let t = l.t
     let taken = v.measure_text(label, t.small()) + 10.0
-    // « Ponctuation » doit tenir entier, même agrandi.
     let room = width - taken
     for word in at.word.split(" ") { room = std.num.max<f32>(room, v.measure_text(word, t.small()) + 1.0) }
     v.row(key, ui.Box { w: .Fixed { pt: taken + room }, gap: 10.0 }) { mut v =>
@@ -471,7 +424,6 @@ pub fn progress(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look
     }
 }
 
-/// « 120 Mo sur 574 Mo, 21 % », pause ou reprise, annulation.
 pub fn download_line(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, d: flash.view.Download) {
     let t = l.t
     let state = if d.total == 0u64 {
@@ -491,9 +443,6 @@ pub fn download_line(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit
     }
 }
 
-// ---- Hugging Face ----
-
-/// Pour qui sait déjà ce qu'il cherche : une ligne, qui se déplie.
 fn hugging_face(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
     let open = s.hf_shown
@@ -509,7 +458,6 @@ fn hugging_face(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.
         }
         v.on_click(.ShowHf(!open))
         v.describe_click_label("Chercher un autre modèle sur Hugging Face")
-        // Repliée, la recherche ne doit pas cacher un téléchargement parti d'ici.
         if !open && s.model_ready() {
             for i in 0..s.downloads.len() {
                 let id: view str = s.downloads[i].id
@@ -532,7 +480,6 @@ fn hugging_face(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.
     }
 }
 
-/// La saisie et « Chercher » : rien ne part sur internet avant ce geste.
 fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
     let inside = l.inner() - t.inset * 2.0
@@ -611,7 +558,6 @@ fn files(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
         }
         for n in 0..s.hf_files[i].files.len() {
             let file = s.hf_files[i].files[n]
-            // Les modèles du mode Pilote et des voix ne servent pas à dicter.
             if !flash.view.catalog.writes_voice(file.file) { continue }
             file_row(mut v, s, l, file, width)
         }
@@ -647,7 +593,6 @@ fn file_row(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
     }
 }
 
-/// « 1 234 567 », à la française (espace fine).
 pub fn thousands(n: u64) -> str {
     let digits = "$n"
     let out = ""

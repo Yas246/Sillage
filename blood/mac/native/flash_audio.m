@@ -1,5 +1,3 @@
-// Micro : une file CoreAudio dont le rappel temps réel ne fait que mélanger en
-// mono et ranger dans un tampon sans verrou. Blood le vide.
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/CoreAudio.h>
@@ -9,7 +7,7 @@
 #include <unistd.h>
 #import "flash_common.h"
 
-#define RING (1u << 21) // échantillons : plus de 40 s à 48 kHz
+#define RING (1u << 21)
 #define CHUNKS (1u << 13)
 #define FRAMES 512u
 #define BUFFERS 4
@@ -26,7 +24,6 @@ typedef struct {
     dispatch_semaphore_t ready;
 } Capture;
 
-// Côté producteur : ni allocation, ni verrou.
 static void push(Capture *c, const float *samples, size_t frames, uint32_t channels) {
     while (frames > 0) {
         uint32_t n = frames > FRAMES ? FRAMES : (uint32_t)frames;
@@ -82,8 +79,6 @@ static Capture *capture_new(void) {
     return c;
 }
 
-// ---- Les appareils ----
-
 static OSStatus property(AudioObjectID of, AudioObjectPropertySelector what, AudioObjectPropertyScope scope, UInt32 *size, void *out) {
     AudioObjectPropertyAddress at = { what, scope, kAudioObjectPropertyElementMain };
     return AudioObjectGetPropertyData(of, &at, 0, NULL, size, out);
@@ -117,7 +112,6 @@ static AudioDeviceID default_input(void) {
     return device;
 }
 
-// Les appareils qui ont une entrée ; `found` reçoit celui qui porte `wanted`.
 static NSArray<NSString *> *inputs(NSString *wanted, AudioDeviceID *found) {
     NSMutableArray<NSString *> *names = [NSMutableArray array];
     AudioObjectPropertyAddress at = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -155,12 +149,8 @@ uint64_t flash_default_input(uint8_t *out, size_t cap) {
     }
 }
 
-// ---- La capture ----
-
 void flash_audio_close(uint64_t handle);
 
-// `error` : étape (1 pas de micro, 2 introuvable, 3 config, 4 ouverture,
-// 5 démarrage) puis le code de CoreAudio.
 uint64_t flash_audio_start(const uint8_t *name, size_t len, uint32_t *rate, size_t rate_n, int32_t *error, size_t error_n) {
     if (rate_n < 1 || error_n < 2) return 0;
     @autoreleasepool {
@@ -247,7 +237,6 @@ static bool waiting(Capture *c) {
 
 static ssize_t read_bytes(int fd, void *into, size_t cap) { return read(fd, into, cap); }
 
-// La tranche suivante (au plus 512 échantillons) ; 0 s'il n'y en a pas.
 uint64_t flash_audio_read(uint64_t handle, float *out, size_t cap) {
     Capture *c = (Capture *)(uintptr_t)handle;
     if (c == NULL || !waiting(c)) return 0;
@@ -259,7 +248,6 @@ uint64_t flash_audio_read(uint64_t handle, float *out, size_t cap) {
     atomic_store_explicit(&c->read, read + n, memory_order_release);
     atomic_store_explicit(&c->popped, popped + 1, memory_order_release);
     if (!waiting(c)) {
-        // Plus rien à lire : le descripteur redevient muet.
         uint8_t sink[256];
         while (read_bytes(c->wake[0], sink, sizeof sink) > 0) {
         }
@@ -291,7 +279,6 @@ uint64_t flash_audio_dropped(uint64_t handle) {
     return c == NULL ? 0 : atomic_load(&c->dropped);
 }
 
-// Arrête le micro ; ce qui est déjà rangé reste à lire.
 void flash_audio_stop(uint64_t handle) {
     Capture *c = (Capture *)(uintptr_t)handle;
     if (c == NULL || c->queue == NULL) return;

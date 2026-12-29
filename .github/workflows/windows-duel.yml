@@ -1,5 +1,3 @@
-# Le même fichier et la même dictée, avec le modèle conseillé, par plusieurs versions
-# tour à tour sur la même machine : d'une machine à l'autre, la vitesse double.
 name: Windows, comparer des versions
 on:
   workflow_dispatch:

@@ -1,10 +1,7 @@
-/// Les phrases du banc de Sillage, l'agent Windows réuni à ZeDriver le
-/// 2026-12-28 : ce qui se fait sans modèle, et ce qui demande de réfléchir.
 namespace flash.core.spoken
 
 priv const APPS: [str; 12] = ["Spotify", "Calculatrice", "OBS", "Gestionnaire des tâches", "Bloc-notes", "Terminal", "Zen", "VLC", "7-Zip", "Discord", "Word", "Microsoft Edge"]
 
-/// Vide : il faut réfléchir, ou ce n'est pas un ordre.
 priv fn straight(said: str) -> str {
     let none: Vec<str> = []
     let apps: Vec<flash.core.command.App> = []
@@ -109,7 +106,6 @@ test "spoken_orders_are_done_without_a_model" {
     std.test.assert_eq("mal compris :$wrong", wrong, "")
 }
 
-// Se tromper d'ordre est pire que d'appeler le modèle.
 test "what_needs_thinking_is_left_to_the_model" {
     let said: [str; 56] = [
         "Joue Drake",

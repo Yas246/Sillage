@@ -1,10 +1,7 @@
-/// « Ouvre les paramètres du Bluetooth » : chaque page des réglages a son
-/// adresse. L'ouvrir droit évite de la chercher dans les menus.
 namespace flash.core.pages
 
 @derive(Eq, Show)
 pub struct Page {
-    /// Ce qu'on en dit : « Les réglages du son ».
     pub name: str
     pub url: str
 }
@@ -15,10 +12,7 @@ priv const VERBS: [str; 22] = [
 ]
 priv const BEFORE: [str; 10] = ["s il te plait ", "stp ", "please ", "tu peux ", "peux tu ", "tu pourrais ", "can you ", "could you ", "ok ", "zedriver "]
 priv const AFTER: [str; 7] = [" s il te plait", " s il vous plait", " stp", " please", " merci", " maintenant", " thanks"]
-/// Ce qui nomme les réglages du système. Sans l'un d'eux, « ouvre le son » est
-/// autre chose.
 priv const SETTINGS: [str; 6] = ["parametres", "parametre", "reglages", "reglage", "settings", "preferences"]
-/// Ce qui ne dit pas quelle page.
 priv const SMALL: [str; 36] = [
     "le", "la", "les", "l", "des", "de", "d", "du", "dans", "va", "vas", "et", "puis", "ouvre", "moi", "mes", "mon", "ma", "section", "rubrique", "partie", "page", "onglet", "cote", "menu", "au", "a", "the", "of", "in", "to", "my",
     "windows", "mac", "ordinateur", "pc",
@@ -31,10 +25,8 @@ priv fn among(list: [str], said: str) -> bool {
     false
 }
 
-/// La page demandée, si toute la phrase n'est que cela.
 pub fn page(text: str) -> Option<Page> { on(text, std.os.windows()) }
 
-/// La même, sur l'un ou l'autre système.
 pub fn on(text: str, windows: bool) -> Option<Page> {
     let said = flash.core.command.plain(text)
     if said.split(" ").len() > 16 { return .None }
@@ -73,7 +65,6 @@ pub fn on(text: str, windows: bool) -> Option<Page> {
     }
     if !named { return .None }
     let what = std.text.join(kept, " ")
-    // « Système, écran » : la page est la dernière nommée.
     if kept.len() > 1 && what.starts_with("systeme ") { what = what["systeme ".len()..what.len()].clone() }
     let .Some(found) = known(what) else { return .None }
     let (name, mac, win) = found
@@ -82,7 +73,6 @@ pub fn on(text: str, windows: bool) -> Option<Page> {
     .Some(Page { name: name.clone(), url: if windows { "ms-settings:$at" } else if at.starts_with("/") { "file://$at" } else if at.is_empty() { "x-apple.systempreferences:" } else { "x-apple.systempreferences:com.apple.$at" } })
 }
 
-/// Les sites qu'on nomme sans dire leur adresse.
 priv const SITES: [(str, str, str); 16] = [
     ("youtube", "YouTube", "www.youtube.com"), ("google", "Google", "www.google.com"), ("gmail", "Gmail", "mail.google.com"), ("facebook", "Facebook", "www.facebook.com"), ("instagram", "Instagram", "www.instagram.com"),
     ("tiktok", "TikTok", "www.tiktok.com"), ("linkedin", "LinkedIn", "www.linkedin.com"), ("twitter", "X", "x.com"), ("netflix", "Netflix", "www.netflix.com"), ("wikipedia", "Wikipédia", "fr.wikipedia.org"),
@@ -90,7 +80,6 @@ priv const SITES: [(str, str, str); 16] = [
     ("google agenda", "Google Agenda", "calendar.google.com"),
 ]
 
-/// « Va sur YouTube », « ouvre exemple.fr ». À n'essayer qu'après les apps.
 pub fn site(text: str) -> Option<Page> {
     let said = flash.core.command.plain(text)
     let rest: str = ""
@@ -101,14 +90,12 @@ pub fn site(text: str) -> Option<Page> {
     for s in SITES {
         if s.0 == rest { return .Some(Page { name: s.1.clone(), url: "https://${s.2}" }) }
     }
-    // Une adresse dite en entier : un seul mot, avec un point dedans.
     let words = flash.core.text.words(text)
     let last = std.text.trim_matches(words[words.len() - 1], ".,;:!?").lower()
     if flash.core.command.plain(last) != rest || !is_address(last) { return .None }
     .Some(Page { name: last.clone(), url: "https://$last" })
 }
 
-/// Lettres sans accent, chiffres et tirets, puis une fin comme « .fr ».
 fn is_address(w: str) -> bool {
     let parts = w.split(".")
     if parts.len() < 2 { return false }
@@ -125,7 +112,6 @@ fn is_address(w: str) -> bool {
     true
 }
 
-/// Le nom, puis l'adresse sur Mac et sur Windows ; « - » : cette page n'y existe pas.
 priv fn known(what: str) -> Option<(str, str, str)> {
     let p: (str, str, str) = match what {
         "" | "systeme" | "system" => ("Les réglages", "", ""),

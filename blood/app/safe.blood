@@ -1,9 +1,5 @@
-/// `FLASH_SAFE=1` : le programme entier, sans rien toucher du Mac. Un faux
-/// bureau pour la dictée, un faux Mac pour le pilotage, et chaque geste écrit
-/// au journal (« safe: … ») pour que les essais le relisent.
 namespace flash.app
 
-/// Ce que la dictée ferait au bureau.
 pub layer SafeDesk(board: std.sync.Shared<std.sync.Mutex<Option<str>>>): flash.engine.Desk needs { std.Log } {
     fn play(kind: flash.mac.sounds.SoundKind) { std.Log.info("safe: son ${sound_name(kind)}") }
     fn sounds(enabled: bool, volume: u32) { std.Log.info("safe: sons $enabled $volume") }
@@ -38,7 +34,6 @@ pub layer SafeDesk(board: std.sync.Shared<std.sync.Mutex<Option<str>>>): flash.e
     }
 }
 
-/// Comme sur un vrai Mac : le fichier de Calculatrice s'appelle Calculator.
 priv fn safe_app(name: str) -> flash.core.command.App {
     let others: Vec<str> = if name == "Calculatrice" { ["Calculatrice"] } else { [] }
     flash.core.command.App.new(if name == "Calculatrice" { "Calculator" } else { name }, others.view_of(), name)
@@ -57,25 +52,20 @@ priv fn sound_name(kind: flash.mac.sounds.SoundKind) -> str {
 
 pub const SAFE_APPS: [str; 4] = ["Telegram", "Notes", "Finder", "Calculatrice"]
 
-/// Le faux Mac : une messagerie, des notes, une calculatrice, le Finder.
 pub struct SafeMac {
     pub app: str = "Finder"
-    /// Discussion ouverte.
     pub page: str = ""
     pub fields: Vec<str> = ["", ""]
     pub focus: u64 = 0
     pub cursor: bool = false
-    /// Tout le champ est sélectionné : ce qu'on écrit le remplace.
     pub selected: bool = false
     pub sent: Vec<(str, str)> = []
     pub notes: Vec<str> = ["Courses, lait et oeufs", "Idées de vacances, Lisbonne"]
     pub open_note: Option<u64> = .None
-    /// Ce que la calculatrice affiche ; vrai si c'est un résultat.
     pub calc: str = "0"
     pub counted: bool = false
 }
 
-/// Les touches de la calculatrice, dans l'ordre des boutons.
 priv const SAFE_KEYS: [(str, str); 16] = [
     ("Tout effacer", "C"), ("7", "7"), ("8", "8"), ("9", "9"), ("Multiplier", "*"), ("4", "4"), ("5", "5"), ("6", "6"), ("Soustraire", "-"), ("1", "1"), ("2", "2"), ("3", "3"), ("Ajouter", "+"), ("0", "0"),
     ("Diviser", "/"), ("Égale", "="),
@@ -93,7 +83,6 @@ priv fn SafeMac.key(mut m: SafeMac, what: str) {
     if m.calc.is_empty() { m.calc = "0" }
 }
 
-/// Une ligne de la fenêtre : type, nom, et ce que le clic fait.
 struct SafeRow {
     kind: str
     name: str
@@ -216,7 +205,6 @@ pub fn SafeMac.typed(mut m: SafeMac, text: str) {
     }
 }
 
-/// Le faux Mac, vu par celui qui pilote.
 pub layer SafeHands(mac: std.sync.Shared<std.sync.Mutex<SafeMac>>): flash.pilot.Desk needs { std.Log } {
     fn can_type() -> bool { true }
     fn apps() -> Vec<flash.core.command.App> {

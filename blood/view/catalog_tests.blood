@@ -1,11 +1,9 @@
-/// Les cas de `ui/models.rs` qui portent sur le catalogue.
 namespace flash.view.catalog_checks
 
 test "every_catalog_model_can_be_compared" {
     let unknown = flash.view.models.facts("inconnu")
     for m in flash.view.catalog.catalog() {
         let f = flash.view.models.facts(m.id)
-        // Chaque modèle a un repère de vitesse.
         assert f.speed.rank > 0u8
         assert f.languages != unknown.languages
     }

@@ -1,12 +1,9 @@
 namespace flash.mac.models
 
-// Un petit serveur local avec Range, coupé par son propre réveil au bout d'une
-// minute. Les essais ne touchent jamais à Internet.
 priv const SERVER: str = "import http.server, os, threading, time\nthreading.Timer(60, os._exit, [0]).start()\nDATA = bytes((i * 7) % 251 for i in range(300000))\nclass H(http.server.BaseHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n    def do_GET(self):\n        if self.path == '/missing':\n            self.send_error(404)\n            return\n        if self.path == '/redirect':\n            self.send_response(302)\n            self.send_header('Location', '/file')\n            self.send_header('Content-Length', '0')\n            self.end_headers()\n            return\n        start = 0\n        wanted = self.headers.get('Range')\n        if wanted and self.path != '/norange':\n            start = int(wanted[6:].split('-')[0])\n            self.send_response(206)\n        else:\n            self.send_response(200)\n        self.send_header('Content-Length', str(len(DATA) - start))\n        self.end_headers()\n        try:\n            if self.path == '/slow':\n                for at in range(start, len(DATA), 10000):\n                    self.wfile.write(DATA[at:at + 10000])\n                    self.wfile.flush()\n                    time.sleep(0.1)\n            else:\n                self.wfile.write(DATA[start:])\n        except OSError:\n            pass\ns = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)\ns.daemon_threads = True\nprint(s.server_address[1], flush=True)\ns.serve_forever()\n"
 
 priv const SIZE: u64 = 300000
 
-// Le serveur dit son port sur sa première ligne ; vide s'il ne dit rien.
 priv fn first_line(mut child: std.sys.IoChild) -> str {
     let into = std.bytes.Bytes.with_capacity(64)
     let line = ""
@@ -99,7 +96,6 @@ test "télécharger, reprendre, repartir de zéro" {
         assert seen[0] == SIZE && seen[1] == SIZE
         assert !there("$dest.part")
 
-        // La reprise garde le début déjà là (ici volontairement faux).
         let resumed = std.path.join(tmp.path(), "b.bin")
         let start: Vec<u8> = Vec.filled(1000, 'X')
         put("$resumed.part", start)?
@@ -109,7 +105,6 @@ test "télécharger, reprendre, repartir de zéro" {
         assert got.len() == SIZE && got[0] == 'X' && got[999] == 'X' && got[1000] == expected(1000)
         assert seen[0] == SIZE && seen[1] == SIZE
 
-        // Un serveur qui ignore le Range : on repart de zéro.
         let again = std.path.join(tmp.path(), "c.bin")
         put("$again.part", start)?
         fetch("$base/norange", again, 1, |done: u64, total: u64| { seen[0] = done
@@ -137,7 +132,6 @@ test "la pause garde le .part, la reprise le finit, l'annulation l'efface" {
 
         let first = try fetch("$base/slow", dest, 1, |done: u64, _total: u64| { if done >= 20000 { pause.store(true, std.sync.Ordering.Relaxed) } }, cancel, pause)
         assert why_of(first) == "paused"
-        // Le drapeau est rendu à faux pour la reprise.
         assert !pause.load(std.sync.Ordering.Relaxed)
         assert !there(dest)
         let kept = read_back("$dest.part")?

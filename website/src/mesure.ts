@@ -1,5 +1,3 @@
-// Combien de personnes viennent, d'où, et combien téléchargent. Tout va chez Owlee,
-// l'outil d'Alade, sans cookie. Rien ne part si le navigateur demande à ne pas être suivi.
 import { SITE } from "./site";
 
 declare global {
@@ -13,7 +11,6 @@ declare global {
 
 const accepte = (): boolean => navigator.doNotTrack !== "1" && navigator.globalPrivacyControl !== true;
 
-/** « mac » ou « windows », si ce lien est un téléchargement. */
 const systeme = (href: string | null): string | undefined => {
   if (href === SITE.mac.url) {
     return "mac";

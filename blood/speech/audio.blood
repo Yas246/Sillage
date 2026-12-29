@@ -1,25 +1,15 @@
-/// Fichier audio vers mono f32 16 kHz : la partie `decode_file_to_16k` de
-/// audio.rs, par AudioToolbox au lieu de symphonia.
-///
-/// Lit : wav, aiff, caf, mp3, mp2, m4a/mp4 (AAC, ALAC), aac (ADTS), flac, ogg
-/// (Vorbis, Opus ; vérifié sur macOS 26). Ne lit PAS : mkv et webm, que
-/// l'interface Rust proposait ; ils échouent avec « Format audio non reconnu ».
 namespace flash.speech.audio
 
-/// Le message est prêt à montrer : « Fichier: … », « Format audio non reconnu:
-/// … », « Aucune piste audio », « Décodeur: … ».
 pub struct AudioError { pub message: str }
 
 impl std.Show for AudioError {
     fn show(x: Self, mut s: str) { s.push(x.message) }
 }
 
-/// Trames lues par passage.
 priv const FRAMES: u64 = 8192
 
 priv fn failed(move message: str) -> AudioError { AudioError { message } }
 
-/// Interpolation linéaire, comme `downsample_linear`.
 fn downsample_linear(move samples: Vec<f32>, from_rate: u32, to_rate: u32) -> Vec<f32> {
     if from_rate == to_rate || samples.is_empty() { return samples }
     let ratio = from_rate.to_f32() / to_rate.to_f32()
@@ -37,7 +27,6 @@ fn downsample_linear(move samples: Vec<f32>, from_rate: u32, to_rate: u32) -> Ve
     out
 }
 
-/// Décode un fichier audio vers mono f32 16 kHz, prêt pour le transcripteur.
 pub fn decode_file_to_16k(path: str) -> Vec<f32> needs { flash.speech.Speech } fails { AudioError } {
     let handle: [u64; 1] = [0]
     let rate: [f64; 1] = [0.0]
@@ -65,7 +54,6 @@ pub fn decode_file_to_16k(path: str) -> Vec<f32> needs { flash.speech.Speech } f
     while true {
         let frames = flash.speech.Speech.audio_read(handle[0], mut block).to_u64()
         if frames == 0 { break }
-        // Moyenne des canaux -> mono.
         for f in 0..frames {
             let sum = 0.0f32
             for c in 0..ch { sum += block[f * ch + c] }

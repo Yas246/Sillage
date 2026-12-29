@@ -1,6 +1,4 @@
 ---
-// On y est : la barre du bas du Z. Ses trois traits sont les trois gestes, longs comme
-// leur mot, et le premier porte le téléchargement.
 import { posee } from "../mascotte";
 import { SITE } from "../site";
 import { PENTE, pied } from "../trace";
@@ -75,7 +73,6 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
     color: var(--blanc);
   }
 
-  /* Arrivé, il est content, et il regarde le téléchargement. */
   .base > :global(.content) {
     --taille: min(6.25rem, 46cqw - 5.6rem);
 
@@ -223,7 +220,6 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
       right: 5cqw;
     }
 
-    /* Dix lettres, cinq, cinq : la place de chaque geste est celle de son mot. */
     ol {
       grid-template-columns: 10fr 5fr 5fr;
       gap: 3.4cqw;
@@ -240,7 +236,6 @@ const PETIT = pied({ large: 390, bord: 8, route: 60, pente: 0, haut: 26, bas: 16
     }
   }
 
-  /* On arrive : les trois derniers traits s'allument, l'un après l'autre. */
   @supports (animation-timeline: view()) {
     ol .trait {
       animation-name: allume-droite;

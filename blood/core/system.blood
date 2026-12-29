@@ -1,22 +1,13 @@
-/// « Baisse la luminosité », « mets le mode sombre », « coupe le Wi-Fi » : ce que
-/// l'ordinateur sait faire lui-même, sans qu'on aille cliquer dans ses menus.
-///
-/// Une phrase n'est un ordre que si chacun de ses mots est compris : un seul mot
-/// inconnu (« coupe le son de Spotify ») et elle n'en est pas un.
 namespace flash.core.system
 
 @derive(Copy, Eq, Show)
 pub enum Setting {
-    /// La luminosité de l'écran, sur cent.
     Light,
-    /// Le mode sombre.
     Dark,
     Wifi,
     Bluetooth,
     Airplane,
-    /// Le volume, sur cent.
     Sound,
-    /// Le son coupé.
     Silence,
 }
 
@@ -28,12 +19,9 @@ pub enum Media { Play, Pause, Next, Previous }
 
 @derive(Copy, Eq, Show)
 pub enum Frame {
-    /// Toute la place, sans quitter le bureau.
     Fill,
     Full,
-    /// Sa taille d'avant.
     Back,
-    /// Montre le bureau, puis remet les fenêtres.
     Desktop,
     Windows,
 }
@@ -45,21 +33,16 @@ pub enum Deed {
     Window(Frame),
 }
 
-// ---- Comprendre ----
-
-/// Politesses et adresses, avant l'ordre.
 priv const BEFORE: [str; 22] = [
     "s il te plait ", "s il vous plait ", "stp ", "please ", "est ce que tu peux ", "est ce que tu pourrais ", "est ce que vous pouvez ", "tu peux ", "peux tu ", "tu pourrais ", "pourrais tu ", "vous pouvez ",
     "pouvez vous ", "can you ", "could you ", "ok ", "alors ", "bon ", "et ", "zedriver ", "ze driver ", "vas y ",
 ]
-/// À ZeDriver, on demande aussi de biais. Dans une dictée, ce serait du texte.
 priv const HINTS: [str; 17] = [
     "je veux que tu ", "je voudrais que tu ", "j aimerais que tu ", "il faut que tu ", "il faudrait que tu ", "je veux ", "je voudrais ", "j aimerais ", "il faut ", "il faudrait ", "faudrait ", "faut ", "tu dois ", "on peut ",
     "i want you to ", "i want to ", "i want ",
 ]
 priv const AFTER: [str; 14] = [" s il te plait", " s il vous plait", " stp", " please", " merci", " maintenant", " tout de suite", " thanks", " thank you", " now", " for me", " pour moi", " zedriver", " d accord"]
 
-/// Plusieurs mots pour une seule idée. Les plus longs d'abord.
 priv const SAME: [(str, str); 80] = [
     (" mode d avion ", " @plane "), (" wi fi ", " wifi "), (" blue tooth ", " bluetooth "),
     (" mode avion ", " @plane "), (" airplane mode ", " @plane "), (" flight mode ", " @plane "),
@@ -82,15 +65,12 @@ priv const SAME: [(str, str); 80] = [
     (" taille normale ", " @normal "), (" taille d avant ", " @normal "), (" taille d origine ", " @normal "), (" en grand ", " @big "),
 ]
 
-/// Ce que cette dictée demande à l'ordinateur, si elle n'est que cela.
 pub fn told(text: str) -> Option<Deed> { read(text, false) }
 
-/// La même chose, dite à ZeDriver : « il faudrait baisser la luminosité ».
 pub fn asked(text: str) -> Option<Deed> { read(text, true) }
 
 priv fn read(text: str, loose: bool) -> Option<Deed> {
     let said = flash.core.command.plain(text)
-    // Au-delà, c'est une phrase, pas un ordre.
     if said.is_empty() || said.split(" ").len() > 16 { return .None }
     let hinted = false
     loop {
@@ -129,8 +109,6 @@ priv fn read(text: str, loose: bool) -> Option<Deed> {
     .None
 }
 
-/// Les tournures qui ne se lisent pas mot à mot. `loose` : à ZeDriver on dit
-/// aussi « c'est trop fort », qui dans une dictée serait du texte.
 priv fn whole(said: str, loose: bool) -> Option<Deed> {
     let deed: Deed = match said {
         "mets en sourdine" | "met en sourdine" | "mets le son en sourdine" | "active la sourdine" => .Set(.Silence, .On),
@@ -153,7 +131,6 @@ priv fn whole(said: str, loose: bool) -> Option<Deed> {
     .Some(deed)
 }
 
-/// « Turn the Wi-Fi off » : le verbe est des deux côtés.
 priv fn around(words: Vec<str>) -> Vec<str> {
     let n = words.len()
     let split = n > 2 && (words[0] == "turn" || words[0] == "switch")
@@ -194,17 +171,14 @@ priv fn machine(w: str) -> bool {
 priv enum Verb {
     On,
     Off,
-    /// « Ouvre le Wi-Fi », « ferme le Bluetooth ».
     Open,
     Close,
     Up,
     Down,
-    /// « Assombris », « éclaircis » : parlent de l'écran sans le nommer.
     Dim,
     Lighten,
     Flip,
     Put,
-    /// « Remets le son ».
     Again,
     Pass,
     Tune,
@@ -250,30 +224,24 @@ priv fn noun(w: str) -> Option<Noun> {
     .Some(n)
 }
 
-/// Une valeur sur cent.
 priv fn number(w: str) -> Option<i32> {
     if w.len() > 3 { return .None }
     let n = try { std.text.parse_u64(w)? } catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
     if n > 100 { .None } else { .Some(n.to_i64().to_i32()) }
 }
 
-/// Un cran, comme on le dit : « un peu », rien, « beaucoup ».
 priv fn step(what: Setting, size: i32) -> i32 {
     if what == .Light { if size < 0 { 10 } else if size > 0 { 40 } else { 20 } } else if size < 0 { 6 } else if size > 0 { 30 } else { 12 }
 }
 
-/// `hinted` : « je voudrais plus de luminosité », sans verbe.
 priv fn setting(words: Vec<str>, hinted: bool) -> Option<(Setting, Change)> {
     let act = verb(words[0])
-    // « Plus fort » se dit seul. Sinon, sans verbe devant, « le Wi-Fi coupe » est
-    // une plainte.
     let bare = act.is_none()
     if bare && !hinted && words[0] != "plus" && words[0] != "moins" { return .None }
     let from: u64 = if bare { 0 } else { 1 }
     let what: Option<Noun> = .None
     let screen = false
     let music = false
-    // Plus ou moins, et de quoi : fort, bas.
     let more: i32 = 0
     let high: i32 = 0
     let loud = false
@@ -322,7 +290,6 @@ priv fn setting(words: Vec<str>, hinted: bool) -> Option<(Setting, Change)> {
             _ => if !small(w) && !machine(w) { return .None },
         }
     }
-    // Sans le nommer : « plus fort » est le son, « assombris l'écran » la lumière.
     let dims = act == Option<Verb>.Some(.Dim) || act == Option<Verb>.Some(.Lighten)
     let found: Noun = match what {
         .Some(n) => n,
@@ -343,7 +310,6 @@ priv fn setting(words: Vec<str>, hinted: bool) -> Option<(Setting, Change)> {
             .None => .Some(true),
             .Some(.On) | .Some(.Put) | .Some(.Again) => .Some(true),
             .Some(.Off) => .Some(false),
-            // « Passe-moi le Wi-Fi » demande un mot de passe.
             .Some(.Pass) => if s == .Dark || s == .Airplane { .Some(true) } else { .None },
             .Some(.Open) => if radio { .Some(true) } else { .None },
             .Some(.Close) => if radio { .Some(false) } else { .None },
@@ -351,7 +317,6 @@ priv fn setting(words: Vec<str>, hinted: bool) -> Option<(Setting, Change)> {
             _ => .None,
         }
         let .Some(yes) = on else { return .None }
-        // Le mode clair, c'est le mode sombre enlevé.
         let change: Change = if yes != (found == .Bright) { .On } else { .Off }
         return .Some((s, change))
     }
@@ -371,7 +336,6 @@ priv fn setting(words: Vec<str>, hinted: bool) -> Option<(Setting, Change)> {
         return .Some((level, .To(n)))
     }
     if end != 0 {
-        // « Baisse le son au maximum » : le plus bas possible.
         if way == 1 && end == -1 { return .None }
         return .Some((level, .To(if way == -1 || end == -1 { 0 } else { 100 })))
     }
@@ -399,7 +363,6 @@ priv fn media(words: Vec<str>) -> Option<Media> {
     let leave = false
     let after: i32 = 0
     let paused = false
-    // Ce dont on parle : la musique en général, ou un morceau précis.
     let music = false
     let piece = false
     let film = false
@@ -445,7 +408,6 @@ priv fn media(words: Vec<str>) -> Option<Media> {
     let verbs = put || halt || go || skip || leave
     if after != 0 {
         if !named || halt || leave || paused { return .None }
-        // « Titre suivant », « vidéo suivante » : dits seuls, ce sont des mots.
         if !verbs && (film || words[0] == "titre") { return .None }
         return .Some(if after == 1 { .Next } else { .Previous })
     }
@@ -458,7 +420,6 @@ priv fn media(words: Vec<str>) -> Option<Media> {
     if go { return .Some(.Play) }
     if put && music { return .Some(.Play) }
     if skip && words[0] != "va" {
-        // « Passe la musique » veut plutôt dire l'inverse.
         let passes = words[0] == "passe" || words[0] == "passer"
         if piece || (music && !passes) { return .Some(.Next) }
     }
@@ -539,9 +500,6 @@ priv fn window(words: Vec<str>) -> Option<Frame> {
     .None
 }
 
-// ---- Le dire ----
-
-/// En deux mots, pour le journal et les essais : « Light By(-20) ».
 pub fn Deed.short(d: Deed) -> str {
     match d {
         .Set(s, c) => {
@@ -579,7 +537,6 @@ pub fn Deed.short(d: Deed) -> str {
     }
 }
 
-/// Ce qui est en train de se faire.
 pub fn Deed.doing(d: Deed) -> str {
     match d {
         .Set(.Light, .To(n)) => "Je mets la luminosité à $n %",
@@ -606,7 +563,6 @@ pub fn Deed.doing(d: Deed) -> str {
     }
 }
 
-/// « le Wi-Fi », dans une phrase.
 pub fn called(s: Setting) -> str {
     match s {
         .Light => "la luminosité",
@@ -618,13 +574,10 @@ pub fn called(s: Setting) -> str {
     }
 }
 
-/// Un réglage qui va de 0 à 100 ; les autres sont mis ou enlevés.
 pub fn Setting.graded(s: Setting) -> bool { s == .Light || s == .Sound }
 
-/// Un écran tout noir ne se rattrape plus à l'œil.
 pub const DIMMEST: i32 = 5
 
-/// Où il faut arriver, en partant de `now`.
 pub fn aim(s: Setting, change: Change, now: i32) -> i32 {
     let least: i32 = if s == .Light { DIMMEST } else { 0 }
     let most: i32 = if s.graded() { 100 } else { 1 }
@@ -638,7 +591,6 @@ pub fn aim(s: Setting, change: Change, now: i32) -> i32 {
     if to < least { least } else if to > most { most } else { to }
 }
 
-/// L'état lu après coup, tel qu'on le dit.
 pub fn reached(s: Setting, value: i32) -> str {
     match s {
         .Light => "Luminosité à $value %",
@@ -651,7 +603,6 @@ pub fn reached(s: Setting, value: i32) -> str {
     }
 }
 
-/// Il y était déjà.
 pub fn already(s: Setting, value: i32) -> str {
     match s {
         .Light => if value >= 98 { "La luminosité est déjà au maximum" } else if value <= DIMMEST { "La luminosité est déjà au plus bas" } else { "La luminosité est déjà à $value %" },

@@ -1,6 +1,4 @@
 ---
-// L'arrêt. Il attend ta réponse, et rien ne bouge avant. Tout tient dans deux cases à
-// cocher et du CSS : la page se comporte pareil sans script.
 import { traits } from "../marque";
 import { posee } from "../mascotte";
 import { TRAVERSEE } from "../trace";
@@ -10,7 +8,6 @@ import Route from "./Route.astro";
 const ORDER = "Réponds à Paul que j'arrive dans dix minutes";
 const LINE = 1000;
 const dashes = traits(ORDER, LINE, 9);
-/** Le trait où il s'arrête : l'avant-dernier. */
 const STOP = dashes.length - 2;
 ---
 
@@ -112,7 +109,6 @@ const STOP = dashes.length - 2;
     margin: 0;
   }
 
-  /* Il pend devant toi et te regarde. Il ne bouge plus avant ta réponse. */
   .accord > :global(.temoin) {
     --taille: 8.5rem;
 
@@ -120,8 +116,6 @@ const STOP = dashes.length - 2;
     left: calc(var(--bord) - var(--taille) * 0.25);
   }
 
-  /* Entre les mots et la carte, puis après elle : la route passe derrière, et sur un
-     écran étroit c'est là qu'elle traverse. */
   .approche,
   .repart {
     position: relative;
@@ -141,7 +135,6 @@ const STOP = dashes.length - 2;
     --l1: calc(56 / 390 * 100cqw);
   }
 
-  /* Les deux virages, aux coins ronds comme ceux de la marque. */
   .traverse {
     width: 100%;
     fill: var(--nuit);
@@ -165,7 +158,6 @@ const STOP = dashes.length - 2;
     color: var(--blanc);
   }
 
-  /* Le feu : un disque, et un signe dedans. */
   .feu {
     display: grid;
     width: clamp(2.9rem, 4.4cqw, 5rem);
@@ -285,7 +277,6 @@ const STOP = dashes.length - 2;
     display: none;
   }
 
-  /* Après ta réponse, le corail s'en va : plus personne n'attend. */
   .accord:has(input:checked) {
     .choix label {
       display: none;
@@ -316,7 +307,6 @@ const STOP = dashes.length - 2;
 
   }
 
-  /* Oui : le feu est vert une demi-seconde, puis la route repart. */
   .accord:has([value="oui"]:checked) {
     --fond: var(--jaune);
 
@@ -352,7 +342,6 @@ const STOP = dashes.length - 2;
 
   }
 
-  /* La route s'arrête à la carte. Le trait d'après est corail, les autres attendent. */
   .repart :global(.trait) {
     background-size: 100% 0;
     animation: none;
@@ -403,8 +392,6 @@ const STOP = dashes.length - 2;
     }
   }
 
-  /* Tout l'arrêt tient dans un écran : à gauche ce qu'il promet, à droite lui, et sa
-     question posée en travers de la route. */
   @media (min-width: 1000px) {
     .accord {
       display: grid;

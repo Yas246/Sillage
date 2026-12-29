@@ -1,4 +1,3 @@
-/// Un modèle lent (Whisper sans carte graphique) ne fait pas attendre le texte.
 namespace flash.engine
 
 priv fn shown(seen: [AppEvent]) -> u64 {
@@ -47,11 +46,9 @@ test "a slow model waits for the end of the sentence" {
                 let seen: Vec<AppEvent> = []
                 assert press(c, mut seen)
                 speak(c, tone(16000).view_of())
-                // Un souffle : rien ne se lit.
                 speak(c, quiet_for(900).view_of())
                 while c.wait_event(20) is .Some(e) { seen.push(e.clone()) }
                 assert shown(seen.view_of()) == 0
-                // La phrase est finie : tout se lit d'un coup.
                 speak(c, quiet_for(1000).view_of())
                 assert until(c, mut seen, { e => e is .Engine(.Preview(_)) })
                 c.stop()

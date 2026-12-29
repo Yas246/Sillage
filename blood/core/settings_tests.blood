@@ -12,11 +12,9 @@ test "defaults_are_sane" {
     assert s.record_mode == .Manual
     assert s.silence_duration_ms == 1500
     assert s.max_recording_s == 0
-    // Ce qui demande un téléchargement ou un accord reste désactivé.
     assert !s.session_diarize
     assert !s.data_collection
     assert s.collect_contributor.is_empty()
-    // La valeur livrée suit le catalogue.
     assert s.model_name == flash.core.models.SUGGESTED[0]
 }
 
@@ -45,7 +43,6 @@ test "corrupted_file_yields_defaults" {
 }
 
 test "partial_json_keeps_defaults_for_missing_fields" {
-    // serde(default) + rename_all(lowercase) : un JSON minimal doit se charger.
     provide { std.sys.MemFs, std.Log.Null } {
         std.sys.Fs.make_dir_all("t")?
         std.sys.write_text("t/partial.json", r#"{"record_mode":"vad"}"#)?
@@ -55,8 +52,6 @@ test "partial_json_keeps_defaults_for_missing_fields" {
     }
 }
 
-/// Un fichier tel que l'app Rust (serde_json::to_string_pretty) l'écrit, avec
-/// des valeurs toutes différentes des valeurs livrées.
 priv const RUST_FILE: str = r#"{
   "hotkey": "ctrl+alt+space",
   "hotkey_pause": "ctrl+alt+p",
@@ -123,8 +118,6 @@ test "serde_rules_are_kept" {
     assert Settings.from_json("{} x").is_none()
 }
 
-/// La sortie exacte de serde_json pour `Settings::default()` de l'app Rust, sauf
-/// l'apparence : son thème « cahier » a été retiré.
 priv const RUST_DEFAULT: str = r#"{
   "hotkey": "shift+super+space",
   "hotkey_pause": "ctrl+shift+p",
@@ -165,7 +158,6 @@ priv const RUST_DEFAULT: str = r#"{
 }"#
 
 test "shipped_values_are_written_like_serde_writes_them" {
-    // Sur Windows, seuls les deux premiers raccourcis changent.
     let shipped = RUST_DEFAULT.replace("shift+super+space", HOTKEY).replace("ctrl+shift+s\"", "$HOTKEY_SESSION\"")
     std.test.assert_eq("fichier livré", Settings {}.to_json(), shipped)
 }

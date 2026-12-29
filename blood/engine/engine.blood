@@ -1,7 +1,3 @@
-/// DictationEngine : FSM → capture → transcription → insertion.
-///
-/// Tout son état appartient au fil du moteur. Ce qui est long (modèle, frappe,
-/// disque) part par une file et revient par `Msg`.
 namespace flash.engine
 
 @derive(Eq, Show)
@@ -10,36 +6,21 @@ pub enum EngineEvent {
     Level(f32)
     Done(str)
     Error(str)
-    /// La dictée était un ordre : cette app vient d'être ouverte.
     Opened(str)
-    /// Demande dite pour être faite, pas écrite. `began` : quand le micro s'est
-    /// ouvert pour elle (`std.perf.now_ns`).
-    /// `voiced` : faux si personne n'a parlé, une touche tapée ou un objet posé.
     Asked { text: str, began: u64, voiced: bool }
-    /// En conversation, la phrase est finie et se lit ; le micro reste ouvert.
     Reading
-    /// Ordres exécutés : quoi, et ce qui lui est arrivé.
     Acted(str, str)
-    /// Le modèle en mémoire a changé.
     Model
-    /// Instantané du texte de prévisualisation : à AFFICHER EN REMPLACEMENT
-    /// du précédent (stream natif ou fenêtre batch), jamais à concaténer.
     Preview(str)
-    /// Dictée refusée : le modèle choisi n'est pas téléchargé.
     ModelMissing
 }
 
-/// Silence qui clôt un ordre : 0,6 s.
 pub const REST: u64 = 3 * flash.core.ahead.PAUSE
-/// Silence qui clôt une phrase dans une conversation, en millisecondes.
 pub const TURN: u32 = 1100
-/// Durée la plus longue d'un essai pendant l'introduction.
 pub const REHEARSAL_MS: u64 = 20_000
-/// Cadence à laquelle l'enregistrement est surveillé.
 pub const TICK_MS: u64 = 50
 priv const APPS_FRESH_NS: u64 = 300_000_000_000
 
-/// Les durées du moteur, raccourcies par les essais.
 @derive(Copy)
 pub struct Tuning {
     pub unload_check_ms: u64 = 30_000
@@ -48,27 +29,20 @@ pub struct Tuning {
     pub stream_deadline_ms: u64 = 15_000
 }
 
-/// Le micro : le vrai, ou celui des essais (ce qu'on pose sur `Links.tape`).
 pub enum MicSource {
     System
     Fake
-    /// Un micro qui refuse de s'ouvrir.
     Broken(str)
 }
 
-/// Écrit le texte là où la personne regarde.
 pub struct SystemInserter { pub settings: flash.core.Settings }
 
-/// `waited_ns` : le temps déjà passé depuis l'arrêt de l'enregistrement.
 pub fn SystemInserter.insert(i: SystemInserter, text: str, waited_ns: u64)
     needs { Desk, std.sys.Clock }
     fails { flash.mac.Failed }
 {
-    // Le délai laisse relâcher le raccourci : la transcription compte.
     let delay_ns = i.settings.insert_delay_ms.to_u64() * 1_000_000
     if delay_ns > waited_ns { std.time.sleep(std.time.millis(((delay_ns - waited_ns) / 1_000_000).to_i64())) }
-    // Frappe refusée par le système (macOS sans l'accord Accessibilité) :
-    // le texte part au presse-papier, il n'est jamais perdu.
     if i.settings.insertion_mode != .ClipboardOnly && !Desk.can_type() {
         Desk.copy(text)?
         fail flash.mac.Failed { why: flash.mac.platform.TYPING_BLOCKED }
@@ -81,7 +55,6 @@ pub fn SystemInserter.insert(i: SystemInserter, text: str, waited_ns: u64)
             Desk.copy(text)?
             Desk.paste()?
             if i.settings.restore_clipboard {
-                // Laisse l'app cible consommer le collage avant de restaurer.
                 std.time.sleep(std.time.millis(250))
                 Desk.restore(prev)
             }
@@ -89,11 +62,9 @@ pub fn SystemInserter.insert(i: SystemInserter, text: str, waited_ns: u64)
     }
 }
 
-/// Le streaming natif de la dictée en cours.
 pub struct StreamRun {
     pub id: u64
     pub slot: u64
-    /// Dernier aperçu.
     pub seen: str
 }
 
@@ -104,24 +75,16 @@ pub struct ActiveSession {
     pub saw_speech: bool
     pub vad_enabled: bool
     pub started_ns: u64
-    /// Une phrase de conversation, pas une dictée.
     pub asked: bool
-    /// Le streaming attend que la phrase d'avant soit lue.
     pub late: bool
-    /// Tout ce qui a été capté, à 16 kHz.
     pub heard: Vec<f32>
-    /// Où l'on s'entend soi-même, dans `heard` (`mark_ours`).
     pub ours: Vec<(u64, u64)>
     pub ahead: flash.core.ahead.Ahead
     pub partial_ns: u64
-    /// Streaming natif (Nemotron GGUF cache-aware) : présent quand le modèle
-    /// consomme l'audio en direct, absent pour un modèle batch (Whisper).
     pub stream: Option<StreamRun>
-    /// Les tâches de cette dictée ont un numéro au-delà de celui-ci.
     pub after: u64
 }
 
-/// Une phrase finie, qui attend son tour d'être lue.
 pub struct Ended {
     pub audio: Vec<f32>
     pub ahead: flash.core.ahead.Ahead
@@ -132,19 +95,13 @@ pub struct Ended {
     pub stopped_ns: u64
 }
 
-/// Phrases de conversation qui attendent d'être lues, au plus. Au-delà (un ordi
-/// très lent), le micro se ferme le temps de rattraper.
 pub const MOST_ENDED: u64 = 4
 
-/// Ce qu'on attend après l'arrêt.
 pub enum Phase {
-    /// La lecture en cours couvre tout : l'attendre.
     Aside(u64)
-    /// Le début est acquis, on lit la fin.
     Rest { job: u64, done: str }
     Final(u64)
     Stream { job: u64, since_ns: u64 }
-    /// Le stream a manqué de l'audio : tout relire.
     Fallback { job: u64, text: str }
     File { job: u64, name: str }
     Ordering(u64)
@@ -161,7 +118,6 @@ pub struct Pending {
 
 pub struct DictationEngine {
     pub shelf: Shelf
-    /// Dossier de la collecte de données (opt-in). Vide : aucun.
     pub collect_dir: str
     pub history: Option<flash.core.history.HistoryStore>
     pub mic: MicSource
@@ -169,15 +125,10 @@ pub struct DictationEngine {
     pub fsm: flash.core.state.StateMachine
     pub rec: Option<ActiveSession>
     pub pending: Option<Pending>
-    /// Les phrases d'après, dans l'ordre. Une seule se lit à la fois.
     pub ended: Vec<Ended>
-    /// L'interface n'a pas encore traité la dernière demande : rien d'autre ne se
-    /// conclut d'ici là.
     pub unheard: bool
-    /// La phrase qui se conclut : une demande, et quand elle a commencé.
     asked: bool
     began: u64
-    /// Le dernier numéro de tâche, et combien attendent une réponse.
     pub last_job: u64
     pub outstanding: u64
     pub loaded_model: str
@@ -185,11 +136,9 @@ pub struct DictationEngine {
     pub streaming: bool
     reload_job: u64
     reload_loud: bool
-    /// Les apps que la voix peut ouvrir, et quand la liste a été faite.
     pub apps: Vec<flash.core.command.App>
     apps_ns: u64
     pub last_duration_ms: u64
-    /// Moment du dernier arrêt d'enregistrement.
     pub stopped_ns: u64
     pub last_used_ns: u64
     escape_held: bool
@@ -248,19 +197,16 @@ pub fn DictationEngine.force(mut e: DictationEngine, links: Links, target: flash
     publish(links, target)
 }
 
-/// État Paused immédiat.
 pub fn DictationEngine.mark_paused(mut e: DictationEngine, links: Links) needs { std.Log, Pipe } {
     e.force(links, .Paused, "system paused")
 }
 
-/// État Idle immédiat (le rechargement du modèle reste lazy).
 pub fn DictationEngine.mark_resumed(mut e: DictationEngine, links: Links) needs { std.Log, Pipe } {
     e.force(links, .Idle, "system resumed")
 }
 
 pub fn DictationEngine.is_paused(e: DictationEngine) -> bool { e.fsm.state() == .Paused }
 
-/// Le numéro d'une nouvelle tâche du modèle, qui devra répondre.
 pub fn DictationEngine.next_job(mut e: DictationEngine) -> u64 {
     e.last_job += 1
     e.outstanding += 1
@@ -277,28 +223,22 @@ pub fn DictationEngine.answered(mut e: DictationEngine) {
     e.last_used_ns = std.perf.now_ns()
 }
 
-/// Abandonne les lectures parties et interrompt celle qui tourne.
 pub fn DictationEngine.cancel_inference(mut e: DictationEngine, links: Links) needs { flash.speech.Speech } {
     if e.outstanding == 0 { return }
     links.dead_upto.store(e.last_job, std.sync.Ordering.Release)
     if e.token is .Some(t) { t.cancel() }
 }
 
-/// Le modèle `id` est-il sur le disque ?
 pub fn DictationEngine.model_installed(e: DictationEngine, id: str) -> bool needs { std.sys.Fs } {
     e.shelf.installed(id)
 }
 
-/// Prend ou rend la capture d'Échap (tous les chemins de début et de fin :
-/// bouton, raccourci, VAD, durée max, annulation). L'app l'enregistre.
 pub fn DictationEngine.capture_escape(mut e: DictationEngine, links: Links, on: bool) needs { Pipe } {
     if e.escape_held == on { return }
     e.escape_held = on
     links.emit(AppEvent.Escape(on))
 }
 
-/// En conversation, le micro se rouvre après chaque phrase : seuls le début
-/// et la fin de la conversation s'entendent.
 priv fn chime(links: Links, kind: flash.mac.sounds.SoundKind) needs { Desk } {
     if !links.asking() { links.play(kind) }
 }
@@ -307,20 +247,16 @@ pub fn DictationEngine.rehearse(mut _e: DictationEngine, links: Links, on: bool)
     links.rehearsing.store(on, std.sync.Ordering.Release)
 }
 
-/// La prochaine dictée est une demande, ou redevient du texte.
 pub fn DictationEngine.ask(mut _e: DictationEngine, links: Links, on: bool) {
     links.asking.store(on, std.sync.Ordering.Release)
 }
 
-/// Charge le modèle pendant que la personne parle, s'il avait été déchargé.
 pub fn DictationEngine.preload(mut e: DictationEngine, links: Links, settings: flash.core.Settings) {
     if e.loaded_model == settings.model_name { return }
     let id = e.next_job()
     e.send(links, VoiceJob.Load { id, spec: ModelSpec.of(settings), reload: false })
 }
 
-/// Force le rechargement du modèle configuré (changement depuis l'UI).
-/// `loud` : un échec est montré.
 pub fn DictationEngine.reload_model(mut e: DictationEngine, links: Links, loud: bool) {
     let settings = links.settings()
     let id = e.next_job()
@@ -329,7 +265,6 @@ pub fn DictationEngine.reload_model(mut e: DictationEngine, links: Links, loud: 
     e.send(links, VoiceJob.Load { id, spec: ModelSpec.of(settings), reload: true })
 }
 
-/// Décharge le modèle (libère la mémoire).
 pub fn DictationEngine.unload_model(mut e: DictationEngine, links: Links) {
     e.send(links, VoiceJob.Unload)
     e.loaded_model = ""
@@ -338,7 +273,6 @@ pub fn DictationEngine.unload_model(mut e: DictationEngine, links: Links) {
     e.streaming = false
 }
 
-/// Refait la liste des apps en tâche de fond si elle date.
 pub fn DictationEngine.learn_apps(mut e: DictationEngine, links: Links) {
     let fresh = e.apps_ns != 0 && std.perf.now_ns() - e.apps_ns < APPS_FRESH_NS
     if fresh || !links.settings().voice_commands { return }
@@ -351,9 +285,6 @@ pub fn DictationEngine.learned(mut e: DictationEngine, move apps: Vec<flash.core
     e.apps_ns = std.perf.now_ns()
 }
 
-/// Démarre le streaming natif si le modèle chargé le supporte (Nemotron
-/// GGUF) : l'audio lui arrive par une file, les prévisualisations partent en
-/// direct. `.None` pour un modèle batch (Whisper) : chemin batch classique.
 pub fn DictationEngine.begin_native_stream(mut e: DictationEngine, links: Links, settings: flash.core.Settings) -> Option<StreamRun> {
     if !e.streaming || e.loaded_model != settings.model_name { return .None }
     let slot: u64 = if links.streaming_slot.load(std.sync.Ordering.Acquire) == 1 { 2 } else { 1 }
@@ -402,7 +333,6 @@ priv fn DictationEngine.open_mic(e: DictationEngine, device: str) -> flash.mac.a
     }
 }
 
-/// Prend ce que le micro a capté depuis le dernier passage.
 priv fn DictationEngine.pump_mic(e: DictationEngine, mut rec: ActiveSession, links: Links) needs { flash.mac.Mac, Pipe } {
     if e.mic is .Fake {
         while links.tape.try_recv() is .Ok(chunk) { rec.capture.feed(chunk.view_of(), 1) }
@@ -413,7 +343,6 @@ priv fn DictationEngine.pump_mic(e: DictationEngine, mut rec: ActiveSession, lin
     while rec.capture.next() is .Some(chunk) {
         rec.last_rms = chunk.rms
         if chunk.rms > loudest { loudest = chunk.rms }
-        // `chunk` arrive à 16 kHz quel que soit le micro.
         if rec.stream is .Some(s) { stream_feed(links, s.slot, chunk.samples.clone()) }
         for x in chunk.samples { rec.heard.push(x) }
     }
@@ -427,8 +356,6 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
     fails { Refused }
 {
     let settings = links.settings()
-    // Modèle absent (ex. jamais téléchargé) : ne pas faire parler la personne
-    // pour rien, on l'envoie le télécharger.
     if !e.model_installed(settings.model_name) {
         links.play(.Reject)
         links.engine(.ModelMissing)
@@ -446,7 +373,6 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
         e.asked = false
     }
     let after = e.last_job
-    // Démarré AVANT la capture pour ne rien rater du début de la dictée.
     let stream = e.begin_native_stream(links, settings)
     if stream.is_none() { e.preload(links, settings) }
     e.learn_apps(links)
@@ -479,7 +405,6 @@ pub fn DictationEngine.request_start(mut e: DictationEngine, links: Links)
             e.capture_escape(links, true)
         }
         .Err(why) => {
-            // Pas de micro : le stream conclut et rend le modèle.
             if stream is .Some(s) { stream_stop(links, s.slot) }
             e.force(links, .Idle, "capture failed")
             links.engine(.Error(why.clone()))
@@ -497,8 +422,6 @@ pub fn DictationEngine.request_stop(mut e: DictationEngine, links: Links)
     e.pump_mic(mut rec, links)
     let now = std.perf.now_ns()
     let ActiveSession { capture, vad: _, last_rms: _, saw_speech: _, vad_enabled: _, started_ns, asked, late: _, heard, ahead, partial_ns: _, stream, after, ours: _ } = move rec
-    // La dictée complète, telle que le micro la rend à la fermeture ; ce qui
-    // est arrivé depuis le dernier passage va aussi au stream.
     let all = capture.stop()
     feed_rest(links, stream, heard.len(), all.view_of())
     chime(links, .Stop)
@@ -507,19 +430,16 @@ pub fn DictationEngine.request_stop(mut e: DictationEngine, links: Links)
         e.capture_escape(links, false)
         fail Refused { why: "État invalide pour stop" }
     }
-    // Streaming natif : le modèle a l'audio en direct, il conclut.
     if stream is .Some(s) { stream_stop(links, s.slot) }
     e.ended.push(Ended { audio: move all, ahead: move ahead, stream: move stream, after, asked, began: started_ns, stopped_ns: now })
     e.advance(links)
 }
 
-/// L'oreille d'une phrase. On répond plus vite dans une conversation.
 priv fn ear(settings: flash.core.Settings, asked: bool) -> flash.core.vad.EnergyVad {
     let silence = if asked { std.num.min(settings.silence_duration_ms, TURN) } else { settings.silence_duration_ms }
     flash.core.vad.EnergyVad.new(settings.vad_threshold, std.num.max(silence / TICK_MS.to_u32(), 1u32))
 }
 
-/// Ce que le stream n'a pas encore reçu.
 priv fn feed_rest(links: Links, stream: Option<StreamRun>, fed: u64, all: [f32]) {
     let .Some(s) = stream else { return }
     if all.len() <= fed { return }
@@ -528,8 +448,6 @@ priv fn feed_rest(links: Links, stream: Option<StreamRun>, fed: u64, all: [f32])
     stream_feed(links, s.slot, move rest)
 }
 
-/// En conversation, la phrase est finie mais le micro reste ouvert : la suivante
-/// commence ici, pendant que celle-ci se lit. Rien de ce qui se dit n'est perdu.
 pub fn DictationEngine.cut(mut e: DictationEngine, links: Links)
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -548,7 +466,6 @@ pub fn DictationEngine.cut(mut e: DictationEngine, links: Links)
     e.advance(links)
 }
 
-/// Le micro reste ouvert : la phrase suivante commence ici.
 priv fn DictationEngine.keep_on(mut e: DictationEngine, links: Links, move capture: flash.mac.audio.AudioCapture, last_rms: f32, now: u64) {
     e.rec = .Some(ActiveSession {
         capture: move capture,
@@ -568,8 +485,6 @@ priv fn DictationEngine.keep_on(mut e: DictationEngine, links: Links, move captu
     })
 }
 
-/// Ce qu'on vient d'entendre n'était que nos propres sons : rien ne se lit, rien ne
-/// se dit, et le micro ne se ferme pas.
 priv fn DictationEngine.skip(mut e: DictationEngine, links: Links) needs { flash.mac.Mac, flash.speech.Speech, std.Log } {
     let taken = std.mem.replace(mut e.rec, .None)
     let .Some(rec) = taken else { return }
@@ -581,17 +496,12 @@ priv fn DictationEngine.skip(mut e: DictationEngine, links: Links) needs { flash
     std.Log.debug("le micro n'a entendu que nos sons")
 }
 
-/// Jusqu'ici, cette phrase n'est que nos propres sons.
 priv fn ActiveSession.only_ours(rec: ActiveSession) -> bool {
     rec.asked && only_ours(rec.heard.view_of(), rec.ours.view_of(), rec.vad.threshold())
 }
 
-/// Rien d'avant n'attend : la phrase en cours a le modèle pour elle. Tant que c'est
-/// faux, elle ne lance aucune lecture ; celles qui tournent sont donc toutes à la
-/// phrase d'avant.
 priv fn DictationEngine.alone(e: DictationEngine) -> bool { e.pending.is_none() && e.ended.is_empty() && !e.unheard }
 
-/// Conclut la phrase suivante, si plus rien ne la retient.
 pub fn DictationEngine.advance(mut e: DictationEngine, links: Links)
     needs { Desk, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -615,15 +525,12 @@ pub fn DictationEngine.advance(mut e: DictationEngine, links: Links)
     }
 }
 
-/// Dit à l'interface s'il reste une phrase finie à lire : tant que oui, elle ne redemande
-/// pas quoi faire.
 pub fn DictationEngine.tell_waiting(e: DictationEngine, links: Links) needs { Pipe } {
     let reads = if e.pending is .Some(p) { e.asked && p.phase.reads() } else { false }
     let waiting = reads || !e.ended.is_empty()
     if links.waiting.swap(waiting, std.sync.Ordering.AcqRel) != waiting { links.wake.signal() }
 }
 
-/// L'interface a traité la dernière demande.
 pub fn DictationEngine.heard(mut e: DictationEngine, links: Links)
     needs { Desk, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -631,7 +538,6 @@ pub fn DictationEngine.heard(mut e: DictationEngine, links: Links)
     e.advance(links)
 }
 
-/// La conversation est finie : ce qui y a été dit ne se lit plus.
 pub fn DictationEngine.leave(mut e: DictationEngine, links: Links)
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.Log, Pipe }
 {
@@ -651,19 +557,15 @@ pub fn DictationEngine.leave(mut e: DictationEngine, links: Links)
     }
 }
 
-/// Une phrase vient de se conclure : l'état dit ce qui reste. Le micro d'abord.
 priv fn DictationEngine.settle(mut e: DictationEngine, links: Links, reason: str) needs { std.Log, Pipe } {
     if e.rec.is_some() { return }
     e.force(links, if e.pending.is_none() && e.ended.is_empty() { .Idle } else { .Transcribing }, reason)
 }
 
-/// Le modèle lit encore cette phrase : elle peut être jetée.
 priv fn Phase.reads(p: Phase) -> bool {
     p is .Aside(_) || p is .Rest { .. } || p is .Final(_) || p is .Stream { .. } || p is .Fallback { .. }
 }
 
-/// Conclut une dictée batch : le texte déjà prêt s'il couvre tout, sinon
-/// seulement ce qu'il reste à lire.
 pub fn DictationEngine.finish_ahead(mut e: DictationEngine, links: Links, move ahead: flash.core.ahead.Ahead, move audio: Vec<f32>, limit: f32, after: u64)
     needs { Desk, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -673,7 +575,6 @@ pub fn DictationEngine.finish_ahead(mut e: DictationEngine, links: Links, move a
         e.pending = .Some(Pending { audio: move audio, ahead: move ahead, limit, phase: .Aside(job), after })
         return
     }
-    // Un aperçu en cours ne sert plus : il libère le modèle.
     if useful.is_none() { e.cancel_inference(links) }
     e.conclude_ahead(links, move ahead, move audio, limit, after)
 }
@@ -700,7 +601,6 @@ priv fn DictationEngine.conclude_ahead(mut e: DictationEngine, links: Links, mov
     e.pending = .Some(Pending { audio: move audio, ahead: move ahead, limit, phase: .Rest { job: id, done: move done }, after })
 }
 
-/// Lit toute la dictée puis la conclut.
 pub fn DictationEngine.transcribe_and_insert(mut e: DictationEngine, links: Links, move samples: Vec<f32>)
     needs { std.Log, Pipe }
 {
@@ -715,8 +615,6 @@ pub fn DictationEngine.transcribe_and_insert(mut e: DictationEngine, links: Link
     e.pending = .Some(Pending { audio: move samples, ahead: flash.core.ahead.Ahead.new(), limit: 0.0, phase: .Final(id), after: id - 1 })
 }
 
-/// Transcrit un fichier audio, sans insertion ni historique. Refusé si une
-/// dictée est en cours.
 pub fn DictationEngine.transcribe_samples(mut e: DictationEngine, links: Links, move name: str, move samples: Vec<f32>)
     needs { std.sys.Fs, std.Log, Pipe }
 {
@@ -726,27 +624,19 @@ pub fn DictationEngine.transcribe_samples(mut e: DictationEngine, links: Links, 
         links.emit(AppEvent.File { name: move name, result: .Err("Modèle non téléchargé : ${settings.model_name}") })
         return
     }
-    // Le micro ouvert mène aussi à « Transcribing » : le fichier prendrait la place
-    // de ce qui vient d'être dit.
     if e.rec.is_some() || !e.transition(links, .Transcribing) {
         links.emit(AppEvent.File { name: move name, result: .Err(busy(e.fsm.state())) })
         return
     }
-    // Pas de limite sur l'inférence : une longue dictée demande un long calcul.
-    // La limite utilisateur porte sur l'ENREGISTREMENT (max_recording_s).
     let id = e.next_job()
     e.send(links, VoiceJob.Final { id, spec: ModelSpec.of(settings), audio: move samples, trim: true })
     e.pending = .Some(Pending { audio: [], ahead: flash.core.ahead.Ahead.new(), limit: 0.0, phase: .File { job: id, name: move name }, after: id - 1 })
 }
 
-/// Ce que `text` demande de faire, si les ordres sont activés.
 pub fn DictationEngine.order(e: DictationEngine, links: Links, text: str) -> Option<Vec<flash.core.command.Order>> {
     if !links.settings().voice_commands { return .None }
-    // Un ordre direct (« entrée », « clique sur Envoyer ») passerait à côté de
-    // l'accord que le garde-fou est en train de demander.
     if (links.asking() || e.asked) && links.piloted.load(std.sync.Ordering.Acquire) { return .None }
     let all = flash.core.command.orders(text, e.apps.view_of())?
-    // L'essai de l'introduction n'apprend qu'à ouvrir une app.
     let only_open = all.len() == 1 && all[0] is .Open(_)
     if links.rehearsing() && !only_open { return .None }
     .Some(move all)
@@ -759,12 +649,9 @@ priv fn says_something(text: str) -> bool {
     false
 }
 
-/// Fin commune d'une dictée (batch ou stream natif) : insère le texte, ou
-/// signale le silence. `audio` : la dictée complète à 16 kHz.
 pub fn DictationEngine.finish_dictation(mut e: DictationEngine, links: Links, move text: str, move audio: Vec<f32>)
     needs { Desk, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
-    // « ... » n'est pas un texte.
     if !says_something(text) {
         if e.asked { return e.told(links, "", flash.core.vad.voice(audio.view_of())) }
         e.force(links, .Idle, "silence")
@@ -793,8 +680,6 @@ pub fn DictationEngine.finish_dictation(mut e: DictationEngine, links: Links, mo
     e.pending = .Some(Pending { audio: move audio, ahead: flash.core.ahead.Ahead.new(), limit: 0.0, phase: .Inserting { job: id, text: move text }, after: id })
 }
 
-/// Une phrase de conversation est lue. La suivante attend que l'interface ait
-/// traité celle-ci (`heard`).
 priv fn DictationEngine.told(mut e: DictationEngine, links: Links, move text: str, voiced: bool) needs { std.Log, Pipe } {
     e.unheard = true
     e.settle(links, "asked")
@@ -802,7 +687,6 @@ priv fn DictationEngine.told(mut e: DictationEngine, links: Links, move text: st
     links.engine(.Asked { text: move text, began: e.began, voiced })
 }
 
-/// Le texte est à sa place : son, historique, collecte.
 priv fn DictationEngine.placed(mut e: DictationEngine, links: Links, move text: str, move audio: Vec<f32>)
     needs { Desk, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -821,8 +705,6 @@ priv fn DictationEngine.placed(mut e: DictationEngine, links: Links, move text: 
     links.engine(.Done(move text))
 }
 
-/// Collecte de données (opt-in) : conserve la paire audio/texte de la dictée,
-/// en tâche de fond (≈ 1 Mo pour 30 s, ne retarde rien).
 priv fn DictationEngine.collect(e: DictationEngine, links: Links, text: str, move audio: Vec<f32>) {
     let s = links.settings()
     if !s.data_collection || audio.is_empty() || e.collect_dir.is_empty() { return }
@@ -836,7 +718,6 @@ priv fn DictationEngine.collect(e: DictationEngine, links: Links, text: str, mov
     let _ = links.chores.send(Chore.Collect { dir: e.collect_dir.clone(), sample: move sample })
 }
 
-/// Échap, ou « annuler » : jette l'enregistrement SANS transcrire ni insérer.
 pub fn DictationEngine.request_cancel(mut e: DictationEngine, links: Links)
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.Log, Pipe }
     fails { Refused }
@@ -846,7 +727,6 @@ pub fn DictationEngine.request_cancel(mut e: DictationEngine, links: Links)
     e.capture_escape(links, false)
     let ActiveSession { capture, ahead, stream, vad: _, last_rms: _, saw_speech: _, vad_enabled: _, started_ns: _, asked: _, late: _, heard: _, partial_ns: _, after: _, ours: _ } = move rec
     ahead.close()
-    // Une phrase d'avant se lit encore : elle n'est pas jetée avec celle-ci.
     if e.alone() { e.cancel_inference(links) }
     if stream is .Some(s) { stream_stop(links, s.slot) }
     capture.cancel()
@@ -860,13 +740,10 @@ priv fn DictationEngine.cancelled(mut e: DictationEngine, links: Links) needs { 
     std.Log.info("Enregistrement annulé (Échap)")
 }
 
-/// Échap : annule l'enregistrement, ou la transcription qui le suit. Une fois
-/// le texte parti vers l'app, il est trop tard.
 pub fn DictationEngine.escape(mut e: DictationEngine, links: Links)
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.Log, Pipe }
 {
     if e.rec.is_some() {
-        // Il y a un enregistrement : l'annulation ne peut pas être refusée.
         try { e.request_cancel(links)? } catch { Refused { why } => std.Log.debug("annulation : $why") }
         return
     }
@@ -878,7 +755,6 @@ pub fn DictationEngine.escape(mut e: DictationEngine, links: Links)
     e.cancelled(links)
 }
 
-/// Arrêt sans appui : l'appui qui arrive juste après ne relance rien.
 priv fn DictationEngine.stop_alone(mut e: DictationEngine, links: Links)
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -892,16 +768,12 @@ priv fn DictationEngine.stopped(mut e: DictationEngine, links: Links)
     try { e.request_stop(links)? } catch { Refused { why } => std.Log.debug("arrêt : $why") }
 }
 
-/// Un ordre complet vient-il d'être dit ? On n'attend pas le raccourci.
 priv fn DictationEngine.ordered(e: DictationEngine, links: Links, rec: ActiveSession) -> bool {
-    // La phrase d'avant va peut-être mettre le garde-fou en place.
     if !e.alone() { return false }
     let limit = flash.core.ahead.hush(links.settings().vad_threshold)
     let n = rec.heard.len()
-    // Une vraie pause : « ouvre Notes » est peut-être suivi de « et écris… ».
     if n <= REST || !flash.core.ahead.quiet(rec.heard[n - REST..n], limit) { return false }
     let said: Option<str> = match rec.stream {
-        // Le modèle continu peut encore ajouter un mot : une vraie pause.
         .Some(s) => {
             if n > 2 * flash.core.ahead.PAUSE && flash.core.ahead.quiet(rec.heard[n - 2 * flash.core.ahead.PAUSE..n], limit) { .Some(s.seen.clone()) } else { .None }
         }
@@ -913,32 +785,25 @@ priv fn DictationEngine.ordered(e: DictationEngine, links: Links, rec: ActiveSes
     !(!all.is_empty() && all[all.len() - 1].open_ended()) && !rec.only_ours()
 }
 
-/// Une seconde et demie de silence, à 16 kHz.
 priv const LONG_PAUSE: u64 = 24_000
 
-/// Transcrit ce qui est déjà dit, sans attendre l'arrêt.
 pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec: ActiveSession) {
     let settings = links.settings()
     let preview = settings.partial_preview
     let limit = flash.core.ahead.hush(settings.vad_threshold)
     let n = rec.heard.len()
-    // Un modèle lent ne lit qu'une fois la phrase finie, pas à chaque souffle : sa
-    // lecture ferait attendre celle qui compte.
     let slow = links.slow.load(std.sync.Ordering.Acquire)
     let over = !slow || (n > LONG_PAUSE && flash.core.ahead.quiet(rec.heard[n - LONG_PAUSE..n], limit))
     let pause = over && rec.ahead.due(rec.heard.view_of(), limit)
     let late = preview && !slow && rec.saw_speech && std.perf.now_ns() - rec.partial_ns > PREVIEW_NS && n > rec.ahead.from() + 48_000
     if !pause && !late { return }
-    // Nos sons ne se lisent pas ; ils ne se redemandent pas non plus.
     if rec.only_ours() {
         rec.partial_ns = std.perf.now_ns()
         if pause { rec.ahead.store(n, "") }
         return
     }
-    // Le modèle est pris (aperçu précédent, chargement) : au prochain tour.
     if e.outstanding > 0 { return }
     let from = rec.ahead.from()
-    // Un aperçu tient dans une fenêtre de Whisper ; l'avance lit tout.
     let start = if pause { from } else { std.num.max(from, n.saturating_sub(28 * 16_000)) }
     let clip: Vec<f32> = Vec.with_capacity(n - start)
     for i in start..n { clip.push(rec.heard[i]) }
@@ -948,7 +813,6 @@ pub fn DictationEngine.read_along(mut e: DictationEngine, links: Links, mut rec:
     if pause { rec.ahead.started(n, id) }
 }
 
-/// Range la lecture d'une avance ou d'un aperçu, et le montre.
 priv fn heard_aside(mut ahead: flash.core.ahead.Ahead, links: Links, id: u64, upto: u64, pause: bool, text: Option<str>) needs { Pipe } {
     if pause { ahead.finished(id) }
     let .Some(read) = text else { return }
@@ -960,8 +824,6 @@ priv fn heard_aside(mut ahead: flash.core.ahead.Ahead, links: Links, id: u64, up
     }
 }
 
-/// Un tour de surveillance de l'enregistrement (toutes les `TICK_MS`) : le
-/// micro, l'avance, l'ordre dit, et ce qui arrête tout seul.
 pub fn DictationEngine.watch(mut e: DictationEngine, links: Links)
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -969,24 +831,18 @@ pub fn DictationEngine.watch(mut e: DictationEngine, links: Links)
     let .Some(rec) = taken else { return }
     e.pump_mic(mut rec, links)
     let elapsed_ms = (std.perf.now_ns() - rec.started_ns) / 1_000_000
-    // Modèle batch : un aperçu toutes les 2 s quand on parle sans pause, et
-    // l'avance à chaque pause. En streaming natif, le modèle fait les deux.
     if e.alone() {
         if rec.late {
             rec.late = false
             rec.stream = e.begin_native_stream(links, links.settings())
-            // Le début a été dit pendant que la phrase d'avant se lisait.
             if rec.stream is .Some(s) { stream_feed(links, s.slot, rec.heard.clone()) }
         }
         if rec.stream.is_none() { e.read_along(links, mut rec) }
     }
     let obeyed = e.ordered(links, rec)
-    // Introduction : le micro ne reste jamais ouvert, même dans le bruit.
     let rehearsed = links.rehearsing() && elapsed_ms >= e.tuning.rehearsal_ms
-    // Durée max d'enregistrement (tous modes) : arrêt + transcription.
     let max_s = links.settings().max_recording_s
     let capped = max_s > 0 && elapsed_ms / 1000 >= max_s.to_u64()
-    // Auto-stop VAD (mode Auto uniquement, le mode est figé au start).
     let event = rec.vad.push_frame(rec.last_rms)
     if rec.last_rms >= rec.vad.threshold() { rec.saw_speech = true }
     let ended = rec.saw_speech && rec.vad_enabled && event == .SpeechEnded
@@ -1007,7 +863,6 @@ pub fn DictationEngine.watch(mut e: DictationEngine, links: Links)
     }
 }
 
-/// Le stream natif n'a pas conclu à temps.
 pub fn DictationEngine.watch_stream(mut e: DictationEngine, links: Links)
     needs { Desk, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -1025,12 +880,9 @@ pub fn DictationEngine.watch_stream(mut e: DictationEngine, links: Links)
     }
 }
 
-/// Le texte du stream natif s'il a traité toute la dictée ; sinon l'audio
-/// complet est relu en batch, une dictée n'est jamais perdue.
 priv fn DictationEngine.end_native_stream(mut e: DictationEngine, links: Links, move text: str, fed: u64, move audio: Vec<f32>)
     needs { Desk, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
-    // Tolérance de 100 ms : les premiers morceaux précèdent la session.
     if !text.trim().is_empty() && fed + 1600 >= audio.len() {
         e.finish_dictation(links, move text, move audio)
         return
@@ -1040,7 +892,6 @@ priv fn DictationEngine.end_native_stream(mut e: DictationEngine, links: Links, 
         e.finish_dictation(links, move text, move audio)
         return
     }
-    // Diagnostic sur demande seulement (FLASHSTT_DUMP_FALLBACK).
     let _ = links.chores.send(Chore.Dump { audio: audio.clone() })
     let id = e.next_job()
     e.send(links, VoiceJob.Final { id, spec: ModelSpec.of(links.settings()), audio: audio.clone(), trim: false })
@@ -1055,7 +906,6 @@ pub fn DictationEngine.on_preview(mut e: DictationEngine, links: Links, id: u64,
             let slot: u64 = if rec.stream is .Some(s) { s.slot } else { 1 }
             rec.stream = .Some(StreamRun { id, slot, seen: text.clone() })
         }
-        // Ce que le modèle croit lire dans nos sons ne s'affiche pas.
         let ours = mine && rec.only_ours()
         e.rec = .Some(move rec)
         if mine {
@@ -1067,7 +917,6 @@ pub fn DictationEngine.on_preview(mut e: DictationEngine, links: Links, id: u64,
     if mine { links.engine(.Preview(move text)) }
 }
 
-/// Une réponse du modèle. Les sessions lisent les leurs avant.
 pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply: VoiceReply)
     needs { Desk, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -1095,8 +944,6 @@ pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply
         }
         .Aside { id, upto, pause, text } => {
             e.answered()
-            // Le numéro dit à quelle phrase est cette lecture : celle qui se dit, la
-            // première qui attend, ou celle qui se conclut.
             let taken = std.mem.replace(mut e.rec, .None)
             if taken is .Some(rec) {
                 let mine = id > rec.after
@@ -1135,7 +982,6 @@ pub fn DictationEngine.on_voice(mut e: DictationEngine, links: Links, move reply
             let Pending { audio, ahead: _, limit: _, phase: _, after: _ } = move p
             e.end_native_stream(links, text.clone(), fed, move audio)
         }
-        // Celles des sessions.
         .Timed { .. } => e.answered(),
         .Diarize { .. } => e.answered(),
     }
@@ -1159,7 +1005,6 @@ priv fn DictationEngine.final_read(mut e: DictationEngine, links: Links, id: u64
     }
     let Pending { audio, ahead: _, limit: _, phase, after: _ } = move p
     match phase {
-        // Le début est acquis : un échec sur la fin ne le fait pas perdre.
         .Rest { done, .. } => {
             let rest = match result {
                 .Ok(text) => text.clone(),
@@ -1210,7 +1055,6 @@ priv fn DictationEngine.final_read(mut e: DictationEngine, links: Links, id: u64
     }
 }
 
-/// Une réponse des mains : texte posé, ou ordres exécutés.
 pub fn DictationEngine.on_hands(mut e: DictationEngine, links: Links, move reply: HandReply)
     needs { Desk, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -1257,8 +1101,6 @@ pub fn DictationEngine.on_hands(mut e: DictationEngine, links: Links, move reply
     }
 }
 
-/// Décharge le modèle resté inutilisé. Jamais pendant une activité, et
-/// l'inactivité ne commence à compter qu'à sa FIN.
 pub fn DictationEngine.check_idle(mut e: DictationEngine, links: Links) needs { std.Log, Pipe } {
     let minutes = links.settings().auto_unload_minutes
     if minutes == 0 { return }
@@ -1276,7 +1118,6 @@ pub fn DictationEngine.check_idle(mut e: DictationEngine, links: Links) needs { 
     }
 }
 
-/// Avant de quitter : interrompt le calcul en cours et oublie ce qui attend.
 pub fn DictationEngine.shut_down(mut e: DictationEngine, links: Links) needs { flash.mac.Mac, flash.speech.Speech } {
     let taken = std.mem.replace(mut e.rec, .None)
     if taken is .Some(rec) {

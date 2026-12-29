@@ -19,19 +19,16 @@ test "a_long_answer_stays_in_its_note" {
             assert false
             return
         }
-        // la note dépasse de sa fenêtre
         assert r.y + r.h <= height - 14.0
     }
 }
 
-/// Un mail dicté de `n` signes, en paragraphes, avec des noms et des chiffres.
 priv fn mail(n: u64) -> str {
     let base = "Bonjour Madame Wagner, comme convenu je vous envoie le compte rendu de MERCREDI 14 janvier.\nLe chantier de Kpalimé avance : 1 250 000 F ont été payés, il en reste 480 000. Koffi Mawuli et Abla Woźniak passent demain à 8 h 30 avec les clés.\n\n"
     let s = base.repeat(n / 200u64 + 2u64)
     s[0u64..s.floor_char_boundary(n)].clone()
 }
 
-/// Tout ce que montre la note, mis bout à bout.
 priv fn montre(m: flash.view.pointer.Mark) -> str {
     let (width, height) = flash.view.pointer.note_taille(m)
     let sc = ui.Scene.open<flash.view.Msg>(4096u64, width, height)
@@ -42,14 +39,12 @@ priv fn montre(m: flash.view.pointer.Mark) -> str {
         assert false
         return ""
     }
-    // la carte et son ombre tiennent dans la fenêtre
     assert r.x >= 14.0 && r.y >= 14.0 && r.x + r.w <= width - 14.0 && r.y + r.h <= height - 14.0
     let out = ""
     let d = sc.slab.v.decl
     for i in 0..d.len() {
         if d.text_len[i] == 0u32 { continue }
         let t = sc.slab.shown.presented[i]
-        // aucune ligne ne sort de la carte
         assert t.x >= r.x && t.x + t.w <= r.x + r.w && t.y >= r.y && t.y + t.h <= r.y + r.h
         let bytes: Vec<u8> = []
         let from = d.text_at[i].to_u64()
@@ -64,13 +59,10 @@ test "a_consent_is_shown_whole_or_refused" {
     let adresse = "https://exemple.tg/".repeat(30u64)
     let ecrans: Vec<(f32, f32)> = [(1280.0, 720.0), (1366.0, 768.0), (1440.0, 900.0), (2560.0, 1440.0)]
     for ecran in ecrans {
-        // Un mail dicté tient toujours.
         for n in [200u64, 1500u64, 2000u64] { assert flash.view.pointer.note_tient(mail(n), ecran) }
         assert flash.view.pointer.note_tient(liste, ecran)
-        // Trop, c'est non.
         assert !flash.view.pointer.note_tient(mail(40_000u64), ecran)
         for look in flash.view.theme.ALL {
-            // Aussi près que possible de la limite.
             let plus = 2000u64
             while flash.view.pointer.note_tient(mail(plus + 100u64), ecran) { plus += 100u64 }
             for texte in [mail(300u64), mail(2000u64), mail(plus), liste.clone(), adresse.clone()] {

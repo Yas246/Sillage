@@ -17,7 +17,6 @@ test "the_old_data_folder_is_renamed_with_everything_in_it" {
         assert moved(old, new) == new
         assert std.sys.Fs.read_text(std.path.join(new, "models/a.bin"))? == "voix"
         assert !std.sys.Fs.exists(old)?
-        // Déjà renommé : rien ne bouge.
         assert moved(old, new) == new
         assert Paths.under(base.path(), true).root == new
         assert !FOLDER.ends_with(".app")
@@ -38,7 +37,6 @@ test "what_flash_stt_kept_is_taken_over_by_zedriver" {
             assert root == std.path.join(base.path(), FOLDER)
             assert std.sys.Fs.read_text(std.path.join(root, "models/a.bin"))? == "voix"
             assert !std.sys.Fs.exists(former)?
-            // Le plus ancien n'est jamais préféré, ni touché.
             assert std.sys.Fs.exists(oldest)?
         }
     }
@@ -68,7 +66,6 @@ test "a dictation goes from the key to the text field" {
                 let seen: Vec<AppEvent> = []
                 assert press(c, mut seen)
                 speak(c, tone(16000).view_of())
-                // Le descripteur de réveil est lisible dès qu'un événement attend.
                 assert c.wake_fd() >= 0i32 && c.links.wake.wait(1000u32)
                 c.drain_wake()
                 c.stop()
@@ -81,14 +78,12 @@ test "a dictation goes from the key to the text field" {
                 assert seen.contains(AppEvent.Engine(EngineEvent.State(.Transcribing)))
                 let history = past(c)
                 assert history.len() == 1 && history[0].text == text
-                // Deux dictées de suite, et le bouton à bascule.
                 c.toggle_recording()
                 assert until(c, mut seen, { e => is_state(e, .Recording) })
                 speak(c, tone(8000).view_of())
                 c.toggle_recording()
                 assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
                 assert written().len() == 2
-                // Réinsérer depuis l'historique.
                 c.reinsert("déjà dit")
                 c.stop()
                 c.quit()
@@ -117,7 +112,6 @@ test "silence stops the vad mode, never the manual mode" {
                 let seen: Vec<AppEvent> = []
                 assert press(c, mut seen)
                 assert !c.just_obeyed()
-                // Silence seul : rien ne se ferme tant que personne n'a parlé.
                 speak(c, quiet_for(700).view_of())
                 assert c.state() == .Recording
                 speak(c, tone(8000).view_of())
@@ -134,7 +128,7 @@ test "silence stops the vad mode, never the manual mode" {
                 assert c.state() == .Recording
                 c.cancel_recording()
                 assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
-                assert written().len() == 1 // "annulé : rien n'est écrit"
+                assert written().len() == 1
                 c.quit()
                 std.tasks.Task.join_ok(move engine)
             }
@@ -158,7 +152,6 @@ test "escape cancels even during transcription" {
                 speak(c, tone(16000).view_of())
                 c.stop()
                 assert until(c, mut seen, { e => is_state(e, .Transcribing) })
-                // Pendant la lecture, un nouvel appui est refusé à voix haute.
                 c.start()
                 assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(busy(.Transcribing))) })
                 let before = std.perf.now_ns()
@@ -168,7 +161,6 @@ test "escape cancels even during transcription" {
                 assert std.perf.now_ns() - before < 1_000_000_000
                 assert written().is_empty()
                 assert c.state() == .Idle
-                // La suivante repart : la lecture abandonnée ne traîne pas.
                 assert press(c, mut seen)
                 speak(c, tone(1600).view_of())
                 let again = std.perf.now_ns()
@@ -203,7 +195,6 @@ test "the recording cap stops and transcribes" {
                 let ms = (std.perf.now_ns() - before) / 1_000_000
                 assert ms >= 900 && ms < 1600
                 assert written() == ["bonjour"]
-                // Ce n'est pas un arrêt « sans appui ».
                 assert !c.just_obeyed()
                 c.quit()
                 std.tasks.Task.join_ok(move engine)
@@ -226,12 +217,10 @@ test "push to talk: released while the mic was opening" {
                 let engine = fork { c.run() }
                 defer c.quit()
                 let seen: Vec<AppEvent> = []
-                // Appui puis relâché aussitôt : les deux sont traités dans l'ordre.
                 c.start()
                 c.stop()
                 assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(NO_SOUND)) })
                 assert c.state() == .Idle
-                // Échap est rendu aux autres apps, même quand rien n'a été capté.
                 assert seen.contains(AppEvent.Escape(true))
                 assert until(c, mut seen, { e => e == AppEvent.Escape(false) }) || seen.contains(AppEvent.Escape(false))
                 c.quit()
@@ -293,7 +282,6 @@ test "the model unloads after idle minutes and comes back" {
                 assert press(c, mut seen)
                 assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Model) })
                 speak(c, tone(8000).view_of())
-                // Jamais pendant une dictée.
                 speak(c, tone(8000).view_of())
                 c.stop()
                 assert until(c, mut seen, { e => e is .Engine(.Done(_)) })
@@ -369,10 +357,8 @@ test "a conversation asks instead of writing" {
                 c.listen()
                 assert until(c, mut seen, { e => is_state(e, .Recording) })
                 speak(c, tone(8000).view_of())
-                // Le tour se clôt à 1,1 s de silence, pas aux 3 s des réglages.
                 speak(c, quiet_for(1400).view_of())
                 assert until(c, mut seen, { e => e is .Engine(.Asked { .. }) })
-                // L'ouverture du micro : après la demande, avant la parole finie.
                 let said = questions(seen.view_of())
                 assert said[0].0 == "appuie sur entrée" && said[0].1 >= asked && said[0].1 < asked + 500_000_000
                 assert written().is_empty()
@@ -405,7 +391,6 @@ test "a session is transcribed, saved and labelled by speaker" {
                 assert c.session_running() && c.state() == .Session
                 c.start()
                 assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Error(busy(.Session))) })
-                // Plus de 30 s d'un coup : la première tranche part sans attendre l'arrêt.
                 pour(c, 62)
                 assert until(c, mut seen, { e => e == AppEvent.Session(SessionEvent.Text("bonjour à tous")) })
                 speak(c, tone(8000).view_of())
@@ -422,7 +407,7 @@ test "a session is transcribed, saved and labelled by speaker" {
                 assert read.unwrap_or("").contains("Intervenant 1 : bonjour à tous")
                 let path = try c.session_path(sessions[0].name)
                 assert path.unwrap_or("").ends_with(".txt")
-                assert written().is_empty() // "une session ne tape jamais"
+                assert written().is_empty()
                 let refused = try c.session_path("../settings.json")
                 assert refused is .Err(_)
                 let gone = try c.session_path("session-1999-01-01_00-00-00.txt")
@@ -459,7 +444,6 @@ test "files are transcribed without writing anywhere" {
                 assert until(c, mut seen, { e => e is .File { result: .Err(_), .. } })
                 c.transcribe_file(std.path.join(tmp.path(), "absent.wav"))
                 assert until(c, mut seen, { e => e is .File { result: .Err(_), .. } })
-                // La collecte suit une dictée, pas un fichier.
                 assert c.collect_stats().count == 0
                 assert press(c, mut seen)
                 speak(c, tone(8000).view_of())

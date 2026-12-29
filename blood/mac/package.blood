@@ -1,5 +1,3 @@
-/// Tout ce qui touche le système, derrière une façade en Blood. Le C est dans
-/// `native/` pour macOS, `native/win/` pour Windows.
 Package {
     name: "flash.mac"
     deps: [Dep { name: "flash.core", caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }]

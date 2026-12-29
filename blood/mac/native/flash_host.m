@@ -1,5 +1,3 @@
-// La partie « app Mac » : file d'événements, raccourcis Carbon, icône près de
-// l'horloge, démarrage avec le Mac, seconde copie, apparence, Dock.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <ServiceManagement/ServiceManagement.h>
@@ -9,8 +7,6 @@
 #include <sys/file.h>
 #include <unistd.h>
 #import "flash_common.h"
-
-// ---- File d'événements ----
 
 enum { EVENT_HOTKEY = 1, EVENT_TRAY = 2, EVENT_MENU = 3, EVENT_SECOND = 4, EVENT_APPEARANCE = 5, EVENT_LAUNCHED = 6 };
 
@@ -62,7 +58,6 @@ void flash_event_post(uint32_t kind, uint32_t a, uint32_t b, const uint8_t *text
     flash_push_event(kind, a, b, (const char *)text, len);
 }
 
-// Rend la longueur du texte, -1 s'il n'y a rien.
 int64_t flash_event_next(uint32_t *head, size_t head_n, uint8_t *text, size_t cap) {
     pthread_once(&g_events_once, open_pipe);
     pthread_mutex_lock(&g_events_lock);
@@ -86,8 +81,6 @@ int64_t flash_event_next(uint32_t *head, size_t head_n, uint8_t *text, size_t ca
     pthread_mutex_unlock(&g_events_lock);
     return len;
 }
-
-// ---- Fil principal ----
 
 int flash_on_main(dispatch_block_t work) {
     if (pthread_main_np()) {
@@ -119,8 +112,6 @@ static void later_on_main(dispatch_block_t work) {
     else dispatch_async(dispatch_get_main_queue(), work);
 }
 
-// ---- Raccourcis (Carbon) ----
-
 #define SIGNATURE 'FlSt'
 #define HOTKEYS 32
 
@@ -150,8 +141,6 @@ static uint32_t release_hotkey(uint32_t id) {
     return 0;
 }
 
-// Un raccourci du système que la personne a coupé reste pris pour Carbon :
-// on le partage alors.
 static bool disabled_by_system_only(uint32_t code, uint32_t mods) {
     CFArrayRef all = NULL;
     if (CopySymbolicHotKeys(&all) != noErr || all == NULL) return false;
@@ -203,8 +192,6 @@ uint32_t flash_hotkey_unregister(uint32_t id) {
     return found;
 }
 
-// ---- Icône près de l'horloge ----
-
 @interface FlashTray : NSObject
 @property(strong) NSStatusItem *item;
 @property(strong) NSMenu *menu;
@@ -232,8 +219,6 @@ static FlashTray *g_tray;
 }
 @end
 
-// Une ligne par entrée : profondeur, sorte (A, S, C, M), activée, cochée,
-// identifiant, libellé.
 static NSMenu *menu_from(NSString *text, id target) {
     NSMenu *root = [[NSMenu alloc] initWithTitle:@""];
     root.autoenablesItems = NO;
@@ -278,7 +263,6 @@ static void describe(NSMenu *menu, int depth, NSMutableString *out) {
     }
 }
 
-// Pour les essais : ce que le menu construit contient, sans rien afficher.
 uint64_t flash_tray_describe(const uint8_t *menu, size_t len, uint8_t *out, size_t cap) {
     @autoreleasepool {
         NSMutableString *said = [NSMutableString string];
@@ -349,16 +333,12 @@ void flash_tray_remove(void) {
     });
 }
 
-// ---- Démarrage avec le Mac ----
-
-// 0 pas inscrit, 1 activé, 2 à approuver, 3 introuvable.
 uint32_t flash_login_status(void) {
     @autoreleasepool {
         return (uint32_t)SMAppService.mainAppService.status;
     }
 }
 
-// Rend la longueur de l'explication, 0 si le système a accepté.
 uint64_t flash_login_register(uint32_t on, uint8_t *error, size_t cap) {
     @autoreleasepool {
         NSError *why = nil;
@@ -374,10 +354,6 @@ void flash_login_open_settings(void) {
     [SMAppService openSystemSettingsLoginItems];
 }
 
-// ---- Ouvert par le Mac, ou par la personne ? ----
-
-// macOS ne le dit pas dans les arguments, seulement dans l'événement
-// d'ouverture, lisible au moment où l'app a fini de démarrer.
 void flash_watch_launch(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -390,10 +366,6 @@ void flash_watch_launch(void) {
     });
 }
 
-// ---- Une seule instance ----
-
-// L'app rouverte depuis le Finder : le délégué de `ui` la reçoit, on passe
-// après lui.
 static void hook_reopen(void) {
     static BOOL hooked = NO;
     id delegate = NSApp.delegate;
@@ -447,13 +419,11 @@ static FlashSignals *signals(void) {
 
 static int g_lock_fd = -1;
 
-// 1 si cette copie est la seule ; sinon prévient la première et rend 0.
 uint32_t flash_instance_claim(const uint8_t *path, size_t path_len, const uint8_t *name, size_t name_len) {
     @autoreleasepool {
         NSString *file = flash_string(path, path_len);
         NSString *signal = flash_string(name, name_len);
         int fd = open(file.fileSystemRepresentation, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
-        // Verrou impossible à poser : mieux vaut démarrer que ne rien faire.
         if (fd < 0) return 1;
         if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
             close(fd);
@@ -471,15 +441,12 @@ void flash_instance_release(void) {
     g_lock_fd = -1;
 }
 
-// ---- Apparence et Dock ----
-
 uint32_t flash_system_dark(void) {
     @autoreleasepool {
         return [[NSUserDefaults.standardUserDefaults stringForKey:@"AppleInterfaceStyle"] isEqualToString:@"Dark"] ? 1u : 0u;
     }
 }
 
-// « Réduire les animations », dans Accessibilité.
 uint32_t flash_reduced_motion(void) {
     @autoreleasepool {
         return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1u : 0u;

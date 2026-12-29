@@ -1,8 +1,5 @@
-/// Historique des dictées, SQLite (appdata/flashstt.db).
-/// La recherche normalise accents et casse : "ca" trouve "ça".
 namespace flash.core.history
 
-/// Le fichier de l'historique, dans le dossier de l'app.
 pub const DB_FILE: str = "flashstt.db"
 
 priv const SCHEMA: str = """
@@ -15,8 +12,6 @@ priv const SCHEMA: str = """
     )
     """
 
-/// Décomposition NFKD, puis seuls les lettres et chiffres ASCII (en
-/// minuscules) et les espaces restent.
 pub fn normalize(s: str) -> str {
     let out: str = std.text.with_capacity(s.len())
     for c in s.chars() {
@@ -32,13 +27,10 @@ pub fn normalize(s: str) -> str {
     out
 }
 
-/// L'historique d'un fichier. Chaque opération ouvre la base et la referme :
-/// rien à partager entre les fils d'exécution.
 pub struct HistoryStore {
     priv path: str
 }
 
-/// Une autre opération tient le fichier : on attend un peu, comme SQLite.
 priv const BUSY_TRIES: u32 = 250
 
 priv fn pause() needs { std.sys.Clock } {
@@ -83,7 +75,6 @@ priv fn text_value(s: str) -> bsqlite.OwnedVal {
     bsqlite.OwnedVal.Text(std.bytes.of_str(s))
 }
 
-/// Secondes UNIX → "AAAA-MM-JJ HH:MM" (UTC).
 priv fn format_unix(ns: i64) -> str {
     let dt = std.time.utc(std.time.Timestamp { ns })
     let out: str = ""
@@ -135,8 +126,6 @@ priv fn rows_of(path: str, limit: u32) -> bsqlite.RowSet needs { std.sys.Fs, std
     }
 }
 
-/// Liste les entrées, de la plus récente à la plus ancienne.
-/// `query` : recherche insensible aux accents et à la casse.
 pub fn HistoryStore.list(h: HistoryStore, query: str, limit: u32) -> Vec<flash.core.HistoryEntry> needs { std.sys.Fs, std.sys.Clock } fails { bsqlite.Error } {
     let rows = rows_of(h.path, limit)?
     let wanted = normalize(query)

@@ -1,53 +1,33 @@
-/// Le chemin direct. « Réponds à Paul sur Telegram que j'arrive » dit déjà l'app, la
-/// personne et le message : le modèle mettait deux secondes par geste à le retrouver.
-/// Ici, un geste n'est choisi que s'il est évident, à la fois dans la phrase et à
-/// l'écran. Au premier doute, la main passe au modèle, là où on en est.
-///
-/// Rien ne s'envoie sans accord : le garde-fou est dans les mains, comme pour lui.
 namespace flash.pilot.straight
 
-/// Ce qu'on sait d'une demande, et où on en est.
 pub struct Way {
-    /// L'app nommée, telle qu'elle est installée.
     app: Option<str> = .None
-    /// À qui écrire. Vide : ce n'est pas un message, ou pas seulement.
     who: str = ""
-    /// Ce qui doit être dans le champ. Vide : au modèle de l'écrire.
     text: str = ""
-    /// Il y a eu un doute : le modèle finit.
     off: bool = false
     opened: bool = false
-    /// Combien de lignes nommaient la personne avant d'ouvrir la discussion.
     named: Option<u64> = .None
-    /// Son nom est dans la recherche de l'app.
     searched: bool = false
     sent: bool = false
-    /// Ce qu'il faut chercher sur le web. Vide : ce n'est pas une recherche.
     query: str = ""
-    /// Le texte d'une note à créer. Vide : ce n'est pas ça.
     jot: str = ""
-    /// Le nouvel onglet ou la nouvelle note est là.
     fresh: bool = false
     typed: bool = false
 }
 
 priv const TOWARD: [str; 7] = ["sur", "dans", "avec", "via", "on", "in", "with"]
 priv const BEFORE_APP: [str; 11] = ["l", "la", "le", "les", "mon", "ma", "app", "application", "appli", "the", "my"]
-/// « Une note sur Telegram » parle de Telegram, elle n'y est pas.
 priv const ABOUT: [str; 24] = [
     "note", "notes", "document", "documents", "doc", "fichier", "article", "articles", "video", "videos", "livre", "film", "info", "infos", "information", "informations", "tuto", "tutoriel", "cours",
     "recherche", "recherches", "avis", "page", "question",
 ]
-/// Ce qui se prend quelque part avant d'aller dans l'app nommée.
 priv const CARRIES: [str; 20] = [
     "glisse", "glisser", "deplace", "deplacer", "copie", "copier", "colle", "coller", "mets", "mettre", "range", "ranger", "enregistre", "enregistrer", "exporte", "exporter", "telecharge", "telecharger", "partage", "partager",
 ]
-/// Derrière « et », c'est un autre ordre, pas la suite du message.
 priv const ORDERS: [str; 38] = [
     "ouvre", "ferme", "lance", "cherche", "ecris", "envoie", "reponds", "dis", "demande", "rappelle", "previens", "cree", "ajoute", "supprime", "mets", "coupe", "baisse", "monte", "augmente", "passe", "lis", "montre",
     "traduis", "copie", "calcule", "clique", "va", "note", "fais", "regarde", "arrete", "eteins", "open", "close", "send", "tell", "write", "search",
 ]
-/// « J'ai vu ça sur Telegram » : l'app fait partie du message.
 priv const THERE: [str; 30] = [
     "ecris", "ecrit", "reponds", "repond", "repondu", "envoie", "envoye", "vu", "lu", "poste", "partage", "mis", "trouve", "appelle", "appele", "parle", "regarde", "discute", "publie", "connecte", "installe", "telecharge",
     "cherche", "bloque", "passe", "vais", "va", "viens", "ouvre", "utilise",
@@ -64,8 +44,6 @@ priv fn joined(all: [str], from: u64, to: u64) -> str {
     std.text.join(out, " ")
 }
 
-/// L'app dite à partir du mot `at`, et le mot où elle finit. Le nom exact, ou un
-/// mot qu'une seule app installée porte : « Chrome ».
 priv fn app_at(all: [str], at: u64, apps: [str]) -> Option<(str, u64)> {
     let from = at
     for _ in 0..2 {
@@ -90,14 +68,12 @@ priv fn app_at(all: [str], at: u64, apps: [str]) -> Option<(str, u64)> {
     if only is .Some(a) { .Some((a.clone(), from + 1)) } else { .None }
 }
 
-/// Où une demande se passe, et les mots qui le disent.
 priv struct Spot {
     app: str
     from: u64
     to: u64
 }
 
-/// L'app où la demande se passe, s'il n'y en a qu'une.
 priv fn spot(all: [str], apps: [str]) -> Option<Spot> {
     if all.any({ w => among(CARRIES, w) }) { return .None }
     let found: Option<Spot> = .None
@@ -116,8 +92,6 @@ pub fn place(said: str, apps: [str]) -> Option<str> {
     if spot(all, apps) is .Some(s) { .Some(s.app.clone()) } else { .None }
 }
 
-/// Les mots tels qu'ils sont dits, de `from` jusqu'à la fin, sans ceux de l'app.
-/// « l'application » est un mot dit et deux mots lus.
 priv fn rest_of(request: str, from: u64, but: Option<Spot>) -> str {
     let kept: Vec<str> = []
     let at: u64 = 0
@@ -135,7 +109,6 @@ priv fn rest_of(request: str, from: u64, but: Option<Spot>) -> str {
     flash.core.text.trim(std.text.trim_matches(text, ".,;:"))
 }
 
-/// « Cherche la météo à Cotonou dans Chrome » : ce qu'il faut chercher.
 priv fn sought(request: str, all: [str], at: Option<Spot>) -> str {
     let from: u64 = 0
     for i in 0..std.num.min(all.len(), 4) {
@@ -148,13 +121,11 @@ priv fn sought(request: str, all: [str], at: Option<Spot>) -> str {
     flash.core.text.trim(std.text.trim_matches(rest_of(request, from, at), "?! "))
 }
 
-/// « Crée une note avec écrit appeler le plombier » : ce qu'il faut noter.
 priv fn noted(request: str, all: Vec<str>) -> str {
     let start = std.text.join(all, " ")
     if !among(["cree", "creer", "ajoute", "ajouter", "ecris", "create", "add"], if all.is_empty() { "" } else { all[0] }) { return "" }
     for link in ["note avec ecrit ", "note avec le texte ", "note qui dit ", "note disant ", "note saying "] {
         if after(start, link) is .Some(cut) {
-            // Pas « Écris à Paul une note » ni « Ajoute à la note ».
             for i in 1..words(start[0..cut.0]).len() {
                 if !among(["une", "nouvelle", "a", "new"], all[i]) { return "" }
             }
@@ -164,7 +135,6 @@ priv fn noted(request: str, all: Vec<str>) -> str {
     ""
 }
 
-/// Deux choses sont demandées, ou deux personnes : le modèle démêle.
 priv fn several(said: str) -> bool {
     let all = words(said)
     for i in 0..all.len() {
@@ -180,14 +150,12 @@ priv fn several(said: str) -> bool {
     false
 }
 
-/// « Ne l'envoie pas », « un brouillon ».
 priv fn held_back(request: str) -> bool {
     let all = words(request)
     let sending = all.any { w => w.starts_with("envo") || w == "send" }
     all.any { w => w == "brouillon" || w == "draft" } || (sending && all.any { w => among(["pas", "sans", "avant", "attends", "not", "don", "without"], w) })
 }
 
-/// Le nom entier : « Paul Mensah » si c'est ce qui est dit.
 priv fn person(request: str) -> str {
     let .Some(first) = flash.pilot.local.recipient(request) else { return "" }
     let all = flash.core.text.words(request)
@@ -197,7 +165,6 @@ priv fn person(request: str) -> str {
         let bare = std.text.trim_matches(w, ".,;:!?")
         if !on {
             on = bare == first
-            // « Paul, » : le nom est fini.
             if on && bare.len() != w.len() { break }
             continue
         }
@@ -210,7 +177,6 @@ priv fn person(request: str) -> str {
     out
 }
 
-/// Le message, sans l'app où l'envoyer quand elle est dite à la fin.
 priv fn message_of(clause: str, apps: [str]) -> (str, Option<str>) {
     let all = words(clause)
     let at: Option<u64> = .None
@@ -220,7 +186,6 @@ priv fn message_of(clause: str, apps: [str]) -> (str, Option<str>) {
     let .Some(i) = at else { return (clause.clone(), .None) }
     let .Some(found) = app_at(all, i + 1, apps) else { return (clause.clone(), .None) }
     if found.1 != all.len() || i == 0 || among(BEING, all[i - 1]) || all.any({ w => among(THERE, w) }) { return ("", .None) }
-    // Le dernier « sur » du texte tel qu'il est dit.
     let low = clause.lower()
     let cut = match all[i] {
         "via" => last(low, " via "),
@@ -233,7 +198,6 @@ priv fn last(s: str, needle: str) -> Option<u64> {
     try { .Some(std.text.rfind(s, needle)?) } catch { std.NotFound { .. } => .None }
 }
 
-/// Un mail ou une note ne s'écrit pas dans une discussion.
 priv fn elsewhere(request: str) -> bool {
     words(request).any { w => among(["mail", "mails", "email", "emails", "courriel", "lettre", "note", "document", "commentaire"], w) }
 }
@@ -271,14 +235,10 @@ pub fn Way.of(request: str, apps: [str]) -> Way {
     way
 }
 
-// ── L'écran ──
-
-/// Une ligne de l'écran sur laquelle on peut agir.
 pub struct Row {
     pub id: u64
     pub kind: str
     pub label: str
-    /// Ce que contient un champ.
     pub value: str
 }
 
@@ -287,7 +247,6 @@ priv fn after(s: str, needle: str) -> Option<(u64, u64)> {
         .Some((at, at + needle.len())) } catch { std.NotFound { .. } => .None }
 }
 
-/// « [3] champ « Message » contient « … » ».
 pub fn row(line: str) -> Option<Row> {
     if !line.starts_with("[") { return .None }
     let .Some(shut) = after(line, "] ") else { return .None }
@@ -320,7 +279,6 @@ priv fn heading(screen: str, start: str) -> str {
     ""
 }
 
-/// Ce nom commence par `who`, et ce n'est pas un groupe.
 priv fn is_them(label: str, who: str) -> bool {
     let theirs = words(who)
     let all = words(label.split(",")[0])
@@ -331,7 +289,6 @@ priv fn is_them(label: str, who: str) -> bool {
     true
 }
 
-/// La discussion à ouvrir, s'il n'y en a qu'une à ce nom.
 priv fn discussion(screen: str, who: str) -> Option<u64> {
     let lines: Vec<u64> = []
     let others: Vec<u64> = []
@@ -343,7 +300,6 @@ priv fn discussion(screen: str, who: str) -> Option<u64> {
     if lines.is_empty() && others.len() == 1 { .Some(others[0]) } else { .None }
 }
 
-/// Où le message s'écrit : le seul champ qui parle de message.
 priv fn field(screen: str) -> Option<Row> {
     let found: Option<Row> = .None
     for r in rows(screen) {
@@ -357,7 +313,6 @@ priv fn field(screen: str) -> Option<Row> {
     found
 }
 
-/// Là où l'app cherche une personne. Pas la barre d'adresse d'un navigateur.
 priv fn finder(screen: str) -> Option<Row> {
     let found: Option<Row> = .None
     for r in rows(screen) {
@@ -369,7 +324,6 @@ priv fn finder(screen: str) -> Option<Row> {
     found
 }
 
-/// La barre d'adresse d'un navigateur.
 priv fn address(screen: str) -> Option<Row> {
     let found: Option<Row> = .None
     for r in rows(screen) {
@@ -381,7 +335,6 @@ priv fn address(screen: str) -> Option<Row> {
     found
 }
 
-/// Le corps d'une note : le seul champ qui ne cherche rien.
 priv fn paper(screen: str) -> Option<Row> {
     let found: Option<Row> = .None
     for r in rows(screen) {
@@ -393,19 +346,16 @@ priv fn paper(screen: str) -> Option<Row> {
     found
 }
 
-/// Une recherche : un onglet neuf si une page est ouverte, les mots, Entrée.
 priv fn Way.seek(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     if w.sent { return .Some(.Done("Voilà ce que je trouve pour « ${w.query} ».")) }
     let .Some(bar) = address(screen) else { return .None }
     if w.typed {
-        // Le navigateur complète parfois à la suite.
         return if flash.core.command.plain(bar.value).starts_with(flash.core.command.plain(w.query)) { .Some(.Do(.Press("entree"))) } else { .None }
     }
     if bar.value.is_empty() { return .Some(.Do(.Write(w.query.clone(), .Some(bar.id)))) }
     if w.fresh { .None } else { .Some(.Do(.Press("nouvel_onglet"))) }
 }
 
-/// Une note neuve, puis son texte.
 priv fn Way.scribble(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     if !w.fresh { return .Some(.Do(.Press("nouveau"))) }
     let .Some(sheet) = paper(screen) else { return .None }
@@ -413,7 +363,6 @@ priv fn Way.scribble(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     if w.typed && holds(sheet.value, w.jot) { .Some(.Done("C'est noté : « ${w.jot} ».")) } else { .None }
 }
 
-/// Combien de lignes nomment cette personne, hors de la recherche.
 priv fn naming(screen: str, who: str) -> u64 {
     let n: u64 = 0
     let want = " ${flash.core.command.plain(who)} "
@@ -427,7 +376,6 @@ priv fn naming(screen: str, who: str) -> u64 {
     n
 }
 
-/// Le bouton d'envoi s'il est seul à l'être, sinon Entrée.
 priv fn sending(screen: str) -> flash.pilot.Act {
     let found: Vec<u64> = []
     for r in rows(screen) {
@@ -436,12 +384,10 @@ priv fn sending(screen: str) -> flash.pilot.Act {
     if found.len() == 1 { .Click(found[0]) } else { .Press("entree") }
 }
 
-/// Le champ contient ce message. L'écran coupe les très longs.
 priv fn holds(value: str, text: str) -> bool {
     flash.core.command.plain(value) == flash.core.command.plain(flash.mac.screen.cut(text, 300))
 }
 
-/// Le prochain geste, s'il est évident. `.None` : il faut réfléchir.
 pub fn Way.next(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     if w.off { return .None }
     if w.app is .Some(app) && heading(screen, "App : ") != app {
@@ -452,11 +398,8 @@ pub fn Way.next(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     if w.who.is_empty() { return .None }
     let place = field(screen)
     if w.sent {
-        // Le champ s'est vidé : c'est parti.
         return if place is .Some(f) && f.value.is_empty() { .Some(.Done("C'est envoyé à ${w.who}.")) } else { .None }
     }
-    // La bonne discussion est ouverte : son nom est en titre, ou il est apparu en
-    // plus une fois qu'on l'a choisie. Dans la liste seule, il ne prouve rien.
     let there = is_them(heading(screen, "Fenêtre : "), w.who) || match w.named {
         .Some(n) => naming(screen, w.who) > n,
         .None => false,
@@ -468,11 +411,8 @@ pub fn Way.next(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     }
     if w.named.is_some() { return .None }
     if discussion(screen, w.who) is .Some(id) { return .Some(.Do(.Click(id))) }
-    // Nommée nulle part : on la cherche dans l'app dite, et si elle n'y est pas, on le
-    // dit. Le modèle, lui, ouvrait la discussion d'à côté et y laissait le message.
     let .Some(app) = w.app else { return .None }
     let named = rows(screen).any({ r => r.kind != "champ" && among(words(r.label), words(w.who)[0]) })
-    // « Aucun résultat pour Marc » le nomme, mais ne mène à personne.
     if named || (!w.searched && naming(screen, w.who) > 0) { return .None }
     if w.searched { return .Some(.Cannot("Je ne trouve pas « ${w.who} » dans $app, je n'ai rien envoyé.")) }
     match finder(screen) {
@@ -481,7 +421,6 @@ pub fn Way.next(w: Way, screen: str) -> Option<flash.pilot.local.Choice> {
     }
 }
 
-/// Un geste vient d'être fait devant `screen`, par ce chemin ou par le modèle.
 pub fn Way.did(mut w: Way, act: flash.pilot.Act, worked: bool, screen: str) {
     if !worked {
         w.off = true
@@ -505,27 +444,19 @@ pub fn Way.did(mut w: Way, act: flash.pilot.Act, worked: bool, screen: str) {
     }
 }
 
-/// Rien n'a bougé après un geste : ce n'était pas si évident.
 pub fn Way.lost(mut w: Way) { w.off = true }
 
-/// Où en est la demande quand ce chemin s'arrête.
 pub struct Gone {
-    /// La réponse, si tout est fait.
     pub said: Option<str>
-    /// Ce qui est fait, tel que le modèle le lit.
     pub did: Vec<str>
     pub way: Way
 }
 
-/// Largement assez : ouvrir, choisir, écrire, envoyer, vérifier.
 priv const MOST: u64 = 8
 
-/// Les résultats d'une recherche viennent parfois du réseau : on regarde encore avant
-/// de dire que la personne n'y est pas (en ms).
 priv const RESULTS: i64 = 400
 priv const LOOKS: u64 = 4
 
-/// Tout ce qui est évident, sans modèle.
 pub fn go(request: str) -> Gone needs { flash.pilot.World, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     let started = std.sys.Clock.now()
     let way = Way.of(request, flash.pilot.World.apps())
@@ -536,7 +467,6 @@ pub fn go(request: str) -> Gone needs { flash.pilot.World, std.sys.Clock, std.Lo
     for step in 0..MOST + LOOKS {
         if way.off { break }
         if flash.pilot.World.stopped() { fail flash.mac.Failed { why: flash.pilot.HALTED } }
-        // ZeDriver devant ne se lit pas : ouvrir l'app nommée reste possible.
         let screen = try { flash.pilot.World.look()?.text } catch { flash.mac.Failed { .. } => "" }
         if looks == 0 && last is .Some(before) && before == screen { way.lost() }
         let .Some(choice) = way.next(screen) else { break }

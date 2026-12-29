@@ -1,6 +1,3 @@
-// Ce que Blood ne sait pas faire : le rappel d'annulation (un pointeur de
-// fonction C), la copie des chaînes du moteur, et la lecture des fichiers audio
-// par AudioToolbox. Aucune décision ici.
 #import <AudioToolbox/AudioToolbox.h>
 #include <errno.h>
 #include <stdatomic.h>
@@ -11,23 +8,15 @@
 #include "transcribe.h"
 #include "transcribe/diarize.h"
 
-// Les noyaux « tensor » de ggml sur M5 donnent un texte vide ou faux ; ceux des
-// Mac précédents sont justes, on garde ceux-là partout. Posé avant main : aucun
-// autre thread n'existe encore pour lire l'environnement.
 __attribute__((constructor)) static void flash_speech_environment(void) {
     setenv("GGML_METAL_TENSOR_DISABLE", "1", 1);
 }
-
-// --- Annulation --------------------------------------------------------------
-// Une case par transcripteur vivant, jamais libérée : un jeton gardé après le
-// déchargement ne touche plus rien. Mot : génération << 2 | occupée | annulée.
 
 #define SLOTS 64
 #define USED 2u
 #define CANCELLED 1u
 static _Atomic uint64_t slots[SLOTS];
 
-// Identifiant : génération << 8 | case. 0 = plus de case libre.
 uint64_t flash_speech_cancel_new(void) {
     for (uint64_t i = 0; i < SLOTS; i++) {
         uint64_t old = atomic_load(&slots[i]);
@@ -68,9 +57,6 @@ void flash_speech_cancel_install(struct transcribe_session *session, uint64_t id
     transcribe_set_abort_callback(session, cancel_requested, &slots[id & 0xff]);
 }
 
-// --- Chaînes -----------------------------------------------------------------
-
-// Copie au plus `cap` octets de `text` et retourne sa longueur entière.
 size_t flash_speech_copy_text(const char *text, uint8_t *out, size_t cap) {
     if (text == NULL) return 0;
     size_t n = strlen(text);
@@ -78,15 +64,11 @@ size_t flash_speech_copy_text(const char *text, uint8_t *out, size_t cap) {
     return n;
 }
 
-// --- Fichiers audio ----------------------------------------------------------
-
 struct flash_speech_audio {
     ExtAudioFileRef file;
     uint32_t channels;
 };
 
-// Codes : 0 ouvert, 1 fichier illisible (message rempli), 2 format inconnu,
-// 3 aucune piste, 4 décodeur.
 int flash_speech_audio_open(const char *path, uint64_t *out_handle, double *out_rate,
                             uint32_t *out_channels, int32_t *out_status,
                             uint8_t *message, size_t message_cap) {
@@ -117,8 +99,6 @@ int flash_speech_audio_open(const char *path, uint64_t *out_handle, double *out_
         ExtAudioFileDispose(file);
         return 3;
     }
-    // Flottants entrelacés, au taux et au nombre de canaux du fichier : le
-    // mélange en mono et le rééchantillonnage se font en Blood.
     AudioStreamBasicDescription client = {0};
     client.mSampleRate = source.mSampleRate;
     client.mFormatID = kAudioFormatLinearPCM;
@@ -147,7 +127,6 @@ int flash_speech_audio_open(const char *path, uint64_t *out_handle, double *out_
     return 0;
 }
 
-// Nombre de trames lues ; 0 à la fin ou sur erreur.
 uint32_t flash_speech_audio_read(uint64_t handle, float *out, size_t cap) {
     struct flash_speech_audio *audio = (struct flash_speech_audio *)(uintptr_t)handle;
     UInt32 frames = (UInt32)(cap / audio->channels);
@@ -166,13 +145,8 @@ void flash_speech_audio_close(uint64_t handle) {
     free(audio);
 }
 
-// Zéro : le moteur choisit. Sur Mac la carte graphique dessine et transcrit.
 int32_t flash_speech_threads(void) { return 0; }
 
-// --- Aide aux tests ----------------------------------------------------------
-
-// Mémoire physique du processus (celle que montre le Moniteur d'activité) et
-// son maximum, en octets.
 #include <libproc.h>
 #include <unistd.h>
 void flash_speech_memory(uint64_t *footprint, uint64_t *peak) {

@@ -12,15 +12,12 @@ test "chaque son a son glissando" {
 test "le wav d'un son a la bonne durée et un fondu" {
     let wav = wav_sweep(440.0f32, 880.0f32, 130, 70)
     assert wav.len() == 44 + 2080 * 2
-    // Fondu d'entrée : le premier échantillon est nul.
     assert wav[44] == 0u8 && wav[45] == 0u8
     let silent = wav_sweep(440.0f32, 880.0f32, 130, 0)
     for i in 44..silent.len() { assert silent[i] == 0u8 }
 }
 
-// Volume nul : rien ne s'entend.
 test "un son muet se joue, des octets quelconques non" {
-    // La machine d'essai Windows n'a pas de haut-parleurs.
     if std.os.windows() { return }
     provide { flash.mac.Mac } {
         configure(true, 0)

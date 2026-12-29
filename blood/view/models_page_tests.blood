@@ -1,6 +1,3 @@
-/// La page Modèles : le test de l'app d'origine, puis chaque geste. Le banc est
-/// dans `history_tests.blood` ; les deux cas de `ui/models.rs` sur le catalogue
-/// sont dans `catalog_tests.blood`.
 namespace flash.view.pages.tests
 
 test "numbers_are_grouped_by_three" {
@@ -8,7 +5,6 @@ test "numbers_are_grouped_by_three" {
     assert flash.view.models.thousands(42u64) == "42"
 }
 
-/// La commande `key` de la ligne nommée `row`.
 priv fn within(sc: ui.Scene<flash.view.Msg>, row: str, key: str) -> Option<u64> {
     let .Some(top) = flash.view.kit.node_of(sc, row) else { return Option.None }
     let d = sc.slab.v.decl
@@ -26,7 +22,6 @@ priv fn within(sc: ui.Scene<flash.view.Msg>, row: str, key: str) -> Option<u64> 
 
 priv fn click_within(mut sc: ui.Scene<flash.view.Msg>, mut a: App, row: str, key: str) {
     let .Some(i) = within(sc, row, key) else {
-        // commande absente de cette ligne
         assert false
         return
     }
@@ -34,7 +29,6 @@ priv fn click_within(mut sc: ui.Scene<flash.view.Msg>, mut a: App, row: str, key
     click_at(mut sc, mut a, r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
-/// Combien de fois la page (sans la colonne de gauche) écrit exactement `words`.
 priv fn times(sc: ui.Scene<flash.view.Msg>, words: str) -> u64 {
     let .Some(top) = flash.view.kit.node_of(sc, "scroll") else { return 0u64 }
     let d = sc.slab.v.decl
@@ -69,7 +63,6 @@ priv fn downloads(a: App, file: str) -> u64 {
     n
 }
 
-// Assez haut pour que toute la page soit à l'écran.
 const TALL: f32 = 1800.0
 
 const TURBO: str = "ggml-large-v3-turbo-q5_0.bin"
@@ -83,7 +76,6 @@ test "a_voice_model_appears_once" {
                 assert times(sc, m.info.name) == 1u64
             }
         }
-        // le modèle actif n'est que dans le tableau
         assert !page(sc).contains("Commence par celui-ci") && !page(sc).contains("Aucun modèle actif")
     }
 }
@@ -127,10 +119,8 @@ test "choosing_an_installed_model" {
 
 test "download_pause_resume_and_cancel" {
     provide { std.sys.Host } {
-        // La fenêtre étroite a les mêmes commandes, sous le nom.
         for width in [1040.0f32, 680.0] {
             let (sc, a) = start(demo("models-empty"), width, TALL)
-            // le conseillé est en haut, avec un seul bouton
             click(mut sc, mut a, "go")
             assert downloads(a, TURBO) == 1u64
             click_within(mut sc, mut a, "ggml-small.bin", "get")
@@ -180,13 +170,11 @@ test "nothing_goes_online_before_chercher" {
         assert searches(a) == 1u64 && page(sc).contains("Recherche…")
         receive(mut sc, mut a, .ReposFailed("pas de réseau"))
         assert page(sc).contains("Hugging Face ne répond pas : pas de réseau")
-        // Entrée relance la même recherche
         click(mut sc, mut a, "hf-query")
         press(mut sc, mut a, .Enter)
         assert searches(a) == 2u64 && page(sc).contains("Recherche…")
         receive(mut sc, mut a, .Repos([]))
         assert page(sc).contains("Aucun dépôt ne correspond.")
-        // refermer la ligne cache la recherche
         click(mut sc, mut a, "toggle")
         assert !shows(sc, "hf-query")
     }
@@ -213,7 +201,6 @@ test "a_repository_lists_its_files_and_downloads_one" {
         assert !page(sc).contains(flash.view.catalog.PILOT_FILE) && !page(sc).contains(flash.view.catalog.DIARIZE_FILE)
         click_within(mut sc, mut a, "ggml-mon-francais.bin", "get")
         assert downloads(a, "ggml-mon-francais.bin") == 1u64
-        // un second clic sur le dépôt le referme
         click_within(mut sc, mut a, repo, "repo")
         assert !page(sc).contains("ggml-mon-francais.bin")
     }

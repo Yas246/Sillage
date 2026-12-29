@@ -1,6 +1,5 @@
 namespace flash.core.history
 
-/// La vraie commande `sqlite3`, pour prouver que les deux lisent le même fichier.
 priv fn sqlite3(db: str, sql: str) -> str needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
     let cmd = std.sys.command("/usr/bin/sqlite3")
     std.sys.arg(mut cmd, db)
@@ -8,7 +7,6 @@ priv fn sqlite3(db: str, sql: str) -> str needs { std.sys.Process } fails { std.
     std.sys.Process.run(cmd)?.stdout.clone()
 }
 
-/// Le schéma tel que l'app Rust le crée.
 priv const RUST_SCHEMA: str = """
     CREATE TABLE IF NOT EXISTS history (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -25,12 +23,10 @@ test "normalize_ignores_accents_case_and_punctuation" {
     assert normalize("Ça, c'est DÉJÀ fait !") == "ca cest deja fait "
     assert normalize("ＡＢ ﬁ ² ½") == "ab fi 2 12"
     assert normalize("œuf\u{A0}İ\u{1D400}") == "uf ia"
-    // Unicode plus récent que 15.1, comme la caisse Rust.
     assert normalize("\u{1CCD6}\u{A7F1}\u{209D}") == "asw"
 }
 
 test "a_database_made_by_the_rust_app_opens_and_searches" {
-    // Se vérifie avec un outil du Mac.
     if std.os.windows() { return }
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("flash_history_")?
@@ -59,21 +55,18 @@ test "a_database_made_by_the_rust_app_opens_and_searches" {
         h.clear()?
         assert h.list("", 100)?.is_empty()
         std.test.assert_eq("intégrité après effacement", sqlite3(db, "PRAGMA integrity_check")?, "ok\n")
-        // La numérotation continue, comme avec AUTOINCREMENT sous SQLite.
         h.insert("après", 1, "m")?
         assert h.list("", 100)?[0].id == 4
     }
 }
 
 test "a_database_created_by_blood_is_a_sqlite_database" {
-    // Se vérifie avec un outil du Mac.
     if std.os.windows() { return }
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("flash_history_new_")?
         defer std.r#test.TempDir.close_quiet(move tmp)
         let db = tmp.join("sous/dossier/$DB_FILE")?
         let h = HistoryStore.open(db)?
-        // Assez de lignes pour occuper plusieurs pages.
         for i in 0..300u64 { h.insert("ligne $i ${std.text.repeat("é", 60)}", i, "m")? }
         std.test.assert_eq("compte", sqlite3(db, "SELECT count(*), max(id), sum(duration_ms) FROM history")?, "300|300|44850\n")
         std.test.assert_eq("intégrité", sqlite3(db, "PRAGMA integrity_check")?, "ok\n")

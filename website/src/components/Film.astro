@@ -1,6 +1,4 @@
 ---
-// Le film : une demi-minute, en boucle. Les ordres s'y lisent. Il tourne sans le son ;
-// un bouton le remet au début avec la musique. Sa première image est aussi son affiche.
 import { SITE } from "../site";
 ---
 
@@ -19,7 +17,6 @@ import { SITE } from "../site";
   if (video && button) {
     const start = (): void => {
       video.play().catch(() => {
-        // Le navigateur refuse la lecture : l'image et ses commandes restent.
         video.controls = true;
       });
     };
@@ -81,7 +78,6 @@ import { SITE } from "../site";
     transform: scale(0.97);
   }
 
-  /* Sur un téléphone, il cacherait le film : il passe dessous, à gauche de la route. */
   @media (max-width: 999px) {
     button {
       position: static;
@@ -92,7 +88,6 @@ import { SITE } from "../site";
       display: block;
     }
 
-    /* Sa place est prise dès le départ : quand il arrive, rien ne descend. */
     @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
       button[hidden] {
         display: block;
@@ -101,7 +96,6 @@ import { SITE } from "../site";
     }
   }
 
-  /* Le film déborde un peu du texte : le bouton, lui, s'aligne dessus. */
   @media (max-width: 599px) {
     button {
       margin-left: calc(var(--bord) - 0.75rem);

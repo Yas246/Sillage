@@ -1,5 +1,3 @@
-/// Les polices et les images : dans le bundle, ou dans le dépôt quand on lance
-/// le programme construit à part.
 namespace flash.app
 
 pub struct Resources {
@@ -12,8 +10,6 @@ pub fn Resources.bundle(contents: str) -> Resources {
     Resources { fonts: std.path.join(base, "fonts"), icons: std.path.join(base, "icons") }
 }
 
-/// Sur Windows, tout est à côté du programme : `ZeDriver/zedriver.exe` et
-/// `ZeDriver/Resources`.
 priv fn beside(exe: str) -> Option<str> needs { std.sys.Fs } {
     let dir: str = match std.path.parent_view_in(std.path.host_flavor(), exe) {
         .Some(d) => d.to_owned(),
@@ -23,7 +19,6 @@ priv fn beside(exe: str) -> Option<str> needs { std.sys.Fs } {
     if there ?? false { .Some(move dir) } else { .None }
 }
 
-/// `root` : le dossier de l'espace de travail Blood.
 pub fn Resources.workspace(root: str) -> Resources {
     Resources {
         fonts: std.path.join(root, "app/assets/fonts"),
@@ -31,7 +26,6 @@ pub fn Resources.workspace(root: str) -> Resources {
     }
 }
 
-/// `…/Contents` si l'exécutable est celui d'un bundle.
 pub fn bundle_contents(exe: str) -> Option<str> {
     let dir = std.path.parent_view_in(std.path.host_flavor(), exe)?
     if std.path.file_name_view_in(std.path.host_flavor(), dir) != .Some("MacOS") { return .None }
@@ -45,7 +39,6 @@ priv fn holds_fonts(root: str) -> bool needs { std.sys.Fs } {
     found ?? false
 }
 
-/// Remonte depuis `from` jusqu'au dossier qui porte les polices.
 priv fn above(from: str) -> Option<str> needs { std.sys.Fs } {
     let here: str = from.clone()
     for _ in 0..12u64 {
@@ -58,9 +51,6 @@ priv fn above(from: str) -> Option<str> needs { std.sys.Fs } {
     .None
 }
 
-/// `FLASH_ROOT` désigne l'espace de travail quand le binaire est construit
-/// ailleurs ; sinon on le cherche au-dessus de l'exécutable puis du dossier
-/// courant.
 pub fn Resources.find() -> Resources needs { flash.mac.Mac, std.sys.Fs, std.sys.Env } {
     let exe = flash.mac.platform.program_path()
     if bundle_contents(exe) is .Some(contents) { return Resources.bundle(contents) }
@@ -77,12 +67,9 @@ pub fn Resources.font(r: Resources, face: flash.view.theme.FontFace) -> str {
     std.path.join(r.fonts, face.file)
 }
 
-/// Ce que dit l'icône près de l'horloge.
 @derive(Copy, Eq, Show)
 pub enum Face { Repos, Ecoute, Pause }
 
-/// Le micro est ouvert, ou une conversation l'est : entre deux phrases il se ferme
-/// une seconde, et l'icône ne clignote pas. L'essai du micro à l'accueil compte aussi.
 pub fn face(ui: flash.view.Ui) -> Face {
     if ui.engine == .Paused { return .Pause }
     if ui.micro() || ui.talking { .Ecoute } else { .Repos }

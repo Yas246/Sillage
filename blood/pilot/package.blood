@@ -1,4 +1,3 @@
-/// Le pilotage : regarder l'écran, décider, agir, regarder encore.
 Package {
     name: "flash.pilot"
     deps: [

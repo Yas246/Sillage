@@ -1,9 +1,5 @@
-/// Chaque `flash.view.Effect`, un par un. Pas de bras « tout le reste » : un
-/// effet oublié ne compile pas.
 namespace flash.app
 
-/// Le mot qui copie dans le presse-papier passe par le bureau : en essai, rien
-/// ne touche le vrai.
 priv fn App.put_clipboard(mut app: App, text: str) needs { flash.engine.Desk, std.sys.Clock } {
     try {
         flash.engine.Desk.copy(text)?
@@ -30,7 +26,6 @@ priv fn App.open_path(app: App, path: str, reveal: bool) needs { flash.mac.Mac, 
     }
 }
 
-/// Le modèle de pilotage est-il là ?
 pub fn App.pilot_ready(mut app: App, c: flash.engine.Controller) needs { std.sys.Fs, std.sys.Clock } {
     let ready = flash.pilot.local.model(c.shelf().dir).is_some()
     if ready != app.ui.pilot_ready { app.tell(.PilotReady(ready)) }
@@ -44,7 +39,6 @@ pub fn App.load_history(mut app: App, c: flash.engine.Controller, query: str, li
         let rows = c.history(query, most)?
         let out: Vec<flash.view.Dictation> = []
         for e in rows {
-            // En recherche on parcourt tout, mais la page n'en montre que 300.
             if out.len() >= 300 { break }
             let at = flash.core.dates.from_utc(e.created_at)
             out.push(flash.view.Dictation { entry: e.clone(), at })
@@ -58,7 +52,6 @@ priv fn App.load_models(mut app: App, c: flash.engine.Controller) needs { std.sy
     app.pilot_ready(c)
 }
 
-/// L'ancien réglage rendu si le système refuse le nouveau.
 priv fn App.save_settings(mut app: App, c: flash.engine.Controller, pilot: flash.pilot.Pilot, move old: flash.core.Settings, move new: flash.core.Settings)
     needs { Native, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Unix, std.sys.Net, std.Log, flash.mac.Mac, flash.engine.Desk, flash.core.logging.Control }
 {
@@ -77,7 +70,6 @@ priv fn App.save_settings(mut app: App, c: flash.engine.Controller, pilot: flash
     try {
         c.save_settings(new)?
     } catch { flash.engine.Refused { why } => app.tell(.Failed(why.clone())) }
-    // La sécurité d'un essai : le journal reste bavard, quel que soit le réglage.
     if app.safe { flash.core.logging.set_level(.Debug) }
     if door { pilot.let_agents_in(new.pilot_door) }
     if app.safe { std.Log.info("réglages enregistrés") }
@@ -85,7 +77,6 @@ priv fn App.save_settings(mut app: App, c: flash.engine.Controller, pilot: flash
     app.refresh_tray()
 }
 
-/// Hors essai, ce que la page demande touche au Mac ; en essai, on le note.
 priv fn App.system(app: App, what: str) -> bool needs { std.Log } {
     if app.safe { std.Log.info("safe: $what (rien n'est fait)") }
     !app.safe
@@ -176,7 +167,6 @@ pub fn App.carry_out(mut app: App, c: flash.engine.Controller, pilot: flash.pilo
         .SessionToggle => c.session_toggle(),
         .CopyText(text) => app.put_clipboard(text),
         .Reinsert(text) => {
-            // Rendre le focus à l'app précédente, puis y écrire.
             if app.system("retour à l'app précédente") { flash.mac.host.hide_app() }
             app.later(350, .Reinsert(move text))
         }
@@ -228,7 +218,6 @@ pub fn App.carry_out(mut app: App, c: flash.engine.Controller, pilot: flash.pilo
         .CopyAgentCommand(agent) => app.put_clipboard(flash.pilot.bridge.command_for(agent)),
         .PlaySound(sound) => c.play(engine_sound(sound)),
         .Teach(lesson) => {
-            // La leçon ne vaut que fenêtre devant.
             let front = app.main_open && (app.safe || flash.mac.platform.in_front())
             let asked: flash.engine.Lesson = match lesson {
                 .None => .None,

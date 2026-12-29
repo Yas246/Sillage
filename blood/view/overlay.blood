@@ -1,19 +1,9 @@
-/// Bandes posées par-dessus les autres apps : la dictée, la conversation et la session.
-/// Elles ne prennent jamais le focus ni les clics.
-///
-/// L'app ouvre une fenêtre `ui.app.WindowKind.OverlayHud { ignores_mouse: true }` de `SIZE`
-/// (ou `PILL`) et appelle `hud` (ou `pill`) avec l'état du moment ; le fond reste
-/// transparent. La fenêtre de la bande est plus grande que son dessin : trois lignes et la
-/// demande suivante doivent y tenir. Le dessin est dans `bande.blood`, les raisons dans
-/// `BANDE.md`.
 namespace flash.view.overlay
 
 pub const SIZE: (f32, f32) = (574.0, 216.0)
 pub const PILL: (f32, f32) = (140.0, 60.0)
 pub const EDGE: f32 = 18.0
 
-/// La bande à l'instant `now`, dans sa fenêtre de `SIZE`. Qui ne la voit pas entend une
-/// seule phrase, la phrase simple.
 pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud, now: u64) {
     v.stack("hud", ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 } }) { mut v =>
         v.stack("overlay", ui.Box { w: .Fixed { pt: SIZE.0 }, h: .Fixed { pt: SIZE.1 } }) { mut v => flash.view.bande.dessine(mut v, s, now) }
@@ -23,8 +13,6 @@ pub fn hud(mut v: ui.View<flash.view.Msg>, s: Hud, now: u64) {
     v.describe_live_polite()
 }
 
-/// Ce que dit la bande à qui ne la voit pas : toujours la phrase simple, jamais l'image de
-/// la route. Rien pendant que les mots arrivent.
 pub fn spoken(s: Hud) -> str {
     let dit = if s.haut.is_empty() { "" } else { "${s.haut} " }
     match s.vu() {
@@ -35,7 +23,6 @@ pub fn spoken(s: Hud) -> str {
         .Corrige => "Je corrige : ${s.texte}"
         .Fait_etape => s.texte.clone()
         .Demande => {
-            // « je crois avoir écrit : » porte déjà ses deux points.
             let quoi = if s.texte.is_empty() { "${s.haut}." } else if s.haut.ends_with(":") { "${s.haut} ${flash.view.bande.cite(s.texte)}." } else { "${s.haut} : ${flash.view.bande.cite(s.texte)}." }
             let comment = if !s.rappel.is_empty() { s.rappel.clone() } else if !s.reponse.is_empty() { s.reponse.clone() } else if !s.mal.is_empty() { "Pas « ${s.mal} », dis « c'est d'accord »." } else { "Dis « c'est d'accord », ou non." }
             "J'attends ton accord. $quoi $comment"
@@ -49,9 +36,6 @@ pub fn spoken(s: Hud) -> str {
     }
 }
 
-// ---------------------------------------------------------------- session
-
-/// La session en cours : le point rouge de l'enregistrement, et sa durée.
 pub struct Pill {
     pub seconds: u64 = 0
     pub theme: str = "system"
@@ -74,7 +58,6 @@ fn two(n: u64) -> str {
     if n < 10u64 { "0$n" } else { "$n" }
 }
 
-/// La pastille, dans sa fenêtre de `PILL`.
 pub fn pill(mut v: ui.View<flash.view.Msg>, s: Pill) {
     let dark = flash.view.theme.is_dark(s.theme, s.system_dark)
     v.row("pill-window", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => tag(mut v, "pill", s, dark) }
@@ -95,23 +78,15 @@ pub fn tag(mut v: ui.View<flash.view.Msg>, key: str, s: Pill, dark: bool) {
     v.describe_click_label("Session en cours, $time")
 }
 
-// ---------------------------------------------------------------- places
-
 @derive(Copy, Eq, Show)
 pub enum ScreenEdge { Top, Bottom }
 
-/// « bottom-center » → bord et alignement. Une valeur inconnue va en bas au
-/// centre.
 pub fn placement(position: str) -> (ScreenEdge, ui.Align) {
     let edge = if position.starts_with("top") { ScreenEdge.Top } else { ScreenEdge.Bottom }
     let align = if position.ends_with("-left") { ui.Align.Start } else if position.ends_with("-right") { ui.Align.End } else { ui.Align.Center }
     (edge, align)
 }
 
-// ---------------------------------------------------------------- planche
-
-/// Planche des bandes, pour les captures et les tests. Jamais montrée dans
-/// l'app réelle.
 namespace flash.view.overlay.board
 
 pub struct Named {
@@ -134,7 +109,6 @@ fn etat(name: str, look: flash.view.theme.Style, moment: flash.view.overlay.Mome
     }
 }
 
-/// Les moments par lesquels passe la bande, et ceux qui la mettent à mal.
 pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
     let all: Vec<Named> = [
         etat("attend", look, .Attend, "", "", "", 0u64),
@@ -185,7 +159,6 @@ pub fn states(look: flash.view.theme.Style) -> Vec<Named> {
     all
 }
 
-/// Trois colonnes : chaque état de la bande, puis le curseur, la note et la pastille.
 pub fn view(mut v: ui.View<flash.view.Msg>, look: flash.view.theme.Style, dark: bool) {
     let back = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(if dark { 0x1B1F23u32 } else { 0xE3E8EBu32 }, 1.0)) })
     let all = states(look)

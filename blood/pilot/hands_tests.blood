@@ -1,4 +1,3 @@
-/// Les garde-fous des mains, sur le faux Mac.
 namespace flash.pilot
 
 priv struct Bench {
@@ -48,7 +47,6 @@ priv fn Bench.effects(b: Bench) -> Vec<str> {
     }
 }
 
-/// Fait le geste, et dit ce qui s'est passé ou pourquoi non.
 priv fn tried(hands: Hands, act: Act) -> str needs { Desk, std.sys.Clock } {
     match try hands.act(act) {
         .Ok(done) => done.clone(),
@@ -56,7 +54,6 @@ priv fn tried(hands: Hands, act: Act) -> str needs { Desk, std.sys.Clock } {
     }
 }
 
-/// Répond à la première demande d'accord qui arrive.
 priv fn reply_when_asked(hands: Hands, yes: bool) needs { std.sys.Clock } {
     for _ in 0..400 {
         if hands.waiting() {
@@ -67,7 +64,6 @@ priv fn reply_when_asked(hands: Hands, yes: bool) needs { std.sys.Clock } {
     }
 }
 
-/// Le geste, pendant que quelqu'un répond à côté.
 priv fn answered(b: Bench, act: Act, yes: bool) -> str needs { Desk, std.sys.Clock, std.tasks.Tasks } {
     scope {
         let person = fork { reply_when_asked(b.hands, yes) }
@@ -86,9 +82,6 @@ priv fn in_telegram() -> Mac {
     m
 }
 
-// Lignes de Telegram avec Paul ouvert : 0 Rechercher, 1 Paul, 2 Maman,
-// 3 Équipe, 4 et 5 textes, 6 Écrire un message, 7 Envoyer, 8 Supprimer le compte.
-
 test "sending_waits_for_the_person_and_no_means_no" {
     let b = bench(in_telegram())
     provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
@@ -101,7 +94,6 @@ test "sending_waits_for_the_person_and_no_means_no" {
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let done = b.effects()
         assert done.len() == 1 && done[0] == "envoi:Paul"
-        // Un accord donné ne vaut pas pour la fois d'après.
         assert answered(b, .Click(8), false) == "NON $REFUSED"
         assert b.effects().len() == 1
         assert !b.hands.waiting() && b.hands.asked_at().is_none()
@@ -114,7 +106,6 @@ test "a_yes_before_any_question_counts_for_nothing" {
     provide { FakeDesk(b.mac), std.sys.Clock.Test, std.tasks.PoolTasks } {
         b.hands.begin()
         b.hands.answer(true)
-        // Sans réponse, non : l'horloge d'essai passe les 45 s.
         assert tried(b.hands, .Click(7)) == "NON $REFUSED"
         assert b.effects().is_empty() && !b.hands.waiting()
     }
@@ -170,7 +161,6 @@ test "delete_and_space_without_a_field_wait" {
             assert tried(b.hands, .Press(key.clone())) == "NON $REFUSED"
         }
         let events = b.said()
-        // Personne ne répond : chaque question le dit, ce n'est pas un refus.
         assert events.len() == 6 && events[1] == "sans réponse" && b.hands.unanswered()
         assert events[0] == "accord Appuyer sur Effacer | Finder | " && events[4] == "accord Appuyer sur Entrée | Finder, je ne vois pas le texte | "
         assert tried(b.hands, .Press("bas")) == "Appuyé sur bas"
@@ -301,12 +291,9 @@ test "the_question_says_where_and_what" {
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let events = b.said()
         assert events.contains("accord « Envoyer » | Paul | bonne nuit")
-        // Le message parti ajoute une ligne : les numéros avancent d'un.
-        // Parti : la question d'après ne parle plus de ce texte.
         assert answered(b, .Click(9), false) == "NON $REFUSED"
         let after = b.said()
         assert after.contains("accord « Supprimer le compte » | Paul | ")
-        // Un long texte arrive entier : c'est sur lui que la personne dit oui.
         assert tried(b.hands, .Write("mot ".repeat(60), .Some(7))).starts_with("Écrit")
         let _ = b.said()
         assert answered(b, .Click(8), false) == "NON $REFUSED"
@@ -325,9 +312,7 @@ test "the_wait_ends_when_the_screen_is_calm" {
         let start = std.sys.Clock.now()
         assert tried(b.hands, .Click(1)).starts_with("Cliqué sur « Paul")
         let changed = (std.sys.Clock.now() - start) / 1_000_000
-        // Le trajet de la main, puis deux regards : 670 ms avant.
         assert changed <= REACH + 130
-        // Rien ne change à l'écran : on laisse à l'app le temps qu'on lui laissait.
         let again = std.sys.Clock.now()
         assert tried(b.hands, .Press("bas")) == "Appuyé sur bas"
         let still = (std.sys.Clock.now() - again) / 1_000_000
@@ -345,7 +330,6 @@ test "taking_the_mouse_back_stops_everything" {
     provide { FakeDesk(b.mac), std.sys.Clock.Test } {
         b.hands.begin()
         b.hands.mind_the_mouse()
-        // Un frôlement ne veut rien dire.
         move_mouse(b, 330.0)
         assert tried(b.hands, .Click(1)).starts_with("Cliqué")
         std.sync.Shared.with_mutex(b.mac) { mut m => m.effects.clear() }
@@ -354,7 +338,6 @@ test "taking_the_mouse_back_stops_everything" {
         assert b.hands.taken() && b.hands.halted()
         assert tried(b.hands, .Click(2)) == "NON $HALTED"
         assert b.effects().is_empty()
-        // Une nouvelle demande repart de zéro ; hors demande, la souris est libre.
         b.hands.begin()
         assert !b.hands.taken()
         move_mouse(b, 900.0)
@@ -373,7 +356,6 @@ test "new_gestures_keep_the_guard" {
         assert tried(b.hands, .Press("page_bas")) == "Appuyé sur page_bas"
         let done = b.effects()
         assert done.len() == 3 && done[0] == "deux clics:1" && done[1] == "menu:Dupliquer" && done[2] == "défile:true"
-        // Sans réponse, non : ni par un menu, ni en double-cliquant, ni en posant dessus.
         assert tried(b.hands, .Menu("vider la corbeille")) == "NON $REFUSED"
         assert tried(b.hands, .Twice(7)) == "NON $REFUSED"
         assert tried(b.hands, .Drag(1, 8)) == "NON $REFUSED"
@@ -394,18 +376,15 @@ test "a_correction_replaces_our_own_text_and_no_other" {
         b.hands.begin()
         match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
         assert tried(b.hands, .Write("dans dix minutes", .Some(6))).starts_with("Écrit")
-        // Deux morceaux d'une même demande se suivent.
         assert tried(b.hands, .Write(", bisous", .Some(6))).starts_with("Écrit")
         assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "dans dix minutes, bisous"
         std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = "" }
         assert tried(b.hands, .Write("dans dix minutes", .Some(6))).starts_with("Écrit")
-        // Arrêtée en route, puis corrigée : l'ancien texte s'en va.
         b.hands.halt()
         b.hands.begin()
         match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
         assert tried(b.hands, .Write("dans quinze minutes", .Some(6))).starts_with("Écrit")
         assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "dans quinze minutes"
-        // La personne y a touché : on n'efface pas.
         b.hands.halt()
         std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = "dans quinze minutes si tout va bien" }
         b.hands.begin()
@@ -416,7 +395,6 @@ test "a_correction_replaces_our_own_text_and_no_other" {
     b.close()
 }
 
-// Vécu : « J'arrive dans 10 minutes.Je suis en retard. »
 test "a_refused_text_gives_its_place_to_the_next" {
     let b = bench(Mac.new("Telegram"))
     provide { FakeDesk(b.mac), std.sys.Clock.Test } {
@@ -425,9 +403,7 @@ test "a_refused_text_gives_its_place_to_the_next" {
         b.hands.begin()
         match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
         assert tried(b.hands, .Write("J'arrive dans dix minutes.", .Some(6))).starts_with("Écrit")
-        // Personne ne répond : c'est un non.
         assert tried(b.hands, .Press("entree")) == "NON $REFUSED"
-        // Une autre demande entre les deux, et la recherche d'abord : il ne l'oublie pas.
         b.hands.begin()
         b.hands.begin()
         match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
@@ -435,7 +411,6 @@ test "a_refused_text_gives_its_place_to_the_next" {
         assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "J'arrive dans dix minutes."
         assert tried(b.hands, .Write("Je suis en retard.", .Some(6))).starts_with("Écrit")
         assert std.sync.Shared.with_mutex(shown) { mut m => m.fields[1].clone() } == "Je suis en retard."
-        // Accepté ou pas demandé, un texte reste : la suite s'y ajoute.
         b.hands.begin()
         match try b.hands.look() { .Ok(_) => {}, .Err(_) => assert false }
         assert tried(b.hands, .Write(", bisous", .Some(6))).starts_with("Écrit")
@@ -444,12 +419,8 @@ test "a_refused_text_gives_its_place_to_the_next" {
     b.close()
 }
 
-// ── La calculatrice ──
-
 priv fn calculator() -> Mac { Mac.new("Calculatrice") }
 
-/// L'opération, puis ce que la calculatrice affiche et les touches reçues du
-/// pavé numérique.
 priv fn reckoned(move start: Mac, op: str) -> (str, str, u64) needs { std.sys.Clock } {
     let b = bench(move start)
     let said = provide { FakeDesk(b.mac) } {
@@ -466,17 +437,14 @@ test "a_whole_sum_is_keyed_in_and_read_back" {
     provide { std.sys.Clock.Live } {
         let (said, calc, numbers) = reckoned(calculator(), "200+100")
         assert said == "200 + 100 = 300" && calc == "300" && numbers == 0
-        // Un Mac en anglais.
         let english = calculator()
         english.english = true
         let (said, _, numbers) = reckoned(move english, "12 × 7 =")
         assert said == "12 × 7 = 84" && numbers == 0
-        // Une saisie restée en route ne se mélange pas.
         let halfway = calculator()
         halfway.calc = "12+"
         let (said, _, _) = reckoned(move halfway, "200+100")
         assert said == "200 + 100 = 300"
-        // « plus 50 » continue avec le résultat.
         let going = calculator()
         going.calc = "300"
         going.typed_sum = "200+100"
@@ -487,12 +455,10 @@ test "a_whole_sum_is_keyed_in_and_read_back" {
 
 test "a_calculator_that_does_not_answer_is_said" {
     provide { std.sys.Clock.Live } {
-        // Ses boutons ne font rien : les touches prennent le relais.
         let deaf = calculator()
         deaf.deaf = true
         let (said, calc, numbers) = reckoned(move deaf, "200+100")
         assert said == "200 + 100 = 300" && calc == "300" && numbers == 8
-        // Rien ne répond : on le dit, jamais « c'est fait ».
         let mute = calculator()
         mute.mute = true
         let (said, _, _) = reckoned(move mute, "200+100")
@@ -501,7 +467,6 @@ test "a_calculator_that_does_not_answer_is_said" {
         blank.blank = true
         let (said, calc, _) = reckoned(move blank, "200+100")
         assert said.contains("300, mais je n'arrive pas à lire") && calc == "300"
-        // Ailleurs, des chiffres restent un texte à écrire dans un champ.
         let (said, _, _) = reckoned(Mac.new("Telegram"), "200+100")
         assert said.starts_with("NON Le curseur n'est dans aucun champ")
     }
@@ -522,14 +487,11 @@ test "a_sum_needs_no_model" {
     provide { FakeDesk(b.mac), std.sys.Clock.Live } {
         b.hands.learn_apps()
         b.hands.begin()
-        // Rien à ouvrir pour répondre.
         assert summed(b, "Combien font 12 fois 7 ?") == "12 × 7 = 84" && b.effects().is_empty()
         assert summed(b, "Dis à Paul que j'arrive") == "au modèle" && summed(b, "plus 50") == "au modèle"
         assert summed(b, "Make the operation 200 plus 100 on the calculator") == "200 + 100 = 300"
         assert std.sync.Shared.with_mutex(b.mac) { mut m => m.app == "Calculatrice" && m.calc == "300" }
-        // Déjà devant : inutile de la nommer.
         assert summed(b, "plus 50") == "+ 50 = 350" && summed(b, "10 moins 4") == "10 − 4 = 6"
-        // Un « stop » vaut aussi au milieu d'une opération.
         b.hands.halt()
         assert summed(b, "200 plus 100") == "NON $HALTED"
     }
@@ -543,13 +505,10 @@ test "the_app_in_front_has_the_name_the_person_knows" {
         b.hands.begin()
         let view = try { b.hands.look()? } catch { flash.mac.Failed { why } => View { text: why.clone() } }
         assert view.text.starts_with("App : Calculatrice\n") && view.sums
-        // Ses touches ne sont pas proposées une par une.
         assert !view.text.contains("Ajouter") && !view.text.contains("« 7 »") && view.clicks.is_empty()
     }
     b.close()
 }
-
-// ---- Ce qui se fait sans modèle ----
 
 priv fn asked_for(mac: std.sync.Shared<std.sync.Mutex<Mac>>, hands: Hands, request: str) -> str needs { std.sys.Clock } {
     provide { FakeDesk(mac) } {
@@ -573,11 +532,9 @@ test "clear_orders_are_carried_out_at_once" {
         assert asked_for(b.mac, b.hands, "Ouvre les réglages du son").starts_with("Les réglages du son")
         assert asked_for(b.mac, b.hands, "Ferme Photos") == "Photos se ferme"
         assert std.text.join(b.effects(), "|").starts_with("fait:Light By(-20)|sombre|fait:Wifi Off|page:")
-        // Un seul morceau à réfléchir : ces ordres-là ne le font pas eux-mêmes.
         let before = b.effects().len()
         assert asked_for(b.mac, b.hands, "Mets le mode clair et réponds à Paul que j'arrive") == "au modèle"
         assert asked_for(b.mac, b.hands, "Clique sur Envoyer") == "au modèle" && b.effects().len() == before
-        // Le réglage dit en premier se fait, et le modèle ne reçoit que la suite.
         let (said, left) = match provide { Real(b.hands) } { led("Mets le mode clair et réponds à Paul que j'arrive") } {
             .Ok(both) => both,
             .Err(why) => (why.clone(), ""),
@@ -618,21 +575,18 @@ priv fn asked_again(b: Bench) -> str needs { Desk, std.sys.Clock } {
     }
 }
 
-/// Des blancs doublés, des lignes, un blanc à la fin : rien n'est arrangé.
 priv const TEL_QUEL: str = "Bonjour Paul,\n\n  le devis est  prêt :\n- 3 pagnes\n- livraison « mardi »\nRappelle-moi ;-) "
 
 test "the_question_carries_the_field_exactly_as_it_is" {
     let b = bench(in_telegram())
     provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
         b.hands.begin()
-        // Un brouillon de la personne, auquel il ajoute un mot.
         std.sync.Shared.with_mutex(b.mac) { mut m => m.fields[1] = TEL_QUEL.clone() }
         assert tried(b.hands, .Write("Merci", .None)) == "Écrit « Merci »"
         let _ = b.said()
         assert answered(b, .Click(7), true) == "Cliqué sur « Envoyer »"
         let asked = b.said()
         assert asked[1] == "accord « Envoyer » | Paul | ${TEL_QUEL}Merci"
-        // Ce qui est parti est ce qui a été montré, à la lettre.
         std.sync.Shared.with_mutex(b.mac) { mut m => assert m.sent[0].1 == "${TEL_QUEL}Merci" }
     }
     b.close()
@@ -644,14 +598,12 @@ test "enter_shows_the_field_too_and_a_delete_does_not" {
         b.hands.begin()
         assert answered(b, .Press("entree"), false) == "NON $REFUSED"
         assert b.said() == ["accord Appuyer sur Entrée | Telegram | bonsoir"]
-        // Supprimer n'envoie pas ce qui est dans le champ.
         assert answered(b, .Click(8), false) == "NON $REFUSED"
         assert b.said().contains("accord « Supprimer le compte » | Telegram | ")
     }
     b.close()
 }
 
-/// Dit oui à chaque question ; avant, met dans le champ le texte suivant.
 priv fn yes_after(b: Bench, texts: Vec<str>) needs { std.sys.Clock } {
     for text in texts {
         for _ in 0..400 {
@@ -742,7 +694,6 @@ test "a_password_never_leaves_its_field" {
         let all = std.text.join(b.said(), "\n")
         assert all.contains("accord « Envoyer » | Telegram, texte caché | ")
         assert all.contains("accord Appuyer sur Entrée | Telegram, texte caché | ")
-        // Ni ce qu'il est, ni combien de lettres.
         assert !all.contains("Tr3s") && !all.contains("•") && !all.contains("11")
     }
     b.close()
@@ -754,7 +705,6 @@ test "a_field_that_cannot_be_read_says_so" {
     let b = bench(move mac)
     provide { FakeDesk(b.mac), std.sys.Clock.Live, std.tasks.PoolTasks } {
         b.hands.begin()
-        // Un brouillon est peut-être là : la personne sait qu'on ne le voit pas.
         assert answered(b, .Click(7), false) == "NON $REFUSED"
         assert b.said()[1] == "accord « Envoyer » | Telegram, je ne vois pas le texte | "
         assert tried(b.hands, .Write("bonne nuit", .None)) == "Écrit « bonne nuit »"

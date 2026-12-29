@@ -1,15 +1,7 @@
 import { SITE } from "../src/site.ts";
 
-// L'ancien installeur, celui de Flash STT. Son lien a circulé : il donne ZeDriver.
 const ANCIEN = "/telecharger/Flash-STT-Setup-x64.exe";
 
-// Worker du site ZeDriver (Cloudflare Workers + fichiers statiques).
-// - /telecharger/<fichier>.exe : l'installeur, servi depuis R2 (liaison
-//   DOWNLOADS), avec reprise des téléchargements interrompus (Range), ou
-//   renvoyé vers le site qui l'a (variable DOWNLOADS_FROM).
-// - /film.mp4 : le film, par morceaux. Les fichiers statiques sont toujours envoyés
-//   en entier, et Safari ne lit une vidéo que par morceaux.
-// - Tout le reste : les fichiers statiques du site (dossier out/).
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
@@ -38,7 +30,6 @@ async function film(request, env) {
   }
   const bytes = await whole.arrayBuffer();
   const size = bytes.byteLength;
-  // « bytes=-500 » : les 500 derniers.
   const start = asked[1] === "" ? Math.max(0, size - Number(asked[2])) : Number(asked[1]);
   const end = asked[1] === "" || asked[2] === "" ? size - 1 : Math.min(Number(asked[2]), size - 1);
   if (start > end) {
@@ -58,7 +49,6 @@ async function download(request, env, name) {
   if (!/^[A-Za-z0-9._-]+\.exe$/.test(name)) {
     return new Response("Fichier introuvable", { status: 404 });
   }
-  // Adresse sans stockage à elle : le fichier vient du site qui l'a.
   if (env.DOWNLOADS_FROM) {
     return Response.redirect(`${env.DOWNLOADS_FROM}/telecharger/${name}`, 302);
   }
@@ -85,7 +75,6 @@ async function download(request, env, name) {
     headers.set("content-length", String(object.size));
     return new Response(null, { headers });
   }
-  // Précondition non remplie (If-None-Match, If-Match…) : pas de corps.
   if (!("body" in object) || !object.body) {
     return new Response(null, { status: request.headers.has("if-none-match") ? 304 : 412, headers });
   }

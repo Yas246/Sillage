@@ -1,6 +1,3 @@
-# Transcrit un fichier puis ferme la fenêtre, bien des fois, en changeant de modèle. Si l'app se fige, dit où chaque fil attend.
-#
-#   pwsh gel.ps1 <dossier de l'app> [fois]
 param([Parameter(Mandatory)][string]$App, [int]$Times = 25)
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path (Join-Path $App 'zedriver.exe')).Path
@@ -14,10 +11,7 @@ $voice = (Resolve-Path "$PSScriptRoot/../test-assets/test_dictation.wav").Path.R
 $light = 'ggml-base.bin'; $flow = 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf'
 foreach ($m in $light, $flow) { New-Item -ItemType HardLink -Path "$home_/models/$m" -Target (Join-Path $PSScriptRoot "build/modeles/$m") | Out-Null }
 $script = @('wait ready 30', 'sleep 4000')
-# Le même fichier, fenêtre ouverte puis fermée, en alternant : ce que coûte la page.
 for ($i = 0; $i -lt 5; $i++) { $script += "drop $voice", 'wait file 200', 'sleep 1200', 'close', 'wait closed 5', 'sleep 1200', "drop $voice", 'wait file 200', 'sleep 500', 'open', 'sleep 1200' }
-# Vécu : figée en fermant, après une dictée (sa bande, Échap pris puis rendu) et un
-# fichier lu par un modèle qu'on venait de choisir.
 for ($i = 0; $i -lt $Times; $i++) {
     $m = if ($i % 2) { $light } else { $flow }
     $script += "say $voice", 'key dictate tap', 'sleep 1500', 'windows', 'sleep 1500', 'key dictate tap', 'wait done 120', 'sleep 500'
@@ -34,7 +28,6 @@ $run = Start-Process $exe -PassThru -WorkingDirectory $env:SystemRoot -RedirectS
 $size = 0; $still = 0; $frozen = $false
 while (-not $run.WaitForExit(5000)) {
     $now = if (Test-Path $log) { (Get-Item $log).Length } else { 0 }
-    # Une transcription se tait longtemps, un aller-retour de fenêtre jamais.
     if ($now -eq $size) { $still++ } else { $still = 0; $size = $now }
     if ($still -ge 24) { $frozen = $true; break }
 }

@@ -1,16 +1,9 @@
-// La partie « app Windows » : file d'événements, raccourcis, icône près de
-// l'horloge, démarrage avec la session, seconde copie, apparence.
-//
-// Un fil à nous porte une fenêtre jamais montrée : raccourcis, icône et messages
-// du système y arrivent, sans dépendre des fenêtres de `ui`.
 #include "flash_win.h"
 #include <shellapi.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-// ---- File d'événements ----
 
 #define EVENTS 256
 #define EVENT_TEXT 256
@@ -24,8 +17,6 @@ static Event g_events[EVENTS];
 static uint32_t g_head, g_count;
 static SRWLOCK g_events_lock = SRWLOCK_INIT;
 
-// `ui` ne surveille aucun descripteur sur Windows : c'est `flash_win_wake_ui` qui
-// réveille la boucle.
 int32_t flash_events_fd(void) { return -1; }
 
 void flash_push_event(uint32_t kind, uint32_t a, uint32_t b, const char *text, size_t len) {
@@ -47,7 +38,6 @@ void flash_event_post(uint32_t kind, uint32_t a, uint32_t b, const uint8_t *text
     flash_push_event(kind, a, b, (const char *)text, len);
 }
 
-// Rend la longueur du texte, -1 s'il n'y a rien.
 int64_t flash_event_next(uint32_t *head, size_t head_n, uint8_t *text, size_t cap) {
     int64_t len = -1;
     AcquireSRWLockExclusive(&g_events_lock);
@@ -66,9 +56,6 @@ int64_t flash_event_next(uint32_t *head, size_t head_n, uint8_t *text, size_t ca
     return len;
 }
 
-// ---- Le menu de l'icône, une ligne par entrée ----
-// Profondeur, sorte (A, S, C, M), activée, cochée, identifiant, libellé.
-
 typedef struct {
     int depth;
     char kind;
@@ -76,7 +63,6 @@ typedef struct {
     const char *id, *label;
 } Line;
 
-// Découpe la ligne sur place et avance `at` ; faux à la fin.
 static bool next_line(char **at, Line *out) {
     while (*at != NULL && **at != 0) {
         char *line = *at;
@@ -106,7 +92,6 @@ static char *text_of(const uint8_t *text, size_t len) {
     return copy;
 }
 
-// Pour les essais : ce que le menu construit contient, sans rien afficher.
 uint64_t flash_tray_describe(const uint8_t *menu, size_t len, uint8_t *out, size_t cap) {
     char *copy = text_of(menu, len);
     if (copy == NULL) return 0;
@@ -131,7 +116,6 @@ uint64_t flash_tray_describe(const uint8_t *menu, size_t len, uint8_t *out, size
 #define ITEMS 256
 static char g_ids[ITEMS][EVENT_TEXT];
 
-// Le menu et ses identifiants : l'entrée `n` rend `g_ids[n - 1]`.
 static HMENU menu_from(char *text) {
     HMENU stack[DEPTH] = { CreatePopupMenu() };
     int depth = 0;
@@ -160,8 +144,6 @@ static HMENU menu_from(char *text) {
     return stack[0];
 }
 
-// ---- Le fil et sa fenêtre ----
-
 enum { DO_REGISTER = WM_APP + 1, DO_RELEASE, DO_PAUSE, DO_TRAY, DO_TRAY_GONE, TRAY_SAID };
 #define HOTKEYS 32
 #define WATCH_KEYS 1
@@ -178,7 +160,6 @@ static HANDLE g_ready;
 static Hotkey g_hotkeys[HOTKEYS];
 static UINT g_taskbar_back;
 
-// Ce que l'icône montre, posé par n'importe quel fil.
 static SRWLOCK g_tray_lock = SRWLOCK_INIT;
 static struct {
     HICON icon;
@@ -218,7 +199,6 @@ static void tray_menu(void) {
     if (GetMenuItemCount(menu) > 0) {
         POINT at;
         GetCursorPos(&at);
-        // Sans ça, un clic ailleurs ne ferme pas le menu.
         SetForegroundWindow(g_window);
         UINT chosen = (UINT)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, g_window, NULL);
         PostMessageW(g_window, WM_NULL, 0, 0);
@@ -264,7 +244,6 @@ static void hotkeys_pause(bool paused) {
     }
 }
 
-// Windows ne dit pas qu'un raccourci est relâché : on regarde sa touche.
 static void hotkeys_watch(void) {
     bool left = false;
     for (int i = 0; i < HOTKEYS; i++) {
@@ -282,7 +261,6 @@ static void hotkeys_watch(void) {
 
 static LRESULT CALLBACK on_message(HWND window, UINT what, WPARAM w, LPARAM l) {
     if (what != 0 && what == g_taskbar_back) {
-        // L'Explorateur a redémarré : l'icône est à remettre.
         AcquireSRWLockExclusive(&g_tray_lock);
         g_tray.shown = false;
         ReleaseSRWLockExclusive(&g_tray_lock);
@@ -319,7 +297,6 @@ static LRESULT CALLBACK on_message(HWND window, UINT what, WPARAM w, LPARAM l) {
             else if (LOWORD(l) == WM_CONTEXTMENU) tray_menu();
             return 0;
         case WM_SETTINGCHANGE:
-            // Le thème s'annonce par son nom, les animations par leur numéro.
             if (w == SPI_SETCLIENTAREAANIMATION || (l != 0 && wcscmp((const wchar_t *)l, L"ImmersiveColorSet") == 0)) {
                 static uint32_t last_dark = 2, last_still = 2;
                 uint32_t dark = flash_system_dark(), still = flash_reduced_motion();
@@ -338,8 +315,6 @@ static DWORD WINAPI host(void *unused) {
     g_taskbar_back = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSEXW shape = { .cbSize = sizeof shape, .lpfnWndProc = on_message, .hInstance = GetModuleHandleW(NULL), .lpszClassName = L"ZeDriverHost" };
     RegisterClassExW(&shape);
-    // Une vraie fenêtre, jamais montrée : une fenêtre « message » ne reçoit pas
-    // les annonces du système (thème, barre des tâches).
     g_window = CreateWindowExW(WS_EX_TOOLWINDOW, L"ZeDriverHost", L"ZeDriver host", WS_POPUP, 0, 0, 0, 0, NULL, NULL, shape.hInstance, NULL);
     SetEvent(g_ready);
     if (g_window == NULL) return 1;
@@ -366,7 +341,6 @@ static HWND host_window(void) {
     return g_window;
 }
 
-// Au plus une seconde : un menu ouvert ne doit pas figer l'app.
 static LRESULT ask(UINT what, WPARAM w, LPARAM l, LRESULT otherwise) {
     HWND to = host_window();
     DWORD_PTR said = 0;
@@ -374,10 +348,6 @@ static LRESULT ask(UINT what, WPARAM w, LPARAM l, LRESULT otherwise) {
     return (LRESULT)said;
 }
 
-// ---- Raccourcis ----
-
-// Les modificateurs du pont Mac : Cmd 256 (la touche Windows ici), Maj 512,
-// Option 2048, Ctrl 4096.
 int32_t flash_hotkey_register(uint32_t id, uint32_t code, uint32_t mods) {
     Hotkey want = { .id = id, .key = flash_win_key(code) };
     if (want.key == 0) return -1;
@@ -391,8 +361,6 @@ int32_t flash_hotkey_register(uint32_t id, uint32_t code, uint32_t mods) {
 uint32_t flash_hotkey_unregister(uint32_t id) { return ask(DO_RELEASE, id, 0, 0) == 1 ? 1u : 0u; }
 
 void flash_win_hotkeys_pause(bool paused) { (void)ask(DO_PAUSE, paused ? 1 : 0, 0, 0); }
-
-// ---- Icône près de l'horloge ----
 
 static HICON icon_from(const uint8_t *png, size_t len) {
     if (len < 8 || memcmp(png, "\x89PNG", 4) != 0) return NULL;
@@ -461,17 +429,13 @@ void flash_tray_remove(void) {
     (void)ask(DO_TRAY_GONE, 0, 0, 0);
 }
 
-// ---- Démarrage avec la session ----
-
 #define RUN_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define RUN_NAME L"ZeDriver"
 
-// 0 pas inscrit, 1 activé.
 uint32_t flash_login_status(void) {
     return RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_NAME, RRF_RT_REG_SZ, NULL, NULL, NULL) == ERROR_SUCCESS ? 1u : 0u;
 }
 
-// Rend la longueur de l'explication, 0 si le système a accepté.
 uint64_t flash_login_register(uint32_t on, uint8_t *error, size_t cap) {
     LSTATUS r;
     if (on != 0) {
@@ -496,8 +460,6 @@ void flash_watch_launch(void) {
     flash_push_event(EVENT_LAUNCHED, by_login ? 1 : 0, 0, NULL, 0);
 }
 
-// ---- Une seule instance ----
-
 static HANDLE g_only, g_knock;
 
 static DWORD WINAPI listen_for_second(void *unused) {
@@ -506,9 +468,7 @@ static DWORD WINAPI listen_for_second(void *unused) {
     return 0;
 }
 
-// 1 si cette copie est la seule ; sinon prévient la première et rend 0.
 uint32_t flash_instance_claim(const uint8_t *path, size_t path_len, const uint8_t *name, size_t name_len) {
-    // Le verrou suit le dossier : l'essai et l'app installée ne se gênent pas.
     uint64_t seed = 1469598103934665603ull;
     for (size_t i = 0; i < path_len; i++) seed = (seed ^ path[i]) * 1099511628211ull;
     wchar_t *id = flash_win_wide(name, name_len);
@@ -519,10 +479,8 @@ uint32_t flash_instance_claim(const uint8_t *path, size_t path_len, const uint8_
     free(id);
     HANDLE event = CreateEventW(NULL, FALSE, FALSE, knock);
     HANDLE mutex = CreateMutexW(NULL, FALSE, only);
-    // Verrou impossible à poser : mieux vaut démarrer que ne rien faire.
     if (mutex == NULL || event == NULL) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        // La première aura le droit de passer devant.
         AllowSetForegroundWindow(ASFW_ANY);
         SetEvent(event);
         CloseHandle(event);
@@ -543,10 +501,7 @@ void flash_instance_release(void) {
     g_only = NULL;
 }
 
-// La seconde copie frappe déjà à la porte ouverte par `flash_instance_claim`.
 void flash_watch_reopen(void) {}
-
-// ---- Apparence et fenêtres ----
 
 uint32_t flash_system_dark(void) {
     DWORD light = 1, size = sizeof light;
@@ -554,7 +509,6 @@ uint32_t flash_system_dark(void) {
     return light == 0 ? 1u : 0u;
 }
 
-// « Effets d'animation », dans Accessibilité > Effets visuels.
 uint32_t flash_reduced_motion(void) {
     BOOL moves = TRUE;
     if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0)) return 0;
@@ -563,8 +517,6 @@ uint32_t flash_reduced_motion(void) {
 
 void flash_watch_appearance(void) { (void)host_window(); }
 
-// Une fenêtre a son bouton dans la barre des tâches tant qu'elle est ouverte :
-// rien à régler.
 void flash_set_dock_visible(uint32_t visible) { (void)visible; }
 
 static BOOL CALLBACK find_main(HWND window, LPARAM user) {
@@ -582,7 +534,6 @@ static HWND main_window(void) {
     return found;
 }
 
-// Rend la main à l'app d'avant.
 void flash_hide_app(void) {
     HWND window = main_window();
     if (window != NULL) ShowWindowAsync(window, SW_MINIMIZE);
@@ -593,7 +544,6 @@ void flash_activate_app(void) {
     if (window == NULL) return;
     if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
     if (SetForegroundWindow(window)) return;
-    // Windows refuse de voler la place : on s'attache un instant à qui l'a.
     DWORD front = GetWindowThreadProcessId(GetForegroundWindow(), NULL), me = GetCurrentThreadId();
     if (front != 0 && front != me && AttachThreadInput(me, front, TRUE)) {
         BringWindowToTop(window);

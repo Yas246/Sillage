@@ -1,9 +1,5 @@
-/// Historique : retrouver une dictée et la recopier. À gauche une liste serrée,
-/// groupée par jour ; à droite le texte entier et ce qu'on peut en faire. En
-/// fenêtre étroite, l'une ou l'autre.
 namespace flash.view.history
 
-/// `Ui` n'en garde pas plus.
 pub const SHOWN: u64 = 300
 
 pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
@@ -14,8 +10,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
     }
     let needle = flash.core.history.normalize(asked)
     let roomy = flash.view.kit.is_wide(l)
-    // Avec deux colonnes, la plus récente (ou le premier résultat) est déjà
-    // ouverte : c'est presque toujours elle qu'on vient chercher.
     let chosen = opened(s)
     let open: Option<u64> = match chosen {
         .Some(i) => Option.Some(i)
@@ -32,7 +26,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
     }
 }
 
-/// La place de la dictée ouverte à la main.
 fn opened(s: flash.view.Ui) -> Option<u64> {
     let .Some(id) = s.expanded else { return Option.None }
     for i in 0..s.history.len() {
@@ -57,9 +50,6 @@ fn nothing_yet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.k
     }
 }
 
-// ---- La liste ----
-
-/// Le jour d'une dictée, tel qu'il est écrit en tête de groupe.
 fn day_of(s: flash.view.Ui, i: u64) -> str {
     match s.history[i].at {
         .Some(d) => flash.core.dates.day(d, s.today)
@@ -107,7 +97,6 @@ fn list(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
 }
 
 fn search(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, open: Option<u64>, width: f32) {
-    // De la recherche à la liste, sans la souris.
     let target: Option<flash.view.Msg> = if s.history.len() == 0u64 {
         Option.None
     } else {
@@ -132,8 +121,6 @@ fn search(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Lo
 
 fn row_key(id: i64) -> str { "row-$id" }
 
-/// Le surligneur d'une recherche. Du jaune étalé sur la nuit donnerait du brun : là, c'est la
-/// nuit qui s'éclaircit.
 fn mark_color(t: flash.view.theme.Theme, on: ui.Color) -> ui.Color {
     if t.dark && !t.barred() { return flash.view.theme.over(on, t.ink, 0.28) }
     flash.view.theme.over(on, t.fill, if t.dark { 0.32 } else if t.choice == 0u64 && !t.barred() { 0.60 } else { 0.18 })
@@ -148,8 +135,6 @@ fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
         .None => ""
     }
     let words = snippet(s.history[i].entry.text, needle)
-    // Dans Net, une rangée choisie est une pastille ; ailleurs, elle va d'un
-    // bord à l'autre. Le texte, lui, ne bouge pas.
     let net = t.gutter > 0.0
     let out: f32 = if net { l.pad() - 12.0 } else { 0.0 }
     let inn: f32 = if net { 12.0 } else { l.pad() }
@@ -183,7 +168,6 @@ fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
         v.on_click(.Expand(id))
         v.describe_click_label("$when, $words")
         v.on_key(.Char { ch: 99u32 }, ui.Mods { cmd: true }, .Copy(s.history[i].entry.text.clone()))
-        // Deux colonnes : les flèches ouvrent en passant. Une seule : Entrée ouvre.
         let roomy = flash.view.kit.is_wide(l)
         let last = s.history.len() - 1u64
         if i < last {
@@ -197,8 +181,6 @@ fn line(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-/// Combien il y en a, et tout effacer : rare et définitif, donc loin de la
-/// recherche.
 fn foot(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, searching: bool) {
     let t = l.t
     let n = s.history.len()
@@ -223,8 +205,6 @@ fn foot(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-// ---- Le détail ----
-
 fn detail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, i: u64, needle: str, width: f32) {
     let t = l.t
     let id = s.history[i].entry.id
@@ -235,7 +215,6 @@ fn detail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Lo
         .None => "Sans date"
     }
     let inner = width - l.pad() * 2.0
-    // Échap : d'abord renoncer à supprimer, puis (une colonne) revenir à la liste.
     if asking {
         v.key(.Escape, ui.Mods {}, .KeepEntry)
     } else if !roomy {
@@ -259,7 +238,6 @@ fn detail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Lo
         v.col("do", ui.Box { pad: ui.Insets { left: 0.0, top: 12.0, right: 0.0, bottom: 0.0 } }) { mut v => actions(mut v, s, l, i, inner) }
     }
     flash.view.kit.hline(mut v, "rule", t.edge, t.line)
-    // Une clé par dictée : la suivante s'ouvre en haut.
     v.scroll("words-$id", ui.Box { h: .Fill }) { mut v =>
         v.col("full", ui.Box { pad: ui.Insets { left: l.pad(), top: 18.0, right: l.pad(), bottom: 32.0 } }) { mut v =>
             let words: view str = s.history[i].entry.text
@@ -276,7 +254,6 @@ fn actions(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
     let id = s.history[i].entry.id
     let roomy = flash.view.kit.is_wide(l)
     if s.deleting is .Some(d) && d == id {
-        // « Annuler » prend la place de « Supprimer » : un double clic n'efface rien.
         let font = flash.view.theme.ui_font(13.0, 18.0, 500u32)
         let taken = v.measure_text("Supprimer", font) + v.measure_text("Annuler", font) + 56.0 + 16.0
         v.row("actions", ui.Box { gap: 8.0, align: .Center }) { mut v =>
@@ -298,14 +275,12 @@ fn actions(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.L
     }
 }
 
-/// Copier, le geste de la page, plein comme `kit.ink_button`.
 fn copy_button(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, move words: str) {
     let font = ui.Font { align: .Center, ..flash.view.theme.ui_font(13.0, 18.0, 500u32) }
     let st = v.style(flash.view.kit.filled(l.t, font, ui.Insets.xy(14.0, 5.0), 9.0))
     v.button_box("copy", "Copier", .Hug, .Fixed { pt: 28.0 }, st, .Copy(move words))
 }
 
-/// « 48,2 s de voix, 63 mots, Whisper Turbo allégé », sans ce qui manque.
 pub fn facts(s: flash.view.Ui, i: u64) -> str {
     let all: Vec<str> = []
     let tenths = (s.history[i].entry.duration_ms + 50u64) / 100u64
@@ -332,34 +307,26 @@ fn joined(all: Vec<str>, by: str) -> str {
     out
 }
 
-// ---- Les mots cherchés ----
-
 fn position(s: str, needle: str) -> Option<u64> {
     try { .Some(std.text.find(s, needle)?) } catch { std.NotFound { .. } => .None }
 }
 
-/// La longueur en octets du signe qui commence à `at`.
 fn scalar(s: str, at: u64) -> u64 {
     let b = s.byte(at)
     let n: u64 = if b < 128u8 { 1u64 } else if b < 224u8 { 2u64 } else if b < 240u8 { 3u64 } else { 4u64 }
     std.num.min<u64>(n, s.len() - at)
 }
 
-/// Le début du signe qui finit avant `at`.
 fn before(s: str, at: u64) -> u64 {
     let i = at - 1u64
     while i > 0u64 && s.byte(i) >= 128u8 && s.byte(i) < 192u8 { i -= 1u64 }
     i
 }
 
-/// Où `needle` (déjà normalisé) se trouve dans `words`, en octets (début,
-/// fin), avec la même tolérance que la recherche : accents, casse et
-/// ponctuation ignorés.
 pub fn found(words: str, needle: str) -> Vec<(u64, u64)> {
     let out: Vec<(u64, u64)> = []
     if needle.is_empty() { return out }
     let plain = ""
-    // Pour chaque octet de `plain` (tout y est ASCII ou espace), sa lettre.
     let from: Vec<(u64, u64)> = []
     let at = 0u64
     while at < words.len() {
@@ -386,8 +353,6 @@ pub fn found(words: str, needle: str) -> Vec<(u64, u64)> {
     out
 }
 
-/// De quoi reconnaître une dictée sur deux lignes. Si le mot cherché est loin
-/// dans le texte, l'extrait commence juste avant.
 pub fn snippet(words: str, needle: str) -> str {
     let flat = joined(flash.core.text.words(words), " ")
     let hits = found(flat, needle)
@@ -400,7 +365,6 @@ pub fn snippet(words: str, needle: str) -> str {
         ahead += 1u64
     }
     if ahead > 40u64 {
-        // Vingt signes avant le mot, sans couper le mot d'avant.
         let near = hit
         for _k in 0..21u64 {
             if near > 0u64 { near = before(flat, near) }
@@ -423,16 +387,11 @@ pub fn snippet(words: str, needle: str) -> str {
     out
 }
 
-// ---- Les lignes ----
-
-/// Une ligne à l'écran : son texte et où il commence dans le texte entier.
 pub struct Span {
     pub from: u64
     pub text: str
 }
 
-/// Coupe `s` en lignes d'au plus `width` points : aux espaces, aux retours à la
-/// ligne, et n'importe où dans un mot plus long que la ligne (une adresse).
 pub fn wrap(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -> Vec<Span> {
     let out: Vec<Span> = []
     let space = v.measure_text("a a", font) - v.measure_text("aa", font)
@@ -477,7 +436,6 @@ pub fn wrap(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -
             at = end
             continue
         }
-        // Le mot seul dépasse : ce qui tient, puis le reste à la ligne suivante.
         let cut = at
         let taken: f32 = 0.0
         while cut < end {
@@ -501,14 +459,12 @@ pub fn wrap(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32) -
     out
 }
 
-/// Au plus `max` lignes, la dernière finissant par « … » s'il reste du texte.
 pub fn clamped(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32, max: u64) -> Vec<Span> {
     let all = wrap(mut v, s, font, width)
     if all.len() <= max { return all }
     all.truncate(max)
     let last = max - 1u64
     let from = all[last].from
-    // De la dernière ligne gardée, autant de signes que la place en laisse.
     let room = width - v.measure_text("…", font)
     let end = from
     let taken: f32 = 0.0
@@ -527,8 +483,6 @@ pub fn clamped(mut v: ui.View<flash.view.Msg>, s: str, font: ui.Font, width: f32
     all
 }
 
-/// Les lignes, avec les mots trouvés surlignés (`marks` en octets du texte
-/// entier).
 pub fn lines(mut v: ui.View<flash.view.Msg>, key: str, spans: Vec<Span>, font: ui.Font, color: ui.Color, width: f32, marks: Vec<(u64, u64)>, mark: ui.Color) {
     let st = v.style(ui.Style { font, color: .Some(color) })
     v.col(key, ui.Box { w: .Fixed { pt: width } }) { mut v =>

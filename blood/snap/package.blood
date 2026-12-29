@@ -1,4 +1,3 @@
-/// Capture hors écran d'une scène de l'interface, en PNG. Aucune fenêtre.
 Package {
     name: "flash.snap"
     entry: "flash.snap.main"

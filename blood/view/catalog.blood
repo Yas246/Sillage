@@ -1,9 +1,5 @@
-/// Le catalogue de models.rs, dont les vues ont besoin. À déplacer dans
-/// flash.core si le moteur en a besoin aussi (ce paquet ne dépend que de core).
 namespace flash.view.catalog
 
-/// Aucun modèle n'est livré avec l'app : la personne choisit le sien au premier
-/// lancement. Ceux-ci sont proposés d'abord, le conseillé en tête.
 pub const SUGGESTED: [str; 4] = [
     "ggml-large-v3-turbo-q5_0.bin",
     "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
@@ -11,18 +7,13 @@ pub const SUGGESTED: [str; 4] = [
     "ggml-tiny.bin",
 ]
 
-/// Le modèle qui réfléchit au pilotage.
 pub const PILOT_FILE: str = "Qwen3.5-4B-Q4_K_M.gguf"
 pub const PILOT_REPO: str = "unsloth/Qwen3.5-4B-GGUF"
 pub const PILOT_SIZE_MB: u64 = 2741
-/// Le modèle qui sépare les voix.
 pub const DIARIZE_FILE: str = "Nemotron-3-Diarization-Q8_0.gguf"
 pub const DIARIZE_REPO: str = "handy-computer/Nemotron-3-Diarization-gguf"
 pub const DIARIZE_SIZE_MB: u64 = 109
 
-/// Ce fichier met-il la voix en texte ? Le dossier contient aussi le modèle de
-/// pilotage et celui des intervenants, qui ne doivent jamais être proposés
-/// pour dicter.
 pub fn writes_voice(id: str) -> bool {
     id != PILOT_FILE && id != DIARIZE_FILE
 }
@@ -31,7 +22,6 @@ priv fn model(id: str, repo: str, name: str, description: str, size_mb: u64, kin
     flash.core.ModelInfo { id: id.clone(), repo: repo.clone(), name: name.clone(), description: description.clone(), size_mb, kind: kind.clone() }
 }
 
-/// Ordre = ordre d'affichage dans « Recommandés » : les meilleurs d'abord.
 pub fn catalog() -> Vec<flash.core.ModelInfo> {
     let w = "ggerganov/whisper.cpp"
     [
@@ -47,7 +37,6 @@ pub fn catalog() -> Vec<flash.core.ModelInfo> {
     ]
 }
 
-/// Ordre des octets, comme le BTreeMap de l'app Rust.
 pub fn before(a: str, b: str) -> bool {
     let n = std.num.min<u64>(a.len(), b.len())
     for i in 0..n {
@@ -56,7 +45,6 @@ pub fn before(a: str, b: str) -> bool {
     a.len() < b.len()
 }
 
-/// Le nom d'un fichier de modèle qu'on ne connaît pas.
 pub fn short(id: str) -> str {
     let s: view str = id
     while s.starts_with("ggml-") { s = s[5..s.len()] }
@@ -66,11 +54,8 @@ pub fn short(id: str) -> str {
     s.clone()
 }
 
-/// Un fichier du dossier des modèles.
 pub struct DiskFile { pub name: str, pub bytes: u64 }
 
-/// Les modèles posés à la main dans le dossier. L'app liste le dossier et
-/// passe les fichiers ; les fichiers connus du catalogue sont ignorés.
 pub fn found(files: [DiskFile], known: [flash.core.CatalogEntry]) -> Vec<flash.core.CatalogEntry> {
     let all: Vec<flash.core.CatalogEntry> = []
     for f in files {

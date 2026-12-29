@@ -3,7 +3,6 @@ namespace flash.pilot.message
 priv fn kept(request: str, written: str) -> str { own_words(request, written) ?? "(le sien)" }
 
 test "what_has_nothing_to_turn_is_said_as_it_was" {
-    // Vécu, sur la phrase du site.
     assert kept("Réponds à Paul que j'arrive dans dix minutes", "Je t'arrive dans dix minutes.") == "J'arrive dans dix minutes."
     assert kept("Réponds à Paul que j'arrive dans 10 minutes.", "Je t'arrive dans 10 minutes.") == "J'arrive dans 10 minutes."
     assert kept("Réponds à Paul que j’arrive dans dix minutes", "je t’arrive dans 10 minutes") == "J’arrive dans dix minutes"
@@ -11,9 +10,7 @@ test "what_has_nothing_to_turn_is_said_as_it_was" {
     assert kept("Écris à ma sœur que je prends le train", "Je te prends le train.") == "Je prends le train."
     assert kept("Réponds-lui que ça marche", "Ça te marche.") == "Ça marche."
     assert kept("Dis à Paul qu'on arrive", "On t'arrive") == "On arrive"
-    // Ce qui suit le message n'en est pas.
     assert kept("Réponds à Paul que j'arrive dans dix minutes sur Telegram", "Je t'arrive dans dix minutes.") == "J'arrive dans dix minutes."
-    // L'un se tourne, l'autre non.
     assert kept("Dis à Paul que je l'appelle quand j'arrive", "Je t'appelle quand je t'arrive.") == "Je t'appelle quand j'arrive."
 }
 
@@ -28,7 +25,6 @@ test "what_the_model_got_right_stays" {
         ("Réponds à Maman que je peux pas venir dimanche", "Je ne peux pas venir dimanche."),
         ("Dis à Paul que le train est en retard", "Le train est en retard."),
         ("Écris à Paul que j'ai fini", "j'ai fini"),
-        // D'autres mots que ceux de la personne : une traduction, une recherche.
         ("Écris à Paul en anglais que j'arrive", "I'm coming"),
         ("Réponds à Paul que j'arrive", "Paul"),
         ("Réponds à Paul que j'arrive", ""),

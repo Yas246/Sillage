@@ -2,7 +2,6 @@ namespace flash.mac.screen
 
 test "the app in front is readable" {
     provide { flash.mac.Mac } {
-        // Lit seulement quelle app est devant.
         let fine = match front() {
             .Some(found) => found.0 > 0i32,
             .None => true,
@@ -13,7 +12,6 @@ test "the app in front is readable" {
 
 priv fn box(x: f64, y: f64) -> Option<[f64; 4]> { .Some([x, y, 20.0f64, 10.0f64]) }
 
-// Une petite fenêtre inventée : la marche se vérifie sans l'accord.
 priv fn node_of(element: u64) -> Node {
     match element {
         1 => {
@@ -28,7 +26,6 @@ priv fn node_of(element: u64) -> Node {
         4 => Node { role: "AXStaticText", value: "Bonjour" },
         5 => Node { role: "AXStaticText", value: "Bonjour" },
         6 => Node { role: "AXTextField", subrole: "AXSecureTextField", title: "Code", value: "hunter2" },
-        // Hors de la fenêtre : défilé ailleurs.
         7 => Node { role: "AXButton", title: "Caché", frame: box(900.0f64, 10.0f64) },
         8 => Node { role: "AXButton", frame: box(30.0f64, 30.0f64) },
         9 => {
@@ -52,15 +49,11 @@ test "la marche range les éléments dans l'ordre de lecture" {
     }
     w.drop_unnamed()
     assert w.items.len() == 5
-    // Le bouton sans nom prend le texte qu'il contient.
     assert w.items[0].kind == "bouton" && w.items[0].label == "Envoyer" && w.items[0].element == 2
-    // Un mot de passe ne montre jamais sa valeur.
     assert w.items[1].kind == "mot de passe" && w.items[1].label == "Code" && w.items[1].value == ""
     assert w.items[2].label == "" && w.items[2].element == 8
     assert w.items[3].kind == "ligne" && w.items[3].label == "Réunion de lundi"
     assert w.items[4].kind == "champ" && w.items[4].label == "Rechercher" && w.items[4].value == "chat"
-    // Le texte en double n'est montré qu'une fois ; le bouton sans nom n'est
-    // pas proposé.
     assert w.lines.len() == 5
     assert w.lines[0] == Line.Item(0)
     assert w.lines[1] == Line.Text("Bonjour")
@@ -129,7 +122,6 @@ test "un élément disparu ne fait rien et le dit" {
     }
 }
 
-// Créer l'objet d'une app ne demande aucun accord et ne lit rien.
 test "les poignées d'éléments sont rendues après deux lectures" {
     provide { flash.mac.Mac } {
         let before = flash.mac.Mac.ax_live()
@@ -140,7 +132,7 @@ test "les poignées d'éléments sont rendues après deux lectures" {
         assert flash.mac.Mac.ax_live() == before + 2
         flash.mac.Mac.ax_epoch()
         assert flash.mac.Mac.ax_live() == before + 1
-        flash.mac.Mac.ax_free(first) // déjà rendue : sans effet
+        flash.mac.Mac.ax_free(first)
         assert flash.mac.Mac.ax_live() == before + 1
         flash.mac.Mac.ax_free(second)
         assert flash.mac.Mac.ax_live() == before
@@ -157,7 +149,6 @@ test "un retour à la ligne en reste un, et rien d'autre ne change" {
     assert one_break("  deux  blancs ;-) ") == "  deux  blancs ;-) "
 }
 
-// Rien à lire dans une app qui n'existe pas : ni texte, ni plantage.
 test "le texte entier d'un élément sans texte" {
     provide { flash.mac.Mac } {
         let app = flash.mac.Mac.ax_app(99999)

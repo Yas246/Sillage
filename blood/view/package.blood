@@ -1,4 +1,3 @@
-/// L'interface : un état, une vue par page, aucune logique métier.
 Package {
     name: "flash.view"
     deps: [

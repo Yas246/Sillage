@@ -1,23 +1,14 @@
-/// Lire ce qui est à l'écran et agir dessus, par l'accord Accessibilité. Rien
-/// n'est photographié : on lit les noms des boutons, des liens et des champs de
-/// l'app devant, comme un lecteur d'écran.
 namespace flash.mac.screen
 
 priv const COMMAND: u64 = 1_048_576
 priv const SHIFT: u64 = 131_072
 priv const CONTROL: u64 = 262_144
 
-/// Assez pour une page web chargée, borné pour que l'ordre reste vif.
 pub const MOST: u64 = 6000
 pub const LONGEST_MS: u64 = 2500
-/// Au-delà, un petit modèle se perd et devient lent.
 pub const MOST_ITEMS: u64 = 130
-/// Un texte plus long (en octets) n'est pas lu du tout.
 priv const LONGEST_TEXT: u64 = 2048
 
-// ---- L'app devant ----
-
-/// Le processus et le chemin de l'app qu'on regarde.
 pub fn front() -> Option<(i32, str)> needs { flash.mac.Mac } {
     let path: Vec<u8> = Vec.filled(4096, 0u8)
     let len: Vec<u64> = Vec.filled(1, 0u64)
@@ -32,13 +23,11 @@ priv fn trim_slash(path: str) -> str {
     path[0..end].clone()
 }
 
-/// Attend que l'app ouverte soit devant, prête à recevoir la suite.
 pub fn wait_for(app: flash.core.command.App) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let end = flash.mac.Mac.monotonic_ms() + 8000
     while flash.mac.Mac.monotonic_ms() < end {
         if front() is .Some(found) {
             let (pid, path) = found
-            // Sans l'accord, les fenêtres ne se lisent pas : être devant suffit.
             if trim_slash(path) == app.target && (!flash.mac.platform.can_type() || has_window(pid)) {
                 flash.mac.Mac.sleep_ms(250)
                 return
@@ -49,7 +38,6 @@ pub fn wait_for(app: flash.core.command.App) needs { flash.mac.Mac } fails { fla
     fail flash.mac.Failed { why: "${app.shown()} n'est pas encore prête" }
 }
 
-/// Ferme l'app comme « Quitter » : elle peut demander d'enregistrer.
 pub fn quit(app: flash.core.command.App) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let path = std.bytes.of_str(app.target)
     if flash.mac.Mac.quit_app(path) == 0u32 {
@@ -57,14 +45,11 @@ pub fn quit(app: flash.core.command.App) needs { flash.mac.Mac } fails { flash.m
     }
 }
 
-// ---- Accessibilité, élément par élément ----
-
 priv fn attribute(element: u64, name: str) -> u64 needs { flash.mac.Mac } {
     let n = std.bytes.of_str(name)
     flash.mac.Mac.ax_get(element, n)
 }
 
-/// Le texte d'un attribut, sans blancs autour ; vide s'il n'y en a pas.
 priv fn words(element: u64, name: str) -> str needs { flash.mac.Mac } {
     let n = std.bytes.of_str(name)
     let buf: Vec<u8> = Vec.filled(LONGEST_TEXT, 0u8)
@@ -91,17 +76,14 @@ priv fn turn_on(element: u64, name: str) -> bool needs { flash.mac.Mac } {
     flash.mac.Mac.ax_turn_on(element, n) == 1u32
 }
 
-/// Gauche, haut, largeur, hauteur.
 priv fn frame(element: u64) -> Option<[f64; 4]> needs { flash.mac.Mac } {
     let r: Vec<f64> = Vec.filled(4, 0.0f64)
     if flash.mac.Mac.ax_frame(element, mut r) == 0u32 { return .None }
     .Some([r[0], r[1], r[2], r[3]])
 }
 
-// L'objet de l'app, à libérer ; zéro s'il n'y en a pas.
 priv fn application(pid: i32) -> u64 needs { flash.mac.Mac } { flash.mac.Mac.ax_app(pid) }
 
-// La fenêtre qui a le clavier, à défaut la principale ; zéro s'il n'y en a pas.
 priv fn window(pid: i32) -> u64 needs { flash.mac.Mac } {
     let app = application(pid)
     if app == 0 { return 0 }
@@ -117,9 +99,6 @@ priv fn has_window(pid: i32) -> bool needs { flash.mac.Mac } {
     w != 0
 }
 
-// ---- Trouver et cliquer ----
-
-/// Ce sur quoi on clique, du plus au moins probable. Le texte simple en dernier.
 pub fn rank(role: str) -> Option<u32> {
     match role {
         "AXButton" | "AXLink" | "AXMenuItem" | "AXMenuBarItem" | "AXPopUpButton" | "AXMenuButton" | "AXCheckBox" | "AXRadioButton" => .Some(0u32),
@@ -133,17 +112,14 @@ pub fn rank(role: str) -> Option<u32> {
 priv struct Found {
     element: u64
     label: str
-    /// Écart avec le nom demandé, puis rang du rôle.
     gap: u32
     rank: u32
 }
 
 priv fn label_names(rank: u32) -> Vec<str> {
-    // La valeur d'un champ est ce qu'on y a écrit, pas son nom.
     if rank == 3u32 { ["AXValue", "AXTitle"] } else { ["AXTitle", "AXDescription", "AXPlaceholderValue", "AXHelp"] }
 }
 
-// Parcourt l'arbre en largeur depuis `root`, qui est libéré avec le reste.
 priv fn search(root: u64, name: str) -> Option<Found> needs { flash.mac.Mac } {
     if root == 0 { return .None }
     let end = flash.mac.Mac.monotonic_ms() + LONGEST_MS
@@ -160,7 +136,6 @@ priv fn search(root: u64, name: str) -> Option<Found> needs { flash.mac.Mac } {
             break
         }
         let role = words(e, "AXRole")
-        // Un tableau de mille lignes n'en montre qu'une page.
         let shown = children(e, "AXVisibleRows")
         if shown.is_empty() { shown = children(e, "AXChildren") }
         for kid in shown { queue.push(kid) }
@@ -199,7 +174,6 @@ priv fn search(root: u64, name: str) -> Option<Found> needs { flash.mac.Mac } {
     best
 }
 
-// Un menu ouvert ou une feuille d'abord, puis la fenêtre, puis les menus.
 priv fn look(app: u64, pid: i32, name: str) -> Option<Found> needs { flash.mac.Mac } {
     let in_window = search(window(pid), name)
     if in_window.is_some() { return in_window }
@@ -210,7 +184,6 @@ priv fn missing(name: str) -> flash.mac.Failed {
     flash.mac.Failed { why: "Je ne vois pas « $name » à l'écran" }
 }
 
-// Chrome et les apps web ne décrivent leur page que si on le demande.
 priv fn ask_for_the_page(app: u64) -> bool needs { flash.mac.Mac } {
     let manual = turn_on(app, "AXManualAccessibility")
     let enhanced = turn_on(app, "AXEnhancedUserInterface")
@@ -219,7 +192,6 @@ priv fn ask_for_the_page(app: u64) -> bool needs { flash.mac.Mac } {
     asked
 }
 
-/// Clique sur ce qui porte ce nom dans l'app `pid`. Rend le nom trouvé.
 pub fn click_in(pid: i32, name: str) -> str needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let app = application(pid)
     if app == 0 { fail missing(name) }
@@ -237,8 +209,6 @@ pub fn click_in(pid: i32, name: str) -> str needs { flash.mac.Mac } fails { flas
     label
 }
 
-/// Prend le curseur dans un champ, appuie sur le reste ; à défaut, clique au
-/// milieu.
 priv fn activate(element: u64, field: bool) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     if (field && turn_on(element, "AXFocused")) || press_action(element, "AXPress") { return }
     let gone = flash.mac.Failed { why: "Cet élément n'est plus à l'écran" }
@@ -255,10 +225,6 @@ pub fn click(name: str) -> str needs { flash.mac.Mac } fails { flash.mac.Failed 
     click_in(pid, name)?
 }
 
-// ---- Tout l'écran, pour qui pilote ----
-
-/// Un élément sur lequel agir. Il garde la main sur le vrai, dans l'app, tant
-/// que la lecture dont il vient ou la suivante est la dernière.
 pub struct Item {
     element: u64
     pub kind: str
@@ -266,7 +232,6 @@ pub struct Item {
     pub value: str
 }
 
-/// Une ligne de la page : un élément de `items`, ou du texte.
 @derive(Eq, Show)
 pub enum Line {
     Item(u64),
@@ -277,7 +242,6 @@ pub struct Seen {
     pub app: str
     pub title: str
     pub items: Vec<Item>
-    /// La page dans l'ordre de lecture.
     pub lines: Vec<Line>
 }
 
@@ -295,7 +259,6 @@ pub fn kind(role: str) -> Option<str> {
     if k.is_empty() { .None } else { .Some(k.clone()) }
 }
 
-/// Les blancs réduits à une espace, et `…` au-delà de `most` caractères.
 pub fn cut(text: str, most: u64) -> str {
     let out = ""
     let count: u64 = 0
@@ -320,7 +283,6 @@ pub fn cut(text: str, most: u64) -> str {
     out
 }
 
-/// Ce qu'un élément dit de lui. `value` et les noms sont déjà sans blancs autour.
 pub struct Node {
     pub role: str = ""
     pub subrole: str = ""
@@ -333,7 +295,6 @@ pub struct Node {
     pub children: Vec<u64> = []
 }
 
-/// Ce que la marche retient d'un élément.
 pub struct Kept {
     pub element: u64
     pub kind: str
@@ -341,11 +302,8 @@ pub struct Kept {
     pub value: str
 }
 
-/// La marche dans l'arbre, un élément à la fois : `visit` range ce qu'il dit et
-/// ajoute ses enfants à la pile. Séparée du système pour se vérifier seule.
 pub struct Walk {
     pub bounds: Option<[f64; 4]> = .None
-    /// L'élément sans nom qui prendra le texte trouvé dedans est le second.
     pub stack: Vec<(u64, Option<u64>)> = []
     pub items: Vec<Kept> = []
     pub lines: Vec<Line> = []
@@ -357,8 +315,6 @@ pub fn Walk.new(root: u64, bounds: Option<[f64; 4]>) -> Walk {
     Walk { bounds, stack }
 }
 
-/// L'élément suivant à lire, avec celui qui prendra son texte. `.None` à la
-/// fin, ou quand c'est assez : la page le dit alors.
 pub fn Walk.next(mut w: Walk, late: bool) -> Option<(u64, Option<u64>)> {
     if w.stack.is_empty() { return .None }
     let top = w.stack[w.stack.len() - 1]
@@ -372,11 +328,9 @@ pub fn Walk.next(mut w: Walk, late: bool) -> Option<(u64, Option<u64>)> {
     .Some(top)
 }
 
-/// Vrai si l'élément reste dans `items` (et ne doit pas être libéré).
 pub fn Walk.visit(mut w: Walk, element: u64, owner: Option<u64>, node: Node) -> bool {
     if node.frame is .Some(f) {
         if w.bounds is .Some(b) {
-            // Hors de la fenêtre : défilé ailleurs, donc pas à l'écran.
             if f[2] > 0.0f64 && f[3] > 0.0f64 && (f[0] >= b[0] + b[2] || f[1] >= b[1] + b[3] || f[0] + f[2] <= b[0] || f[1] + f[3] <= b[1]) {
                 return false
             }
@@ -438,7 +392,6 @@ priv fn chars_of(text: str) -> u64 {
     n
 }
 
-/// Un bouton sans nom ne dit pas ce qu'il fait : on ne le propose pas.
 pub fn Walk.drop_unnamed(mut w: Walk) {
     let lines: Vec<Line> = []
     for line in w.lines {
@@ -483,12 +436,10 @@ priv fn read_node(element: u64, mut text: Vec<u8>, mut kids: Vec<u64>) -> Option
     })
 }
 
-// Marche dans la fenêtre ; `window` reste à l'appelant.
 priv fn walk(window: u64) -> Walk needs { flash.mac.Mac } {
     let bounds = frame(window)
     let end = flash.mac.Mac.monotonic_ms() + LONGEST_MS
     let w = Walk.new(window, bounds)
-    // Sept textes de moins de 2048 octets chacun.
     let text: Vec<u8> = Vec.filled(7 * LONGEST_TEXT, 0u8)
     let kids: Vec<u64> = Vec.filled(MOST + 1, 0u64)
     while w.next(flash.mac.Mac.monotonic_ms() > end) is .Some(next) {
@@ -507,9 +458,7 @@ priv fn walk(window: u64) -> Walk needs { flash.mac.Mac } {
     w
 }
 
-/// Lit la fenêtre devant de l'app `pid`.
 pub fn read(pid: i32, app: str) -> Seen needs { flash.mac.Mac } {
-    // Les éléments de l'avant-dernière lecture sont rendus au système.
     flash.mac.Mac.ax_epoch()
     let empty = Seen { app: app.clone(), title: "", items: [], lines: [] }
     let of = application(pid)
@@ -520,7 +469,6 @@ pub fn read(pid: i32, app: str) -> Seen needs { flash.mac.Mac } {
     let title = words(shown, "AXTitle")
     let w = walk(shown)
     if w.lines.len() < 8 {
-        // Une page web vide n'est souvent qu'une page qui ne se décrit pas encore.
         if ask_for_the_page(of) {
             for item in w.items {
                 if item.element != shown { flash.mac.Mac.ax_free(item.element) }
@@ -540,7 +488,6 @@ pub fn read(pid: i32, app: str) -> Seen needs { flash.mac.Mac } {
     Seen { app: app.clone(), title: move title, items: move items, lines: move lines }
 }
 
-/// Son milieu, en points depuis le coin de l'écran principal.
 pub fn Item.middle(item: Item) -> Option<(f64, f64)> needs { flash.mac.Mac } {
     let .Some(r) = frame(item.element) else { return .None }
     if !(r[2] > 0.0f64 && r[3] > 0.0f64) { return .None }
@@ -553,21 +500,17 @@ pub fn Item.click(item: Item) needs { flash.mac.Mac } fails { flash.mac.Failed }
 
 priv fn gone() -> flash.mac.Failed { flash.mac.Failed { why: "Cet élément n'est plus à l'écran" } }
 
-/// Deux clics : ouvre un fichier ou un dossier.
 pub fn Item.twice(item: Item) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let .Some(at) = item.middle() else { fail gone() }
     if flash.mac.Mac.double_click_at(at.0, at.1) == 0u32 { fail flash.mac.Failed { why: "macOS a refusé le clic" } }
 }
 
-/// Prend un élément et le pose sur un autre.
 pub fn Item.drag(item: Item, onto: Item) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let .Some(from) = item.middle() else { fail gone() }
     let .Some(to) = onto.middle() else { fail gone() }
     if flash.mac.Mac.drag(from.0, from.1, to.0, to.1) == 0u32 { fail flash.mac.Failed { why: "macOS a refusé de glisser" } }
 }
 
-/// Fait défiler la page devant, sous son milieu : la touche Page suivante ne
-/// marche que si la page a le clavier.
 pub fn scroll(down: bool) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let w: u64 = 0
     if front() is .Some(found) {
@@ -586,8 +529,6 @@ pub fn scroll(down: bool) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     }
 }
 
-/// La commande de ce nom dans les menus du haut : son vrai nom, sans y toucher.
-/// Avec `press`, elle est faite.
 pub fn menu(pid: i32, name: str, press: bool) -> Option<str> needs { flash.mac.Mac } {
     let app = application(pid)
     if app == 0 { return .None }
@@ -599,12 +540,9 @@ pub fn menu(pid: i32, name: str, press: bool) -> Option<str> needs { flash.mac.M
     .Some(f.label.clone())
 }
 
-/// Où est le curseur.
 priv enum At {
     Nowhere
-    /// Un mot de passe : il ne se lit pas.
     Secret
-    /// Le champ (à rendre), et sa sorte.
     In(u64, str)
 }
 
@@ -623,25 +561,17 @@ priv fn cursor() -> At needs { flash.mac.Mac } {
     if subrole == "AXSecureTextField" { .Secret } else { .Nowhere }
 }
 
-/// Aucun écran ne montre autant de texte d'un coup, en octets.
 priv const LONGEST_FIELD: u64 = 262_144
 
-/// Un retour à la ligne s'écrit de cinq façons selon les apps : ici, une seule.
-/// Rien d'autre ne change.
 pub fn one_break(text: str) -> str {
     text.replace("\r\n", "\n").replace("\r", "\n").replace("\u{2028}", "\n").replace("\u{2029}", "\n")
 }
 
-/// Ce que contient le champ où est le curseur.
 @derive(Eq, Show)
 pub enum Field {
-    /// Le curseur n'est dans aucun champ.
     Nothing
-    /// Un mot de passe : même sa longueur ne sort pas d'ici.
     Hidden
-    /// L'app ne dit pas ce qu'il contient.
     Unreadable
-    /// Entier, tel quel.
     Text(str)
 }
 
@@ -655,14 +585,12 @@ pub fn field_text() -> Field needs { flash.mac.Mac } {
             let len = flash.mac.Mac.ax_text(e, mut buf)
             if len < 0i64 { return .Unreadable }
             let text = one_break(flash.mac.written(buf, len.to_u64()))
-            // Vide, certaines apps donnent le texte d'attente.
             let hint = words(e, "AXPlaceholderValue")
             .Text(if !hint.is_empty() && text.trim() == hint { "" } else { move text })
         }
     }
 }
 
-/// Le champ où se trouve le curseur : son nom, et s'il sert à chercher.
 pub fn focused() -> Option<(str, bool)> needs { flash.mac.Mac } {
     let .In(e, subrole) = cursor() else { return .None }
     defer flash.mac.Mac.ax_free(e)
@@ -674,11 +602,6 @@ pub fn focused() -> Option<(str, bool)> needs { flash.mac.Mac } {
     .Some((move name, subrole == "AXSearchField"))
 }
 
-// ---- Clavier ----
-
-/// La touche qui donne cette lettre sur le clavier de la personne : A n'est pas
-/// au même endroit en AZERTY. macOS ne sait le dire que sur le fil principal ;
-/// s'il est occupé, on renonce au lieu d'attendre.
 pub fn key_for(letter: u32) -> Option<u32> needs { flash.mac.Mac } {
     let key = flash.mac.Mac.key_for(letter)
     if key < 0i32 { .None } else { .Some(key.to_u32()) }
@@ -718,16 +641,12 @@ pub fn press(key: flash.core.command.Key) needs { flash.mac.Mac } fails { flash.
     tap(key_code(key), 0)?
 }
 
-/// Une touche pour l'app `pid` seulement. Les raccourcis globaux ne la voient
-/// pas : Échap est le « stop » de ZeDriver, qui s'arrêterait lui-même.
 priv fn tap_in(pid: i32, key: u32, flags: u64) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     if flash.mac.Mac.post_key_in(pid, key, 1u32, flags) == 0u32 { fail flash.mac.Failed { why: "Le système a refusé la touche" } }
     flash.mac.Mac.sleep_ms(20)
     if flash.mac.Mac.post_key_in(pid, key, 0u32, flags) == 0u32 { fail flash.mac.Failed { why: "Le système a refusé la touche" } }
 }
 
-/// Le pavé numérique : ses touches ne changent pas d'un clavier à l'autre,
-/// alors qu'un chiffre demande Maj en AZERTY.
 pub fn number_key(key: u8) -> Option<u32> {
     let code: u32 = match key {
         '0' => 82,
@@ -751,7 +670,6 @@ pub fn number_key(key: u8) -> Option<u32> {
     .Some(code)
 }
 
-/// `kCGEventFlagMaskNumericPad`.
 priv const NUMBER_PAD: u64 = 0x200000
 
 pub fn number(pid: i32, key: u8) needs { flash.mac.Mac } fails { flash.mac.Failed } {
@@ -774,8 +692,6 @@ priv fn close_window() needs { flash.mac.Mac } fails { flash.mac.Failed } {
     if !pressed { fail flash.mac.Failed { why: "Cette fenêtre ne se ferme pas" } }
 }
 
-/// La lettre et les modificateurs d'un raccourci ; `.None` s'il ne se fait pas
-/// avec une lettre (onglets voisins, fermer la fenêtre).
 pub fn lettered(what: flash.core.command.Shortcut) -> Option<(u32, u64)> {
     match what {
         .NextTab | .PreviousTab | .CloseWindow => .None,
@@ -806,8 +722,6 @@ pub fn shortcut(what: flash.core.command.Shortcut) needs { flash.mac.Mac } fails
     let .Some(key) = key_for(letter) else { fail flash.mac.Failed { why: "Cette touche n'existe pas sur ton clavier" } }
     tap(key, flags)?
 }
-
-// ---- Le reste du système ----
 
 priv fn ran(program: str, args: [str]) -> bool needs { std.sys.Process } {
     let cmd = std.sys.command(program)

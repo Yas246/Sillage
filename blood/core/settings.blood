@@ -1,5 +1,3 @@
-/// Réglages : lecture et écriture du même JSON que l'app Rust (mêmes clés,
-/// mêmes valeurs, champs absents par défaut, clés inconnues ignorées).
 namespace flash.core
 
 pub fn InsertionMode.as_str(m: InsertionMode) -> str {
@@ -38,7 +36,6 @@ pub fn RecordMode.parse(s: str) -> Option<RecordMode> {
     .Some(mode)
 }
 
-/// Un champ d'un type qui ne convient pas : comme serde, tout le fichier est refusé.
 @derive(Copy)
 priv struct Unreadable {}
 
@@ -52,7 +49,6 @@ priv fn flag_of(v: std.json.DocNode) -> bool fails { Unreadable } {
     fail Unreadable {}
 }
 
-/// Un entier : `1.0` ou `-1` sont refusés.
 priv fn count_of(v: std.json.DocNode) -> u32 fails { Unreadable } {
     if v.as_u64() is .Some(n) {
         for b in v.raw_bytes() {
@@ -79,7 +75,6 @@ priv fn insertion_of(v: std.json.DocNode) -> InsertionMode fails { Unreadable } 
 }
 
 priv fn fill(mut s: Settings, mut seen: Set<str>, key: str, v: std.json.DocNode) fails { Unreadable } {
-    // L'ancien nom du raccourci de dictée.
     let name: str = if key == "hotkey_pilot" { "hotkey_dictate" } else { key.clone() }
     match name {
         "hotkey" => { s.hotkey = text_of(v)? }
@@ -120,7 +115,6 @@ priv fn fill(mut s: Settings, mut seen: Set<str>, key: str, v: std.json.DocNode)
         "auto_unload_minutes" => { s.auto_unload_minutes = count_of(v)? }
         _ => return,
     }
-    // Un champ connu écrit deux fois rend le fichier illisible.
     if !seen.insert(move name) { fail Unreadable {} }
 }
 
@@ -137,7 +131,6 @@ priv fn read_settings(text: str) -> Settings fails { Unreadable } {
     s
 }
 
-/// `None` : ce n'est pas un fichier de réglages lisible.
 pub fn Settings.from_json(text: str) -> Option<Settings> {
     try { .Some(read_settings(text)?) } catch { Unreadable { .. } => .None }
 }
@@ -164,7 +157,6 @@ priv fn put_u32(mut out: std.bytes.Bytes, key: str, value: u32) {
     out.push_u64(value.to_u64())
 }
 
-/// Même mise en page que `serde_json::to_string_pretty`.
 pub fn Settings.to_json(s: Settings) -> str {
     let out = std.bytes.Bytes.new()
     out.push_str("{")
@@ -217,7 +209,6 @@ priv fn read_file(path: str) -> Option<str> needs { std.sys.Fs } {
     }
 }
 
-/// Fichier absent ou abîmé : les valeurs livrées.
 pub fn Settings.load(path: str) -> Settings needs { std.sys.Fs, std.Log } {
     if read_file(path) is .Some(raw) {
         if Settings.from_json(raw) is .Some(s) { return s.clone() }

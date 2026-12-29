@@ -1,11 +1,3 @@
-// Ce que `ui` ne sait pas faire sur Mac, et rien d'autre : quitter pour de bon
-// (Cmd+Q), le fondu des bandes, les trois boutons de la barre de titre, le
-// fichier lâché sur la fenêtre, l'app tirée vers la liste Accessibilité, les
-// deux boîtes de fichier et la géométrie de l'écran.
-//
-// Ce qui arrive de là est rangé dans une file, avec un tube pour réveiller la
-// boucle : on ne rappelle jamais Blood depuis AppKit.
-
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
@@ -42,7 +34,6 @@ int32_t flash_app_fd(void) {
 void flash_app_wake(void) {
     ensure();
     char one = 1;
-    // Tube plein : la boucle a déjà de quoi se réveiller.
     ssize_t n = write(g_pipe[1], &one, 1);
     (void)n;
 }
@@ -53,8 +44,6 @@ void flash_app_drain(void) {
     while (read(g_pipe[0], buf, sizeof buf) > 0) {}
 }
 
-// Pour Windows seulement (`flash_app_win.c`) : ici, le tube suffit, et c'est
-// `/bin/sh` qui veille sur le modèle.
 uint32_t flash_app_awake(void) { return 0; }
 void flash_app_gone_within(uint32_t ms) { (void)ms; }
 uint32_t flash_app_watch(void) { return 0; }
@@ -91,8 +80,6 @@ static NSString *string(const uint8_t *p, size_t n) {
 
 static NSWindow *window_titled(NSString *title) {
     if (!NSApp) return nil;
-    // Une fenêtre fermée reste un moment dans la liste, sous le même titre que
-    // sa remplaçante : celle à l'écran d'abord, sinon la plus récente.
     NSWindow *found = nil;
     for (NSWindow *w in NSApp.windows) {
         if (![w.title isEqualToString:title] || !w.contentView) continue;
@@ -101,10 +88,6 @@ static NSWindow *window_titled(NSString *title) {
     return found;
 }
 
-// ---- Quitter ----
-
-// `ui` traite Cmd+Q comme la fermeture de chaque fenêtre : la nôtre reste près
-// de l'horloge quand on la ferme, il faut donc distinguer les deux.
 static void quit_action(id self, SEL _cmd, id sender) { push(kQuit, @""); }
 static void quit_event(id self, SEL _cmd, id event, id reply) { push(kQuit, @""); }
 static NSApplicationTerminateReply should_terminate(id self, SEL _cmd, id sender) {
@@ -119,8 +102,6 @@ void flash_app_hook_quit(void) {
     class_replaceMethod(c, sel_registerName("handleQuitAppleEvent:withReplyEvent:"), (IMP)quit_event, "v@:@@");
     class_replaceMethod(c, sel_registerName("applicationShouldTerminate:"), (IMP)should_terminate, "Q@:@");
 }
-
-// ---- Fondu des bandes (140 ms, comme dans l'app Rust) ----
 
 static IMP g_front;
 
@@ -155,13 +136,11 @@ void flash_app_fade(const uint8_t *title, size_t title_n, uint32_t visible) {
     if (w) fade_to(w, visible ? 1 : 0);
 }
 
-// Une capture hors écran lit la fenêtre à pleine opacité.
 void flash_app_alpha(const uint8_t *title, size_t title_n, uint32_t percent) {
     NSWindow *w = window_titled(string(title, title_n));
     if (w) w.alphaValue = (CGFloat)percent / 100.0;
 }
 
-// Une ligne par fenêtre visible ou non : titre, cadre, souris, niveau, clé.
 uint32_t flash_app_describe(const uint8_t *title, size_t title_n, double *out, size_t out_n) {
     NSWindow *w = window_titled(string(title, title_n));
     if (!w || out_n < 9) return 0;
@@ -177,8 +156,6 @@ uint32_t flash_app_describe(const uint8_t *title, size_t title_n, double *out, s
     out[8] = w.alphaValue;
     return 1;
 }
-
-// ---- Barre de titre ----
 
 static CGFloat g_lights_x = 18, g_lights_y = 16;
 
@@ -202,7 +179,6 @@ void flash_app_lights(const uint8_t *title, size_t title_n) {
     NSWindow *w = window_titled(string(title, title_n));
     if (!w) return;
     place_lights(w);
-    // AppKit les replace à sa façon à chaque changement de taille.
     NSArray *names = @[NSWindowDidResizeNotification, NSWindowDidBecomeKeyNotification,
                        NSWindowDidResignKeyNotification, NSWindowDidExitFullScreenNotification];
     for (NSNotificationName name in names) {
@@ -218,8 +194,6 @@ void flash_app_appearance(const uint8_t *title, size_t title_n, uint32_t dark) {
     NSWindow *w = window_titled(string(title, title_n));
     if (w) w.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
 }
-
-// ---- Fichier lâché sur la fenêtre ----
 
 static NSSet<NSString *> *g_extensions;
 
@@ -254,7 +228,6 @@ void flash_app_drop(const uint8_t *title, size_t title_n, const uint8_t *exts, s
     g_extensions = [NSSet setWithArray:[string(exts, exts_n) componentsSeparatedByString:@","]];
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        // Une NSWindow passe ces messages à son délégué : celui de `ui`.
         Class c = NSClassFromString(@"UiWinDelegate");
         if (!c) return;
         class_addMethod(c, @selector(draggingEntered:), (IMP)drag_entered, "Q@:@");
@@ -265,14 +238,11 @@ void flash_app_drop(const uint8_t *title, size_t title_n, const uint8_t *exts, s
     });
     NSWindow *w = window_titled(string(title, title_n));
     if (!w) return;
-    // Le délégué est reposé : AppKit ne lit ses méthodes qu'à ce moment.
     id delegate = w.delegate;
     w.delegate = nil;
     w.delegate = delegate;
     [w registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
 }
-
-// ---- L'app tirée vers la liste Accessibilité ----
 
 @interface FlashDragSource : NSObject <NSDraggingSource>
 @end
@@ -285,7 +255,6 @@ void flash_app_drop(const uint8_t *title, size_t title_n, const uint8_t *exts, s
 - (BOOL)ignoreModifierKeysForDraggingSession:(NSDraggingSession *)session { return YES; }
 @end
 
-// 1 : le glisser est lancé. 0 : pas de fenêtre, ou le bouton n'est plus enfoncé.
 uint32_t flash_app_drag(const uint8_t *title, size_t title_n, const uint8_t *path, size_t path_n) {
     static FlashDragSource *source;
     if (!source) source = [FlashDragSource new];
@@ -312,8 +281,6 @@ uint32_t flash_app_drag(const uint8_t *title, size_t title_n, const uint8_t *pat
     [w.contentView beginDraggingSessionWithItems:@[item] event:e source:source];
     return 1;
 }
-
-// ---- Boîtes de fichier ----
 
 static NSArray<UTType *> *types(NSString *exts) {
     NSMutableArray<UTType *> *out = [NSMutableArray new];
@@ -350,10 +317,6 @@ void flash_app_save(const uint8_t *window, size_t window_n, const uint8_t *name,
     present(panel, string(window, window_n), kSaved);
 }
 
-// ---- Écran ----
-
-// Hauteur de l'écran principal, puis le cadre de celui où est la souris
-// (points, origine en bas à gauche).
 void flash_app_screen(double *out, size_t out_n) {
     if (out_n < 5) return;
     NSArray<NSScreen *> *all = NSScreen.screens;
@@ -371,7 +334,6 @@ void flash_app_screen(double *out, size_t out_n) {
     out[4] = here.frame.size.height;
 }
 
-// Essais : déclenche l'article de menu qui porte Cmd+lettre, dans l'app seule.
 static BOOL flash_app_press(NSMenu *menu, NSString *key) {
     for (NSInteger i = 0; i < menu.numberOfItems; i++) {
         NSMenuItem *item = [menu itemAtIndex:i];
@@ -392,8 +354,6 @@ void flash_app_menu(const uint8_t *key, size_t n) {
     }
 }
 
-// `ui` n'applique pas toujours la place d'une fenêtre qu'il vient d'ouvrir
-// (elle reste au centre) : on la repose tant qu'elle n'y est pas.
 void flash_app_place(const uint8_t *title, size_t title_n, double x, double y) {
     @autoreleasepool {
         NSWindow *w = window_titled(string(title, title_n));

@@ -1,9 +1,6 @@
-/// Le choix de l'apparence : deux aperçus dessinés avec les vraies pièces de
-/// l'app. Servi par l'introduction et par Réglages > Apparence.
 namespace flash.view.looks
 
 const GAP: f32 = 16.0
-/// Un aperçu plus large laisserait un grand vide à droite de son contenu.
 const MOST: f32 = 320.0
 
 fn words(style: flash.view.theme.Style) -> str {
@@ -13,23 +10,18 @@ fn words(style: flash.view.theme.Style) -> str {
     }
 }
 
-/// Largeur d'un aperçu quand les deux tiennent côte à côte.
 fn half(room: f32) -> f32 { std.num.min<f32>(std.f32.floor((room - GAP) / 2.0), MOST) }
 
 fn room(l: flash.view.kit.Look) -> f32 {
     std.num.min<f32>(l.width - l.pad() * 2.0, flash.view.kit.MEASURE)
 }
 
-/// Largeur prise par `picker`, pour aligner ce qui va dessous.
 pub fn width(l: flash.view.kit.Look) -> f32 { half(room(l)) * 2.0 + GAP }
 
-/// La clé de la carte d'une apparence. Celle qui est prise porte la clé « on » :
-/// le focus du clavier reste ainsi sur le choix quand les flèches en changent.
 pub fn card_key(style: flash.view.theme.Style, now: flash.view.theme.Style) -> str {
     if style == now { "on" } else { style.id() }
 }
 
-/// Le message qui prend l'apparence `steps` crans après celle d'aujourd'hui.
 fn turn(now: flash.view.theme.Style, steps: u64) -> flash.view.Msg {
     let at = loop (i = 0u64) {
         if i >= flash.view.theme.ALL.len() || flash.view.theme.ALL[i] == now { break i }
@@ -39,8 +31,6 @@ fn turn(now: flash.view.theme.Style, steps: u64) -> flash.view.Msg {
     flash.view.Msg.Change(flash.view.Change.Look(next.id()))
 }
 
-/// Bloc pleine largeur, posé dans une page de largeur `l.width` avec les
-/// marges `pad` : deux colonnes, ou deux rangées quand c'est étroit.
 pub fn picker(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look) {
     let now = flash.view.theme.Style.from_id(s.s.look)
     let room = room(l)
@@ -85,7 +75,6 @@ fn card(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
 }
 
 fn picture(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, t: flash.view.theme.Theme, style: flash.view.theme.Style, on: bool, w: f32, h: f32) {
-    // Même épaisseur choisi ou non : rien ne bouge quand on change.
     let frame = v.style(ui.Style {
         radius: t.radius, border_w: 2.0, border: .Some(if on { t.accent } else { t.line }),
         hover_border: .Some(if on { t.accent } else { t.muted }),
@@ -109,7 +98,6 @@ fn about(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, style: flash
     }
 }
 
-/// Clair, sombre, ou comme le système.
 pub fn lighting(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.view.kit.Look) {
     let current: u64 = if s.s.theme == "light" { 1u64 } else if s.s.theme == "dark" { 2u64 } else { 0u64 }
     flash.view.kit.segmented(mut v, key, l, ["Système", "Clair", "Sombre"], current, { i =>
@@ -117,12 +105,10 @@ pub fn lighting(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: f
     })
 }
 
-/// La largeur prise par `lighting`.
 pub fn lighting_width(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look) -> f32 {
     segments(mut v, l, ["Système", "Clair", "Sombre"])
 }
 
-/// La largeur d'un `kit.segmented` portant ces mots.
 pub fn segments(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, labels: [str]) -> f32 {
     flash.view.kit.segment_width(mut v, l.t, labels) * labels.len().to_f32()
 }
@@ -131,8 +117,6 @@ fn theme_id(i: u64) -> str {
     if i == 1u64 { "light" } else if i == 2u64 { "dark" } else { "system" }
 }
 
-/// La page Dictée en petit, dans l'apparence `style` : la ligne où ta voix
-/// s'écrit, le bouton, le raccourci, une dictée passée.
 fn preview(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, dark: bool, style: flash.view.theme.Style, w: f32, h: f32) {
     let t = flash.view.theme.Theme.new(style, dark, s.s.accent)
     let l = flash.view.kit.Look { t, width: w }
@@ -194,7 +178,6 @@ fn sheet(mut v: ui.View<flash.view.Msg>, key: str, s: flash.view.Ui, l: flash.vi
             v.row("go", ui.Box { w: .Fixed { pt: word_w + 22.0 }, h: .Fixed { pt: 26.0 }, style: pill, align: .Center, justify: .Center }) { mut v =>
                 flash.view.kit.txt(mut v, "t", "Dicter", small_font, t.on_fill)
             }
-            // Le raccourci en entier, ou pas du tout.
             let fits = word_w + 22.0 + 10.0 + flash.view.kit.keycaps_width(mut v, t, s.s.hotkey) <= w - pad * 2.0
             if fits { flash.view.kit.keycaps(mut v, "caps", l, s.s.hotkey, t.ink, t.line, t.page) }
         }

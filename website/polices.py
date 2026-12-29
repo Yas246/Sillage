@@ -1,11 +1,3 @@
-"""Les deux polices du site, réduites aux graisses et aux lettres qu'il utilise.
-
-    uv run --with fonttools --with brotli python polices.py
-
-Gabarito : 900 seulement, pour les titres. Figtree : de 500 à 700. Les originaux viennent
-de `@fontsource-variable`, sous licence SIL OFL. À relancer si une graisse change.
-"""
-
 from pathlib import Path
 from tempfile import TemporaryDirectory
 

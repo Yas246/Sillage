@@ -1,5 +1,3 @@
-/// Désinstaller une app, puis vérifier qu'elle n'est plus là. L'accord de la
-/// personne se demande avant, dans les mains (`pilot`).
 namespace flash.mac.removal
 
 priv fn failed(why: str) -> flash.mac.Failed { flash.mac.Failed { why: why.clone() } }
@@ -8,7 +6,6 @@ pub fn remove(app: flash.core.command.App) needs { flash.mac.Mac, std.sys.Proces
     if std.os.windows() { by_winget(app.shown())? } else { to_the_trash(app)? }
 }
 
-/// Le système et ses apps ne s'enlèvent pas, ni ZeDriver lui-même.
 pub fn removable(path: str) -> bool {
     path.ends_with(".app") && path.contains("/Applications/") && !path.starts_with("/System/") && !path.ends_with("/ZeDriver.app") && !path.contains("/../")
 }
@@ -17,13 +14,10 @@ priv fn to_the_trash(app: flash.core.command.App) needs { flash.mac.Mac } fails 
     let name = app.shown()
     if !removable(app.target) { fail failed("$name fait partie de l'ordinateur, elle ne s'enlève pas") }
     let path = std.bytes.of_str(app.target)
-    // Ouverte, elle continuerait depuis la corbeille.
     if flash.mac.Mac.quit_app(path) != 0 { flash.mac.Mac.sleep_ms(1500) }
-    // `trashItemAtURL` rend vrai seulement une fois l'app déplacée.
     if flash.mac.Mac.trash(path) == 0 { fail failed("Ton ordinateur ne laisse pas ZeDriver enlever $name") }
 }
 
-/// Le nom exact seulement : à nom proche, `winget` prendrait une autre app.
 pub fn winget(what: str, name: str) -> Vec<str> {
     let args: Vec<str> = [what.clone(), "--name", name.clone(), "--exact", "--accept-source-agreements", "--disable-interactivity"]
     if what == "uninstall" { args.push("--silent") }
@@ -49,6 +43,5 @@ priv fn by_winget(name: str) needs { std.sys.Process } fails { flash.mac.Failed 
         .Some(true) => {}
     }
     let _ = asked("uninstall", name)
-    // Seule la liste relue dit si elle est partie.
     if asked("list", name) != Option<bool>.Some(false) { fail failed("J'ai essayé, mais $name est toujours installée") }
 }

@@ -1,65 +1,44 @@
-/// Ce que les mains demandent au Mac, derrière une façade : le vrai Mac
-/// (`MacDesk`) ou un faux pour les essais. Aucune décision ici : le garde-fou
-/// reste dans `Hands`.
 namespace flash.pilot
 
-/// Un élément lu à l'écran, sans sa prise dans l'app.
 pub struct Thing {
     pub kind: str
     pub label: str
     pub value: str
 }
 
-/// La fenêtre devant, telle qu'elle vient d'être lue.
 pub struct Shown {
     pub app: str
     pub title: str
     pub items: Vec<Thing>
-    /// La page dans l'ordre de lecture.
     pub lines: Vec<flash.mac.screen.Line>
 }
 
 pub shareable service Desk {
     fn can_type() -> bool;
-    /// Les apps installées.
     fn apps() -> Vec<flash.core.command.App>;
-    /// Le processus et le chemin de l'app devant.
     fn front() -> Option<(i32, str)>;
     fn own_pid() -> i32;
-    /// Lit la fenêtre devant et garde la main sur ses éléments.
     fn read(pid: i32, app: str) -> Shown;
-    /// Nom et type de l'élément [id] de la dernière lecture.
     fn item(id: u64) -> Option<(str, str)>;
     fn middle(id: u64) -> Option<(f64, f64)>;
     fn click(id: u64) fails { flash.mac.Failed };
-    /// Deux clics.
     fn twice(id: u64) fails { flash.mac.Failed };
-    /// Prend `id` et le pose sur `onto`.
     fn drag(id: u64, onto: u64) fails { flash.mac.Failed };
     fn scroll(down: bool) fails { flash.mac.Failed };
-    /// Le vrai nom d'une commande des menus du haut ; `press` la fait.
     fn menu(pid: i32, name: str, press: bool) -> Option<str>;
-    /// La souris de la personne, pas la main dessinée.
     fn mouse() -> Option<(f64, f64)>;
-    /// Oublie la dernière lecture.
     fn forget();
-    /// Le champ où est le curseur : son nom, et s'il sert à chercher.
     fn focused() -> Option<(str, bool)>;
-    /// Tout ce que ce champ contient, tel quel.
     fn text() -> flash.mac.screen.Field;
     fn insert(text: str) fails { flash.mac.Failed };
     fn press(key: flash.core.command.Key) fails { flash.mac.Failed };
-    /// Un chiffre ou un signe, du pavé numérique, dans l'app `pid` seulement.
     fn number(pid: i32, key: u8) fails { flash.mac.Failed };
     fn shortcut(what: flash.core.command.Shortcut) fails { flash.mac.Failed };
     fn open_app(target: str) fails { flash.mac.Failed };
     fn wait_for(app: flash.core.command.App) fails { flash.mac.Failed };
-    /// Ce que l'ordinateur fait lui-même : un réglage, une page, fermer une app.
-    /// Rend ce qui est fait, relu.
     fn carry(order: flash.core.command.Order) -> str fails { flash.mac.Failed };
 }
 
-/// La dernière lecture, partagée par tous ceux qui pilotent.
 pub struct LastSeen {
     pub seen: Option<flash.mac.screen.Seen> = .None
 }
@@ -68,7 +47,6 @@ priv fn missing(id: u64) -> flash.mac.Failed {
     flash.mac.Failed { why: "[$id] n'existe pas à l'écran" }
 }
 
-/// Les vraies mains sur le vrai Mac.
 pub layer MacDesk(last: std.sync.Shared<std.sync.Mutex<LastSeen>>, home: str): Desk needs { flash.mac.Mac, std.sys.Process, std.sys.Fs } {
     fn can_type() -> bool { flash.mac.platform.can_type() }
     fn apps() -> Vec<flash.core.command.App> { flash.mac.platform.list_apps(home) }

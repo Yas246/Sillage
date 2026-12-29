@@ -1,5 +1,3 @@
-/// L'identité dans les fenêtres : la couleur d'origine, les contrastes, les pages où Rétro
-/// vit et celles où il ne vit pas, la route, et rien qui bouge au repos.
 namespace flash.view.identite.tests
 
 priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) { flash.view.shell.view(mut v, s) }
@@ -7,7 +5,6 @@ priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) { flash.view.shel
 priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
     match flash.view.samples.scene(name, look, theme, "blue") {
         .Some(state) => move state
-        // Scène inconnue : la page vide fait échouer le test.
         .None => flash.view.Ui.new(flash.core.Settings {})
     }
 }
@@ -24,8 +21,6 @@ priv fn open(s: flash.view.Ui, width: f32, height: f32) -> ui.Scene<flash.view.M
     sc
 }
 
-// ---- La couleur d'origine ----
-
 priv fn same(a: ui.Color, b: ui.Color) -> bool { a.r == b.r && a.g == b.g && a.b == b.b }
 
 priv fn hex(c: u32) -> ui.Color { ui.Color.from_rgb(c, 1.0) }
@@ -35,8 +30,6 @@ priv fn opened(json: str) -> flash.view.theme.Theme {
     flash.view.shell.theme(flash.view.Ui.new(s))
 }
 
-/// Qui n'a jamais choisi a le jaune. « blue » était écrit sur le disque sans avoir été
-/// choisi : il compte comme « jamais choisi ».
 test "the_app_is_yellow_until_someone_chooses" {
     for json in [r#"{}"#, r#"{"accent":"blue"}"#, r#"{"accent":""}"#, r#"{"accent":"turquoise"}"#, r#"{"accent":"yellow"}"#] {
         for theme in ["light", "dark"] {
@@ -47,7 +40,6 @@ test "the_app_is_yellow_until_someone_chooses" {
     }
 }
 
-/// Une couleur choisie se garde, la même qu'avant.
 test "a_chosen_colour_is_kept" {
     let ids = ["purple", "green", "orange", "pink"]
     let clairs = [0x7440E8u32, 0x0B7F45u32, 0xB9510Au32, 0xCB2C74u32]
@@ -57,8 +49,6 @@ test "a_chosen_colour_is_kept" {
     }
 }
 
-/// Aux réglages, chaque pastille écrit un nom qui se relit, et aucune n'écrit « blue » :
-/// le bleu choisi maintenant reste bleu.
 test "every_swatch_is_remembered" {
     for a in flash.view.theme.accents() {
         assert a.id != "blue"
@@ -72,8 +62,6 @@ test "every_swatch_is_remembered" {
     assert flash.view.theme.accents()[flash.view.theme.accent_index("bleu")].name == "Bleu"
 }
 
-// ---- Les contrastes ----
-
 priv fn light(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
 
 priv fn ratio(a: ui.Color, b: ui.Color) -> f32 {
@@ -81,11 +69,8 @@ priv fn ratio(a: ui.Color, b: ui.Color) -> f32 {
     (std.num.max<f32>(x, y) + 0.05) / (std.num.min<f32>(x, y) + 0.05)
 }
 
-/// Une surface se voit par elle-même ou par son tour.
 priv fn seen(t: flash.view.theme.Theme, on: ui.Color) -> bool { ratio(t.fill, on) >= 3.0 || ratio(t.rim, on) >= 3.0 }
 
-/// Tout ce qui s'écrit à 4,5 ; tout ce qui se voit à 3. Pour les deux apparences, en clair
-/// et en sombre, avec chaque couleur.
 test "words_read_and_shapes_show" {
     for style in flash.view.theme.ALL {
         for dark in [false, true] {
@@ -96,22 +81,16 @@ test "words_read_and_shapes_show" {
                     assert ratio(t.muted, bg) >= 4.5
                     assert ratio(t.faint, bg) >= 4.5
                     assert ratio(t.danger, bg) >= 4.5
-                    // « Actif », un lien : la couleur choisie, écrite.
                     assert ratio(t.accent, bg) >= 4.5
-                    // Le bouton principal, la case prise, le bouton d'un curseur.
                     assert seen(t, bg)
-                    // L'interrupteur, allumé puis éteint, et ce qu'on y voit bouger.
                     assert ratio(t.accent, bg) >= 3.0 && ratio(t.track_off, bg) >= 3.0
                     assert ratio(t.knob_on, t.accent) >= 3.0 && ratio(t.knob, t.track_off) >= 3.0
-                    // Ce qui est pris dans une liste.
                     assert ratio(t.ink, t.picked(bg)) >= 4.5 && ratio(t.muted, t.picked(bg)) >= 4.5
-                    // La jauge d'un modèle.
                     assert ratio(t.accent, bg) >= 3.0
                 }
                 assert ratio(t.on_fill, t.fill) >= 4.5
                 assert ratio(t.ink, t.neutral) >= 4.5 && ratio(t.ink, t.raised) >= 4.5
                 assert ratio(t.faint, t.groove) >= 4.5
-                // La navigation, et la route qui passe au-dessus.
                 let r = t.on_rail()
                 assert ratio(r.ink, r.rail) >= 4.5 && ratio(r.muted, r.rail) >= 4.5 && ratio(r.faint, r.rail) >= 4.5
                 assert ratio(r.on_fill, r.fill) >= 4.5 && ratio(r.fill, r.rail) >= 3.0
@@ -122,7 +101,6 @@ test "words_read_and_shapes_show" {
     }
 }
 
-/// Le jaune est une surface : sur du clair, il n'est ni un mot ni un trait.
 test "yellow_is_never_ink_on_light" {
     let t = flash.view.theme.Theme.new(.Net, false, "yellow")
     let jaune = hex(flash.view.theme.JAUNE)
@@ -130,7 +108,6 @@ test "yellow_is_never_ink_on_light" {
     assert same(t.accent, hex(flash.view.theme.NUIT)) && same(t.rim, hex(flash.view.theme.NUIT))
 }
 
-/// Contraste n'a aucune couleur tant qu'on n'en choisit pas.
 test "contraste_is_black_and_white" {
     for dark in [false, true] {
         let t = flash.view.theme.Theme.new(.Contraste, dark, "blue")
@@ -140,9 +117,6 @@ test "contraste_is_black_and_white" {
     }
 }
 
-// ---- Rétro ----
-
-/// Combien de Rétro sur la page.
 priv fn count(sc: ui.Scene<flash.view.Msg>) -> u64 {
     let d = sc.slab.v.decl
     let n = 0u64
@@ -162,10 +136,8 @@ test "he_hangs_where_nothing_is_and_nowhere_else" {
                 let intro = s.welcome is .Some(_)
                 let empty = name == "fresh" || name == "history-empty" || name == "sessions-empty"
                 let n = count(open(s, w, h))
-                // Un seul à la fois.
                 assert n <= 1u64
                 if intro || empty { assert n == 1u64 }
-                // Jamais aux Réglages, ni sur une liste pleine.
                 if s.page is .Settings && !intro { assert n == 0u64 }
                 if name.starts_with("models") || name == "history" || name == "history-full" || name == "history-open" || name == "sessions" || name == "home" { assert n == 0u64 }
             }
@@ -173,8 +145,6 @@ test "he_hangs_where_nothing_is_and_nowhere_else" {
     }
 }
 
-/// Dessiné hors de l'écran : ses traits et ses surfaces tiennent, et ses yeux ont la
-/// hauteur qu'on attend.
 priv fn portrait(eveil: f32, voix: f32, montre: bool) -> (u64, u64, f32) {
     let p = flash.view.mascotte.Pose { tige: 1.0, ..flash.view.retro.pose(eveil, voix, montre) }
     let r = flash.view.retro.repere(100.0, p, 190.0)
@@ -194,7 +164,6 @@ test "his_eyes_say_if_the_microphone_is_open" {
     let (_, _, ferme) = portrait(0.0, 0.0, false)
     let (_, _, ouvert) = portrait(1.0, 0.0, true)
     let (_, _, entend) = portrait(1.0, 1.0, true)
-    // Fermé, un croissant ; ouvert, un œil. Le rayon est de 38.
     assert ferme < 14.0
     assert ouvert > 50.0 && entend > 50.0
 }
@@ -210,7 +179,6 @@ test "he_fits_in_a_canvas_at_every_moment" {
     }
 }
 
-/// Refusé, le micro est fermé : il dort, même si un essai est resté ouvert.
 test "a_refused_microphone_keeps_him_asleep" {
     let s = demo("welcome-refused", "net", "light")
     let .Some(w) = s.welcome else { assert false; return }
@@ -228,8 +196,6 @@ test "a_refused_microphone_keeps_him_asleep" {
     }
 }
 
-// ---- La route ----
-
 test "the_road_fills_its_width_with_gaps_of_two_strokes" {
     for width in [96.0f32, 320.0, 700.0] {
         for epais in [3.0f32, 5.0] {
@@ -245,10 +211,6 @@ test "the_road_fills_its_width_with_gaps_of_two_strokes" {
     }
 }
 
-// ---- Au repos ----
-
-/// Une fois posée, une page ne redessine rien ; « Réduire les animations » le réveille d'un
-/// coup, sans une image de mouvement.
 test "nothing_moves_at_rest" {
     for name in ["fresh", "history-empty", "sessions-empty", "welcome", "welcome-mic", "welcome-look", "welcome-key", "welcome-wait", "welcome-end", "models-3", "look"] {
         let s = demo(name, "net", "light")
@@ -268,7 +230,6 @@ priv fn on(mut s: flash.view.Ui, move m: flash.view.Msg, move c: ui.Cmds<flash.v
     c
 }
 
-/// Le micro s'ouvre : il bouge, puis plus rien, en moins de deux secondes.
 test "he_wakes_then_stays_still" {
     let s = demo("welcome-mic", "net", "light")
     let sc = ui.Scene.open<flash.view.Msg>(8192u64, 1040.0, 720.0)
@@ -298,9 +259,6 @@ test "reduced_motion_opens_his_eyes_at_once" {
     assert !sc.wants_frame_now()
 }
 
-// ---- L'introduction dans la plus petite fenêtre ----
-
-/// Inter compte 0,48 fois le corps par signe à l'écran, Gabarito 0,47.
 priv layer Vrai(): ui.engine.MeasureTextHost {
     fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
         let signs = 0u64
@@ -311,8 +269,6 @@ priv layer Vrai(): ui.engine.MeasureTextHost {
     }
 }
 
-/// « Continuer » est à l'écran sans défiler, et les cartes ne bougent pas d'une apparence à
-/// l'autre.
 test "choosing_a_look_fits_the_smallest_window" {
     let cards: Vec<f32> = []
     for look in ["net", "contraste"] {

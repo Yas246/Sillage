@@ -1,7 +1,3 @@
-// Dessine l'image des liens partagés (`public/partage.png`, 1200 sur 630) avec la route,
-// la mascotte et les polices du site. Elle se lit petite, dans une discussion : une
-// phrase, lui, et ce que c'est. Il faut Chrome. À relancer après une retouche :
-// node partage.mjs
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +10,6 @@ const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/M
 const { jaune, nuit } = COULEURS;
 const font = (name) => readFileSync(new URL(`./src/fonts/${name}.woff2`, import.meta.url)).toString("base64");
 
-/** La barre du haut, puis la diagonale qui descend vers la gauche et sort de l'image. */
 const HAUT = 190;
 const BAS = HAUT + 70;
 const PENTE = 0.55;
@@ -28,7 +23,6 @@ const road = contour([
   [droite(BAS) - 124, BAS, 22],
   [32, BAS, 20],
 ]);
-/** Les traits de la diagonale : son milieu, d'une hauteur à une autre. */
 const dash = (de, a) => `<path d="M${droite(de) - 62} ${de}L${droite(a) - 62} ${a}"/>`;
 
 const words = "Dis-le, ton ordi le fait.".split(" ").map((word) => `<span>${word}<i></i></span>`).join(" ");

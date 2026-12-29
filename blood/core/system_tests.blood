@@ -92,7 +92,6 @@ test "what_the_computer_does_itself_is_understood" {
     std.test.assert_eq("mal compris :$wrong", wrong, "")
 }
 
-// Un seul mot de trop, et ce n'est plus un ordre.
 test "a_sentence_with_one_unknown_word_stays_text" {
     let said: [str; 34] = [
         "Coupe le son de Spotify",
@@ -138,7 +137,6 @@ test "a_sentence_with_one_unknown_word_stays_text" {
     std.test.assert_eq("pris pour un ordre :$wrong", wrong, "")
 }
 
-// En conversation, on demande aussi de biais.
 test "in_a_conversation_a_wish_is_an_order" {
     let cases: [(str, str); 11] = [
         ("Il faudrait baisser la luminosité", "Light By(-20)"),
@@ -164,7 +162,6 @@ test "in_a_conversation_a_wish_is_an_order" {
 test "a_change_stays_within_what_can_be_seen_and_heard" {
     assert aim(.Light, .By(20), 90) == 100
     assert aim(.Light, .By(-20), 50) == 30
-    // Jamais un écran noir : la personne ne verrait plus comment revenir.
     assert aim(.Light, .To(0), 50) == DIMMEST
     assert aim(.Light, .By(-20), 10) == DIMMEST
     assert aim(.Sound, .To(0), 50) == 0

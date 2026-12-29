@@ -1,6 +1,3 @@
-// Ce que macOS règle lui-même : luminosité, apparence, Wi-Fi, Bluetooth, son,
-// lecture, fenêtres. Lire et poser une valeur, rien de plus : où aller, attendre
-// et vérifier est en Blood (`system.blood`).
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -13,7 +10,6 @@
 #include <unistd.h>
 #import "flash_common.h"
 
-// Les mêmes numéros que `Setting` en Blood.
 enum { LIGHT = 0, DARK = 1, WIFI = 2, BLUETOOTH = 3, AIRPLANE = 4, SOUND = 5, SILENCE = 6 };
 enum { ABSENT = -1, REFUSED = -2 };
 
@@ -22,10 +18,6 @@ static void *symbol(const char *library, const char *name) {
     return lib != NULL ? dlsym(lib, name) : NULL;
 }
 
-// ---- Luminosité ----
-
-// La même bibliothèque que les touches du clavier. Un écran branché d'une autre
-// marque se règle sur l'écran lui-même.
 #define DISPLAY_SERVICES "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
 
 static uint32_t screens(CGDirectDisplayID *out, uint32_t most) {
@@ -56,8 +48,6 @@ static bool set_light(int32_t value) {
     return ok;
 }
 
-// ---- Apparence ----
-
 #define SKYLIGHT "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
 
 static int32_t dark(void) {
@@ -72,8 +62,6 @@ static bool set_dark(int32_t value) {
     return true;
 }
 
-// ---- Wi-Fi, Bluetooth ----
-
 static int32_t wifi(void) {
     CWInterface *one = CWWiFiClient.sharedWiFiClient.interface;
     return one == nil ? ABSENT : one.powerOn ? 1 : 0;
@@ -85,8 +73,6 @@ static bool set_wifi(int32_t value) {
 
 #define IO_BLUETOOTH "/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth"
 
-// macOS arrête un programme qui touche au Bluetooth sans dire pourquoi dans sa
-// fiche : un essai lancé du terminal n'en a pas.
 static bool may_ask_bluetooth(void) {
     return [NSBundle.mainBundle objectForInfoDictionaryKey:@"NSBluetoothAlwaysUsageDescription"] != nil;
 }
@@ -108,7 +94,6 @@ static bool set_bluetooth(int32_t value) {
     return true;
 }
 
-// Un Mac n'a pas de mode avion : c'est le Wi-Fi et le Bluetooth coupés.
 static int32_t airplane(void) {
     int32_t w = wifi(), b = bluetooth();
     if (w < 0 && b < 0) return ABSENT;
@@ -121,8 +106,6 @@ static bool set_airplane(int32_t value) {
     if (bluetooth() >= 0) did = set_bluetooth(value == 0) || did;
     return did;
 }
-
-// ---- Son ----
 
 static AudioObjectID output(void) {
     AudioObjectPropertyAddress at = { kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
@@ -191,11 +174,6 @@ uint32_t flash_system_set(uint32_t what, int32_t value) {
     }
 }
 
-// ---- Lecture ----
-
-// 1 : une autre app que la nôtre fait du son en ce moment ; 0 : aucune ; -1 : on
-// ne peut pas le savoir. La touche lecture bascule : sans cela, « pause »
-// relancerait une musique arrêtée.
 int32_t flash_media_state(void) {
     AudioObjectPropertyAddress list = { kAudioHardwarePropertyProcessObjectList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
     UInt32 size = 0;
@@ -216,7 +194,6 @@ int32_t flash_media_state(void) {
     return playing;
 }
 
-// Les touches du clavier : 0 et 1 lecture ou pause, 2 suivant, 3 précédent.
 uint32_t flash_media_do(uint32_t what) {
     @autoreleasepool {
         int key = what == 2 ? NX_KEYTYPE_NEXT : what == 3 ? NX_KEYTYPE_PREVIOUS : NX_KEYTYPE_PLAY;
@@ -238,8 +215,6 @@ uint32_t flash_media_do(uint32_t what) {
     }
     return 1;
 }
-
-// ---- Fenêtres ----
 
 static AXUIElementRef front_window(int32_t pid) {
     AXUIElementRef app = AXUIElementCreateApplication(pid);
@@ -273,7 +248,6 @@ static bool frame_of(AXUIElementRef window, CGRect *out) {
 static void place(AXUIElementRef window, CGRect to) {
     AXValueRef at = AXValueCreate(kAXValueTypeCGPoint, &to.origin);
     AXValueRef size = AXValueCreate(kAXValueTypeCGSize, &to.size);
-    // La taille deux fois : trop grande pour l'endroit où elle est, macOS la rogne.
     AXUIElementSetAttributeValue(window, kAXSizeAttribute, size);
     AXUIElementSetAttributeValue(window, kAXPositionAttribute, at);
     AXUIElementSetAttributeValue(window, kAXSizeAttribute, size);
@@ -281,7 +255,6 @@ static void place(AXUIElementRef window, CGRect to) {
     CFRelease(size);
 }
 
-// La place libre de l'écran où est cette fenêtre, depuis le coin haut gauche.
 static CGRect room_for(CGRect window) {
     __block CGRect best = CGRectZero;
     flash_on_main(^{
@@ -303,11 +276,9 @@ static bool fills(CGRect window, CGRect room) {
     return room.size.width > 0 && window.size.width >= room.size.width * 0.95 && window.size.height >= room.size.height * 0.92;
 }
 
-// La taille d'avant, pour y revenir.
 static int32_t g_grown_pid;
 static CGRect g_grown_from;
 
-// 0 normale, 1 agrandie, 2 plein écran, -1 aucune.
 int32_t flash_window_state(int32_t pid) {
     @autoreleasepool {
         AXUIElementRef window = front_window(pid);
@@ -319,7 +290,6 @@ int32_t flash_window_state(int32_t pid) {
     }
 }
 
-// Vers 0 normale, 1 agrandie, 2 plein écran.
 uint32_t flash_window_do(int32_t pid, uint32_t to) {
     @autoreleasepool {
         AXUIElementRef window = front_window(pid);
@@ -342,7 +312,6 @@ uint32_t flash_window_do(int32_t pid, uint32_t to) {
                 g_grown_pid = 0;
                 ok = true;
             } else {
-                // Agrandie sans nous : le bouton vert sait d'où elle vient.
                 CFTypeRef zoom = NULL;
                 ok = AXUIElementCopyAttributeValue(window, kAXZoomButtonAttribute, &zoom) == kAXErrorSuccess
                     && AXUIElementPerformAction((AXUIElementRef)zoom, CFSTR("AXZoomWindow")) == kAXErrorSuccess;
@@ -354,7 +323,6 @@ uint32_t flash_window_do(int32_t pid, uint32_t to) {
     }
 }
 
-// Le bureau est visible : aucune fenêtre ordinaire ne couvre le milieu de l'écran.
 uint32_t flash_desktop_shown(void) {
     CFArrayRef all = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
     if (all == NULL) return 0;
@@ -373,7 +341,6 @@ uint32_t flash_desktop_shown(void) {
     return shown ? 1u : 0u;
 }
 
-// Le geste du trackpad qui écarte les fenêtres ; le même les remet.
 uint32_t flash_desktop(uint32_t show) {
     void (*send)(CFStringRef, int) = dlsym(RTLD_DEFAULT, "CoreDockSendNotification");
     if (send == NULL) return 0;

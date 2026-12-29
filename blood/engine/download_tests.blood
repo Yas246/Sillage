@@ -1,11 +1,7 @@
-/// Pause, reprise et annulation d'un téléchargement, contre un petit serveur
-/// local : rien ne part sur Internet.
 namespace flash.engine
 
-// Avec Range, coupé par son propre réveil au bout d'une minute.
 priv const SERVER: str = "import http.server, os, threading, time\nthreading.Timer(60, os._exit, [0]).start()\nDATA = bytes((i * 7) % 251 for i in range(300000))\nclass H(http.server.BaseHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n    def do_GET(self):\n        if 'missing' in self.path:\n            self.send_error(404)\n            return\n        start = 0\n        wanted = self.headers.get('Range')\n        if wanted:\n            start = int(wanted[6:].split('-')[0])\n            self.send_response(206)\n        else:\n            self.send_response(200)\n        self.send_header('Content-Length', str(len(DATA) - start))\n        self.end_headers()\n        try:\n            if 'slow' in self.path:\n                for at in range(start, len(DATA), 10000):\n                    self.wfile.write(DATA[at:at + 10000])\n                    self.wfile.flush()\n                    time.sleep(0.1)\n            else:\n                self.wfile.write(DATA[start:])\n        except OSError:\n            pass\ns = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)\ns.daemon_threads = True\nprint(s.server_address[1], flush=True)\ns.serve_forever()\n"
 
-// Le serveur dit son port sur sa première ligne ; vide s'il ne dit rien.
 priv fn port_of(mut child: std.sys.IoChild) -> str {
     let into = std.bytes.Bytes.with_capacity(64)
     let line = ""
@@ -68,7 +64,6 @@ test "download: pause, resume, cancel, and the first model takes over" {
                 assert !c.model_ready()
 
                 assert get(c, "r/slow", "big.bin")
-                // Un seul à la fois.
                 assert !get(c, "r/fast", "other.bin")
                 assert until(c, mut seen, { e => if e is .Progress { done, .. } { done >= 20000 } else { false } })
                 c.pause_download()
@@ -76,7 +71,6 @@ test "download: pause, resume, cancel, and the first model takes over" {
                 assert seen.any({ e => stopped_with(e, .Paused) })
                 assert size(part) >= 20000 && size(part) < 300000 && size(big) == 0
 
-                // La reprise finit le `.part` ; premier modèle : il devient actif.
                 assert get(c, "r/fast", "big.bin")
                 assert until(c, mut seen, { e => e == AppEvent.Downloaded("big.bin") })
                 assert whole(big) && size(part) == 0
@@ -84,7 +78,6 @@ test "download: pause, resume, cancel, and the first model takes over" {
                 assert seen.any({ e => e is .Settings(_) })
                 assert seen.any({ e => if e is .Progress { done, total, .. } { done == 300000 && total == 300000 } else { false } })
 
-                // Annuler pendant : rien ne reste.
                 let other = std.path.join(c.paths.models(), "other.gguf")
                 assert get(c, "r/slow", "other.gguf")
                 seen = []
@@ -94,7 +87,6 @@ test "download: pause, resume, cancel, and the first model takes over" {
                 assert seen.any({ e => stopped_with(e, .Cancelled) })
                 assert size("$other.part") == 0 && size(other) == 0
 
-                // Annuler un téléchargement en pause jette le `.part`.
                 let third = std.path.join(c.paths.models(), "third.bin")
                 assert get(c, "r/slow", "third.bin")
                 seen = []
@@ -110,7 +102,6 @@ test "download: pause, resume, cancel, and the first model takes over" {
                 assert until(c, mut seen, { e => e is .DownloadStopped { .. } })
                 assert seen.any({ e => if e is .DownloadStopped { why: .Failed(why), .. } { why == "Ce modèle n'est plus sur le site. Choisis-en un autre." } else { false } })
 
-                // Quitter pendant un téléchargement le met en pause.
                 let last = std.path.join(c.paths.models(), "last.bin")
                 assert get(c, "r/slow", "last.bin")
                 seen = []

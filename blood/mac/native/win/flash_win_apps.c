@@ -1,5 +1,3 @@
-// Les apps du menu Démarrer : les lister, les ouvrir, reconnaître celle qui est
-// devant, la fermer.
 #include "flash_win.h"
 #include <appmodel.h>
 #include <propsys.h>
@@ -18,7 +16,6 @@ static const GUID kIPropertyStore = { 0x886d8eeb, 0x8cf2, 0x4446, { 0x8d, 0x02, 
 static const PROPERTYKEY kTarget = { { 0xb9b4b3fc, 0x2b51, 0x4a42, { 0xb5, 0xd8, 0x32, 0x41, 0x46, 0xaf, 0xcf, 0x25 } }, 2 };
 static const PROPERTYKEY kAppId = { { 0x9f4c2855, 0x9f79, 0x4b39, { 0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3 } }, 5 };
 
-// Ce que la dernière liste a appris : le programme derrière chaque identifiant.
 typedef struct {
     wchar_t *id, *program;
 } Known;
@@ -35,7 +32,6 @@ static void forget(Known *all, size_t n) {
     free(all);
 }
 
-// Une ligne « nom \t identifiant » par app ; rend les octets écrits.
 uint64_t flash_apps_list(uint8_t *out, size_t cap) {
     flash_win_com();
     IShellItem *folder = NULL;
@@ -93,7 +89,6 @@ uint64_t flash_apps_list(uint8_t *out, size_t cap) {
     return used;
 }
 
-// L'identifiant du menu Démarrer pour ce programme, s'il est connu.
 static wchar_t *id_of(const wchar_t *program) {
     wchar_t *found = NULL;
     AcquireSRWLockShared(&g_known_lock);
@@ -127,8 +122,6 @@ static bool listed(const wchar_t *id) {
 wchar_t *flash_win_identity(HWND window) {
     if (window == NULL) return NULL;
     flash_win_com();
-    // Dans l'ordre : ce que la fenêtre dit d'elle (Calculatrice, Chrome), ce que
-    // le paquet du programme dit de lui (Bloc-notes), puis le programme.
     wchar_t *own = id_on(window);
     if (own != NULL && listed(own)) return own;
     DWORD pid = 0;
@@ -143,7 +136,6 @@ wchar_t *flash_win_identity(HWND window) {
         else if (QueryFullProcessImageNameW(process, 0, path, &path_len)) {
             found = id_of(path);
             if (found == NULL) {
-                // Écrit comme sur Mac : Blood y cherche le nom après la dernière barre.
                 for (wchar_t *p = path; *p != 0; p++) {
                     if (*p == L'\\') *p = L'/';
                 }
@@ -177,7 +169,6 @@ uint32_t flash_open_target(const uint8_t *target, size_t len) {
     uint32_t ok = 0;
     if (what != NULL) {
         swprintf(what, room, L"shell:AppsFolder\\%ls", id);
-        // Le premier plan passe à ce qui s'ouvre, pas à nous.
         AllowSetForegroundWindow(ASFW_ANY);
         ok = (INT_PTR)ShellExecuteW(NULL, L"open", what, NULL, NULL, SW_SHOWNORMAL) > 32 ? 1u : 0u;
         free(what);
@@ -186,15 +177,12 @@ uint32_t flash_open_target(const uint8_t *target, size_t len) {
     return ok;
 }
 
-// Sur Windows, une app se désinstalle par `winget` (`removal.blood`).
 uint32_t flash_trash(const uint8_t *path, size_t len) {
     (void)path;
     (void)len;
     return 0;
 }
 
-// Une adresse, un dossier ou un fichier, avec l'app de la personne. `reveal` :
-// montré dans son dossier.
 uint32_t flash_open_path(const uint8_t *path, size_t len, uint32_t reveal) {
     wchar_t *what = flash_win_wide(path, len);
     if (what == NULL) return 0;
@@ -237,7 +225,6 @@ static BOOL CALLBACK close_if(HWND window, LPARAM user) {
     return TRUE;
 }
 
-// Comme la croix de chaque fenêtre : l'app peut demander d'enregistrer.
 uint32_t flash_quit_app(const uint8_t *path, size_t len) {
     wchar_t *id = flash_win_wide(path, len);
     if (id == NULL) return 0;

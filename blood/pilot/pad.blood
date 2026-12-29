@@ -1,19 +1,12 @@
-/// La calculatrice à l'écran : ses touches, reconnues à leur nom. Le modèle n'a
-/// jamais à les choisir une par une, il donne l'opération entière.
 namespace flash.pilot.pad
 
-/// Tout effacer, parmi les touches.
 pub const CLEAR: u8 = 'c'
-/// Changer de signe : reconnue pour ne pas la proposer au modèle.
 priv const SIGN: u8 = 's'
 
-/// Touche de ce caractère, et numéro du bouton à l'écran.
 pub struct Pad {
     pub keys: Vec<(u8, u64)>
 }
 
-/// macOS et Windows les nomment en toutes lettres (« Ajouter », « Est égal à »),
-/// d'autres par leur signe.
 priv fn key_of(label: str) -> Option<u8> {
     let name = flash.core.text.trim(label)
     let k: u8 = match name {
@@ -54,14 +47,12 @@ priv fn key_of(label: str) -> Option<u8> {
     .Some(said)
 }
 
-/// Les dix chiffres et « = » : c'est une calculatrice, quelle que soit l'app.
 pub fn found(shown: flash.pilot.Shown) -> Option<Pad> {
     let keys: Vec<(u8, u64)> = []
     for line in shown.lines {
         let .Item(i) = line else { continue }
         if shown.items[i].kind != "bouton" { continue }
         let .Some(k) = key_of(shown.items[i].label) else { continue }
-        // Le premier : un autre « Plus » n'est pas une touche.
         if keys.any({ x => x.0 == k }) { continue }
         keys.push((k, i))
     }
@@ -81,13 +72,11 @@ pub fn Pad.at(p: Pad, key: u8) -> Option<u64> {
 
 pub fn Pad.holds(p: Pad, id: u64) -> bool { p.keys.any { k => k.1 == id } }
 
-/// Cette app est une calculatrice, même si ses touches ne se lisent pas.
 pub fn named(app: str) -> bool {
     let said = flash.core.command.plain(app)
     said.contains("calculatrice") || said.contains("calculator") || said.contains("calculette")
 }
 
-/// Les lignes de texte où la calculatrice montre un nombre.
 pub fn readings(shown: flash.pilot.Shown) -> Vec<str> {
     let out: Vec<str> = []
     for line in shown.lines {

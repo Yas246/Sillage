@@ -1,5 +1,3 @@
-/// Types partagés par tous les paquets. Portage de settings.rs, state.rs et des
-/// structures publiques de models.rs, history.rs, session.rs, controller.rs.
 namespace flash.core
 
 @derive(Copy, Eq, Show)
@@ -11,14 +9,10 @@ pub enum RecordMode { Vad, Manual, PushToTalk }
 @derive(Copy, Eq, Show)
 pub enum SystemState { Idle, Recording, Transcribing, Paused, Session }
 
-/// Le raccourci principal sur Mac : jamais Ctrl + Espace. Sur Windows, ceux que
-/// l'app a toujours eus.
 pub const HOTKEY: str = if std.os.windows() { "ctrl+space" } else { "shift+super+space" }
 pub const HOTKEY_SESSION: str = if std.os.windows() { "ctrl+shift+space" } else { "ctrl+shift+s" }
 pub const APP_ID: str = "com.zecreator.zedriver"
 pub const APP_NAME: str = "ZeDriver"
-/// Le système n'échoue pas quand l'accord manque : il livre du silence. On le
-/// dit, au lieu de laisser croire que la voix n'a pas été entendue.
 pub const MIC_REFUSED: str = if std.os.windows() {
     "Ton PC refuse le micro à ZeDriver. Active-le dans Paramètres > Confidentialité et sécurité > Microphone."
 } else {
@@ -26,7 +20,6 @@ pub const MIC_REFUSED: str = if std.os.windows() {
 }
 pub const VERSION: str = "0.4.12"
 
-/// Réglages, au même format JSON que l'app Rust (mêmes clés, mêmes valeurs).
 @derive(Eq)
 pub struct Settings {
     pub hotkey: str = HOTKEY
@@ -106,7 +99,6 @@ pub struct HfFile { pub file: str, pub size_mb: u64 = 0, pub repo: str = "" }
 @derive(Copy)
 pub struct CollectStats { pub count: u64 = 0, pub seconds: f64 = 0.0, pub bytes: u64 = 0 }
 
-/// Date et heure locales.
 @derive(Copy, Eq)
 pub struct Local {
     pub year: i32

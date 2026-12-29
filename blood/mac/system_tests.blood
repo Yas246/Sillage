@@ -1,16 +1,12 @@
 namespace flash.mac.system
 
-/// Un ordinateur de papier : ce qu'il montre, et comment il désobéit.
 priv struct Fake {
     now: i32 = 50
     silence: i32 = 0
-    /// Demandes de changement reçues, et combien il en ignore d'abord.
     asked: u64 = 0
     ignores: u64 = 0
-    /// Il n'arrive qu'à ça près.
     off: i32 = 0
     plays: i32 = 0
-    /// La touche de lecture ne fait rien.
     dead: bool = false
     media: u64 = 0
     window: i32 = 0
@@ -59,7 +55,6 @@ priv layer FakePanel(f: std.sync.Shared<std.sync.Mutex<Fake>>): Panel {
     fn wait_ms(ms: u64) { std.sync.Shared.with_mutex(f) { mut p => p.clock += ms } }
 }
 
-/// Ce qui est dit après « said », et l'ordinateur tel qu'il en sort.
 priv fn after(move start: Fake, said: str) -> (str, i32, u64) {
     let f = std.sync.Shared.new_mutex<Fake>(move start)
     let told = match flash.core.system.asked(said) {
@@ -79,15 +74,12 @@ priv fn after(move start: Fake, said: str) -> (str, i32, u64) {
 test "a_setting_is_done_only_once_read_back" {
     let (said, now, _) = after(Fake {}, "Baisse la luminosité")
     assert said == "Luminosité à 30 %" && now == 30
-    // Raté une fois, refait une fois.
     let (said, now, asked) = after(Fake { ignores: 1 }, "Mets la luminosité à 80")
     assert said == "Luminosité à 80 %" && now == 80 && asked == 2
-    // Rien n'a bougé : jamais « c'est fait ».
     let (said, _, asked) = after(Fake { ignores: 9 }, "Mets la luminosité à 80")
     assert said == "NON J'ai essayé, mais la luminosité reste à 50 %" && asked == 2
     let (said, _, _) = after(Fake { now: 1, ignores: 9 }, "Coupe le Wi-Fi")
     assert said == "NON J'ai essayé, mais le Wi-Fi n'a pas changé"
-    // L'appareil arrondit : on dit ce qu'il affiche.
     let (said, _, _) = after(Fake { off: 2 }, "Mets le son à 30")
     assert said == "Son à 32 %"
 }
@@ -97,7 +89,6 @@ test "what_is_already_so_is_not_touched" {
     assert said == "Le mode sombre est déjà activé" && asked == 0
     let (said, _, asked) = after(Fake { now: 100 }, "Mets le son à fond")
     assert said == "Le son est déjà au maximum" && asked == 0
-    // Un écran ne devient jamais tout noir.
     let (_, now, _) = after(Fake { now: 10 }, "Baisse la luminosité au minimum")
     assert now == flash.core.system.DIMMEST
 }

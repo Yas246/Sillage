@@ -1,4 +1,3 @@
-/// Les tests de `engine.rs`, sans micro, sans modèle et sans toucher à rien.
 namespace flash.engine
 
 fn fake() -> Factory { Factory.Fake(FakeVoice {}) }
@@ -11,7 +10,6 @@ priv fn states(rig: Rig) -> Vec<flash.core.SystemState> {
     out
 }
 
-/// Vrai si la demande a été acceptée.
 priv fn started(mut rig: Rig) -> bool needs { Desk, flash.mac.Mac, std.sys.Fs, std.Log, Pipe } {
     let ok = try {
         rig.engine.request_start(rig.links)?
@@ -34,14 +32,12 @@ test "start_from_idle_attempts_capture" {
     provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
         let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?
         defer std.r#test.TempDir.close_quiet(move tmp)
-        // La capture échoue : retour à Idle, avec l'erreur montrée.
         let broken = Rig.new(tmp.path(), fake(), .Broken("Aucun micro détecté"))
         broken.seen = []
         assert !started(mut broken)
         assert states(broken) == [flash.core.SystemState.Recording, flash.core.SystemState.Idle]
         assert broken.last() == .Some(EngineEvent.Error("Aucun micro détecté"))
         broken.close()
-        // Capture ouverte : état Recording.
         let rig = Rig.new(tmp.path(), fake(), .Fake)
         assert started(mut rig)
         assert rig.engine.state() == .Recording
@@ -58,10 +54,10 @@ test "start_without_model_asks_for_download" {
         rig.settings({ mut s => s.model_name = "absent-du-disque.bin" })
         let before = rig.seen.len()
         assert !started(mut rig)
-        assert rig.seen.len() == before + 1 // "un seul événement : la demande de téléchargement"
+        assert rig.seen.len() == before + 1
         assert rig.last() == .Some(EngineEvent.ModelMissing)
-        assert rig.engine.state() == .Idle // "aucun enregistrement démarré"
-        assert count_of("son Reject") == 1 // "le refus s'entend"
+        assert rig.engine.state() == .Idle
+        assert count_of("son Reject") == 1
         rig.close()
     }
 }
@@ -131,8 +127,7 @@ test "finish_dictation_inserts_text_or_reports_silence" {
         rig.engine.finish_dictation(rig.links, "", [])
         rig.pump()
         assert rig.last() == .Some(EngineEvent.Done(""))
-        assert written().len() == 1 // "le silence n'insère rien"
-        // Introduction : le texte est rendu à la fenêtre, jamais collé.
+        assert written().len() == 1
         rig.engine.rehearse(rig.links, true)
         rig.engine.finish_dictation(rig.links, "essai", [])
         rig.pump()
@@ -151,7 +146,6 @@ test "an order is carried out, not written" {
         rig.pump()
         rig.engine.force(rig.links, .Transcribing, "test")
         rig.engine.finish_dictation(rig.links, "Ouvre Notes.", [])
-        // Tant que les mains n'ont pas répondu, un nouvel appui est refusé.
         assert !started(mut rig)
         assert rig.last() == .Some(EngineEvent.Error(busy(.Transcribing)))
         rig.pump()
@@ -197,7 +191,6 @@ test "the clipboard comes back only when asked" {
         direct.insert("trois", 0)?
         assert written() == ["un", "deux", "trois"]
         assert DeskControl.clipboard_now() == .Some("avant")
-        // Presse-papier seul : rien n'est tapé, même sans l'accord Accessibilité.
         DeskControl.refuse_typing(true)
         let only = SystemInserter { settings: flash.core.Settings { insert_delay_ms: 0, insertion_mode: .ClipboardOnly } }
         only.insert("quatre", 0)?
@@ -248,7 +241,6 @@ test "a_file_never_takes_the_place_of_what_is_being_said" {
     }
 }
 
-// Le modèle qui agit attend ce signe pour se charger à son tour.
 test "the_app_knows_when_the_voice_model_is_there" {
     provide { std.sys.Host, std.Log.Null, flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
         let tmp = std.r#test.TempDir.with_prefix("flash_engine_")?

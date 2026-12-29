@@ -1,9 +1,3 @@
-/// snap --scene S [--look L] [--theme T] [--accent A] [--size WxH] [--fonts DIR]
-///      [--at MS] [--motion reduced] [--edge top] (scènes « film » et « attente »)
-///      --headless-render out.png --frames 3
-///
-/// `--headless-render` est lu par l'hôte de `ui` lui-même : sans lui une vraie
-/// fenêtre s'ouvrirait, alors on refuse de démarrer.
 namespace flash.snap
 
 struct Args {
@@ -15,7 +9,6 @@ struct Args {
     h: f32 = 720.0
     fonts: str = "app/assets/fonts"
     png: str = ""
-    /// L'instant du film, en millisecondes ; et ses variantes.
     at: u64 = 0
     reduit: bool = false
     top: bool = false
@@ -48,7 +41,6 @@ fn args(list: Vec<str>) -> Args {
     a
 }
 
-/// « 1040x720 ».
 fn size(s: str, w: f32, h: f32) -> (f32, f32) {
     let first: u64 = 0u64
     let second: u64 = 0u64
@@ -77,18 +69,14 @@ pub fn main() -> u8 {
             render(move state, a.fonts, a.w, a.h)
             return 0u8
         }
-        // Toute la planche de la bande, un état sous l'autre.
         if a.scene == "bande" {
             board(a.look, a.theme, a.fonts, a.w, a.h)
             return 0u8
         }
-        // La bande à un instant de la conversation d'essai, dans sa fenêtre.
         if a.scene == "film" || a.scene == "attente" {
             film(a)
             return 0u8
         }
-        // La note d'un accord, à sa place sur un écran de `--size` : le plus long texte qu'elle
-        // accepte, ou un texte de `--at` signes.
         if a.scene == "note" {
             note(a)
             return 0u8
@@ -111,7 +99,6 @@ fn render(move state: flash.view.Ui, dir: str, w: f32, h: f32) needs { ui.Window
         { mut s, move m, mut _c => { let _ = flash.view.update(mut s, move m) } }) {
         if !featured {
             featured = true
-            // Les chiffres de même largeur ne se règlent que fenêtre ouverte.
             let _ = r.with_window(ui.app.MAIN) { mut sh =>
                 for f in flash.view.theme.fonts() {
                     if f.features.len() > 0u64 { let _ = sh.font_features(f.face, f.features) }
@@ -170,7 +157,6 @@ const LETTRE: [str; 9] = [
 
 fn note(a: Args) needs { ui.WindowHost, std.sys.Stdio } {
     let s = flash.view.pointer.Mark { entier: true, ecran: (a.w, a.h), theme: a.theme.clone(), look: flash.view.theme.Style.from_id(a.look) }
-    // On ajoute des phrases tant que la note dit qu'elle tient.
     let k = 0u64
     while k < 60u64 {
         let plus = if s.said.is_empty() { LETTRE[0].clone() } else { "${s.said}${if k % 3u64 == 0u64 { "\n" } else { " " }}${LETTRE[k % 9u64]}" }

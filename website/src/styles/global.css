@@ -1,4 +1,3 @@
-/* Réduites par `polices.py` : juste les graisses et les lettres du site. */
 @font-face {
   font-family: "Gabarito";
   font-weight: 900;
@@ -96,7 +95,6 @@ svg {
   overflow: visible;
 }
 
-/* Lu par un lecteur d'écran, invisible à l'œil. */
 .lu {
   position: absolute;
   width: 1px;
@@ -122,13 +120,11 @@ svg {
   transform: translateY(-200%);
 }
 
-/* La page est le Z de la marque : tout s'y mesure en part de sa largeur. */
 .page {
   container-type: inline-size;
   overflow: clip;
 }
 
-/* Une partie : un aplat de couleur, la route qui la traverse, puis ce qu'elle dit. */
 .partie {
   position: relative;
 }
@@ -137,7 +133,6 @@ svg {
   position: relative;
 }
 
-/* La phrase simple, juste après le titre. */
 .simple {
   margin-top: 1.5rem;
   font-size: clamp(1.2rem, 1.75vw, 2.1rem);
@@ -145,7 +140,6 @@ svg {
   line-height: 1.45;
 }
 
-/* Un lien dans une phrase : 44 px à toucher, sans écarter les lignes. */
 .lien {
   display: inline-block;
   padding-block: 0.7rem;
@@ -153,8 +147,6 @@ svg {
   font-weight: 700;
 }
 
-/* Un trait de la route. Il est fait (jaune) tant que rien ne dit le contraire : sans
-   script, ou dans un navigateur qui ne suit pas le défilement, la route est allumée. */
 .trait {
   --reste: var(--nuit-reste);
 
@@ -169,11 +161,7 @@ svg {
   }
 }
 
-/* La route s'allume là où tu en es : une ligne à 62 % de l'écran, que chaque trait
-   traverse. C'est toi qui avances, elle ne bouge jamais seule. */
 @supports (animation-timeline: view()) {
-  /* Propriété par propriété, exprès : la compression du CSS glisse la ligne de temps
-     dans le raccourci `animation`, et les navigateurs refusent alors toute la règle. */
   .trait {
     animation-name: allume;
     animation-duration: 1ms;

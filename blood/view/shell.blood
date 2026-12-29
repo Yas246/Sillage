@@ -1,12 +1,8 @@
-/// Cadre de la fenêtre : navigation, page courante, messages.
 namespace flash.view.shell
 
 const WIDE: f32 = 224.0
 const SLIM: f32 = 80.0
-/// Le coin de la page, posée sur la nuit.
 pub const SHEET: f32 = 16.0
-/// La barre de titre du Mac est transparente : les boutons rouges, jaunes et
-/// verts flottent sur la navigation.
 const TOP: f32 = 44.0
 
 struct Entry {
@@ -25,12 +21,10 @@ fn pages() -> [Entry; 5] {
     ]
 }
 
-/// Le thème que les réglages demandent.
 pub fn theme(s: flash.view.Ui) -> flash.view.theme.Theme {
     flash.view.theme.Theme.new(flash.view.theme.Style.from_id(s.s.look), s.dark(), s.s.accent)
 }
 
-/// Toute la fenêtre.
 pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui) {
     let t = theme(s)
     let window = v.width()
@@ -45,8 +39,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui) {
             if s.toast is .Some(m) { toast(mut v, l, m, window) }
             return
         }
-        // Un clic à côté d'un menu ouvert le referme ; déclaré avant la page,
-        // il passe dessous le menu.
         if s.select.is_some() {
             let veil = v.style(ui.Style { overlay: true })
             v.col("veil", ui.Box { h: .Fill, style: veil }) { mut _v => }
@@ -62,7 +54,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui) {
     }
 }
 
-/// Le filet au bord droit de la navigation, quand la page n'est pas un panneau.
 pub fn divider(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, nav: f32) {
     let st = v.style(ui.Style { bg: .Some(t.line) })
     v.col("margin", ui.Box { h: .Fill, pad: ui.Insets { left: nav - t.edge, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v =>
@@ -80,7 +71,6 @@ fn page(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-/// La page : jusqu'aux bords de la fenêtre, ou en panneau sur le fond.
 fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let t = l.t
     if t.gutter == 0.0 {
@@ -93,7 +83,6 @@ fn sheet(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Loo
     }
 }
 
-/// Le logo et le nom, en haut de la navigation. `t` : ses couleurs à elle.
 pub fn brand(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, slim: bool) {
     if slim { return }
     v.row("brand", ui.Box { h: .Fixed { pt: 50.0 }, gap: 10.0, align: .Center, pad: ui.Insets { left: 21.0, top: 0.0, right: 12.0, bottom: 6.0 } }) { mut v =>
@@ -102,7 +91,6 @@ pub fn brand(mut v: ui.View<flash.view.Msg>, t: flash.view.theme.Theme, slim: bo
     }
 }
 
-/// La navigation : le nom, les pages, puis le modèle et l'état.
 fn sidebar(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, sheet: flash.view.kit.Look, w: f32, slim: bool) {
     let t = sheet.t.on_rail()
     let l = flash.view.kit.Look { t, ..sheet }
@@ -132,7 +120,6 @@ fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     let ink = if on { t.on_fill } else { t.muted }
     let fill = if on { t.fill } else { ui.Color.clear() }
     let hover = if on { fill } else { t.hovered(t.rail) }
-    // Le tour du clavier que dessine `ui` est de l'encre de la page, invisible sur la nuit.
     let st = v.style(ui.Style {
         bg: .Some(fill), hover_bg: .Some(hover), pressed_bg: .Some(hover), radius: t.round,
         border_w: 2.0, border: .Some(fill), hover_border: .Some(hover), pressed_border: .Some(t.ink),
@@ -149,8 +136,6 @@ fn item(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-/// La signature de Net, en bas de la navigation : un filet, la version, quitter.
-/// `w` : largeur de la navigation.
 pub fn signature(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, w: f32) {
     let t = l.t
     if !(t.gutter > 0.0) { return }
@@ -172,8 +157,6 @@ pub fn signature(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, w: f32)
     }
 }
 
-/// État du système, toujours visible, avec le modèle actif et le bouton pour
-/// suspendre.
 fn status(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, width: f32, slim: bool) {
     let t = l.t
     let (name, color): (str, ui.Color) = match s.state {
@@ -222,7 +205,6 @@ fn dot(mut v: ui.View<flash.view.Msg>, color: ui.Color, hollow: bool) {
     }
 }
 
-/// Le message passager, en bas au milieu.
 pub fn toast(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.view.Toast, window: f32) {
     let t = l.t
     let extra: f32 = if m.bad { 34.0 } else { 0.0 }
@@ -252,7 +234,6 @@ pub fn toast(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, m: flash.vi
     }
 }
 
-/// La question posée avant une action irréversible.
 fn confirm(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, c: flash.view.Confirm) {
     let t = l.t
     let (name, body, action): (str, str, str) = match c {
@@ -260,7 +241,6 @@ fn confirm(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, c: flash.view
         .ClearCollect => ("Supprimer les enregistrements ?", "L'audio et les textes collectés seront supprimés. C'est définitif.", "Tout supprimer")
         .Reset => ("Réinitialiser les réglages ?", "Tous les réglages reviennent à leur valeur de départ. Tes modèles et ton historique sont gardés.", "Réinitialiser")
     }
-    // Un noir se mélange pareil en clair et en sombre : la formule « claire ».
     let black = ui.Color.from_rgb(0x000000u32, flash.view.theme.linear_alpha(if t.dark { 0.55 } else { 0.35 }, false))
     let veil = v.style(ui.Style { bg: .Some(black), overlay: true })
     v.col("confirm-veil", ui.Box { h: .Fill, style: veil }) { mut _v => }

@@ -1,11 +1,5 @@
-/// Les fils du moteur. `Controller.run` en ouvre cinq à côté du sien : le
-/// modèle, les mains (frappe, presse-papier), le disque, le web et les
-/// téléchargements.
 namespace flash.engine
 
-// ---- Les mains ----
-
-/// Agit sur les autres apps. Faux : il faut s'arrêter.
 pub fn hands_handle(move job: HandJob, links: Links) -> bool needs { Desk, std.sys.Clock, Pipe } {
     match job {
         .Insert { id, text, stopped_ns } => {
@@ -46,8 +40,6 @@ priv fn hands_loop(links: Links) needs { Desk, std.sys.Clock, Pipe } {
     }
 }
 
-// ---- Le disque ----
-
 pub fn chores_handle(move job: Chore, links: Links, home: str, dump: Option<str>) -> bool
     needs { Desk, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, Pipe }
 {
@@ -82,7 +74,6 @@ pub fn chores_handle(move job: Chore, links: Links, home: str, dump: Option<str>
             }
             links.emit(AppEvent.Exported(move done))
         }
-        // Diagnostic sur demande seulement.
         .Dump { audio } => {
             if dump is .Some(path) {
                 try {
@@ -104,8 +95,6 @@ priv fn chores_loop(links: Links, home: str, dump: Option<str>)
         if !chores_handle(move job, links, home, dump) { break }
     }
 }
-
-// ---- Le web ----
 
 priv fn web_loop(links: Links) needs { flash.mac.Mac, std.Log, Pipe } {
     while true {
@@ -138,9 +127,6 @@ priv fn web_loop(links: Links) needs { flash.mac.Mac, std.Log, Pipe } {
     }
 }
 
-// ---- Les téléchargements ----
-
-/// 64 Ko par tour : on ne prévient l'interface que 10 fois par seconde.
 priv fn progress(links: Links, id: str, last: std.sync.Atomic<u64>, done: u64, total: u64) {
     let now = std.perf.now_ns()
     let before = last.load(std.sync.Ordering.Relaxed)
@@ -165,8 +151,6 @@ priv fn fetch_model(c: Controller, model: flash.core.ModelInfo, base: str)
     }
 }
 
-/// Premier modèle téléchargé alors que le modèle choisi est absent : il devient
-/// le modèle actif, sinon les dictées resteraient refusées.
 priv fn activate_if_first(c: Controller, id: str)
     needs { Desk, Pipe, std.sys.Fs, std.Log, flash.core.logging.Control }
 {
@@ -211,9 +195,6 @@ priv fn download_loop(c: Controller, base: str)
     }
 }
 
-// ---- Le moteur ----
-
-/// Ce qui n'appartient qu'au fil du moteur.
 struct Conductor {
     engine: DictationEngine
     session: SessionManager
@@ -250,7 +231,6 @@ priv fn Conductor.toggle_pause(mut k: Conductor, links: Links)
         .Paused => {
             links.play(.Resume)
             k.engine.mark_resumed(links)
-            // Prêt avant la prochaine dictée.
             if k.model_ready(links) { k.engine.reload_model(links, false) }
         }
         .Idle => {
@@ -258,7 +238,6 @@ priv fn Conductor.toggle_pause(mut k: Conductor, links: Links)
             k.engine.mark_paused(links)
             k.engine.unload_model(links)
         }
-        // Une dictée ou une session en cours n'est jamais coupée.
         _ => links.play(.Reject),
     }
 }
@@ -282,7 +261,6 @@ priv fn Conductor.session_toggle(mut k: Conductor, c: Controller)
     } else {
         .None
     }
-    // Sur Mac, seule la voix du micro peut être captée.
     try {
         k.session.toggle(mut k.engine, c.links, s.audio_device, move diarize)?
     } catch { Refused { why } => c.links.emit(AppEvent.Session(SessionEvent.Error(why.clone()))) }
@@ -330,7 +308,6 @@ priv fn Conductor.tick_probe(mut k: Conductor, links: Links) needs { flash.mac.M
     k.probe = .Some(move capture)
 }
 
-/// Traite un message. Faux : il faut s'arrêter.
 priv fn Conductor.handle(mut k: Conductor, c: Controller, move msg: Msg) -> bool
     needs { Desk, flash.mac.Mac, flash.speech.Speech, std.sys.Clock, std.sys.Fs, std.Log, Pipe }
 {
@@ -350,7 +327,6 @@ priv fn Conductor.handle(mut k: Conductor, c: Controller, move msg: Msg) -> bool
             }
         }
         .Cancel => {
-            // Rien à annuler : rien à dire (la conversation annule à tout hasard).
             try { k.engine.request_cancel(c.links)? } catch { Refused { why } => std.Log.debug("annulation : $why") }
         }
         .Escape => k.engine.escape(c.links),
@@ -456,8 +432,6 @@ priv fn Conductor.probe_close(mut k: Conductor) needs { flash.mac.Mac } {
     if running is .Some(capture) { capture.cancel() }
 }
 
-/// La boucle du moteur : bloque jusqu'à `quit`. À lancer dans une tâche, sous
-/// `std.tasks.PoolTasks`, pendant que l'interface tourne sur le fil principal.
 pub fn Controller.run(c: Controller)
     needs { Desk, Pipe, flash.mac.Mac, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, flash.core.logging.Control, std.tasks.Tasks }
 {
@@ -470,7 +444,6 @@ pub fn Controller.run(c: Controller)
         let web = fork { web_loop(c.links) }
         let downloads = fork { download_loop(c, base) }
         conduct(c)
-        // Un téléchargement en cours se met en pause : le `.part` reste.
         c.links.pause.store(true, std.sync.Ordering.Relaxed)
         let _ = c.links.jobs.send(VoiceJob.Quit)
         let _ = c.links.hands.send(HandJob.Quit)

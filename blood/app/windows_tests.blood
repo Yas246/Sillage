@@ -1,6 +1,3 @@
-/// « 200 plus 100 sur la calculatrice » sur un vrai Windows, dit au vrai code.
-/// Prend le clavier et la souris : seulement sur la machine prêtée par GitHub,
-/// avec `FLASH_VRAIES_MAINS=1`.
 namespace flash.app
 
 test "Windows : 200 plus 100 sur la calculatrice" {

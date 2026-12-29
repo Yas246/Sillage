@@ -1,12 +1,8 @@
-/// Le streaming natif, chemin de l'app sans micro ni saisie. Les quatre tests
-/// Rust demandent le GGUF Nemotron, absent de ce Mac : ici le modèle est faux
-/// (il rend le nombre d'échantillons reçus), le chemin est le vrai.
 namespace flash.engine
 
 priv fn streaming() -> Factory { Factory.Fake(FakeVoice { streaming: true }) }
 
 priv fn heard(text: str) -> u64 {
-    // « ECHO n echantillons ».
     let n: u64 = 0
     for i in 0..text.len() {
         let b = text.byte(i)
@@ -51,7 +47,6 @@ test "native_stream_dictation_at_mic_cadence" {
                 assert warm(c, mut seen)
                 assert press(c, mut seen)
                 speak(c, tone(16000).view_of())
-                // La prévisualisation part pendant la dictée.
                 assert until(c, mut seen, { e => e is .Engine(.Preview(_)) })
                 assert c.state() == .Recording
                 c.stop()
@@ -76,10 +71,8 @@ test "native_stream_falls_back_to_batch_when_stream_missed_audio" {
         rig.engine.reload_model(rig.links, true)
         rig.pump()
         let run = rig.engine.begin_native_stream(rig.links, settings)
-        assert run.is_some() // le modèle doit streamer
+        assert run.is_some()
         if run is .Some(s) {
-            // Seule la première moitié part au stream ; l'audio complet de la
-            // dictée est pourtant disponible pour le repli.
             stream_feed(rig.links, s.slot, tone(8000))
             stream_stop(rig.links, s.slot)
             rig.engine.force(rig.links, .Transcribing, "test")
@@ -92,7 +85,6 @@ test "native_stream_falls_back_to_batch_when_stream_missed_audio" {
             })
         }
         rig.pump()
-        // Le repli couvre toute la dictée.
         assert written() == ["ECHO 16000 echantillons"]
         rig.close()
     }
@@ -120,7 +112,6 @@ test "native_stream_two_dictations_on_one_engine and restart_right_after_cancel"
                     let n = heard(final_of(seen.view_of()))
                     assert n >= 4800 * round && n < 4800 * round + 1600
                 }
-                // Annulée (Échap) puis relancée aussitôt : la suivante a son stream.
                 seen = []
                 assert press(c, mut seen)
                 speak(c, tone(3200).view_of())

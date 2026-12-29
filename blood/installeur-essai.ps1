@@ -1,7 +1,3 @@
-# Installe ZeDriver comme une personne, sur la machine prêtée par GitHub, puis le met à
-# jour pendant qu'il tourne, puis le désinstalle. Photos dans build/installeur.
-#
-#   pwsh installeur-essai.ps1 -Setup build/ZeDriver-0.4.12-Windows.exe
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -26,7 +22,6 @@ function Wait-Until($seconds, $check) {
     for ($i = 0; $i -lt $seconds * 4; $i++) { if (& $check) { return $true }; Start-Sleep -Milliseconds 250 }
     $false
 }
-# Vrai si l'installateur finit seul. Sinon, un appui sur Entrée pour voir la suite.
 function Install-It($photo) {
     $it = Start-Process $Setup -PassThru
     Start-Sleep 2

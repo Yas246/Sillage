@@ -1,9 +1,5 @@
-/// La place que prend une lettre d'Inter, sans rien mesurer. Pour décider avant de dessiner,
-/// et pour un texte trop long pour être mesuré mot à mot : `ui` ne retient que mille mots.
 namespace flash.view.letters
 
-/// En millièmes du corps, la plus large des trois graisses livrées (Regular, Medium,
-/// SemiBold). De l'espace à « ~ », puis de l'espace dure à « ÿ ».
 pub const INTER: [f32; 191] = [
     282.0, 322.0, 523.0, 644.0, 651.0, 1005.0, 663.0, 326.0, 374.0, 374.0, 540.0, 673.0, 319.0, 466.0, 319.0, 379.0,
     660.0, 423.0, 624.0, 637.0, 667.0, 613.0, 640.0, 577.0, 641.0, 640.0, 319.0, 330.0, 673.0, 673.0, 673.0, 544.0,
@@ -19,7 +15,6 @@ pub const INTER: [f32; 191] = [
     612.0, 609.0, 609.0, 609.0, 609.0, 609.0, 673.0, 609.0, 613.0, 613.0, 613.0, 613.0, 589.0, 625.0, 589.0,
 ]
 
-/// La place de `c`, en parts du corps : jamais moins que la vraie.
 pub fn au_plus(c: u32) -> f32 {
     let mille: f32 = if c >= 32u32 && c < 127u32 {
         INTER[(c - 32u32).to_u64()]
@@ -30,7 +25,6 @@ pub fn au_plus(c: u32) -> f32 {
             8216u32 | 8217u32 | 8239u32 => 340.0
             8211u32 | 8220u32 | 8221u32 | 8226u32 | 8364u32 => 720.0
             8212u32 | 8230u32 | 8594u32 => 1000.0
-            // Le latin étendu, le grec, le cyrillique ; puis ce qu'Inter n'a pas.
             _ => if c >= 256u32 && c < 1328u32 { 1360.0 } else { 1800.0 }
         }
     }

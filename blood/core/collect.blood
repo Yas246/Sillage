@@ -1,33 +1,12 @@
-/// Collecte de données (opt-in) pour affiner les modèles (Whisper, Nemotron)
-/// sur l'accent et le vocabulaire des utilisateurs.
-///
-/// Chaque dictée réussie est conservée en paire, reliée par le même nom :
-/// - `audio/<id>.wav` : 16 kHz, mono, PCM 16 bits, exactement ce que le
-///   moteur a entendu (après rééchantillonnage du micro) ;
-/// - `transcriptions/<id>.txt` : le texte produit par le modèle, BRUT (il
-///   sera corrigé avant l'entraînement) ;
-/// - `manifest.jsonl` : une ligne par paire, au format manifeste NeMo
-///   (`audio_filepath`, `duration`, `text`) + métadonnées.
-///
-/// Seules les dictées sont collectées (micro de la personne, qui a donné son
-/// accord), jamais les sessions (son du PC, d'autres voix). Rien ne quitte
-/// le PC : l'utilisateur exporte un zip et le transmet lui-même.
-///
-/// L'app Rust sérialisait écritures, export et effacement avec un verrou
-/// global : ici c'est à l'appelant de ne pas les lancer en même temps.
 namespace flash.core.collect
 
 pub const RATE: u32 = 16_000
-/// En dessous, la dictée ne sert pas (clic accidentel, « euh »).
 priv const MIN_SECONDS: f64 = 0.5
 pub const MANIFEST: str = "manifest.jsonl"
 priv const AUDIO_DIR: str = "audio"
 priv const TEXT_DIR: str = "transcriptions"
 
-/// Une dictée à conserver. Champs possédés : des vues dans la structure font
-/// échouer le compilateur 0.0.24 (`invalid_bir`).
 pub struct Sample {
-    /// Audio 16 kHz mono, valeurs -1..1.
     pub audio: Vec<f32>
     pub text: str
     pub model: str
@@ -35,7 +14,6 @@ pub struct Sample {
     pub contributor: str
 }
 
-/// WAV PCM 16 bits mono (portage de `audio::pcm16_wav`).
 pub fn pcm16_wav(samples: [f32], rate: u32) -> Vec<u8> {
     let byte_len: u32 = (samples.len() * 2).to_u32()
     let wav = std.bytes.Bytes.with_capacity(44 + byte_len.to_u64())
@@ -43,12 +21,12 @@ pub fn pcm16_wav(samples: [f32], rate: u32) -> Vec<u8> {
     wav.push_u32_le(36 + byte_len)
     wav.push_str("WAVEfmt ")
     wav.push_u32_le(16)
-    wav.push_u16_le(1) // PCM
-    wav.push_u16_le(1) // mono
+    wav.push_u16_le(1)
+    wav.push_u16_le(1)
     wav.push_u32_le(rate)
-    wav.push_u32_le(rate * 2) // octets par seconde
-    wav.push_u16_le(2) // alignement
-    wav.push_u16_le(16) // bits par échantillon
+    wav.push_u32_le(rate * 2)
+    wav.push_u16_le(2)
+    wav.push_u16_le(16)
     wav.push_str("data")
     wav.push_u32_le(byte_len)
     for i in 0..samples.len() {
@@ -60,8 +38,6 @@ pub fn pcm16_wav(samples: [f32], rate: u32) -> Vec<u8> {
 
 priv fn random_hex(bytes: u64) -> str needs { std.sys.Random, std.sys.Clock } {
     let digits: str = "0123456789abcdef"
-    // Des identifiants, pas de la cryptographie : sans hasard système,
-    // l'horloge suffit.
     let raw: Vec<u8> = try { std.sys.Random.bytes(bytes)? } catch {
         std.os.Errno { .. } => {
             let fallback: Vec<u8> = []
@@ -78,12 +54,10 @@ priv fn random_hex(bytes: u64) -> str needs { std.sys.Random, std.sys.Clock } {
     out
 }
 
-/// Identifiant anonyme d'un contributeur (12 caractères hexadécimaux).
 pub fn new_contributor_id() -> str needs { std.sys.Random, std.sys.Clock } {
     random_hex(6)
 }
 
-/// « 2026-12-21_10-15-32 » → « 2026-12-21T10:15:32 » (heure locale).
 priv fn iso_local(stamp: str) -> str {
     let at = try { std.text.find(stamp, "_")? } catch { std.NotFound { .. } => stamp.len() }
     if at >= stamp.len() { return stamp.clone() }
@@ -106,8 +80,6 @@ priv fn append(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoErro
     std.sys.Fs.write_all(fd, text)?
 }
 
-/// Enregistre une paire audio/texte et sa ligne de manifeste ; retourne son
-/// identifiant (None : dictée vide ou trop courte, ignorée).
 pub fn save(dir: str, s: Sample) -> Option<str> needs { std.sys.Fs, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
     let text = flash.core.text.trim(s.text)
     let duration: f64 = s.audio.len().to_f64() / RATE.to_f64()
@@ -120,8 +92,6 @@ pub fn save(dir: str, s: Sample) -> Option<str> needs { std.sys.Fs, std.sys.Cloc
     let text_rel = "$TEXT_DIR/$id.txt"
     std.sys.Fs.write(std.path.join(dir, audio_rel), pcm16_wav(s.audio, RATE))?
     std.sys.write_text(std.path.join(dir, text_rel), text)?
-    // Le manifeste en DERNIER : une ligne n'y apparaît que si ses deux
-    // fichiers sont écrits.
     let line = std.bytes.Bytes.new()
     line.push_str("{")
     put_field(mut line, "audio_filepath", audio_rel)
@@ -150,7 +120,6 @@ priv fn size_of(path: str) -> u64 needs { std.sys.Fs } {
     try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0 }
 }
 
-/// Les noms d'un sous-dossier, triés ; aucun si le dossier manque.
 priv fn names_in(path: str) -> Vec<str> needs { std.sys.Fs } {
     let entries = try { std.sys.Fs.list(path)? } catch { std.sys.IoError { .. } => return [] }
     let names: Vec<str> = []
@@ -159,7 +128,6 @@ priv fn names_in(path: str) -> Vec<str> needs { std.sys.Fs } {
     names
 }
 
-/// La durée d'une ligne de manifeste, si la ligne est du JSON.
 priv fn line_seconds(line: str) -> Option<f64> {
     let doc = try { std.json.Doc.parse(line)? } catch { std.json.Bad { .. } => return .None }
     let root = doc.root()
@@ -167,7 +135,6 @@ priv fn line_seconds(line: str) -> Option<f64> {
     .Some(v.as_f64() ?? 0.0)
 }
 
-/// Nombre de paires, durée totale et place occupée.
 pub fn stats(dir: str) -> flash.core.CollectStats needs { std.sys.Fs } {
     let count: u64 = 0
     let seconds: f64 = 0.0
@@ -185,7 +152,6 @@ pub fn stats(dir: str) -> flash.core.CollectStats needs { std.sys.Fs } {
     flash.core.CollectStats { count, seconds, bytes }
 }
 
-/// Pourquoi l'export n'a pas abouti, en une phrase pour l'interface.
 @derive(Eq, Show)
 pub struct ExportError {
     pub message: str
@@ -230,9 +196,6 @@ priv fn export_to(dir: str, dest: str) needs { std.sys.Fs } fails { ExportError,
     finish(move z)?
 }
 
-/// Zip de toute la collecte (`audio/`, `transcriptions/`, `manifest.jsonl`)
-/// vers `dest` ; retourne le nombre de paires exportées. Les WAV sont
-/// stockés tels quels (l'audio se compresse mal), le texte est compressé.
 pub fn export_zip(dir: str, dest: str) -> u64 needs { std.sys.Fs } fails { ExportError } {
     let count = stats(dir).count
     if count == 0 { fail ExportError { message: "Aucune donnée à exporter." } }
@@ -249,7 +212,6 @@ priv fn drop_tree(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     if std.sys.Fs.exists(path)? { std.sys.Fs.remove_tree(path)? }
 }
 
-/// Supprime toutes les données collectées (l'identifiant est conservé).
 pub fn clear(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     drop_tree(std.path.join(dir, AUDIO_DIR))?
     drop_tree(std.path.join(dir, TEXT_DIR))?

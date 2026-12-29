@@ -1,6 +1,5 @@
 namespace flash.mac.clipboard
 
-// Un presse-papier à nous : celui de la personne n'est jamais touché.
 test "copier et relire sur un presse-papier privé" {
     provide { flash.mac.Mac } {
         let board = "flash.essai.presse-papier"

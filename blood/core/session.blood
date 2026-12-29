@@ -1,11 +1,8 @@
-/// Mode Session : la partie sans moteur ni micro (découpage en tranches, texte
-/// au fil de l'eau, fichiers enregistrés et leurs résumés).
 namespace flash.core.session
 
 pub const RATE: u64 = 16_000
 pub const MIN_CHUNK: u64 = 20 * RATE
 pub const MAX_CHUNK: u64 = 30 * RATE
-/// Fenêtre (300 ms) et seuil RMS pour détecter une pause.
 pub const CALM_WINDOW: u64 = RATE * 3 / 10
 pub const CALM_RMS: f32 = 0.01
 
@@ -16,13 +13,10 @@ pub fn is_calm(buf: [f32]) -> bool {
     (sum / CALM_WINDOW.to_f32()).sqrt() < CALM_RMS
 }
 
-/// Doit-on envoyer la tranche courante en transcription ?
 pub fn chunk_ready(buf: [f32]) -> bool {
     buf.len() >= MAX_CHUNK || (buf.len() >= MIN_CHUNK && is_calm(buf))
 }
 
-/// Texte de la session au fil des tranches ; avec la diarisation, aussi
-/// l'audio complet et les segments en temps absolu (ms depuis le début).
 pub struct Accum {
     pub text: str
     pub segments: Vec<flash.core.TimedText>
@@ -39,9 +33,6 @@ priv fn pcm16(s: f32) -> i16 {
     (std.num.clamp(s, -1.0, 1.0) * 32767.0).to_i16()
 }
 
-/// Ajoute une tranche et ses segments (relatifs à la tranche) ; retourne
-/// true si le texte a changé. L'audio avance même sans texte (tranche
-/// silencieuse ou en échec) pour garder la chronologie exacte.
 pub fn Accum.add(mut acc: Accum, samples: [f32], move segments: Vec<flash.core.TimedText>) -> bool {
     let base = (acc.offset * 1000 / RATE).to_i64()
     acc.offset += samples.len()
@@ -62,7 +53,6 @@ pub fn Accum.add(mut acc: Accum, samples: [f32], move segments: Vec<flash.core.T
     changed
 }
 
-/// Nom de fichier de session valide (et rien d'autre : pas de chemin).
 pub fn is_session_file_name(name: str) -> bool {
     name.starts_with("session-")
         && name.ends_with(".txt")
@@ -90,7 +80,6 @@ priv fn index_of(s: str, needle: str) -> Option<u64> {
     try { .Some(std.text.find(s, needle)?) } catch { std.NotFound { .. } => .None }
 }
 
-/// Un entier non signé de 32 bits, avec un « + » éventuel comme en Rust.
 priv fn speaker_number(s: str) -> Option<u32> {
     let from: u64 = if s.starts_with("+") { 1 } else { 0 }
     if from >= s.len() { return .None }
@@ -104,8 +93,6 @@ priv fn speaker_number(s: str) -> Option<u32> {
     .Some(n.to_u32())
 }
 
-/// Sépare l'étiquette d'un paragraphe « [03:12] Intervenant 2 : texte »
-/// (horodatage et intervenant facultatifs) : (numéro d'intervenant, texte).
 priv fn split_label(line: str) -> Labelled {
     let rest = flash.core.text.trim(line)
     if rest.starts_with("[") {
@@ -127,7 +114,6 @@ priv fn split_label(line: str) -> Labelled {
 
 priv const PREVIEW_CHARS: u64 = 240
 
-/// Résumé d'une session enregistrée (mots, intervenants, aperçu).
 pub fn summarize(move name: str, text: str) -> flash.core.SessionEntry {
     let speakers: Vec<u32> = []
     let words: u64 = 0
@@ -154,7 +140,6 @@ priv fn saved(dir: str, name: str) -> Option<str> needs { std.sys.Fs } {
     }
 }
 
-/// Sessions enregistrées dans `dir`, les plus récentes d'abord.
 pub fn list(dir: str) -> Vec<flash.core.SessionEntry> needs { std.sys.Fs } fails { std.sys.IoError } {
     let entries = try { std.sys.Fs.list(dir)? } catch {
         std.sys.IoError { kind, path } => {
@@ -169,12 +154,10 @@ pub fn list(dir: str) -> Vec<flash.core.SessionEntry> needs { std.sys.Fs } fails
             out.push(summarize(e.name.clone(), text))
         }
     }
-    // L'horodatage du nom se trie comme la date.
     out.sort_by({ (a: flash.core.SessionEntry, b: flash.core.SessionEntry) -> std.Ordering => std.text.cmp(b.name, a.name) })
     out
 }
 
-/// Horodatage local AAAA-MM-JJ_HH-MM-SS.
 pub fn local_stamp() -> str needs { std.sys.Clock } {
     let t = flash.core.dates.utc_to_local(std.sys.Clock.wall().ns / 1_000_000_000)
     let out: str = ""
@@ -192,7 +175,6 @@ priv fn push_two(mut out: str, sep: str, n: u32) {
     out.push_u64_pad_start(n.to_u64(), 2, std.text.Char('0'))
 }
 
-/// Sauvegarde le texte dans `dir/session-AAAA-MM-JJ_HH-MM-SS.txt`.
 pub fn save(dir: str, text: str) -> Option<str> needs { std.sys.Fs, std.sys.Clock, std.Log } {
     if flash.core.text.trim(text).is_empty() { return .None }
     let path = std.path.join(dir, "session-${local_stamp()}.txt")

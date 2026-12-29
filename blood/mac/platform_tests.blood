@@ -21,7 +21,6 @@ test "local time is plausible" {
     provide { flash.mac.Mac } {
         let t = local_now()
         assert t.year >= 2025 && t.month >= 1 && t.month <= 12 && t.hour < 24
-        // 2026-01-15 12:00:00 UTC : à moins d'un jour près partout sur Terre.
         let l = utc_to_local(1768478400)
         assert l.year == 2026 && l.month == 1
         assert l.day >= 14 && l.day <= 16
@@ -42,7 +41,6 @@ test "le geste de glisser existe avant macOS 27.3" {
 
 test "accord et fenetres se lisent sans rien demander" {
     provide { flash.mac.Mac } {
-        // Hors d'un paquet : rien à glisser, et rien n'est au premier plan.
         assert app_bundle().is_none()
         assert app_to_drag().is_none()
         assert !in_front()
@@ -99,7 +97,6 @@ test "aucun ordre, rien ne se passe" {
     }
 }
 
-// Le verrou est dans un dossier à nous.
 test "une seconde copie est refusée" {
     provide { std.sys.Host, flash.mac.Mac } {
         let tmp: std.r#test.TempDir = std.r#test.TempDir.with_prefix("flash-instance")?

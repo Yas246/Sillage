@@ -30,7 +30,6 @@ test "the_tile_leaves_the_window_with_the_app" {
             assert false
             return
         }
-        // la phrase dépasse
         assert words.x + words.w <= width - flash.view.guide.EDGE - 12.0
         let .Some(tile) = sc.rect_of(inside.child("tile")) else {
             assert false
@@ -41,7 +40,6 @@ test "the_tile_leaves_the_window_with_the_app" {
         sc.input_with(mut app, ui.Input.Move { x, y }, draw, on)
         sc.input_with(mut app, ui.Input.Down { x, y }, draw, on)
         sc.input_with(mut app, ui.Input.Move { x, y: y - 20.0 }, draw, on)
-        // l'app n'a pas quitté la fenêtre
         assert app.dragged >= 1u64
     }
 }

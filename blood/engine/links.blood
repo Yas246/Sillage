@@ -1,20 +1,12 @@
-/// Ce que les fils du moteur partagent : des files et quelques drapeaux. Tout
-/// l'état de la dictée, lui, n'appartient qu'au fil du moteur.
 namespace flash.engine
 
-/// Ce qui arrive au fil du moteur : les demandes de l'interface et les réponses
-/// des autres fils.
 pub enum Msg {
     Start { ask: bool, listen: bool }
     Stop
     Toggle
-    /// Annule un enregistrement, rien d'autre.
     Cancel
-    /// Échap : annule l'enregistrement, ou la transcription en cours.
     Escape
-    /// L'interface a traité la dernière demande dite : la suivante peut se lire.
     Heard
-    /// La conversation est finie : ce qui y a été dit ne se lit plus.
     Leave
     TogglePause
     Reload
@@ -28,17 +20,13 @@ pub enum Msg {
     Apps(Vec<flash.core.command.App>)
     Voice(VoiceReply)
     Hands(HandReply)
-    /// Aperçu du streaming natif de la dictée `id`.
     Preview { id: u64, text: str }
     Quit
 }
 
-/// Ce qui agit sur les autres apps, à part : le moteur reste à l'écoute pendant
-/// qu'on tape ou qu'on ouvre.
 pub enum HandJob {
     Insert { id: u64, text: str, stopped_ns: u64 }
     CarryOut { id: u64, orders: Vec<flash.core.command.Order> }
-    /// Réinsérer depuis l'historique.
     Again { text: str }
     Quit
 }
@@ -48,7 +36,6 @@ pub enum HandReply {
     Carried { id: u64, result: Result<(str, str), str>, orders: Vec<flash.core.command.Order> }
 }
 
-/// Le disque en marge : rien ici ne retarde une dictée.
 pub enum Chore {
     Apps
     Collect { dir: str, sample: flash.core.collect.Sample }
@@ -78,18 +65,13 @@ pub struct Links {
     pub downloads: std.sync.Channel<DownloadJob>
     pub events: std.sync.Channel<AppEvent>
     pub wake: Wake
-    /// Le faux micro des essais : ce qu'on y pose est « entendu ».
     pub tape: std.sync.Channel<Vec<f32>>
-    /// Deux voies pour le streaming natif : celle d'une dictée annulée peut
-    /// finir de se vider pendant que la suivante commence.
     pub feed_a: std.sync.Channel<Vec<f32>>
     pub feed_b: std.sync.Channel<Vec<f32>>
     pub stop_a: std.sync.Atomic<bool>
     pub stop_b: std.sync.Atomic<bool>
     pub streaming_slot: std.sync.Atomic<u64>
-    /// Le modèle lit moins vite qu'un aperçu ne se redemande : voir `Voice.paced`.
     pub slow: std.sync.Atomic<bool>
-    /// Tâches de transcription abandonnées : toutes jusqu'à ce numéro.
     pub dead_upto: std.sync.Atomic<u64>
     pub cancel: std.sync.Atomic<bool>
     pub pause: std.sync.Atomic<bool>
@@ -101,13 +83,9 @@ pub struct Links {
     pub piloted: std.sync.Atomic<bool>
     pub pressing: std.sync.Atomic<bool>
     pub session_running: std.sync.Atomic<bool>
-    /// Une phrase finie de la conversation attend d'être lue, ou se lit.
     pub waiting: std.sync.Atomic<bool>
-    /// Le modèle de voix est chargé.
     pub voice: std.sync.Atomic<bool>
-    /// Nos sons, et quand le micro peut les entendre (`Links.play`).
     pub sounding: std.sync.Mutex<Vec<Sounding>>
-    /// Horloge de `std.perf.now_ns`, 0 : jamais.
     pub obeyed_at: std.sync.Atomic<u64>
 }
 
@@ -173,7 +151,6 @@ pub fn Links.settings(links: Links) -> flash.core.Settings {
 }
 
 pub fn Links.emit(links: Links, move event: AppEvent) needs { Pipe } {
-    // Fermée, plus personne ne lit : l'événement n'intéresse plus.
     let _ = links.events.send(move event)
     links.wake.signal()
 }

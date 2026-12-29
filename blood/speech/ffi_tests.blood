@@ -22,8 +22,6 @@ test "les structures ont la taille et l'alignement de la bibliothèque" {
     }
 }
 
-// La taille ne dit rien de l'ordre des champs : les valeurs par défaut posées
-// par les `_init` doivent tomber aux bons endroits.
 test "les valeurs par défaut de la bibliothèque arrivent dans les bons champs" {
     provide { Speech } {
         let run = RunParams {}

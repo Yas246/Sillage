@@ -1,14 +1,9 @@
-/// États de démonstration pour les captures (`snap --scene …`) et les tests :
-/// données réalistes, longues et mal rangées. Jamais chargés dans l'app réelle.
 namespace flash.view.samples
 
-/// L'horloge de l'app dans les scènes.
 const NOW: u64 = 1_000_000
 
-/// Ce que macOS répond quand il n'a pas donné l'accès (message de `platform`).
 const TYPING_BLOCKED: str = "Texte copié. Pour qu'il s'écrive tout seul, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité."
 
-/// Les scènes, dans l'ordre.
 pub const SCENES: [str; 68] = [
     "home", "fresh", "drop", "long", "recording", "preview", "meter", "writing", "paused", "first", "downloading",
     "welcome-look", "welcome", "welcome-mic", "welcome-hello", "welcome-heard", "welcome-deaf", "welcome-refused", "welcome-key",
@@ -19,11 +14,8 @@ pub const SCENES: [str; 68] = [
     "models", "models-search", "models-empty", "models-first", "models-3", "models-97", "models-gone", "hotkeys", "mic", "insertion", "pilot",
     "sounds", "look", "system", "vad",
 ]
-/// La dernière, hors du tableau (sa taille est fixe).
 pub const LAST_SCENE: str = "help"
 
-/// L'état de la scène `name` avec l'apparence, le thème (`light`, `dark`) et
-/// la couleur demandés. `.None` : scène inconnue.
 pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view.Ui> {
     let s = base(look, theme, accent)
     match name {
@@ -102,7 +94,6 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
             downloading(mut s)
             s.welcome = .Some(typed())
         }
-        // Au tout début, et presque au bout.
         "welcome-wait-3" => {
             arrived(mut s, 3u64)
             s.welcome = .Some(typed())
@@ -205,7 +196,6 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
             s.s.session_diarize = true
             s.session.diarizing = true
         }
-        // Disque plein : le texte n'existe plus que dans la page.
         "session-unsaved" => {
             session(mut s)
             s.session.running = false
@@ -225,7 +215,6 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
         "models-search" => {
             models(mut s)
             s.hf_shown = true
-            // Un fichier pris sur Hugging Face, devenu le modèle actif.
             let id = "whisper-large-v3-french-distil-dec16-q5_0-version-finale-2.gguf"
             s.catalog.push(flash.core.CatalogEntry {
                 info: flash.core.ModelInfo { id: id.clone(), repo: "", name: "whisper-large-v3-french-distil-dec16-q5_0-version-finale-2", description: "", size_mb: 541u64, kind: "gguf" }
@@ -282,18 +271,15 @@ pub fn scene(name: str, look: str, theme: str, accent: str) -> Option<flash.view
         }
         _ => return Option.None
     }
-    // Dans l'app, la page suit le moteur : le micro d'une scène est vraiment ouvert.
     s.engine = s.state
     Option.Some(move s)
 }
 
 const SAID: str = "Bonjour, c'est ma première phrase et je suis assis dans la cuisine avec un café."
 
-/// Trois voix, des prises de parole courtes et une très longue.
 const MEETING: str = "[00:00] Intervenant 1 : Bon, on commence. Tout le monde a reçu l'ordre du jour ? Alors premier point, le calendrier de janvier : la salle est prise le 12, il faut décaler la formation d'une semaine.\n\n[00:14] Intervenant 2 : Oui.\n\n[00:16] Intervenant 3 : Moi ça me va, mais il faut prévenir l'équipe de Porto-Novo avant ce soir, parce que les billets de bus sont déjà réservés. J'ai regardé, on peut encore les échanger sans frais jusqu'à demain midi. Après, c'est perdu. Il y a aussi la question des repas : on avait compté quinze personnes, et maintenant on est plutôt vingt-deux. Kossi m'a dit que le traiteur pouvait suivre, à condition de le savoir quarante-huit heures avant. Je propose qu'on fixe la liste aujourd'hui et qu'on n'y touche plus. Sinon on refait la même erreur qu'en octobre, avec des gens qui arrivent et rien à leur donner. Voilà, c'est tout pour moi.\n\n[01:12:40] Intervenant 1 : D'accord. Deuxième point, le budget. On a dépensé un peu plus que prévu sur le transport, mais on reste dans l'enveloppe."
 
 fn dictation(id: i64, text: str, day: u32, hour: u32, minute: u32, ms: u64, model: str) -> flash.view.Dictation {
-    // Le stockage est en UTC ; les captures de référence sont à UTC+1.
     let created = "2026-12-${flash.view.kit.two(day)} ${flash.view.kit.two(hour)}:${flash.view.kit.two(minute)}"
     flash.view.Dictation {
         entry: flash.core.HistoryEntry { id, text: text.clone(), created_at: created, duration_ms: ms, model: model.clone() }
@@ -352,7 +338,6 @@ fn first(mut s: flash.view.Ui) {
     for i in 0..s.catalog.len() { s.catalog[i].installed = false }
 }
 
-/// La voix est là, le modèle qui agit arrive.
 fn heading(mut s: flash.view.Ui) {
     s.pilot_ready = false
     s.setting_up = true
@@ -366,7 +351,6 @@ fn downloading(mut s: flash.view.Ui) {
     s.downloads.push(flash.view.Download { id: s.s.model_name.clone(), done: 217_000_000u64, total: 574_000_000u64 })
 }
 
-/// Le même téléchargement, à `pct` %.
 fn arrived(mut s: flash.view.Ui, pct: u64) {
     downloading(mut s)
     s.downloads[0].done = s.downloads[0].total / 100u64 * pct
@@ -383,7 +367,6 @@ fn saying(mut s: flash.view.Ui) {
     s.preview = "Bonjour, c'est ma première"
 }
 
-/// Trois cents dictées en désordre : une fenêtre pleine, et le plafond.
 fn history_full(mut s: flash.view.Ui) {
     s.page = .History
     let few = move s.history
@@ -427,7 +410,6 @@ fn session_done(mut s: flash.view.Ui) {
     for w in text.split(" ") {
         if w.len() > 0u64 { words += 1u64 }
     }
-    // Les 240 premiers caractères (et non octets).
     let cut = 0u64
     let seen = 0u64
     while cut < text.len() {
@@ -455,7 +437,6 @@ fn models(mut s: flash.view.Ui) {
         flash.core.HfRepo { repo: "ggerganov/whisper.cpp", downloads: 1_284_551u64, likes: 1200u64 },
         flash.core.HfRepo { repo: repo.clone(), downloads: 9120u64, likes: 31u64 },
     ])
-    // Rangés par nom, « ggml… » passe avant « nemotron… ».
     let nemo = move s.downloads
     s.downloads = [flash.view.Download { id: "ggml-distil-fr.bin", done: 90_000_000u64, total: 541_000_000u64, repo: repo.clone() }]
     for d in nemo { s.downloads.push(d.clone()) }

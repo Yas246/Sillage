@@ -1,15 +1,11 @@
-/// La bande : ce qui ne doit jamais changer, dit par des tests. Sans fenêtre, `ui` compte
-/// toutes les lettres aussi larges ; `largeur` donne les vraies, quand c'est elles qui comptent.
 namespace flash.view.overlay.tests
 
 const LOIN: u64 = 10_000_000_000u64
 const PLACES: [str; 6] = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
 const PAUL: str = "Réponds à Paul que j'arrive dans dix minutes"
 
-/// Un texte de la bande : où il commence, sa ligne de base, où il finit, et son encre.
 struct Mot { s: str, x: f32, y: f32, fin: f32, corps: f32, encre: ui.Color }
 
-/// Une image de la bande, sans la dessiner.
 struct Image {
     mots: Vec<Mot> = []
     x: f32 = 0.0
@@ -33,20 +29,16 @@ priv fn image_de(h: flash.view.overlay.Hud, f: flash.view.bande.Fil, now: u64, c
     out
 }
 
-/// `h`, une fois tout arrivé.
 priv fn posee(h: flash.view.overlay.Hud) -> Image { image_de(h, flash.view.bande.pose_ici(h), LOIN, true) }
 
-/// L'état de la planche qui porte ce nom.
 priv fn nomme(name: str, look: flash.view.theme.Style) -> flash.view.overlay.Hud {
     for n in flash.view.overlay.board.states(look) { if n.name == name { return n.hud.clone() } }
-    // état absent
     assert false
     flash.view.overlay.Hud.new(flash.view.stage.Wave.new())
 }
 
 priv fn pres(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.02 }
 
-/// La gauche de tous les mots de cette image, quand ils y sont.
 priv fn gauche(i: Image) -> f32 {
     let x: f32 = 9999.0
     for m in i.mots { x = std.num.min<f32>(x, m.x) }
@@ -59,7 +51,6 @@ test "the_words_never_move" {
             let (bord, align) = flash.view.overlay.placement(place)
             let x: f32 = -1.0
             for n in flash.view.overlay.board.states(look) {
-                // Les trois plaques courtes : pas encore un mot d'elle.
                 if n.name == "attend" || n.name == "dicte" || n.name == "entendu" { continue }
                 let h = n.hud.clone()
                 h.bord = bord
@@ -85,7 +76,6 @@ test "nothing_leaves_the_band" {
                 h.suite = "Ouvre Suivi des ventes et des stocks de la Boutique de Lomé"
                 h.autres = 2u64
                 let i = posee(h)
-                // La plaque dans sa fenêtre, l'air autour compris.
                 assert i.x >= flash.view.overlay.EDGE - 0.01 && i.x + i.w + i.sort <= large - flash.view.overlay.EDGE + 0.01
                 assert i.y >= flash.view.bande.POSE - 0.01 && i.y + i.h <= haute - flash.view.bande.POSE + 0.01
                 for t in i.mots {
@@ -106,10 +96,8 @@ test "nothing_leaves_the_band" {
     }
 }
 
-/// Ce qui est dit à côté de la question : jugé avec les vraies lettres, juste dessous.
 priv fn reponse(s: str) -> bool { s == "« non »" || s == flash.view.bande.DIS }
 
-/// « Ton feu vert ? Dis « c'est d'accord » ou « non » », et « Pas « oui », dis « c'est d'accord » ».
 test "how_to_answer_fits_beside_the_question" {
     for look in flash.view.theme.ALL {
         let m = flash.view.bande.mesures(look)
@@ -120,7 +108,6 @@ test "how_to_answer_fits_beside_the_question" {
         x += flash.view.letters.tests.largeur(flash.view.bande.DIS, gras) + 5.0
         assert x + flash.view.letters.tests.largeur("Dis", mince) + flash.view.letters.tests.largeur("ou", mince) + flash.view.letters.tests.largeur("« non »", gras) + 10.0 <= m.place()
         assert x + flash.view.letters.tests.largeur("Pas « oui », dis", mince) <= m.place()
-        // Ce qu'il faut faire d'abord s'y met aussi, à la place de la réponse, sans rien bouger.
         let avant = posee(nomme("demande", look))
         for s in ["Lis d'abord tout le texte.", "Lis d'abord, puis appuie encore.", "Redis-le maintenant."] {
             let h = nomme("demande", look)
@@ -139,7 +126,6 @@ test "no_name_is_cut_in_two" {
             let tout = "${n.hud.haut} ${n.hud.texte}"
             let i = posee(n.hud)
             for nom in ["Paul Mensah", "Suivi des ventes et des stocks", "Boutique de Lomé"] {
-                // « Mots » ne garde que les derniers.
                 if !tout.contains(nom) || n.name == "long" { continue }
                 let vu = false
                 for t in i.mots { if t.s.contains(nom) { vu = true } }
@@ -176,13 +162,11 @@ test "the_road_only_grows_and_the_last_dash_waits" {
             for n in 1u64..16u64 {
                 let la = flash.view.bande.faite(n, r.traits, r.encre)
                 assert la >= avant + 1.5
-                // Le dernier trait reste éteint ; un mot seul n'est jamais plein.
                 assert if r.traits.len() > 1u64 { la <= der.avant + 0.01 } else { la <= r.encre * 0.75 }
                 avant = la
             }
         }
     }
-    // « On y est. » : tout est allumé.
     let t = flash.view.theme.bande(.Net, true)
     for l in posee(nomme("arrivé", .Net)).traits { assert l.encre == t.fait }
     let allumes = 0u64
@@ -195,12 +179,9 @@ test "forty_words_make_twenty_dashes" {
     assert route_de(std.text.repeat("mot ", 24u64), .Net).traits.len() == 24u64
     let r = route_de(PHRASES[3], .Contraste)
     let m = flash.view.bande.mesures(.Contraste)
-    // D'un bord à l'autre, et de l'air entre deux traits.
     assert std.f32.abs(r.traits[r.traits.len() - 1u64].rb - m.place()) < 0.5
     for i in 1u64..r.traits.len() { assert pres(r.traits[i].ra - r.traits[i - 1u64].rb, m.vide) }
 }
-
-// ---------------------------------------------------------------- dans la fenêtre
 
 priv fn text_of(sc: ui.Scene<flash.view.Msg>, i: u64) -> str {
     let d = sc.slab.v.decl
@@ -229,7 +210,6 @@ test "dots_mean_the_microphone" {
             let ouvert = scene(h, 0u64).slab.v.decl.strokes.len()
             h.micro = false
             let ferme = scene(h, 0u64).slab.v.decl.strokes.len()
-            // Onze par cinq, tous ou aucun ; en Contraste, seule la ligne qui parle se voit.
             assert ouvert == ferme + (if look == .Net { 55u64 } else { 11u64 })
         }
     }
@@ -241,15 +221,12 @@ test "every_state_fits_its_image" {
             let sc = scene(n.hud, 0u64)
             assert sc.slab.v.decl.strokes.len() <= 230u64
             for f in ui.lint_layout(sc, ui.LayoutLintConfig {}) {
-                // Le geste entier : `a_consent_is_never_half_shown` le mesure en vraies lettres.
                 let dit = text_of(sc, f.node.to_u64())
                 if !reponse(dit) && dit != n.hud.haut { assert "${f.rule.slug()} ${f.detail}" == n.name }
             }
         }
     }
 }
-
-// ---------------------------------------------------------------- lui
 
 test "he_never_sleeps_in_a_conversation" {
     let f = flash.view.bande.Fil.new()
@@ -263,8 +240,6 @@ test "he_never_sleeps_in_a_conversation" {
     }
 }
 
-// ---------------------------------------------------------------- le temps
-
 test "silence_draws_nothing" {
     let h = nomme("attend", .Net)
     h.wave = flash.view.stage.Wave.new()
@@ -273,7 +248,6 @@ test "silence_draws_nothing" {
         h.suis(t)
         t += 50_000_000u64
     }
-    // Rien ne bouge, rien n'est prévu, et deux battements de silence se ressemblent.
     assert !flash.view.bande.bouge(h.fil, t, false, h.look)
     assert h.prochain(t) is .None
     let avant = h.voix_cle()
@@ -294,7 +268,6 @@ test "a_question_waits_for_a_yes_without_moving" {
     assert h.prochain(60_000_000_000u64) is .None
 }
 
-/// Un quart de seconde après `now`, il ne reste que la nouvelle, à pleine encre.
 priv fn posee_vite(h: flash.view.overlay.Hud, now: u64) {
     let vrai = posee(h)
     let vu = image_de(h, h.fil, now + 250_000_000u64, false)
@@ -303,19 +276,15 @@ priv fn posee_vite(h: flash.view.overlay.Hud, now: u64) {
         assert vu.mots[i].s == vrai.mots[i].s && vu.mots[i].encre == vrai.mots[i].encre && pres(vu.mots[i].x, vrai.mots[i].x)
         assert std.f32.abs(vu.mots[i].y - vrai.mots[i].y) < 0.5
     }
-    // La plaque a changé dès l'image suivante.
     let tout_de_suite = image_de(h, h.fil, now + 50_000_000u64, false)
     if vrai.fort > 0.5 { assert tout_de_suite.fort > 0.1 && vu.fort > 0.9 }
     if vrai.fort < 0.5 { assert vu.fort < 0.1 }
 }
 
-/// L'histoire que la bande garde ne retarde jamais ce qui est vrai : ni une question, ni un
-/// arrêt, quoi qu'il y ait encore en route.
 test "the_truth_is_never_late" {
     for look in flash.view.theme.ALL {
         for apres in ["demande", "mal", "arrêté", "bloqué", "pardon", "arrivé"] {
             for ecart in [16_000_000u64, 120_000_000u64, 400_000_000u64, 900_000_000u64] {
-                // Un « oui », dont le vert tient une demi-seconde ; une étape ; puis la nouvelle.
                 let h = nomme("demande", look)
                 h.suis(0u64)
                 let t = 3_000_000_000u64
@@ -350,14 +319,12 @@ test "a_closed_microphone_puts_out_its_dots" {
     let encore = scene(h, 2_100_000_000u64).slab.v.decl.strokes.len()
     let ferme = scene(h, 2_320_000_000u64).slab.v.decl.strokes.len()
     assert encore > ferme
-    // Comme si le micro n'avait jamais été ouvert.
     h.fil.micro_ns = 0u64
     assert scene(h, 2_320_000_000u64).slab.v.decl.strokes.len() == ferme
 }
 
 priv fn a_ecrit(i: Image, s: str) -> bool { i.mots.any { m => m.s == s } }
 
-/// Le micro reste ouvert pendant qu'il relit : « Un instant. » ne vaut que s'il se ferme.
 test "a_sentence_is_read_with_the_microphone_open" {
     for look in flash.view.theme.ALL {
         let h = nomme("mots", look)
@@ -366,7 +333,6 @@ test "a_sentence_is_read_with_the_microphone_open" {
         let avant = image_de(h, h.fil, t, false)
         h.moment = .Relit
         h.suis(t)
-        // Rien ne bouge : ni un mot, ni un trait, ni la plaque.
         for dt in [0u64, 60_000_000u64, 200_000_000u64] {
             let i = image_de(h, h.fil, t + dt, false)
             assert a_ecrit(i, "Je t'écoute.") && i.mots.len() == avant.mots.len() && i.traits.len() == avant.traits.len() && pres(i.w, avant.w) && pres(i.h, avant.h)
@@ -381,11 +347,8 @@ test "a_sentence_is_read_with_the_microphone_open" {
 const ENTENDU: str = "J'ai entendu, un instant."
 const MS: u64 = 1_000_000u64
 
-/// Le modèle se charge encore, ou une phrase d'avant se lit : douze secondes, parfois. Ce qui
-/// est dit ne se redemande pas.
 test "what_was_heard_is_not_asked_again" {
     for look in flash.view.theme.ALL {
-        // L'app le dit par le moment, ou par ce qui attend encore d'être lu : pareil.
         for moment in [flash.view.overlay.Moment.Relit, .Attend] {
             let h = nomme("attend", look)
             h.suis(0u64)
@@ -399,11 +362,9 @@ test "what_was_heard_is_not_asked_again" {
                 h.suis(t + dt * MS)
                 let i = image_de(h, h.fil, t + dt * MS, false)
                 assert !a_ecrit(i, "On va où ?") && !a_ecrit(i, "pour finir") && a_ecrit(i, ENTENDU) == (dt > 240u64)
-                // Le micro est ouvert, et cela se voit. Rien d'autre ne bouge.
                 assert a_ecrit(i, "Je t'écoute.") && pres(i.w, avant.w) && pres(i.h, avant.h) && pres(gauche(i), gauche(avant))
                 assert h.fil.visage == (if dt < 3_000u64 { flash.view.mascotte.Visage.Ecoute } else { flash.view.mascotte.Visage.Reflechit })
             }
-            // Elle en dit une autre, et l'app change d'avis sur le moment : la phrase reste.
             for m in [flash.view.overlay.Moment.Attend, .Relit, .Attend] {
                 h.moment = m
                 h.wave.recent[0] = 0.6
@@ -411,7 +372,6 @@ test "what_was_heard_is_not_asked_again" {
                 let i = image_de(h, h.fil, t + 12_501u64 * MS, false)
                 assert a_ecrit(i, ENTENDU) && !a_ecrit(i, "On va où ?") && h.fil.visage == .Entend
             }
-            // Plus rien n'attend : il redemande.
             h.lit = false
             h.suis(t + 13_000u64 * MS)
             assert a_ecrit(image_de(h, h.fil, t + 13_500u64 * MS, false), "On va où ?")
@@ -419,8 +379,6 @@ test "what_was_heard_is_not_asked_again" {
     }
 }
 
-/// Une phrase lue tout de suite : « J'ai entendu » n'a pas le temps de se lire, donc ne vient
-/// jamais, même en s'effaçant.
 test "a_quick_reading_shows_no_flash_of_words" {
     for look in flash.view.theme.ALL {
         let h = nomme("attend", look)
@@ -451,13 +409,11 @@ test "a_very_short_step_does_not_flicker" {
     let vrai = posee(h)
     assert vite.mots.len() == vrai.mots.len()
     for i in 0..vite.mots.len() { assert vite.mots[i].s == vrai.mots[i].s && vite.mots[i].encre == vrai.mots[i].encre && pres(vite.mots[i].y, vrai.mots[i].y) }
-    // Une étape qui a duré laisse sa place en passant, comme les autres.
     h.texte = "J'écris le message"
     h.suis(t + 900_000_000u64)
     assert !a_ecrit(image_de(h, h.fil, t + 901_000_000u64, false), "J'écris le message")
 }
 
-/// Les phrases les plus longues que l'app sache dire, dans les vraies lettres : entières.
 test "the_longest_sentences_are_whole" {
     let bloque = [
         "Ton ordi manque de mémoire pour lire ta voix. Ferme quelques apps, ou choisis un modèle plus petit dans la page Modèles.",
@@ -465,7 +421,6 @@ test "the_longest_sentences_are_whole" {
         "Pour agir dans tes apps, autorise ZeDriver dans Réglages Système > Confidentialité et sécurité > Accessibilité.",
         "Je n'ai rien reçu du micro. Regarde s'il est bien branché, puis réessaie.",
         "Je ne peux pas te montrer tout le texte, je n'ai rien envoyé.",
-        // La plus longue réponse que l'app laisse dans la bande : 110 signes (`IN_BAND`).
         "Le classeur « Suivi des ventes et des stocks » est enregistré, et Mawuli recevra la copie demain matin à 8 h",
     ]
     for look in flash.view.theme.ALL {
@@ -475,7 +430,6 @@ test "the_longest_sentences_are_whole" {
             let vrais = flash.view.kit.Mots { mots: flash.view.kit.glue(s), w: [], espace: flash.view.letters.tests.largeur(" ", corps) }
             for q in vrais.mots { vrais.w.push(flash.view.letters.tests.largeur(q, corps)) }
             assert vrais.lignes(m.place() - m.bout, 9u64).len() <= flash.view.bande.au_plus(.Bloque)
-            // Et la plaque tient dans sa fenêtre, avec une demande qui attend dessous.
             let h = nomme("bloqué", look)
             h.texte = s.clone()
             h.suite = "Réponds à Abla"
@@ -499,7 +453,6 @@ test "less_motion_puts_everything_in_place" {
     let vrai = posee(h)
     let vu = image_de(h, h.fil, 3_000_000_000u64, true)
     assert pres(vu.h, vrai.h) && pres(vu.fort, vrai.fort) && pres(vu.sort, vrai.sort)
-    // Les mots se fondent encore, sans bouger.
     for q in image_de(h, h.fil, 3_150_000_000u64, true).mots {
         let la = false
         for m in vrai.mots { if m.s == q.s && pres(m.y, q.y) { la = true } }
@@ -517,15 +470,12 @@ test "the_story_keeps_its_words_in_place" {
         let now = flash.view.film.joue(mut h, t, t + 0.23)
         t += 0.23
         let i = image_de(h, h.fil, now, false)
-        // Depuis qu'elle est ouverte, rien ne pousse la gauche des mots.
         assert !i.mots.is_empty()
         if x < 0.0 { x = gauche(i) }
         assert pres(gauche(i), x)
         assert i.y >= 0.0 && i.y + i.h <= flash.view.overlay.SIZE.1
     }
 }
-
-// ---------------------------------------------------------------- ce qui est dit
 
 priv fn dit(name: str) -> str { flash.view.overlay.spoken(nomme(name, .Net)) }
 
@@ -543,13 +493,10 @@ test "spoken_says_the_plain_sentence" {
     assert flash.view.overlay.spoken(h).contains("texte caché. Dis")
     for n in flash.view.overlay.board.states(.Net) {
         let s = flash.view.overlay.spoken(n.hud)
-        // Ni la route, ni son surnom : la phrase simple.
         for image in ["feu vert", "On y est", "On va où", "Ça roule", "Rétro"] { assert !s.contains(image) }
     }
 }
 
-/// De vrais textes, de plus en plus longs : tant que `deborde` dit que non, les vraies lettres
-/// tiennent en trois lignes ; dès qu'il dit oui, la bande dit où lire le reste.
 test "a_consent_is_never_half_shown" {
     let gestes = ["« Envoyer » dans « Boutique de Lomé »", "« Publier la page » dans « WWW MAMMOUTH pilotage »", "« Supprimer » dans « Équipe Produit, Comité de pilotage, Suivi des ventes et des stocks »"]
     let mots = "Bonjour à tous. L'inventaire est samedi à huit heures, chacun vient avec sa liste. Kossi garde la clé, WWW MAMMOUTH commande 48 000 tomates mûres, et Abla compte la réserve avant midi."

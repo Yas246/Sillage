@@ -1,11 +1,9 @@
-/// Aucune panne ne se dit en anglais.
 namespace flash.engine
 
 test "a_failure_is_said_in_french_with_what_to_do" {
     assert plain("inference failed: operation aborted: run: status 13") == UNREAD
     assert plain("model load failed: model file not found: load /x.gguf: status 3") == MODEL_BROKEN
     assert plain("model load failed: out of memory: load /x.gguf") == NO_MEMORY
-    // Ce qui est déjà une phrase passe tel quel.
     assert plain(NEMOTRON_UNSUPPORTED) == NEMOTRON_UNSUPPORTED
     assert plain_file("inference failed: input too long") == "Je n'ai pas pu lire ce fichier."
     assert plain_file("model load failed: x") == MODEL_BROKEN
@@ -23,7 +21,6 @@ test "a_broken_disk_is_said_in_french_and_the_cause_goes_to_the_log" {
         provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
             let paths = Paths { root: std.path.join(tmp.path(), "a") }
             let c = app(paths.root, Factory.Fake(FakeVoice {}), Trial {}, flash.core.Settings { log_level: "warn" })?
-            // Ce qui devrait être un fichier est un dossier, et l'inverse.
             assert broken(paths)
             let list = try c.history("", 10u32)
             assert list is .Err(Refused { why }) && why == HISTORY_UNREAD
@@ -38,7 +35,6 @@ test "a_broken_disk_is_said_in_french_and_the_cause_goes_to_the_log" {
             c.close()
             let again = try { open_again(std.path.join(tmp.path(), "a"))? }
             assert again is .Err(Refused { why }) && why == NO_HISTORY
-            // Un fichier à la place du dossier de l'app.
             let nowhere = try { open_again(log)? }
             assert nowhere is .Err(Refused { why }) && why == no_folder(log)
         }

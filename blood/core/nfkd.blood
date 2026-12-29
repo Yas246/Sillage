@@ -1,11 +1,5 @@
-/// Table produite depuis la sortie de l'app Rust (unicode-normalization 0.1.26) :
-/// pour chaque caractère hors
-/// ASCII, ce qu'il reste de sa décomposition NFKD une fois gardés les seuls
-/// lettres et chiffres ASCII (en minuscules) et les espaces.
 namespace flash.core.history
 
-/// Une suite de caractères : `len` caractères à partir de `from` donnent `to`
-/// (le même pour tous, ou la lettre suivante à chaque pas si `step`).
 priv struct Run {
     from: u32
     len: u32
@@ -606,7 +600,6 @@ priv const RUNS: [Run; 590] = [
     Run { from: 0x1FBF0, len: 10, to: "0", step: true },
 ]
 
-/// Ajoute à `out` ce que le caractère `c` (hors ASCII) laisse après NFKD.
 pub fn push_folded(mut out: str, c: u32) -> bool {
     let low: u64 = 0
     let high: u64 = RUNS.len()

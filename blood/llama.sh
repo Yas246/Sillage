@@ -1,10 +1,4 @@
 #!/bin/bash
-# Construit le `llama-server` livré dans l'app : un seul fichier, sans Homebrew,
-# pour tout Mac à puce Apple dès macOS 15. `bundle.sh` le lance s'il manque.
-#
-#   ./llama.sh        construit build/llama-server
-#
-# La version est fixée : les mesures de `pilot/trial_tests.blood` valent pour elle.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -28,7 +22,6 @@ cmake -S "$work/src" -B "$work/build" \
     -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF >/dev/null
 cmake --build "$work/build" --target llama-server -j "$(sysctl -n hw.perflevel0.physicalcpu)" >/dev/null
 
-# Rien d'autre que le système : sinon l'app ne marcherait que sur ce Mac.
 if otool -L "$work/build/bin/llama-server" | tail -n +2 | grep -vE '^\s+(/usr/lib|/System/Library)/'; then
     echo "llama-server dépend d'une bibliothèque absente des autres Mac" >&2
     exit 1

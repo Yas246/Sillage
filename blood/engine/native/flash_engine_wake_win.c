@@ -1,10 +1,7 @@
-// Le réveil de l'interface sur Windows : un événement au lieu d'un tube, et un
-// message au fil de l'interface. Aucune décision ici, tout est en Blood.
 #include <windows.h>
 #include <stddef.h>
 #include <stdint.h>
 
-// Du pont Windows (`flash.mac`), dont ce paquet dépend.
 void flash_win_wake_ui(void);
 
 #define WAKES 256
@@ -19,7 +16,6 @@ static HANDLE wake_at(int32_t fd) {
     return event;
 }
 
-// `fds` reçoit deux fois la même case ; 0 si c'est ouvert.
 int32_t flash_engine_wake_open(int32_t *fds, size_t n) {
     HANDLE event = n >= 2 ? CreateEventW(NULL, TRUE, FALSE, NULL) : NULL;
     if (event == NULL) return -1;

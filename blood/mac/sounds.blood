@@ -1,5 +1,3 @@
-/// Sons de feedback synthétisés (WAV PCM16 en mémoire). Aucun fichier embarqué,
-/// chaque son est généré par oscillateur avec fade.
 namespace flash.mac.sounds
 
 pub fn configure(enabled: bool, volume: u32) needs { flash.mac.Mac } {
@@ -13,13 +11,10 @@ pub enum SoundKind {
     Stop,
     Done,
     Reject,
-    /// Système suspendu (descente lente).
     Pause,
-    /// Système réactivé (montée lente).
     Resume,
 }
 
-/// De quelle fréquence à quelle fréquence, et combien de millisecondes.
 pub fn sweep(kind: SoundKind) -> (f32, f32, u32) {
     match kind {
         .Start => (440.0f32, 880.0f32, 130u32),
@@ -31,7 +26,6 @@ pub fn sweep(kind: SoundKind) -> (f32, f32, u32) {
     }
 }
 
-/// Génère un WAV PCM16 mono 16 kHz d'un glissando `from`→`to` Hz (durée ms).
 pub fn wav_sweep(from: f32, to: f32, ms: u32, volume: u32) -> Vec<u8> {
     let rate: u32 = 16000
     let n: u32 = rate * ms / 1000
@@ -41,7 +35,7 @@ pub fn wav_sweep(from: f32, to: f32, ms: u32, volume: u32) -> Vec<u8> {
         let t: f32 = i.to_f32() / rate.to_f32()
         let progress: f32 = i.to_f32() / n.to_f32()
         let freq: f32 = from + (to - from) * progress
-        let env: f32 = std.num.min(progress * (1.0f32 - progress) * 4.0f32, 1.0f32) // fade in/out
+        let env: f32 = std.num.min(progress * (1.0f32 - progress) * 4.0f32, 1.0f32)
         let s: f32 = std.f32.sin(t * freq * std.f32.TAU) * env * vol
         let pcm: i16 = (s * 32767.0f32).to_i16()
         wav.push_u16_le(pcm.to_u16())
@@ -49,14 +43,11 @@ pub fn wav_sweep(from: f32, to: f32, ms: u32, volume: u32) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move wav)
 }
 
-/// Joue le son sans attendre. Un nouveau son peut démarrer en parallèle.
 pub fn play(kind: SoundKind) needs { flash.mac.Mac } {
     let state = flash.mac.Mac.sound_get()
-    // Bit 8 : sons activés ; le reste : le volume.
     if state & 256u32 == 0u32 { return }
     let (from, to, ms) = sweep(kind)
     let wav = wav_sweep(from, to, ms, state & 255u32)
-    // Un son qui ne part pas n'empêche rien.
     let _ = sent(wav.view_of())
 }
 

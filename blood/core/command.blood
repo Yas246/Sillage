@@ -1,17 +1,10 @@
-/// « Ouvre Spotify », « clique sur Nouveau message » : une dictée qui n'est
-/// faite que d'ordres agit au lieu d'écrire. Aucun modèle n'interprète
-/// l'ordre : des tournures connues, sinon c'est du texte.
 namespace flash.core.command
 
 @derive(Eq)
 pub struct App {
-    /// Nom affiché.
     pub name: str
-    /// Ce que le système ouvre (chemin, identifiant).
     pub target: str
-    /// Noms sous lesquels on peut l'appeler, normalisés.
     priv called: Vec<str>
-    /// Nom dans la langue de la personne, s'il est différent.
     priv local: Option<str>
 }
 
@@ -25,7 +18,6 @@ pub fn App.new(name: str, others: [str], target: str) -> App {
         if !p.is_empty() { called.push(move p) }
         if local.is_none() && !o.is_empty() { local = .Some(o.clone()) }
     }
-    // « VS Code » pour Visual Studio Code : les initiales, sauf du dernier mot.
     let long: Vec<str> = []
     for n in called {
         if initials(n) is .Some(i) { long.push(i.clone()) }
@@ -34,13 +26,11 @@ pub fn App.new(name: str, others: [str], target: str) -> App {
     App { name: name.clone(), target: target.clone(), called, local }
 }
 
-/// Un nom de plus pour l'appeler, sans rien changer à celui qu'on montre.
 pub fn App.also(mut a: App, name: str) {
     let p = plain(name)
     if !p.is_empty() { a.called.push(move p) }
 }
 
-/// Le nom sous lequel la personne la connaît : Calculatrice, pas Calculator.
 pub fn App.shown(a: App) -> str {
     match a.local {
         .Some(l) => l.clone(),
@@ -55,7 +45,6 @@ priv fn is_verb(w: str) -> bool {
     }
 }
 
-/// Politesses, avant ou après, qui ne changent pas l'ordre.
 priv fn is_before(w: str) -> bool {
     match w {
         "can" | "could" | "you" | "just" | "bon" | "va" | "et" | "tu" | "peux" | "pourrais" | "est" | "ce" | "que" | "ok" | "alors" | "please" | "vas" => true,
@@ -77,10 +66,8 @@ priv fn is_article(w: str) -> bool {
     }
 }
 
-/// Minuscules, sans accents ni ponctuation, mots séparés d'une espace.
 pub fn plain(text: str) -> str {
     let out = std.text.with_capacity(text.len())
-    // Une espace n'est écrite qu'avant la lettre suivante : ni doublon ni bord.
     let gap = false
     for raw in text.chars() {
         let c: u32 = std.text.lower_char(std.text.Char(raw))
@@ -102,7 +89,6 @@ pub fn plain(text: str) -> str {
             if gap && !out.is_empty() { out.push(" ") }
             gap = false
             out.push_scalar(c)
-            // « İ » : la minuscule complète porte un point, qui sépare.
             if raw == 0x130 { gap = true }
         } else {
             gap = true
@@ -148,7 +134,6 @@ priv struct Asked {
     article: bool
 }
 
-/// Le nom demandé, et s'il était précédé d'un article (« ouvre la… »).
 priv fn asked(text: str) -> Option<Asked> {
     let said = plain(text)
     let words = words_of(said)
@@ -163,7 +148,6 @@ priv fn asked(text: str) -> Option<Asked> {
     while end > start + 1 && is_after(words[end - 1]) { end -= 1 }
     let article = false
     while end > start + 1 && (is_article(words[start]) || words[start] == "application" || words[start] == "app") {
-        // « l'application Notes » nomme une app aussi sûrement que « Notes ».
         article = is_article(words[start])
         start += 1
     }
@@ -179,7 +163,6 @@ priv fn exact_name(a: App, name: str, tight: str) -> bool {
     let bare = unlinked(name)
     for c in a.called {
         if c == name || tight_of(c) == tight { return true }
-        // « Gestionnaire de tâches » pour Gestionnaire des tâches.
         if bare.contains(" ") && unlinked(c) == bare { return true }
     }
     false
@@ -213,16 +196,13 @@ priv fn near(a: App, tight: str) -> u64 {
     best
 }
 
-/// L'app que ce texte demande d'ouvrir, si toute la dictée n'est que cela.
 pub fn find(text: str, apps: [App]) -> Option<App> {
     let .Some(q) = asked(text) else { return .None }
     let tight = tight_of(q.name)
     for a in apps {
         if exact_name(a, q.name, tight) { return .Some(a.clone()) }
     }
-    // « Ouvre la photo » est une phrase : derrière un article, le nom exact ou rien.
     if q.article || tight.len() < 4 { return .None }
-    // « Chrome » pour Google Chrome. Le nom le plus court gagne.
     let wanted = words_of(q.name)
     let best: u64 = apps.len()
     for i in 0..apps.len() {
@@ -232,7 +212,6 @@ pub fn find(text: str, apps: [App]) -> Option<App> {
         if holds && (best == apps.len() || apps[i].name.len() < apps[best].name.len()) { best = i }
     }
     if best < apps.len() { return .Some(apps[best].clone()) }
-    // Un nom propre mal entendu d'une ou deux lettres.
     let slack: u64 = if tight.len() >= 8 { 2 } else { 1 }
     if tight.len() < 5 { return .None }
     let closest: u64 = std.u64.MAX
@@ -246,8 +225,6 @@ pub fn find(text: str, apps: [App]) -> Option<App> {
     }
     if at < apps.len() { .Some(apps[at].clone()) } else { .None }
 }
-
-// ---- Agir dans l'app devant ----
 
 @derive(Copy, Eq, Show)
 pub enum Key { Enter, Escape, Tab, Space, Delete, Left, Right, Up, Down, PageUp, PageDown, Top, Bottom }
@@ -263,17 +240,12 @@ pub enum Order {
     Write(str),
     Press(Key),
     Shortcut(Shortcut),
-    /// Ce que l'ordinateur fait lui-même : luminosité, Wi-Fi, son, fenêtres.
     Do(flash.core.system.Deed),
-    /// Adresse complète, et ce qu'on cherche.
     Search(str, str),
-    /// Une page des réglages du système.
     Page(flash.core.pages.Page),
-    /// Désinstaller. Jamais tiré d'une dictée : voir `removal`.
     Remove(App),
 }
 
-/// Ce que la bande affiche une fois l'ordre exécuté.
 pub fn Order.told(o: Order) -> (str, str) {
     match o {
         .Open(a) => (a.shown(), "s'ouvre"),
@@ -288,17 +260,14 @@ pub fn Order.told(o: Order) -> (str, str) {
     }
 }
 
-/// Ces ordres passent par l'accord Accessibilité.
 pub fn Order.needs_access(o: Order) -> bool {
     match o {
         .Click(_) | .Write(_) | .Press(_) | .Shortcut(_) => true,
-        // Un réglage n'en a pas besoin ; une fenêtre et la touche lecture, si.
         .Do(deed) => !(deed is .Set(_, _)),
         _ => false,
     }
 }
 
-/// Finit par des mots libres : seule la personne sait quand c'est fini.
 pub fn Order.open_ended(o: Order) -> bool {
     match o {
         .Write(_) | .Search(_, _) => true,
@@ -306,7 +275,6 @@ pub fn Order.open_ended(o: Order) -> bool {
     }
 }
 
-/// Les phrases entières, déjà normalisées.
 pub fn fixed(said: str) -> Option<Order> {
     let order: Order = match said {
         "copie" | "copie ca" | "copie la selection" => .Shortcut(.Copy),
@@ -356,8 +324,6 @@ priv fn key(name: str) -> Option<Key> {
     .Some(k)
 }
 
-/// Enlève `n` mots normalisés du début, en gardant accents et majuscules du
-/// reste. « clique-moi » compte pour deux mots.
 priv fn after(text: str, n: u64) -> str {
     let left = n
     let inside = false
@@ -428,7 +394,6 @@ priv fn one(text: str, apps: [App]) -> Option<Order> {
     let n = w.len()
     if n > 2 && n <= 10 && is_click_verb(w[0]) && (w[1] == "sur" || w[1] == "on") {
         if key(join_from(w, 2, n)) is .Some(k) { return .Some(.Press(k)) }
-        // « le bouton Envoyer », « l'onglet Photos » : seul le nom compte.
         let at: u64 = 2
         while at + 1 < n && (is_article(w[at]) || is_widget(w[at])) { at += 1 }
         return .Some(.Click(trimmed(after(text, at))))
@@ -445,7 +410,6 @@ priv fn one(text: str, apps: [App]) -> Option<Order> {
         return search(w[2], trimmed(after(text, 3)))
     }
     if n > 3 && is_search_verb(w[0]) && w[n - 2] == "sur" {
-        // Le dernier « sur » du texte d'origine, comme dans la version normalisée.
         let what = after(text, 1)
         let low = std.text.lower(what)
         let .Some(end) = last_of(low, " sur ") else { return .None }
@@ -453,7 +417,6 @@ priv fn one(text: str, apps: [App]) -> Option<Order> {
         return search(w[n - 1], trimmed(what[0..end]))
     }
     if find(text, apps) is .Some(a) { return .Some(.Open(a.clone())) }
-    // « Passe sur Zen » : le nom exact, « passe sur le pont » est une phrase.
     if n >= 3 && w[1] == "sur" && (w[0] == "passe" || w[0] == "va" || w[0] == "reviens" || w[0] == "retourne" || w[0] == "bascule") {
         if called(join_from(w, 2, n), apps) is .Some(a) { return .Some(.Open(a.clone())) }
     }
@@ -463,7 +426,6 @@ priv fn one(text: str, apps: [App]) -> Option<Order> {
     }
 }
 
-/// L'app qui porte exactement ce nom.
 priv fn called(name: str, apps: [App]) -> Option<App> {
     let tight = tight_of(name)
     for a in apps {
@@ -472,7 +434,6 @@ priv fn called(name: str, apps: [App]) -> Option<App> {
     .None
 }
 
-/// « Agrandis le terminal » : l'app passe devant, puis sa fenêtre change.
 priv fn sized(text: str, apps: [App]) -> Option<Vec<Order>> {
     let w = words_of(plain(text))
     if w.len() < 2 || w.len() > 6 { return .None }
@@ -490,9 +451,6 @@ priv fn sized(text: str, apps: [App]) -> Option<Vec<Order>> {
     .Some(all)
 }
 
-/// « Baisse la luminosité et réponds à Paul… » : les réglages dits d'abord, et ce
-/// qui reste à réfléchir. Du début seulement : à la fin, « et coupe le son » peut
-/// faire partie d'un message.
 pub fn lead(text: str) -> Option<(Vec<flash.core.system.Deed>, str)> {
     let done: Vec<flash.core.system.Deed> = []
     let left = text.clone()
@@ -509,8 +467,6 @@ pub fn lead(text: str) -> Option<(Vec<flash.core.system.Deed>, str)> {
     if done.is_empty() || plain(left).is_empty() { .None } else { .Some((move done, move left)) }
 }
 
-/// « Désinstalle VLC » : l'app à enlever. À part de `orders`, car une dictée ne
-/// demande pas d'accord et ne doit rien pouvoir enlever.
 pub fn removal(text: str, apps: [App]) -> Option<App> {
     let said = plain(text)
     for p in ["s il te plait ", "tu peux ", "peux tu ", "tu pourrais ", "can you ", "je veux que tu ", "je veux "] {
@@ -535,12 +491,10 @@ pub fn removal(text: str, apps: [App]) -> Option<App> {
         _ => return .None,
     }
     while at + 1 < w.len() && (is_article(w[at]) || w[at] == "application" || w[at] == "app") {
-        // « Supprime Notes » peut parler des notes ; « supprime l'application Notes », non.
         if !is_article(w[at]) { clear = true }
         at += 1
     }
     if !clear { return .None }
-    // Le nom exact : enlever l'app d'à côté serait pire que de ne rien faire.
     let name = join_from(w, at, w.len())
     let tight = tight_of(name)
     for a in apps {
@@ -551,7 +505,6 @@ pub fn removal(text: str, apps: [App]) -> Option<App> {
     for a in apps {
         for c in a.called {
             if !holds_words(c, wanted) { continue }
-            // Deux apps répondent à ce nom : on ne choisit pas.
             if one is .Some(other) && other.target != a.target { return .None }
             one = .Some(a.clone())
         }
@@ -559,8 +512,6 @@ pub fn removal(text: str, apps: [App]) -> Option<App> {
     one
 }
 
-/// Ce que ZeDriver fait sans réfléchir : l'ordinateur sait le faire lui-même et
-/// rien n'y envoie, ne paie ni ne supprime.
 pub fn Order.direct(o: Order) -> bool {
     match o {
         .Click(_) | .Write(_) | .Remove(_) => false,
@@ -601,11 +552,7 @@ priv fn search(site: str, what: str) -> Option<Order> {
     .Some(.Search(url, what.clone()))
 }
 
-/// Les ordres de ce texte, dans l'ordre où les faire. `None` : ce n'est pas
-/// fait que d'ordres, donc c'est du texte.
 pub fn orders(text: str, apps: [App]) -> Option<Vec<Order>> {
-    // Les suites déjà jugées : sans cette mémoire, une longue phrase pleine de
-    // virgules se relit un nombre exponentiel de fois.
     let seen: Map<u64, Option<Vec<Order>>> = Map.new()
     chain(text, apps, true, mut seen)
 }
@@ -626,7 +573,6 @@ priv fn cuts_of(text: str) -> Vec<Cut> {
             continue(i + l.len())
         }
     }
-    // Par début croissant, et à début égal la liaison la plus longue d'abord.
     cuts.sort_by({ (a: Cut, b: Cut) -> std.Ordering =>
         if a.at < b.at { .Less } else if a.at > b.at { .Greater } else if a.end > b.end { .Less } else if a.end < b.end { .Greater } else { .Equal }
     })
@@ -651,8 +597,6 @@ priv fn starts_gesture(o: Order) -> bool {
 
 priv fn chain(text: str, apps: [App], first: bool, mut seen: Map<u64, Option<Vec<Order>>>) -> Option<Vec<Order>> {
     if flash.core.text.count(text) > 400 { return .None }
-    // « écris … » ne compte qu'après un autre ordre : seul, « écris-moi demain »
-    // est une phrase à écrire.
     let writes = !first && is_write_verb(text)
     let written: str = if writes { after(text, 1) } else { "" }
     if !writes {
@@ -666,7 +610,6 @@ priv fn chain(text: str, apps: [App], first: bool, mut seen: Map<u64, Option<Vec
     let cuts = cuts_of(text)
     for c in cuts {
         let rest_text: str = text[c.end..text.len()].clone()
-        // Toujours une fin du texte d'origine : sa longueur suffit à la nommer.
         let id = rest_text.len()
         if !seen.contains(id) {
             let judged = chain(rest_text, apps, false, mut seen)
@@ -675,7 +618,6 @@ priv fn chain(text: str, apps: [App], first: bool, mut seen: Map<u64, Option<Vec
         let .Some(judged) = seen.get_view(id) else { continue }
         let .Some(rest) = judged else { continue }
         let head: Option<Order> = if writes {
-            // Dans des mots libres, seul un clic ou une touche marque la suite.
             let skipped = text.len() - written.len()
             if starts_gesture(rest[0]) && skipped <= c.at {
                 let w = trimmed(text[skipped..c.at])
@@ -701,7 +643,6 @@ priv fn chain(text: str, apps: [App], first: bool, mut seen: Map<u64, Option<Vec
     .Some(all)
 }
 
-/// Écart entre le nom dit et un nom lu à l'écran ; zéro pour le même nom.
 pub fn closeness(said: str, label: str) -> Option<u32> {
     let heard = plain(said)
     let seen = plain(label)
@@ -718,9 +659,7 @@ pub fn closeness(said: str, label: str) -> Option<u32> {
     if a.len() >= 5 && far <= slack { .Some(30 + far.to_u32()) } else { .None }
 }
 
-/// Un clic qui ne se rattrape pas : il faut avoir dit le nom exact.
 pub fn risky(label: str) -> bool {
-    // Les menus du haut contiennent aussi celui de la pomme.
     if plain(label).contains("log out") { return true }
     for w in words_of(plain(label)) {
         match w {
@@ -738,12 +677,10 @@ priv fn scalars(s: str) -> Vec<std.text.Char> {
     out
 }
 
-/// Le même nom, à une lettre près : « Marc » s'entend aussi « Mark ».
 pub fn same_name(a: str, b: str) -> bool {
     a == b || (a.len() > 3 && b.len() > 3 && distance(a, b) <= 1)
 }
 
-/// Lettres à changer pour passer d'un mot à l'autre.
 priv fn distance(a: str, b: str) -> u64 {
     let to = scalars(b)
     let row: Vec<u64> = []

@@ -1,4 +1,3 @@
-/// Dictée, sessions, téléchargements : l'orchestration, sans interface.
 Package {
     name: "flash.engine"
     deps: [

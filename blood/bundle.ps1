@@ -1,10 +1,3 @@
-# Construit « ZeDriver » pour Windows et le range dans
-# build/ZeDriver-<version>-Windows.zip, puis en fait l'installateur (`installeur.ps1`),
-# build/ZeDriver-<version>-Windows.exe : c'est lui qu'on donne.
-#
-#   pwsh bundle.ps1
-#
-# Il faut d'abord les bibliothèques de `speech/vendor/build.ps1`.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location $PSScriptRoot
@@ -23,8 +16,6 @@ Remove-Item "$app/*.pdb" -ErrorAction SilentlyContinue
 Copy-Item app/assets/fonts/* "$app/Resources/fonts/"
 Copy-Item app/assets/icons/tray-*.png "$app/Resources/icons/"
 
-# Le programme qui fait réfléchir le modèle : la même version que `llama.sh`,
-# prête chez ses auteurs. Seul ce dont le serveur a besoin est livré.
 $tag = 'b12359'
 $sha256 = 'e8d18c6e4210cca87e7307c2ea78363ac8d158e4e1397358ec96ab70b53a0d5e'
 $zip = "build/llama-$tag-win-vulkan-x64.zip"
@@ -42,7 +33,6 @@ Copy-Item "$($server.DirectoryName)/*.dll" "$app/llama/"
 Get-ChildItem $raw -Recurse -Filter 'LICENSE*' | Copy-Item -Destination "$app/llama/"
 Invoke-WebRequest "https://raw.githubusercontent.com/ggml-org/llama.cpp/$tag/LICENSE" -OutFile "$app/llama/LICENSE-llama.cpp"
 
-# Les bibliothèques C++ de Microsoft : absentes d'un Windows tout neuf.
 $where = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $studio = & $where -latest -products * -property installationPath
 $redist = Get-ChildItem "$studio/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Sort-Object FullName | Select-Object -Last 1

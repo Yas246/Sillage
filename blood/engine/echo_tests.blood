@@ -1,9 +1,5 @@
-/// Nos sons dans le micro : les vrais, ceux que l'app joue (`wav_sweep`), et une
-/// vraie voix (`test-assets/test_dictation.wav`).
 namespace flash.engine
 
-/// Ce que le micro entend du son `kind` : le haut-parleur part 60 ms après l'ordre,
-/// et la pièce répète le son de plus en plus bas.
 fn in_the_room(kind: flash.mac.sounds.SoundKind, loud: f32) -> Vec<f32> {
     let (from, to, ms) = flash.mac.sounds.sweep(kind)
     let wav = flash.mac.sounds.wav_sweep(from, to, ms, 100)
@@ -21,7 +17,6 @@ fn in_the_room(kind: flash.mac.sounds.SoundKind, loud: f32) -> Vec<f32> {
     out
 }
 
-/// Une vraie voix : ses 700 premières ms (« une phrase courte »), ou davantage.
 fn voice(from_ms: u64, ms: u64) -> Vec<f32> needs { flash.speech.Speech, std.sys.Fs, std.test.Asserts } {
     for path in ["../test-assets/test_dictation.wav", "test-assets/test_dictation.wav", "../../test-assets/test_dictation.wav"] {
         let there: Option<bool> = try { std.sys.Fs.exists(path)? }
@@ -47,7 +42,6 @@ fn over(a: Vec<f32>, b: Vec<f32>, at: u64) -> Vec<f32> {
 const KINDS: [flash.mac.sounds.SoundKind; 6] = [.Start, .Stop, .Done, .Reject, .Pause, .Resume]
 const EAR: f32 = 0.015
 
-/// La fenêtre d'un son parti au début de l'audio.
 fn window(kind: flash.mac.sounds.SoundKind) -> Vec<(u64, u64)> {
     let (_, _, ms) = flash.mac.sounds.sweep(kind)
     [(0, (ms.to_u64() + TAIL_MS) * 16)]
@@ -59,21 +53,17 @@ test "our_sounds_alone_are_not_a_sentence_and_a_voice_over_them_is" {
             for loud in [0.05f32, 0.3f32, 1.0f32] {
                 let alone = over(in_the_room(kind, loud), quiet_for(1500), 0)
                 assert only_ours(alone.view_of(), window(kind).view_of(), EAR)
-                // Une vraie voix par-dessus, et qui continue après.
                 let both = over(alone, voice(1100, 900), 1600)
                 assert !only_ours(both.view_of(), window(kind).view_of(), EAR)
-                // Un mot soufflé, juste après le son.
                 let soft: Vec<f32> = []
                 for x in voice(1100, 900) { soft.push(x * 0.12) }
                 assert !only_ours(over(alone, soft, 1600).view_of(), window(kind).view_of(), EAR)
             }
         }
-        // Le ronron d'un ventilateur n'est pas un mot.
         let fan: Vec<f32> = []
         let rng = std.rand.seeded(7)
         for _ in 0..32000 { fan.push((rng.unit_f32() - 0.5) * 0.03) }
         assert only_ours(over(in_the_room(.Done, 0.3), fan, 0).view_of(), window(.Done).view_of(), EAR)
-        // Sans son à nous, tout est à la personne.
         assert !only_ours(quiet_for(1000).view_of(), [], EAR)
     }
 }
@@ -82,19 +72,15 @@ test "the_window_of_a_sound_follows_the_clock" {
     let ms: u64 = 1_000_000
     let ours: Vec<(u64, u64)> = []
     let one = [Sounding { from: 1000 * ms, to: 1600 * ms }]
-    // 100 ms arrivent, le son est parti il y a 40 ms.
     mark_ours(one, 0, 1600, 1040 * ms, mut ours)
     assert ours == [(960, 1600)]
-    // Un lot en retard : le moteur était pris, et le son est fini depuis 100 ms.
     mark_ours(one, 1600, 12160, 1700 * ms, mut ours)
     assert ours == [(960, 10560)]
-    // Plus rien n'est à nous ensuite, ni avant.
     mark_ours(one, 12160, 13760, 1800 * ms, mut ours)
     mark_ours([Sounding { from: 3000 * ms, to: 3600 * ms }], 13760, 14560, 2900 * ms, mut ours)
     assert ours == [(960, 10560)]
 }
 
-/// Ouvre une conversation, micro et modèle prêts.
 fn talk(c: Controller, mut seen: Vec<AppEvent>) needs { std.test.Asserts } {
     c.set_piloted(true)
     c.warm_start()
@@ -104,7 +90,6 @@ fn talk(c: Controller, mut seen: Vec<AppEvent>) needs { std.test.Asserts } {
     seen = []
 }
 
-/// Ce qui montrerait que le micro a pris quelque chose pour une phrase.
 fn taken(seen: [AppEvent]) -> bool {
     seen.any { e => e is .Engine(.Asked { .. }) || e is .Engine(.Reading) || e is .Engine(.Done(_)) || e is .Engine(.State(_)) }
 }
@@ -130,14 +115,12 @@ test "a_sound_of_ours_is_dropped_in_silence_and_the_next_words_are_kept" {
                     defer c.quit()
                     let seen: Vec<AppEvent> = []
                     talk(c, mut seen)
-                    // « C'est fait », une question, un échec : rien, et le micro reste ouvert.
                     for kind in [flash.mac.sounds.SoundKind.Done, .Resume, .Reject] {
                         let sound = in_the_room(kind, 0.3)
                         c.play(kind)
                         speak(c, sound[0..1600])
                         gather(c, mut seen, 30)
                         assert !taken(seen.view_of())
-                        // Le faux modèle continu « lit » même le silence d'avant le son.
                         seen = []
                         speak(c, sound[1600..sound.len()])
                         speak(c, quiet_for(700).view_of())
@@ -148,7 +131,6 @@ test "a_sound_of_ours_is_dropped_in_silence_and_the_next_words_are_kept" {
                     gather(c, mut seen, 200)
                     assert !taken(seen.view_of()) && c.state() == .Recording
 
-                    // Une voix par-dessus le son, qui continue après : entière.
                     let said = voice(1100, 1500)
                     c.play(.Done)
                     speak(c, over(in_the_room(.Done, 0.3), said, 1600).view_of())
@@ -158,8 +140,6 @@ test "a_sound_of_ours_is_dropped_in_silence_and_the_next_words_are_kept" {
                     assert first.len() == 1 && heard_samples(first[0].0) >= said.len()
                     c.heard()
 
-                    // Un son, puis une voix une demi-seconde après lui : gardée aussi, et le
-                    // son du début n'est pas une phrase de plus.
                     seen = []
                     c.play(.Resume)
                     speak(c, in_the_room(.Resume, 0.3).view_of())
@@ -172,7 +152,6 @@ test "a_sound_of_ours_is_dropped_in_silence_and_the_next_words_are_kept" {
                     let next = questions(seen.view_of())
                     assert next.len() == 1 && heard_samples(next[0].0) >= said.len()
 
-                    // Un vrai bruit que l'app n'a pas fait reste une phrase, comme avant.
                     seen = []
                     speak(c, in_the_room(.Done, 0.3).view_of())
                     speak(c, quiet_for(1300).view_of())
@@ -202,7 +181,6 @@ test "a_sound_during_a_reading_adds_no_sentence" {
                 speak(c, voice(1100, 900).view_of())
                 speak(c, quiet_for(1250).view_of())
                 assert until(c, mut seen, { e => e == AppEvent.Engine(EngineEvent.Reading) })
-                // La phrase se lit encore quand la précédente finit de se faire.
                 c.play(.Done)
                 speak(c, in_the_room(.Done, 0.3).view_of())
                 speak(c, quiet_for(1500).view_of())
@@ -218,7 +196,6 @@ test "a_sound_during_a_reading_adds_no_sentence" {
     }
 }
 
-/// « ECHO n echantillons ».
 fn heard_samples(text: str) -> u64 {
     let n: u64 = 0
     for i in 0..text.len() {

@@ -41,12 +41,10 @@ test "he_costs_few_strokes" {
         most = std.num.max<u64>(most, c.len())
         assert c.tri_len() == 0u64 && c.dropped() == 0u64
     }
-    // Une courbe en compte deux ou quatre ; une image en tient 256, tout compris.
     assert most <= 40u64
 }
 
 test "a_spring_can_be_his_clock" {
-    // Un ressort de 0 a 1 fait redessiner tant qu'il bouge : combien de temps, pour sa duree ?
     let jeton = motion.Token { enter: motion.Spring { duration: 1.0, bounce: 0.0 }, exit: motion.Spring { duration: 1.0, bounce: 0.0 } }
     let t = ui.motion.Track.rest(0.0)
     t.aim(1.0, jeton, .Full, 0u64)

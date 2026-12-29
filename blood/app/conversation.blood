@@ -1,55 +1,32 @@
-/// La conversation, les touches et ce que dit celui qui pilote : rien ici ne
-/// touche au système. On reçoit ce qui se voit à cet instant (`Around`), on
-/// rend ce qu'il faut faire (`Act`). L'app exécute, les essais vérifient.
 namespace flash.app
 
-/// Une réponse plus longue que ça ne tient pas dans la bande.
 pub const IN_BAND: u64 = 110
-/// Ce que fait celui qui pilote reste affiché au plus ce temps (ms).
 pub const WORKING_MS: u64 = 90_000
 
-/// La note a ce temps pour s'ouvrir (ms) : un petit ordi est lent quand le modèle
-/// tourne. D'ici là, aucun « oui » ne compte.
 pub const NOTE_MS: u64 = 3_000
-/// Une touche pressée si tôt (ns) l'a été avant que la question ne se lise.
 pub const TOO_SOON: u64 = 700_000_000
 
-/// « On y est » se lit au moins ce temps (ms), même si la suite est déjà partie.
 pub const ARRIVED_MS: u64 = 1200
-/// Sans nouvelle de celui qui pilote : il le dit, puis il dit pourquoi (ms).
 pub const QUIET_MS: u64 = 8_000
 pub const SLOW_MS: u64 = 20_000
 
 
-/// L'écran d'un petit portable.
 priv const ECRAN: (f32, f32) = (1440.0, 900.0)
 
-/// Ce que la conversation voit du reste, au moment de décider.
 @derive(Copy)
 pub struct Around {
-    /// Une demande d'accord attend sa réponse (`hands.waiting()`).
     pub waiting: bool = false
-    /// Depuis quand (`std.sys.Clock.now()`, en ns).
     pub asked_at: Option<u64> = .None
-    /// Quelqu'un pilote (`pilot.running()`).
     pub running: bool = false
     pub state: flash.core.SystemState = .Idle
-    /// Cet appui vient d'être pris par un ordre (`just_obeyed`).
     pub obeyed: bool = false
-    /// La question ne tient pas dans la bande, et la note qui la porte en entier
-    /// n'est pas à l'écran : aucun « oui » ne compte.
     pub unread: bool = false
-    /// Largeur et hauteur de l'écran où la note s'ouvrirait.
     pub ecran: (f32, f32) = ECRAN
 }
 
-/// Ce que l'app doit faire, dans l'ordre.
 pub enum Act {
-    /// `listen()` : rouvre le micro pour la phrase suivante.
     Listen
-    /// Le veilleur de cette conversation, toutes les secondes.
     WatchTalk(u64)
-    /// Une nouvelle conversation ne sait rien de la précédente.
     Forget
     Play(flash.view.Sound)
     Answer(bool)
@@ -57,83 +34,47 @@ pub enum Act {
     Start(str)
     StopRecording
     CancelRecording
-    /// La conversation est finie : la bande, la main et la note se rangent.
-    /// Vrai : un micro demandé n'a pas encore été annoncé par le moteur.
     Closed(bool)
-    /// Ce que dit la bande, pendant `ms` (`flash.view.overlay.Hud`).
     Show { moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64 }
-    /// La demande comprise, entière : une nouvelle route.
     Route(str)
-    /// Étapes finies.
     Etapes(u64)
-    /// Un « oui » trop court : ce qui a été entendu, à côté de la question.
     Mal(str)
-    /// Un mot sur ce que la personne vient de dire pendant qu'il fait.
     Apart(str)
-    /// 8 s sans nouvelle : il réfléchit.
     Pense
-    /// Le seul réveil du silence : dans `ms`, `Conversation.silent(id)`.
     Silence { id: u64, ms: u64 }
-    /// La note porte ce qui part, entier et tel quel : il faut l'avoir à l'écran
-    /// pour dire oui.
     MustRead(str)
-    /// Comment répondre, quand ce n'est pas en le disant.
     Reponse(str)
-    /// Ce qui attend son tour, et combien d'autres après.
     Suite { texte: str, autres: u64 }
-    /// Ce que la personne disait est traité : ses mots ne sont plus à l'écran.
     ClearPreview
     Point(f64, f64)
-    /// Ranger la note après ce délai.
     NoteAway(u64)
     Note(str)
-    /// Prendre ou rendre Échap (voir `Conversation.escape`).
     Escape(bool)
-    /// Un agent extérieur ne dit pas qu'il a fini : on le voit à son silence.
     Watch
     PointerAway
-    // ---- dictée ----
-    /// Raccourci pressé pendant la leçon.
     LessonPress
     Toggle
-    /// Appuyer pour parler : `ask(false)` puis `start`.
     Push
 }
 
 pub struct Conversation {
     pub talk: flash.pilot.talk.Talk
-    /// Un micro demandé n'a pas encore répondu.
     pub mic_asked: bool = false
-    /// Ce que le dernier appel a demandé pour Échap.
     priv wanted: bool = false
-    /// Un raccourci est enfoncé : la répétition de la touche ne rouvre rien.
     pub held: bool = false
-    /// La dictée en cours a été ouverte par un appui gardé.
     pub pushing: bool = false
-    /// Étapes finies de la demande en cours, et s'il y en a une qui se fait.
     priv steps: u64 = 0
     priv doing: bool = false
-    /// La demande en cours.
     priv request: str = ""
-    /// La file telle que la bande la montre.
     priv queued: str = ""
     priv behind: u64 = 0
-    /// La dernière demande n'a pas trouvé de place dans la file.
     priv full: bool = false
-    /// Ce qui attend est une correction, pas la suite : elle part dès que ce qui
-    /// se fait s'est arrêté.
     priv correcting: bool = false
-    /// La correction qui se fait, telle qu'elle a été dite, tant que la demande
-    /// réécrite n'est pas arrivée.
     priv fixing: str = ""
-    /// Elle vient de dire oui ; et quelque chose est déjà parti avec son accord.
     priv agreed: bool = false
     priv sent: bool = false
-    /// La note à l'écran porte une question.
     priv asking_note: bool = false
-    /// La question a été refusée d'office : elle ne pouvait pas se lire.
     priv unshown: bool = false
-    /// Change à chaque nouvelle de celui qui pilote.
     priv news: u64 = 0
 }
 
@@ -143,7 +84,6 @@ pub fn Conversation.new() -> Conversation {
 
 pub fn Conversation.on(c: Conversation) -> bool { c.talk.on() }
 
-/// Ouvre la conversation : on écoute jusqu'à ce qu'elle soit finie.
 pub fn Conversation.open(mut c: Conversation, around: Around) -> Vec<Act> needs { std.sys.Clock } {
     c.correcting = false
     c.queued = ""
@@ -152,12 +92,10 @@ pub fn Conversation.open(mut c: Conversation, around: Around) -> Vec<Act> needs 
     let turn = c.talk.open()
     out.push(.Play(.Start))
     for a in move c.listen(around) { out.push(move a) }
-    // Un micro oublié se ferme tout seul.
     out.push(.WatchTalk(turn))
     out
 }
 
-/// Ce qui attend son tour, dit seulement quand cela change.
 priv fn Conversation.tell_queue(mut c: Conversation, mut out: Vec<Act>) {
     let (first, more): (str, u64) = if c.correcting { ("", 0) } else { c.talk.queue() }
     if first == c.queued && more == c.behind { return }
@@ -166,7 +104,6 @@ priv fn Conversation.tell_queue(mut c: Conversation, mut out: Vec<Act>) {
     out.push(.Suite { texte: move first, autres: more })
 }
 
-/// Une demande comprise : une nouvelle route, rien de fait encore.
 priv fn Conversation.understood(mut c: Conversation, what: str, mut out: Vec<Act>) {
     c.steps = 0
     c.doing = false
@@ -176,13 +113,11 @@ priv fn Conversation.understood(mut c: Conversation, what: str, mut out: Vec<Act
     out.push(says(.Compris, "", what, WORKING_MS))
 }
 
-/// Une nouvelle de celui qui pilote : le silence recommence de zéro.
 priv fn Conversation.fresh(mut c: Conversation, mut out: Vec<Act>) {
     c.news += 1
     out.push(.Silence { id: c.news, ms: QUIET_MS })
 }
 
-/// Rien n'est parti, dit seulement si c'est vrai.
 priv fn Conversation.kept_back(c: Conversation) -> str {
     if c.sent { "Je n'y touche pas." } else { "Rien n'est envoyé." }
 }
@@ -195,14 +130,11 @@ priv fn Conversation.too_long(c: Conversation) -> str {
     if c.sent { "Je ne peux pas te montrer tout le texte, je n'y touche pas." } else { "Je ne peux pas te montrer tout le texte, je n'ai rien envoyé." }
 }
 
-/// La note portait la question : elle part avec elle.
 priv fn Conversation.asked_away(mut c: Conversation, mut out: Vec<Act>) {
     if c.asking_note { out.push(.NoteAway(0)) }
     c.asking_note = false
 }
 
-/// La réponse de la personne à ce qui est proposé. Un oui sur un texte qu'elle
-/// n'a pas pu lire n'en est pas un.
 priv fn Conversation.answer(mut c: Conversation, yes: bool, around: Around, mut out: Vec<Act>) {
     if yes && around.unread { return }
     c.asked_away(mut out)
@@ -217,8 +149,6 @@ priv fn Conversation.answer(mut c: Conversation, yes: bool, around: Around, mut 
     }
 }
 
-/// La personne arrête ce qui se fait. Dit tout de suite : plus aucun geste ne
-/// part, même si celui qui pilote met du temps à rendre la main.
 priv fn Conversation.halt(mut c: Conversation, mut out: Vec<Act>) {
     c.talk.clear()
     c.correcting = false
@@ -229,7 +159,6 @@ priv fn Conversation.halt(mut c: Conversation, mut out: Vec<Act>) {
     c.tell_queue(mut out)
 }
 
-/// Une correction : ce qui se fait s'arrête, sa fin la lance.
 priv fn Conversation.correct(mut c: Conversation, request: str, move how: Act, mut out: Vec<Act>) {
     c.talk.clear()
     let _ = c.talk.later(request)
@@ -240,8 +169,6 @@ priv fn Conversation.correct(mut c: Conversation, request: str, move how: Act, m
     c.news += 1
 }
 
-/// La note qui devait porter la question entière n'est pas à l'écran, ou ne
-/// suffit pas : on n'envoie rien plutôt que de faire accepter un texte coupé.
 pub fn Conversation.unreadable(mut c: Conversation) -> Vec<Act> {
     let out: Vec<Act> = []
     c.asked_away(mut out)
@@ -253,11 +180,9 @@ pub fn Conversation.unreadable(mut c: Conversation) -> Vec<Act> {
     out
 }
 
-/// `QUIET_MS` puis `SLOW_MS` sans nouvelle. `here` : la tête est sur cet ordi.
 pub fn Conversation.silent(mut c: Conversation, id: u64, late: bool, here: bool, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if id != c.news || !around.running || around.waiting { return out }
-    // La demande réécrite tarde : c'est ce qui a été dit qui se fait.
     if !c.fixing.is_empty() { out.push(.Route(c.fixing.clone())) }
     let how = if !late {
         "Je réfléchis à la suite…"
@@ -272,7 +197,6 @@ pub fn Conversation.silent(mut c: Conversation, id: u64, late: bool, here: bool,
     out
 }
 
-/// Rouvre le micro pour la phrase suivante, si la conversation dure encore.
 pub fn Conversation.listen(mut c: Conversation, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if !c.talk.on() || around.state != .Idle { return out }
@@ -281,34 +205,28 @@ pub fn Conversation.listen(mut c: Conversation, around: Around) -> Vec<Act> {
     out
 }
 
-/// Le micro n'a pas pu s'ouvrir.
 pub fn Conversation.mic_failed(mut c: Conversation, around: Around) -> Vec<Act> {
     c.mic_asked = false
     c.close(around)
 }
 
-/// Ferme la conversation. Ce qui est en train de se faire s'arrête aussi.
 pub fn Conversation.close(mut c: Conversation, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if !c.talk.close() { return out }
     if around.running { out.push(.StopPilot) }
     out.push(.Play(.Stop))
-    // Un micro encore en train de s'ouvrir se ferme aussi.
     if around.state == .Recording || c.mic_asked { out.push(.CancelRecording) }
     out.push(.Closed(c.mic_asked))
     c.mic_asked = false
     out
 }
 
-/// Une question vient d'être posée : on oublie ce qui se disait, et on rouvre
-/// le micro pour la réponse.
 pub fn Conversation.ask(c: Conversation, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if c.talk.on() && (around.state == .Recording || c.mic_asked) { out.push(.CancelRecording) }
     out
 }
 
-/// Passe à la demande suivante, si rien ne se fait.
 pub fn Conversation.next(mut c: Conversation, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if around.running { return out }
@@ -327,8 +245,6 @@ pub fn Conversation.next(mut c: Conversation, around: Around) -> Vec<Act> {
     out
 }
 
-/// Une phrase vient d'être dite. `began` : quand elle a commencé. Un accord
-/// commencé avant la question ne vaut rien.
 pub fn Conversation.heard(mut c: Conversation, text: str, began: u64, around: Around) -> (flash.pilot.talk.Said, Vec<Act>)
     needs { std.sys.Clock }
 {
@@ -357,11 +273,8 @@ pub fn Conversation.heard(mut c: Conversation, text: str, began: u64, around: Ar
     (move said, move out)
 }
 
-/// Un bruit : personne n'a parlé, il n'y a rien à répondre.
 pub fn nobody() -> Vec<Act> { [.ClearPreview] }
 
-/// Une demande dite au micro de la conversation (`EngineEvent.Asked`). Rien
-/// n'est jamais ignoré en silence, sauf un merci : il ne demande rien.
 pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around: Around) -> Vec<Act>
     needs { std.sys.Clock }
 {
@@ -369,12 +282,10 @@ pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around:
     let busy = around.running
     c.full = false
     let (said, out) = c.heard(request, began, around)
-    // Ce qui vient de partir se fait déjà.
     let running = busy || out.any { a => a is .Start(_) }
     let trimmed = flash.core.text.trim(request)
     let aside = ""
     match said {
-        // Tout de suite, avant que celui qui pilote ne démarre.
         .Ask(what) => if running { c.understood(what, mut out) }
         .Then(_) => if c.full { aside = "J'ai déjà plusieurs demandes en attente, redis-le après." }
         .Yes => if around.unread { aside = "Lis d'abord tout le texte." }
@@ -382,18 +293,15 @@ pub fn Conversation.asked(mut c: Conversation, request: str, began: u64, around:
             if flash.pilot.talk.short_yes(request) {
                 out.push(.Mal(trimmed.clone()))
             } else if flash.pilot.talk.full_yes(request) {
-                // Commencé avant que la question ne se lise : il ne vaut rien.
                 aside = "Redis-le maintenant."
             }
         } else if !busy {
             out.push(if trimmed.is_empty() { says(.Pardon, "", "J'ai mal entendu, redis-le.", 4000) } else { not_moved(trimmed) })
         } else if flash.core.text.words(request).len() > 1 {
-            // Sans rien dire, on croirait qu'il n'a pas entendu.
             aside = "Je finis d'abord, redis-le après."
         }
         _ => {}
     }
-    // Ce qui attend son tour se dit, sinon on répète.
     c.tell_queue(mut out)
     out.push(.ClearPreview)
     if !aside.is_empty() { out.push(.Apart(move aside)) }
@@ -404,7 +312,6 @@ priv fn not_moved(heard: str) -> Act {
     says(.Pardon, "Je n'ai pas bougé.", "J'ai entendu « $heard ». Dis-moi quoi faire en une phrase.", 4000)
 }
 
-/// Le veilleur, une fois par seconde. Faux : il n'a plus rien à veiller.
 pub fn Conversation.tick(mut c: Conversation, turn: u64, around: Around) -> (bool, Vec<Act>)
     needs { std.sys.Clock, std.Log }
 {
@@ -419,8 +326,6 @@ pub fn Conversation.tick(mut c: Conversation, turn: u64, around: Around) -> (boo
     (c.talk.is(turn), move out)
 }
 
-/// Un appui ouvre la conversation. Ensuite, il accepte ce qui est proposé,
-/// arrête ce qui se fait, ou finit la conversation.
 pub fn Conversation.pilot_key(mut c: Conversation, around: Around) -> Vec<Act> needs { std.sys.Clock } {
     let out: Vec<Act> = []
     if around.waiting {
@@ -446,7 +351,6 @@ pub fn Conversation.pilot_key(mut c: Conversation, around: Around) -> Vec<Act> n
     out
 }
 
-/// Échap, en conversation : non, stop, puis fini.
 priv fn Conversation.talk_escape(mut c: Conversation, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if around.waiting {
@@ -459,12 +363,10 @@ priv fn Conversation.talk_escape(mut c: Conversation, around: Around) -> Vec<Act
     out
 }
 
-/// Échap vient d'être pressé.
 pub fn Conversation.escape_pressed(mut c: Conversation, around: Around) -> Vec<Act> {
     if c.talk.on() { return c.talk_escape(around) }
     let out: Vec<Act> = []
     if around.running {
-        // Échap refuse ce qui est proposé, sinon arrête.
         if around.waiting { c.answer(false, around, mut out) } else { c.halt(mut out) }
     } else if around.state == .Recording {
         out.push(.CancelRecording)
@@ -472,8 +374,6 @@ pub fn Conversation.escape_pressed(mut c: Conversation, around: Around) -> Vec<A
     out
 }
 
-/// Note qui demande Échap, et dit s'il faut le tenir : en conversation, il
-/// reste pris du début à la fin.
 pub fn Conversation.escape(mut c: Conversation, on: bool) -> bool {
     c.wanted = on
     on || c.talk.on()
@@ -483,13 +383,10 @@ pub fn says(moment: flash.view.overlay.Moment, haut: str, texte: str, ms: u64) -
     .Show { moment, haut: haut.clone(), texte: texte.clone(), ms }
 }
 
-/// Message bref : 3,5 s, plus long pour lire un problème.
 pub fn flash_line(what: str, how: str, bad: bool) -> Act {
     says(if bad { .Bloque } else { .Arrive }, what, how, if bad { 5000 } else { 3500 })
 }
 
-/// Une panne en deux temps : « Texte copié. », puis quoi faire. La première phrase
-/// va dans la petite ligne si elle y tient.
 pub fn what_then_how(why: str) -> (str, str) {
     let parts = why.split(". ")
     if parts.len() < 2 || length(parts[0]) > 40 { return ("", why.clone()) }
@@ -497,25 +394,18 @@ pub fn what_then_how(why: str) -> (str, str) {
     (what.clone(), why[what.len() + 1..why.len()].clone())
 }
 
-/// Un raccourci qui parle ou dicte, au moment où il change.
 pub struct Press {
-    /// Enfoncé, ou relâché.
     pub down: bool
-    /// L'introduction en est à montrer l'appui.
     pub pressing: bool = false
-    /// L'introduction en est à la répétition.
     pub rehearsing: bool = false
     pub mode: flash.core.RecordMode = .Manual
-    /// Le raccourci de pause, tel qu'on le montre.
     pub pause_keys: str = ""
 }
 
-/// Ce que dit le raccourci principal (parler au Mac).
 pub fn Conversation.main_key(mut c: Conversation, key: Press, around: Around) -> Vec<Act>
     needs { std.sys.Clock }
 {
     if key.down && !key.pressing && !key.rehearsing {
-        // Une touche gardée enfoncée ne rouvre pas ce qu'elle a fermé.
         let was = c.held
         c.held = true
         if !was { return c.pilot_key(around) }
@@ -525,7 +415,6 @@ pub fn Conversation.main_key(mut c: Conversation, key: Press, around: Around) ->
     c.dictation_key(key, around)
 }
 
-/// Ce que dit le raccourci de dictée.
 pub fn Conversation.dictation_key(mut c: Conversation, key: Press, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     if !key.down {
@@ -533,21 +422,16 @@ pub fn Conversation.dictation_key(mut c: Conversation, key: Press, around: Aroun
         let pushing = c.pushing
         c.pushing = false
         if c.talk.on() { return out }
-        // Relâchée pendant l'ouverture du micro : on arrête aussitôt. Le moteur
-        // prend les deux demandes dans l'ordre.
         if key.mode == .PushToTalk && (around.state == .Recording || pushing) { out.push(.StopRecording) }
         return out
     }
     let was = c.held
     c.held = true
-    // Répétition automatique de la touche.
     if was && key.mode == .PushToTalk { return out }
-    // On ne dicte pas pendant une conversation : on la finit d'abord.
     if c.talk.on() { return c.close(around) }
     if key.pressing {
         out.push(.LessonPress)
     } else if around.obeyed {
-        // Cet appui a déjà servi à un ordre.
     } else if around.state == .Paused {
         out.push(.Play(.Reject))
         out.push(says(.Pause, "", "${key.pause_keys} pour reprendre", 3500))
@@ -560,7 +444,6 @@ pub fn Conversation.dictation_key(mut c: Conversation, key: Press, around: Aroun
     out
 }
 
-/// Nombre de caractères (pas d'octets) d'un texte.
 pub fn length(text: str) -> u64 {
     let n: u64 = 0
     for i in 0..text.len() {
@@ -569,8 +452,6 @@ pub fn length(text: str) -> u64 {
     n
 }
 
-/// Une réponse courte tient dans la bande ; une longue se pose à l'écran et y
-/// reste jusqu'à la demande suivante.
 priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
     out.push(.Play(.Done))
     if length(said) <= IN_BAND {
@@ -582,27 +463,20 @@ priv fn tell(said: str, talking: bool, mut out: Vec<Act>) {
     if !talking { out.push(.NoteAway(20_000)) }
 }
 
-/// Ce à quoi la personne dit oui, entier et tel quel. Trop long pour la bande, qui
-/// le coupe et le dit, il se lit dans la note.
 priv fn Conversation.question(mut c: Conversation, geste: str, lieu: str, texte: str, reserve: str, keys: str, around: Around, mut out: Vec<Act>) {
     let haut = if lieu.is_empty() { "$geste$reserve" } else { "$geste dans « $lieu »$reserve" }
     out.push(says(.Demande, haut, texte, WORKING_MS))
     if !c.talk.on() { out.push(.Reponse("$keys : oui. Échap : non.")) }
     if !flash.view.overlay.deborde(haut, texte) { return }
-    // Le geste lui-même est coupé, ou il dit quelque chose de ce texte : la note le
-    // porte aussi.
     let whole = if texte.is_empty() { haut } else if !reserve.is_empty() || flash.view.overlay.deborde(haut, "") { "$haut\n\n$texte" } else { texte.clone() }
     c.asking_note = true
     if flash.view.pointer.note_tient(whole, around.ecran) {
         out.push(.MustRead(move whole))
         return
     }
-    // Même la note ne le montrerait pas en entier.
     for a in move c.unreadable() { out.push(move a) }
 }
 
-/// Ce que fait celui qui pilote se lit toujours dans la bande. `keys` : le
-/// raccourci principal, tel qu'on le montre.
 pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent, keys: str, around: Around) -> Vec<Act> {
     let out: Vec<Act> = []
     match event {
@@ -614,8 +488,6 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
         .Compris(what) => {
             out.push(.NoteAway(0))
             out.push(.Escape(true))
-            // « Non, plutôt quinze minutes » n'est pas la demande : on attend
-            // qu'elle soit réécrite.
             if what == c.fixing {
                 out.push(says(.Corrige, "", what, WORKING_MS))
             } else {
@@ -626,14 +498,12 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             return out
         }
         .Step(what) => {
-            // Personne ne l'a réécrite : elle se fait comme elle a été dite.
             if !c.fixing.is_empty() {
                 out.push(.Route(c.fixing.clone()))
                 c.fixing = ""
             }
             if c.agreed { c.sent = true }
             c.agreed = false
-            // Celle d'avant est finie.
             if c.doing { c.steps += 1 }
             c.doing = true
             out.push(.NoteAway(0))
@@ -645,10 +515,7 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
             return out
         }
         .Confirm { geste, lieu, texte, reserve } => {
-            // La même se repose si le texte a changé : rien n'est encore parti.
             c.agreed = false
-            // La dernière étape est finie ; celle qui suivra l'accord ne compte
-            // pas pour une de plus.
             if c.doing { c.steps += 1 }
             c.doing = false
             c.unshown = false
@@ -672,7 +539,6 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
         }
         .Failed(why) => {
             out.push(.Escape(false))
-            // Une correction attend : ce qui vient d'échouer ne compte plus.
             if !c.correcting {
                 if why == flash.pilot.NOT_ASKED {
                     out.push(not_moved(c.request))
@@ -682,7 +548,6 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
                 }
             }
         }
-        // Le choix de la personne : ni rouge, ni son d'échec.
         .Stopped(why) => {
             out.push(.Escape(false))
             c.asked_away(mut out)
@@ -703,19 +568,13 @@ pub fn Conversation.on_pilot(mut c: Conversation, event: flash.pilot.PilotEvent,
     out
 }
 
-// ---- « On y est » se lit ----
-
-/// Ce qui attend que « On y est » ait été lu. Le travail, lui, n'attend pas :
-/// seul l'affichage est gardé.
 pub struct Hold {
     until: u64 = 0
     kept: Vec<Act> = []
 }
 
-/// Quand montrer ce qui est gardé ; `.None` s'il n'y a rien.
 pub fn Hold.due(h: Hold) -> Option<u64> { if h.kept.is_empty() { .None } else { .Some(h.until) } }
 
-/// Ce qui peut attendre : ce qui se montre ou s'entend, jamais ce qui agit.
 priv fn waits(a: Act) -> bool {
     match a {
         .Show { .. } | .Route(_) | .Etapes(_) | .Suite { .. } | .Note(_) | .NoteAway(_) | .Pense => true,
@@ -724,7 +583,6 @@ priv fn waits(a: Act) -> bool {
     }
 }
 
-/// Une question, un arrêt et une correction n'attendent jamais.
 priv fn presses(a: Act) -> bool {
     match a {
         .Show { moment, .. } => moment == .Demande || moment == .Arrete || moment == .Corrige,
@@ -732,16 +590,12 @@ priv fn presses(a: Act) -> bool {
     }
 }
 
-/// Ce qui se fait maintenant ; le reste est gardé jusqu'à `due`. `shown` : ce que
-/// la bande montre.
 pub fn Hold.pass(mut h: Hold, move acts: Vec<Act>, shown: flash.view.overlay.Moment, now: u64) -> Vec<Act> {
     let out: Vec<Act> = []
     let held = now < h.until && (shown == .Arrive || shown == .Note)
-    // Tout le lot passe : la question et sa note vont ensemble.
     if held && (acts.any { a => presses(a) }) {
         let kept = std.mem.replace(mut h.kept, [])
         for a in move kept {
-            // La route et le compte des étapes restent justes.
             if a is .Route(_) || a is .Etapes(_) || a is .Suite { .. } { out.push(move a) }
         }
         held = false
@@ -768,7 +622,6 @@ priv fn arrives(a: Act) -> bool {
     }
 }
 
-/// L'heure est passée : ce qui était gardé, dans l'ordre.
 pub fn Hold.release(mut h: Hold) -> Vec<Act> {
     h.until = 0
     std.mem.replace(mut h.kept, [])

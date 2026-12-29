@@ -1,8 +1,5 @@
-/// Capture du micro. Le rappel temps réel est en C (`native/flash_audio.c`) :
-/// il range des tranches mono dans un tampon sans verrou, que Blood vide.
 namespace flash.mac.audio
 
-/// Accord pour le micro, lu sans jamais le demander.
 @derive(Copy, Eq, Show)
 pub enum MicPermission { NotDetermined, Restricted, Denied, Authorized }
 
@@ -15,8 +12,6 @@ pub fn mic_permission() -> MicPermission needs { flash.mac.Mac } {
     }
 }
 
-/// La personne (ou son Mac) a dit non. « Pas encore demandé » n'est pas un
-/// refus : ouvrir le micro pose alors la question.
 pub fn MicPermission.refused(p: MicPermission) -> bool { p == .Denied || p == .Restricted }
 
 priv fn lines_of(text: str) -> Vec<str> {
@@ -27,7 +22,6 @@ priv fn lines_of(text: str) -> Vec<str> {
     found
 }
 
-/// Les noms des micros branchés.
 pub fn input_devices() -> Vec<str> needs { flash.mac.Mac } {
     let buf: Vec<u8> = Vec.filled(16384, 0u8)
     let n = flash.mac.Mac.input_devices(mut buf)
@@ -61,29 +55,20 @@ pub fn downsample_linear(samples: [f32], from_rate: u32, to_rate: u32) -> Vec<f3
     out
 }
 
-/// Rééchantillonneur linéaire AVEC ÉTAT : même interpolation que
-/// `downsample_linear`, mais il continue d'un chunk au suivant sans saut de
-/// phase. Indispensable pour le flux du micro, livré par petits morceaux.
 pub struct Downsampler {
     priv ratio: f64
-    /// Position du prochain échantillon à produire, relative à `tail`.
     priv pos: f64
-    /// Derniers échantillons reçus, gardés pour interpoler à la frontière du
-    /// chunk suivant.
     priv tail: Vec<f32>
     priv keep: u64
 }
 
 pub fn Downsampler.new(from_rate: u32, to_rate: u32) -> Downsampler {
     let ratio: f64 = from_rate.to_f64() / to_rate.to_f64()
-    // Plafond de `ratio`, au moins un.
     let whole: u64 = ratio.to_u64()
     let keep: u64 = if whole.to_f64() < ratio { whole + 1 } else { whole }
     Downsampler { ratio, pos: 0.0, tail: [], keep: std.num.max(keep, 1u64) }
 }
 
-/// Pousse un chunk au taux d'entrée ; retourne les échantillons produits au
-/// taux de sortie (vide pour un chunk très court).
 pub fn Downsampler.push(mut d: Downsampler, chunk: [f32]) -> Vec<f32> {
     let out: Vec<f32> = []
     if d.ratio == 1.0f64 {
@@ -94,7 +79,6 @@ pub fn Downsampler.push(mut d: Downsampler, chunk: [f32]) -> Vec<f32> {
     let buf: Vec<f32> = Vec.with_capacity(d.tail.len() + chunk.len())
     for s in d.tail { buf.push(s) }
     for s in chunk { buf.push(s) }
-    // Interpoler demande buf[i] et buf[i + 1] : on s'arrête avant la fin.
     let last: f64 = (buf.len() - 1).to_f64()
     while d.pos < last {
         let idx: u64 = d.pos.to_u64()
@@ -104,8 +88,6 @@ pub fn Downsampler.push(mut d: Downsampler, chunk: [f32]) -> Vec<f32> {
         out.push(a + (b - a) * frac)
         d.pos += d.ratio
     }
-    // En sortie de boucle, pos atteint la fin du buffer : seuls ses derniers
-    // échantillons peuvent encore servir au chunk suivant.
     if buf.len() > d.keep {
         let start = buf.len() - d.keep
         let tail: Vec<f32> = Vec.with_capacity(d.keep)
@@ -118,18 +100,15 @@ pub fn Downsampler.push(mut d: Downsampler, chunk: [f32]) -> Vec<f32> {
     out
 }
 
-/// Une tranche du micro : son niveau, et ses échantillons à 16 kHz mono.
 pub struct Chunk {
     pub rms: f32
     pub samples: Vec<f32>
 }
 
-/// Le micro ouvert. À refermer par `stop` (qui rend tout) ou `cancel`.
 pub struct AudioCapture {
     priv handle: u64
     priv rate: u32
     priv to16k: Downsampler
-    /// Tout ce qui a été capté, au taux du micro.
     priv raw: Vec<f32>
 }
 
@@ -140,12 +119,9 @@ pub fn rms(samples: [f32]) -> f32 {
 }
 
 priv fn opened(handle: u64, rate: u32) -> AudioCapture {
-    // Les chunks partent à 16 kHz : le streaming natif et la prévisualisation
-    // les donnent tels quels au modèle.
     AudioCapture { handle, rate, to16k: Downsampler.new(rate, 16000), raw: [] }
 }
 
-/// Ouvre le micro par défaut (`""`) ou celui de ce nom.
 pub fn AudioCapture.start(device_name: str) -> AudioCapture needs { flash.mac.Mac } fails { flash.mac.Failed } {
     if mic_permission().refused() { fail flash.mac.Failed { why: flash.core.MIC_REFUSED.clone() } }
     let rate: Vec<u32> = Vec.filled(1, 0u32)
@@ -156,8 +132,6 @@ pub fn AudioCapture.start(device_name: str) -> AudioCapture needs { flash.mac.Ma
     fail flash.mac.Failed { why: refusal(error[0], error[1], device_name) }
 }
 
-/// Pourquoi le micro ne s'ouvre pas, et quoi faire. `what` : l'étape qui a échoué
-/// (`flash_audio_start`), `code` : l'erreur du système.
 pub fn refusal(what: i32, code: i32, device: str) -> str {
     match what {
         1i32 => "Aucun micro détecté. Branche un micro ou un casque, puis réessaie.",
@@ -166,30 +140,24 @@ pub fn refusal(what: i32, code: i32, device: str) -> str {
     }
 }
 
-/// Une capture sans micro, nourrie par `feed` : pour les essais.
 pub fn AudioCapture.loopback(rate: u32) -> AudioCapture needs { flash.mac.Mac } {
     opened(flash.mac.Mac.audio_loopback(rate), rate)
 }
 
-/// Range une tranche comme le ferait le micro (canaux entrelacés).
 pub fn AudioCapture.feed(c: AudioCapture, samples: [f32], channels: u32) needs { flash.mac.Mac } {
     flash.mac.Mac.audio_feed(c.handle, samples, channels)
 }
 
 pub fn AudioCapture.rate(c: AudioCapture) -> u32 { c.rate }
 
-/// Descripteur lisible dès qu'une tranche attend (pour `Shell.fd`).
 pub fn AudioCapture.fd(c: AudioCapture) -> i32 needs { flash.mac.Mac } { flash.mac.Mac.audio_fd(c.handle) }
 
-/// Attend une tranche, au plus `timeout_ms`.
 pub fn AudioCapture.wait(c: AudioCapture, timeout_ms: u64) -> bool needs { flash.mac.Mac } {
     flash.mac.Mac.audio_wait(c.handle, timeout_ms) == 1u32
 }
 
-/// Échantillons perdus parce que personne ne vidait le tampon.
 pub fn AudioCapture.dropped(c: AudioCapture) -> u64 needs { flash.mac.Mac } { flash.mac.Mac.audio_dropped(c.handle) }
 
-/// La tranche suivante, ou `.None` s'il n'y en a pas encore.
 pub fn AudioCapture.next(mut c: AudioCapture) -> Option<Chunk> needs { flash.mac.Mac } {
     let buf: Vec<f32> = Vec.filled(16384, 0.0f32)
     let n = flash.mac.Mac.audio_read(c.handle, mut buf)
@@ -201,7 +169,6 @@ pub fn AudioCapture.next(mut c: AudioCapture) -> Option<Chunk> needs { flash.mac
     .Some(Chunk { rms: level, samples: move samples })
 }
 
-/// Tout ce qui attend. À appeler au moins toutes les quelques secondes.
 pub fn AudioCapture.drain(mut c: AudioCapture) -> Vec<Chunk> needs { flash.mac.Mac } {
     let all: Vec<Chunk> = []
     while c.next() is .Some(chunk) {
@@ -210,15 +177,12 @@ pub fn AudioCapture.drain(mut c: AudioCapture) -> Vec<Chunk> needs { flash.mac.M
     all
 }
 
-/// Rend tout ce qui a été capté jusqu'ici, à 16 kHz, et continue : le micro ne se
-/// ferme pas, rien de ce qui suit n'est perdu.
 pub fn AudioCapture.cut(mut c: AudioCapture) -> Vec<f32> needs { flash.mac.Mac } {
     let _ = c.drain()
     let raw = std.mem.replace(mut c.raw, [])
     downsample_linear(raw, c.rate, 16000)
 }
 
-/// Arrête la capture et retourne les échantillons mono resamplés à 16 kHz.
 pub fn AudioCapture.stop(move c: AudioCapture) -> Vec<f32> needs { flash.mac.Mac } {
     flash.mac.Mac.audio_stop(c.handle)
     let _ = c.drain()
@@ -226,12 +190,10 @@ pub fn AudioCapture.stop(move c: AudioCapture) -> Vec<f32> needs { flash.mac.Mac
     downsample_linear(c.raw, c.rate, 16000)
 }
 
-/// Ferme le micro et oublie tout.
 pub fn AudioCapture.cancel(move c: AudioCapture) needs { flash.mac.Mac } {
     flash.mac.Mac.audio_close(c.handle)
 }
 
-/// Encode un signal mono en WAV PCM 16 bits (outils de diagnostic).
 pub fn pcm16_wav(samples: [f32], rate: u32) -> Vec<u8> {
     let w = wav_header(samples.len().to_u32(), rate)
     for s in samples {
@@ -241,7 +203,6 @@ pub fn pcm16_wav(samples: [f32], rate: u32) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move w)
 }
 
-/// En-tête RIFF standard de 44 octets, mono 16 bits.
 pub fn wav_header(samples: u32, rate: u32) -> std.bytes.Bytes {
     let byte_len: u32 = samples * 2
     let w = std.bytes.Bytes.with_capacity(44 + byte_len.to_u64())
@@ -249,12 +210,12 @@ pub fn wav_header(samples: u32, rate: u32) -> std.bytes.Bytes {
     w.push_u32_le(36 + byte_len)
     w.push_str("WAVEfmt ")
     w.push_u32_le(16)
-    w.push_u16_le(1) // PCM
-    w.push_u16_le(1) // mono
+    w.push_u16_le(1)
+    w.push_u16_le(1)
     w.push_u32_le(rate)
-    w.push_u32_le(rate * 2) // octets par seconde
-    w.push_u16_le(2) // alignement
-    w.push_u16_le(16) // bits par échantillon
+    w.push_u32_le(rate * 2)
+    w.push_u16_le(2)
+    w.push_u16_le(16)
     w.push_str("data")
     w.push_u32_le(byte_len)
     w

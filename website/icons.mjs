@@ -1,6 +1,3 @@
-// Dessine l'icône de l'app, celles de la zone de notification, le logo du site et
-// les fichiers de la marque, à partir de `src/marque.ts` et de `src/mascotte.ts`. À
-// relancer après une retouche : node icons.mjs
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
@@ -12,7 +9,6 @@ const SITE = new URL("./public/", import.meta.url).pathname;
 const { jaune, nuit, blanc, rouge, gris } = COULEURS;
 
 const svg = (box, inner) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">\n  ${inner}\n</svg>\n`;
-/** Une tuile, et ce qui pend à son bord du haut. */
 function tile(inner, fond) {
   return svg(
     "0 0 512 512",
@@ -24,11 +20,9 @@ function tile(inner, fond) {
   );
 }
 
-/** Le logo : la mascotte, tournée vers toi. */
 const portrait = { ...EXPRESSIONS.entend, tige: 1.02 };
 const big = tile(`<g transform="translate(256 0)">${traces(portrait, 440)}</g>`, jaune);
 
-/** En petit, elle est redessinée sur les pixels : `n` de côté, tout tombe juste. */
 function pixels(n, { tige, corps, blancs, pupilles, reflets = "" }) {
   const [g, d, haut, bas, r] = corps;
   const biais = (d - g) * 0.085;
@@ -45,7 +39,6 @@ function pixels(n, { tige, corps, blancs, pupilles, reflets = "" }) {
 }
 const carre = (x, y, w, h = w) => `M${x} ${y}h${w}v${h}h${-w}Z`;
 const rond = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
-/** Un œil de cinq pixels, sans ses quatre coins. */
 const oeil5 = (x, y) => `M${x + 1} ${y}h3v1h1v3h-1v1h-3v-1h-1v-3h1Z`;
 
 const minuscule = pixels(16, {
@@ -69,7 +62,6 @@ const petite = pixels(32, {
   reflets: carre(11, 14, 2) + carre(23, 14, 2),
 });
 
-/** Sans tuile : elle pend au bord du haut de l'image. */
 const seul = dessine(portrait, 440);
 const SEUL = "-230 0 460 400";
 const name = NOM.z + NOM.suite;
@@ -84,7 +76,6 @@ const brand = {
     SEUL,
     `<g fill="currentColor"><path d="${seul.attache}"/><path fill-rule="evenodd" d="${seul.uni}"/></g>`,
   ),
-  // Le logo : la mascotte sur sa tuile, et le nom à côté.
   logo: svg(
     "0 0 2300 512",
     `${big.replace("<svg ", '<svg width="512" height="512" ').trim()}\n  <path fill="${nuit}" transform="translate(600 392) scale(0.44)" d="${name}"/>`,
@@ -98,7 +89,6 @@ const brand = {
 
 const png = (art, size) => sharp(Buffer.from(art), { density: 300 }).resize(size, size).png().toBuffer();
 
-/** Un .ico est une table suivie des PNG. */
 function ico(images) {
   const head = Buffer.alloc(6 + images.length * 16);
   head.writeUInt16LE(1, 2);
@@ -124,15 +114,12 @@ mkdirSync(`${SITE}marque`, { recursive: true });
 for (const [file, drawing] of Object.entries(brand)) {
   writeFileSync(`${SITE}marque/${file}.svg`, drawing);
 }
-// L'onglet du navigateur le montre en 16 ou en 32 : le petit dessin, pas le grand.
 writeFileSync(`${SITE}mark.svg`, petite);
 writeFileSync(`${SITE}logo.png`, await art(256));
 const sizes = await Promise.all([16, 24, 32, 48, 64, 128, 256].map(async (size) => ({ size, data: await art(size) })));
 writeFileSync(`${APP}icon.ico`, ico(sizes));
 writeFileSync(`${SITE}favicon.ico`, ico(sizes.slice(0, 4)));
 
-// À côté de l'heure, c'est la mascotte : ses yeux disent si le micro est ouvert. La
-// couleur change aussi, et la pause garde ses deux barres.
 const face = { ...EXPRESSIONS.entend, penche: 0, x: 0.1, tige: 0.95 };
 const asleep = { ...EXPRESSIONS.dort, penche: 0, etire: 1, tige: 0.95 };
 const hung = (pose, fond, more = "") =>
@@ -147,8 +134,6 @@ for (const [state, drawing] of Object.entries(tray)) {
   writeFileSync(`${APP}tray-${state}.png`, await png(drawing, 64));
 }
 
-/** Sur Mac, une icône laisse une marge (100 points sur 1024) : pleine, elle paraît
- *  plus grosse que ses voisines jusqu'à macOS 15. macOS 26 affiche les deux pareil. */
 async function mac(size) {
   const edge = Math.floor((size * 100) / 1024);
   const background = { r: 0, g: 0, b: 0, alpha: 0 };

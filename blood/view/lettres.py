@@ -1,9 +1,3 @@
-"""Refait la table INTER de `letters.blood` depuis les polices livrées.
-
-    python3 view/lettres.py            compare, et dit ce qui a changé
-    python3 view/lettres.py --ecris    réécrit la table
-
-Il faut `fonttools`."""
 import math
 import re
 import sys
@@ -18,7 +12,6 @@ CODES = [*range(32, 127), *range(160, 256)]
 def largeurs(graisse):
     f = TTFont(ICI.parent / "app/assets/fonts" / f"Inter-{graisse}.ttf")
     noms, h, u = f.getBestCmap(), f["hmtx"], f["head"].unitsPerEm
-    # Le trait d'union conditionnel (0xAD) n'est pas dans Inter : comme un tiret.
     return [h[noms[c if c in noms else 0x2D]][0] * 1000 / u for c in CODES]
 
 

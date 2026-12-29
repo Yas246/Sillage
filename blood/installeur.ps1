@@ -1,8 +1,3 @@
-# Fait l'installateur Windows, build/ZeDriver-<version>-Windows.exe, à partir du dossier
-# de l'app que `bundle.ps1` a construit.
-#
-#   pwsh installeur.ps1 -Version 0.4.12
-#   pwsh installeur.ps1 -Version 0.4.9 -App chemin/vers/ZeDriver
 param(
     [Parameter(Mandatory)][string]$Version,
     [string]$App = (Join-Path $PSScriptRoot 'build/windows/ZeDriver')

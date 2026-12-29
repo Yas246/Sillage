@@ -1,5 +1,3 @@
-/// La prise des agents, avec un faux agent et le faux Mac. Aucun vrai agent
-/// n'est cherché : les seuls dossiers regardés sont ceux de l'essai.
 namespace flash.pilot.bridge
 
 priv fn var(name: str) -> Option<str> needs { std.sys.Env } { std.sys.Env.var(name) }
@@ -8,7 +6,6 @@ priv fn say(line: str) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln(line)
 }
 
-/// Un dossier d'essai neuf, au chemin court : celui d'une prise l'est aussi.
 priv fn folder(name: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let base = match var("FLASHSTT_TMP") {
         .Some(t) => t.clone(),
@@ -39,7 +36,6 @@ priv fn read(path: str) -> str needs { std.sys.Fs } {
     found ?? ""
 }
 
-/// Les évènements jusqu'à la fin de la demande, en répondant aux accords.
 priv fn follow(pilot: flash.pilot.Pilot, yes: bool, stop_at: str) -> Vec<str> needs { std.sys.Clock } {
     let seen: Vec<str> = []
     for _ in 0..300 {
@@ -86,8 +82,6 @@ test "an_agent_error_is_readable" {
     }
 }
 
-/// `FLASHSTT_AGENT=codex FLASHSTT_BIN=… FLASHSTT_ASK=…` lance le vrai agent
-/// contre l'app, ou la fausse prise, du dossier HOME donné.
 test "a_real_agent_gets_our_tools" {
     assert GUIDE.len() > 0
     provide { std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemFs, std.sys.SystemProcess } {
@@ -116,7 +110,6 @@ test "a_real_agent_gets_our_tools" {
 priv fn args_of(c: std.sys.Command) -> str { std.text.join(c.args, "|") }
 
 test "each_agent_gets_only_our_tools" {
-    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
     if std.os.windows() { return }
     provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess } {
         let dir = folder("launch")
@@ -163,7 +156,6 @@ priv fn read_dir_has_no_door(dir: str) -> bool needs { std.sys.Fs } {
     try { !std.sys.Fs.exists("$dir/pilot/prise")? } catch { std.sys.IoError { .. } => false }
 }
 
-// De vrais processus : il faut attendre pour de vrai.
 priv fn pause(ms: i64) needs { std.sys.Clock } {
     std.sys.Clock.sleep(std.time.millis(ms))
 }
@@ -175,7 +167,6 @@ priv fn wait_for_text(path: str) needs { std.sys.Fs, std.sys.Clock } {
     }
 }
 
-/// Un faux agent qui parle à la vraie prise, donc aux vraies mains.
 priv const AGENT: str = r#"printf '%s\n' "$@" > args.txt
 pwd > cwd.txt
 (
@@ -189,7 +180,6 @@ echo "C'est fait."
 "#
 
 test "a_handed_over_request_goes_through_the_guarded_hands" {
-    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
     if std.os.windows() { return }
     provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.Log.Null } {
         let dir = folder("hand")
@@ -207,7 +197,6 @@ test "a_handed_over_request_goes_through_the_guarded_hands" {
                 assert seen[1] == "étape J'ouvre Telegram"
                 assert seen[seen.len() - 2] == "accord « Envoyer » | Paul | bonne nuit"
                 assert seen[seen.len() - 1] == "fait C'est fait."
-                // La porte se referme ; la main reste « occupée » 5 s après le dernier geste.
                 assert pilot.running() && !pilot.door_open()
                 assert pilot.before() == "- « Dis à Paul bonne nuit » → fait : C'est fait.\n"
                 pilot.shut_down()
@@ -222,7 +211,6 @@ test "a_handed_over_request_goes_through_the_guarded_hands" {
         assert sent == 0 && typed == "bonne nuit"
         assert flash.core.text.trim(read("$dir/pilot/cwd.txt")).ends_with("/pilot")
         assert read("$dir/pilot/args.txt").contains("--strict-mcp-config")
-        // À la fermeture, la prise disparaît.
         assert read_dir_has_no_door(dir)
         pilot.close()
         std.sync.Shared.release_mutex(move mac)
@@ -242,7 +230,6 @@ priv fn alive(pid: str) -> bool needs { std.sys.Process } {
 }
 
 test "stop_kills_the_agent_and_a_broken_one_says_why" {
-    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
     if std.os.windows() { return }
     provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.Log.Null } {
         let dir = folder("stop")
@@ -266,7 +253,6 @@ test "stop_kills_the_agent_and_a_broken_one_says_why" {
                 let again = follow(pilot, false, "")
                 assert again[again.len() - 1] == "raté Error: limit reached"
                 assert pilot.before() == "- « encore » → pas fait : Error: limit reached\n"
-                // Sans l'accord Accessibilité, rien n'est essayé.
                 std.sync.Shared.with_mutex(mac) { mut m => m.allowed = false }
                 pilot.start("ouvre Notes", .Claude)
                 let none = follow(pilot, false, "")
@@ -300,14 +286,12 @@ pas du json
 "#
 
 test "the_mcp_server_speaks_to_the_open_app_only" {
-    // De faux agents en `sh`, et une prise que Blood n'ouvre pas sur Windows.
     if std.os.windows() { return }
     provide { std.sys.SystemEnv, std.sys.SystemFs, std.sys.SystemProcess, std.sys.Net.Live, std.sys.Unix.Live, std.sys.Random.Live, std.sys.Clock.Live, std.tasks.PoolTasks, std.sys.Stdio.Capture, std.Log.Null } {
         let dir = folder("mcp")
         let mac = std.sync.Shared.new_mutex<flash.pilot.Mac>(flash.pilot.Mac.new("Notes"))
         let pilot = flash.pilot.Pilot.with(dir, places(dir), flash.pilot.IDLE)
 
-        // L'app n'est pas ouverte : l'agent l'apprend.
         std.sys.Stdio.Capture.feed_text(ASKS)
         mcp(dir)
         let shut = captured().split("\n")
@@ -316,7 +300,6 @@ test "the_mcp_server_speaks_to_the_open_app_only" {
         provide { flash.pilot.FakeDesk(mac) } {
             scope {
                 let work = fork { pilot.work() }
-                // Prise ouverte puis réglage coupé : elle refuse tout.
                 pilot.let_agents_in(true)
                 pilot.let_agents_in(false)
                 pause(300)
@@ -329,7 +312,6 @@ test "the_mcp_server_speaks_to_the_open_app_only" {
                 std.sys.Stdio.Capture.feed_text(ASKS)
                 mcp(dir)
                 let open = captured().split("\n")
-                // Trois passages de cinq réponses chacun, et la fin de ligne.
                 assert open.len() == 16
                 assert open[10] == "{\"id\":1,\"jsonrpc\":\"2.0\",\"result\":{\"capabilities\":{\"tools\":{}},\"instructions\":\"$GUIDE\",\"protocolVersion\":\"2024-11-05\",\"serverInfo\":{\"name\":\"zedriver\",\"version\":\"${flash.core.VERSION}\"}}}"
                 assert open[11] == r#"{"id":"deux","jsonrpc":"2.0","result":{}}"#
@@ -342,7 +324,6 @@ test "the_mcp_server_speaks_to_the_open_app_only" {
                 work.join_ok()
             }
         }
-        // Les outils sont du JSON.
         let listed = match try std.json.Value.parse(tools()) {
             .Ok(v) => v,
             .Err(_) => std.json.Value.Null,

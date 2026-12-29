@@ -1,4 +1,3 @@
-/// Détection de parole à l'énergie.
 namespace flash.core.vad
 
 @derive(Copy, Eq, Show)
@@ -11,13 +10,10 @@ pub struct EnergyVad {
     priv in_speech: bool
 }
 
-/// `hangover_frames` = frames sans voix consécutives avant de déclarer la fin
-/// de parole (le moteur convertit silence_duration_ms → frames).
 pub fn EnergyVad.new(threshold: f32, hangover_frames: u32) -> EnergyVad {
     EnergyVad { level: threshold, hangover_frames: std.num.max(hangover_frames, 1), hangover_left: 0, in_speech: false }
 }
 
-/// Seuil RMS configuré (lecture par le watcher du moteur).
 pub fn EnergyVad.threshold(v: EnergyVad) -> f32 {
     v.level
 }
@@ -44,17 +40,11 @@ pub fn EnergyVad.push_frame(mut v: EnergyVad, rms: f32) -> VadEvent {
     }
 }
 
-/// Une trame de `voice` : 30 ms à 8 kHz, une moitié des échantillons suffit.
 priv const HALF: u64 = 240
-/// Sous ce niveau, une trame ne compte pas.
 priv const SOFT: f32 = 0.0075
-/// Ce qu'une trame de voix a en commun avec elle-même un tour de cordes plus loin.
 priv const ALIKE: f32 = 0.6
-/// De suite. Mesuré (2026-12-28) : « Merci. » en tient cinq au moins, chez six voix,
-/// fort ou bas ; une touche, un clavier, un souffle, une toux n'en ont aucune.
 priv const HELD: u64 = 3
 
-/// Ça vibre, entre 70 et 400 Hz, comme des cordes vocales.
 priv fn vibrates(audio: [f32], at: u64) -> bool {
     let own: f32 = 0.0
     for i in 0..HALF { own += audio[at + 2 * i] * audio[at + 2 * i] }
@@ -72,8 +62,6 @@ priv fn vibrates(audio: [f32], at: u64) -> bool {
     false
 }
 
-/// Quelqu'un a parlé dans `audio` (16 kHz). Un mot chuchoté ne vibre pas : ne s'en
-/// servir que pour douter d'un texte, jamais pour refuser d'écouter.
 pub fn voice(audio: [f32]) -> bool {
     let held: u64 = 0
     loop (at: u64 = 0) {

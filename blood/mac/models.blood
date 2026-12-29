@@ -1,6 +1,3 @@
-/// Ce que le catalogue de modèles demande au réseau : téléchargement avec
-/// progression, reprise, pause et annulation, et la recherche Hugging Face. Le
-/// catalogue lui-même est dans `flash.core`.
 namespace flash.mac.models
 
 pub const HF: str = "https://huggingface.co"
@@ -10,7 +7,6 @@ pub struct DownloadError { pub why: str }
 
 priv const CHUNK: u64 = 65536
 
-/// Une requête en cours.
 @derive(Copy)
 priv struct Request { handle: u64, status: u32, length: i64 }
 
@@ -20,7 +16,6 @@ priv fn error_of(handle: u64) -> str needs { flash.mac.Mac } {
     flash.mac.written(buf, n)
 }
 
-// Ouvre et attend la réponse. Un statut d'erreur est un échec.
 priv fn open(url: str, from: u64) -> Request needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let u = std.bytes.of_str(url)
     let handle = flash.mac.Mac.http_open(u, from)
@@ -39,7 +34,6 @@ priv fn open(url: str, from: u64) -> Request needs { flash.mac.Mac } fails { fla
     Request { handle, status, length: head[1] }
 }
 
-/// Une page entière en mémoire (au plus 64 Mo).
 pub fn http_get(url: str) -> Vec<u8> needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let r = open(url, 0)?
     defer flash.mac.Mac.http_close(r.handle)
@@ -64,8 +58,6 @@ pub fn http_get(url: str) -> Vec<u8> needs { flash.mac.Mac } fails { flash.mac.F
 
 priv fn failed(prefix: str, why: str) -> DownloadError { DownloadError { why: "$prefix: $why" } }
 
-// Verse la réponse dans `fd`. `done` compte les octets ; la pause et
-// l'annulation sont regardées entre deux morceaux.
 priv fn pour(
     r: Request,
     fd: std.os.Fd,
@@ -106,8 +98,6 @@ priv fn size_of(path: str) -> u64 needs { std.sys.Fs } {
     try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0 }
 }
 
-// Les ménages ne masquent jamais l'erreur d'origine : ils disent seulement
-// s'ils ont réussi.
 priv fn drop_file(path: str) -> bool needs { std.sys.Fs } {
     try {
         std.sys.Fs.remove(path)?
@@ -122,11 +112,6 @@ priv fn shut(move fd: std.os.Fd) -> bool needs { std.sys.Fs } {
     } catch { std.sys.IoError { .. } => false }
 }
 
-/// Télécharge `url` dans `<dest>.part` puis renomme : un téléchargement
-/// interrompu ne laisse jamais un fichier corrompu prétendument complet. Un
-/// `.part` existant est repris (Range) ; si le serveur ignore le Range (200),
-/// on repart de zéro. La pause garde le `.part`, l'annulation l'efface.
-/// `guess` sert de total quand le serveur ne le donne pas.
 pub fn fetch(
     url: str,
     dest: str,
@@ -162,8 +147,6 @@ pub fn fetch(
     } }
 }
 
-/// Télécharge un modèle avec progression : `on_progress(downloaded, total)`.
-/// Rend le chemin du fichier.
 pub fn download(
     models_dir: str,
     model: flash.core.ModelInfo,
@@ -178,8 +161,6 @@ pub fn download(
     fetch(url, dest, model.size_mb * 1024 * 1024, on_progress, cancel, pause)?
     dest
 }
-
-// ---- Hugging Face ----
 
 priv const HEX: str = "0123456789ABCDEF"
 
@@ -204,7 +185,6 @@ pub fn urlencode(s: str) -> str {
 pub fn search_url(query: str) -> str {
     let q = query.trim()
     if q.is_empty() {
-        // Pas de terme : les modèles les plus téléchargés de la plateforme.
         "$HF/api/models?limit=25&sort=downloads&direction=-1"
     } else {
         let coded = urlencode(q)
@@ -230,7 +210,6 @@ priv fn number_field(item: std.json.Value, key: str) -> u64 {
     0
 }
 
-/// Les repos de la réponse de recherche.
 pub fn repos_in(bytes: [u8]) -> Vec<flash.core.HfRepo> fails { flash.mac.Failed } {
     let json = parsed(bytes)?
     let out: Vec<flash.core.HfRepo> = []
@@ -244,15 +223,11 @@ pub fn repos_in(bytes: [u8]) -> Vec<flash.core.HfRepo> fails { flash.mac.Failed 
     out
 }
 
-/// Recherche de repos sur l'API Hugging Face, SANS filtre par nom : des modèles
-/// custom ne contiennent aucun mot-clé connu. Le tri se fait sur les
-/// téléchargements ; la compatibilité est vérifiée au niveau des FICHIERS.
 pub fn search_repos(query: str) -> Vec<flash.core.HfRepo> needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let body = try { http_get(search_url(query))? } catch { flash.mac.Failed { why } => fail flash.mac.Failed { why: "API HF: $why" } }
     repos_in(body.view_of())?
 }
 
-/// Les fichiers compatibles d'un repo, le plus petit d'abord.
 pub fn files_in(bytes: [u8], repo: str) -> Vec<flash.core.HfFile> fails { flash.mac.Failed } {
     let json = parsed(bytes)?
     let out: Vec<flash.core.HfFile> = []
@@ -260,11 +235,8 @@ pub fn files_in(bytes: [u8], repo: str) -> Vec<flash.core.HfFile> fails { flash.
         let .Some(item) = json.at_view(i) else { continue }
         let path = text_field(item, "path")
         let low = std.text.lower(path)
-        // Formats supportés par les moteurs : whisper.cpp (.bin/.ggml) ET GGUF
-        // (transcribe.cpp, Nemotron, Parakeet, Whisper GGUF…).
         if !(low.ends_with(".bin") || low.ends_with(".ggml") || low.ends_with(".gguf")) { continue }
         let file = flash.core.HfFile { file: move path, size_mb: number_field(item, "size") / 1048576, repo: repo.clone() }
-        // Tri stable par taille.
         out.push(move file)
         let at = out.len() - 1
         while at > 0 && out[at - 1].size_mb > out[at].size_mb {
@@ -275,14 +247,12 @@ pub fn files_in(bytes: [u8], repo: str) -> Vec<flash.core.HfFile> fails { flash.
     out
 }
 
-/// Liste les fichiers compatibles (.bin / .ggml / .gguf) d'un repo HF.
 pub fn repo_files(repo: str) -> Vec<flash.core.HfFile> needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let url = "$HF/api/models/$repo/tree/main"
     let body = try { http_get(url)? } catch { flash.mac.Failed { why } => fail flash.mac.Failed { why: "API HF: $why" } }
     files_in(body.view_of(), repo)?
 }
 
-/// Un fichier d'un dossier du repo : son nom et sa taille.
 pub struct DirFile { pub name: str, pub size: u64 }
 
 pub fn dir_files_in(bytes: [u8]) -> Vec<DirFile> fails { DownloadError } {
@@ -305,8 +275,6 @@ priv fn remove_dir(path: str) -> bool needs { std.sys.Fs } {
     } catch { std.sys.IoError { .. } => false }
 }
 
-/// Télécharge tous les fichiers d'un sous-dossier HF (modèles streaming
-/// multi-fichiers). Progression agrégée.
 pub fn download_dir(
     models_dir: str,
     model: flash.core.ModelInfo,
@@ -328,7 +296,6 @@ pub fn download_dir(
     } }
     let done: u64 = 0
     for f in files {
-        // Le nom vient du serveur : il ne doit pas sortir du dossier.
         let leaf = f.name.clone()
         let slash = leaf.split("/")
         if !slash.is_empty() { leaf = slash[slash.len() - 1].clone() }
@@ -345,7 +312,6 @@ pub fn download_dir(
         let count = done
         let outcome = try pour(r, fd, mut count, total, on_progress, cancel, pause)
         let _ = shut(move fd)
-        // La pause garde ce qui est déjà là, la reprise relance le reste.
         if outcome is .Err(e) {
             if e.why == "annulé" {
                 let _ = remove_dir(dest)

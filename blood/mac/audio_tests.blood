@@ -31,14 +31,11 @@ test "downsample same rate is noop" {
     assert out.len() == 1000
 }
 
-// Le rééchantillonnage par chunks doit être identique à celui du buffer
-// entier : aucune discontinuité aux frontières, quelle que soit la taille des
-// chunks (le rappel audio ne garantit pas une taille fixe).
 test "downsampler by chunks matches whole buffer" {
     let cases: Vec<(u32, u64)> = [(48000u32, 480u64), (48000u32, 173u64), (44100u32, 441u64), (44100u32, 97u64), (32000u32, 640u64)]
     for c in cases {
         let (rate, chunk) = c
-        let n: u64 = rate.to_u64() / 2 // une demi-seconde de 440 Hz
+        let n: u64 = rate.to_u64() / 2
         let signal: Vec<f32> = []
         for i in 0..n { signal.push(std.f32.sin(i.to_f32() * 440.0f32 * std.f32.TAU / rate.to_f32())) }
         let reference = downsample_linear(signal, rate, 16000)
@@ -58,7 +55,7 @@ test "downsampler by chunks matches whole buffer" {
 }
 
 test "downsampler accepts chunks shorter than the ratio" {
-    let ds = Downsampler.new(48000, 16000) // garde 3 échantillons
+    let ds = Downsampler.new(48000, 16000)
     let signal: Vec<f32> = []
     for i in 0..900u64 { signal.push(std.f32.sin(i.to_f32() / 7.0f32)) }
     let got: Vec<f32> = []
@@ -76,9 +73,6 @@ test "downsampler accepts chunks shorter than the ratio" {
     assert ds.push(none).is_empty()
 }
 
-// Le WAV de diagnostic doit être du PCM 16 bits lisible (une première version
-// y écrivait des flottants bruts : le fichier était illisible). L'app Rust le
-// relisait avec `hound` ; ici l'en-tête est vérifié champ par champ.
 test "pcm16 wav is readable with matching samples" {
     let samples: Vec<f32> = [0.0f32, 0.5f32, -0.5f32, 1.0f32, -1.0f32, 0.25f32]
     let bytes = pcm16_wav(samples, 16000)
@@ -86,10 +80,10 @@ test "pcm16 wav is readable with matching samples" {
     let b = bytes.view_of()
     assert std.bytes.starts_with(b, std.bytes.of_str("RIFF").view_of())
     assert le32(b, 4) == 48
-    assert le32(b, 24) == 16000 // taux
-    assert le16(b, 20) == 1 // PCM
-    assert le16(b, 22) == 1 // mono
-    assert le16(b, 34) == 16 // bits
+    assert le32(b, 24) == 16000
+    assert le16(b, 20) == 1
+    assert le16(b, 22) == 1
+    assert le16(b, 34) == 16
     assert le32(b, 40) == 12
     let want: Vec<i16> = [0i16, 16383i16, -16383i16, 32767i16, -32767i16, 8191i16]
     for i in 0..want.len() {
@@ -106,7 +100,6 @@ test "la capture rend des tranches a 16 kHz et tout le son a l'arret" {
         let c = AudioCapture.loopback(48000)
         assert c.next().is_none()
         assert !c.wait(1)
-        // Stéréo : les deux canaux sont moyennés.
         let stereo: Vec<f32> = []
         for _ in 0..512u64 {
             stereo.push(0.8f32)
@@ -143,18 +136,14 @@ test "le tampon plein compte ce qu'il perd au lieu d'ecraser" {
         let c = AudioCapture.loopback(16000)
         let block: Vec<f32> = Vec.filled(512 * 4096, 0.1f32)
         c.feed(block, 1)
-        // Le tampon tient 2^21 échantillons.
         c.feed(block, 1)
         assert c.dropped() == 2097152
         c.cancel()
     }
 }
 
-// Le 2026-12-27 : accord retiré dans les Réglages, macOS livrait du silence et
-// l'app répétait « Je n'entends rien ».
 test "un micro refusé n'est pas un micro muet" {
     assert MicPermission.Denied.refused() && MicPermission.Restricted.refused()
-    // Pas encore demandé : ouvrir le micro pose la question.
     assert !MicPermission.NotDetermined.refused() && !MicPermission.Authorized.refused()
 }
 
@@ -176,9 +165,6 @@ test "les micros se listent sans rien demander" {
     }
 }
 
-// Régression : les chunks DOIVENT être à 16 kHz. Le streaming natif et la
-// prévisualisation les consomment tels quels. Skippé sans accord pour le micro :
-// les essais ne le demandent jamais.
 test "capture callback chunks are 16k" {
     provide { flash.mac.Mac, std.sys.Host } {
         assert chunks_are_16k()

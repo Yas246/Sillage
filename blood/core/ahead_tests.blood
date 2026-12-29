@@ -19,14 +19,14 @@ priv fn extend(mut audio: Vec<f32>, move more: Vec<f32>) {
 
 test "starts_at_a_pause_and_only_after_new_speech" {
     let a = Ahead.new()
-    assert !a.due(hushed(1.0), LIMIT) // rien n'a été dit
+    assert !a.due(hushed(1.0), LIMIT)
     let audio = voice(2.0)
-    assert !a.due(audio, LIMIT) // on parle encore
+    assert !a.due(audio, LIMIT)
     extend(mut audio, hushed(0.25))
     assert a.due(audio, LIMIT)
     a.store(audio.len(), "Bonjour")
     extend(mut audio, hushed(1.0))
-    assert !a.due(audio, LIMIT) // déjà transcrit
+    assert !a.due(audio, LIMIT)
     assert a.complete(audio, LIMIT) == .Some("Bonjour")
 }
 
@@ -35,7 +35,6 @@ test "a_word_after_the_pause_is_never_dropped" {
     let audio = voice(2.0)
     extend(mut audio, hushed(0.25))
     a.store(audio.len(), "Bonjour")
-    // 60 ms à peine au-dessus du silence suffisent à tout relire.
     extend(mut audio, Vec.filled(RATE * 60 / 1000, 0.009))
     extend(mut audio, hushed(0.25))
     assert a.complete(audio, LIMIT) == .None

@@ -1,17 +1,7 @@
-/// Les pages de l'introduction (ui/welcome.rs). La logique des étapes est dans
-/// `welcome.blood`.
-///
-/// Un clic d'abord : tout se télécharge pendant qu'on règle le reste. Les étapes
-/// tiennent dans la navigation (`rail`) et ta voix s'écrit dans un champ (`field`).
-///
-/// Une étape remplace l'autre d'un coup : fondues ou glissées, leurs phrases
-/// se liraient l'une sur l'autre.
 namespace flash.view.welcome
 
 const DOES: str = "Tu dis ce que tu veux, ZeDriver le fait dans tes apps."
-/// La calculatrice est sur toutes les machines, et l'ouvrir ne dérange rien.
 const ORDER: str = "Ouvre la calculatrice"
-/// Hauteur de ligne du titre.
 const HEAD: f32 = 36.0
 
 @derive(Copy)
@@ -21,14 +11,12 @@ enum Mark {
     Skipped
 }
 
-/// Une étape faite : ce qu'elle a donné, et sa marque.
 struct Written {
     key: str
     words: str
     mark: Mark
 }
 
-/// Une étape, pour la navigation.
 struct Named {
     step: flash.view.Step
     key: str
@@ -107,7 +95,6 @@ fn written(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> Vec
     out
 }
 
-/// La part reçue du téléchargement `i`.
 priv fn share(s: flash.view.Ui, i: u64) -> f32 {
     let total = s.downloads[i].total
     if total == 0 { return 0.0 }
@@ -128,7 +115,6 @@ priv fn percent_of(f: f32) -> str {
     "$n %"
 }
 
-/// Le nom des étapes, pour la navigation : ce qui reste à faire se voit.
 fn steps(s: flash.view.Ui) -> Vec<Named> {
     let all: Vec<Named> = [
         Named { step: .Model, key: "model", name: "Installation" },
@@ -143,31 +129,22 @@ fn steps(s: flash.view.Ui) -> Vec<Named> {
     all
 }
 
-/// La route, en haut de la page : un trait par étape. Il pend dessous.
 const ROUTE: f32 = 36.0
-/// Sa taille.
 const LUI: f32 = 190.0
 
-/// Fenêtre basse : sa tige est courte, pour que chaque étape tienne sans défiler.
 priv fn low(height: f32) -> bool { height < 640.0 }
 
-/// Le micro est ouvert pour de vrai : refusé, il reste fermé même si on réessaie.
 fn awake(s: flash.view.Ui, w: flash.view.Welcome) -> bool { s.eveil() && !w.refused }
 
-/// Il t'a entendu.
 priv fn heard(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> bool {
     if now == .Mic { w.voiced } else { s.state == .Recording && s.wave.voiced() > 0u64 }
 }
 
-/// `height` : hauteur de la fenêtre. Les deux apparences partagent la même
-/// colonne, à la même place : changer d'apparence ne déplace rien sous le
-/// pointeur et garde le focus.
 pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, height: f32) {
     let .Some(w) = s.welcome else { return }
     let .Some(now) = s.step() else { return }
     let t = l.t
     let pad = l.pad()
-    // La largeur de la marge : ce que la page n'occupe pas.
     let nav = v.width() - l.width - t.gutter
     let cw = l.width - pad * 2.0
     v.stack("welcome", ui.Box { h: .Fill }) { mut v =>
@@ -177,8 +154,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
                 v.rect("page", ui.Box { w: .Fixed { pt: l.width }, h: .Fill, style: st })
             }
         }
-        // Le défilement s'arrête avant le bord de la fenêtre, même sans panneau :
-        // celui qui remplit toute la fenêtre passe pour non rogné.
         let below = std.num.max<f32>(t.gutter, 2.0)
         v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: ROUTE, right: 0.0, bottom: below } }) { mut v =>
             v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
@@ -194,8 +169,6 @@ pub fn view(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.
     }
 }
 
-/// Lui, puis ce qu'il dit. En fenêtre basse, à l'étape de l'apparence, il pend à droite de
-/// ses mots : les aperçus et « Continuer » tiennent sans défiler.
 fn intro(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32, low: bool) {
     let beside = low && now == .Look
     let tige: f32 = if beside { 0.15 } else if low { 0.35 } else { 0.85 }
@@ -213,8 +186,6 @@ fn intro(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
             } else {
                 flash.view.retro.pend(mut v, "retro", l.t, LUI, tige, awake(s, w), heard(s, w, now))
             }
-            // À côté de lui, la même taille dans les deux apparences : sur une ligne, et les
-            // cartes ne bougent pas quand on en essaie une.
             let font = if beside { flash.view.theme.beside_him() } else { l.t.big() }
             flash.view.kit.para(mut v, "words", words(s, w, now), font, l.t.ink, tw)
             v.describe_heading()
@@ -223,8 +194,6 @@ fn intro(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
     }
 }
 
-/// La route : ce qui est fait derrière, l'étape où tu es, ce qui reste ; et « Passer
-/// l'introduction » dans son coin.
 fn road(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, now: flash.view.Step, nav: f32) {
     let t = l.t
     let k = flash.view.route.encres(t)
@@ -251,13 +220,10 @@ fn road(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look
     }
 }
 
-/// Sous le titre : une phrase.
 fn about(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
     let t = l.t
     let font = t.body()
     let width = std.num.min<f32>(560.0, cw)
-    // La même place dans les deux apparences tant qu'on choisit : la carte prise
-    // reste sous le pointeur.
     let high: f32 = if now == .Look { 52.0 } else { font.line_height * 2.0 }
     v.col("about", ui.Box { w: .Fixed { pt: width }, min_h: high }) { mut v =>
         flash.view.kit.para(mut v, "t", about_text(s, w, now), font, t.ink, width)
@@ -265,14 +231,12 @@ fn about(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
     v.describe_live_polite()
 }
 
-/// La ligne que `write` dessine, dans la largeur de la page.
 priv fn written_line(s: flash.view.Ui, l: flash.view.kit.Look, state: flash.core.SystemState, preview: str, width: f32, u: f32, lines: u64) -> flash.view.stage.Line {
     flash.view.stage.Line {
         state, preview: preview.clone(), width, unit: u, lines, t: l.t, meter_bar: false,
     }
 }
 
-/// La consigne, la même dans les deux apparences.
 fn words(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
     match now {
         .Look => "Choisis ton apparence."
@@ -297,8 +261,6 @@ fn words(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
     }
 }
 
-/// Le champ où ta voix, puis tes mots, s'écrivent. Il est là
-/// avant que tu parles, comme celui de l'app où tu dicteras.
 fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
     let U: f32 = 10.0
     let t = l.t
@@ -340,12 +302,9 @@ fn field(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome
     }
 }
 
-/// Les étapes, à la place et avec le dessin de la future navigation. Faites, elles disent leur résultat ; en fenêtre étroite il n'en
-/// reste que les marques.
 fn rail(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, page: flash.view.kit.Look, w: flash.view.Welcome, now: flash.view.Step, nav: f32, height: f32) {
     let t = page.t.on_rail()
     let l = flash.view.kit.Look { t, ..page }
-    // Fenêtre basse : une ligne par étape, pour qu'elles se voient toutes.
     let most: u64 = if height < 640.0 { 1u64 } else { 3u64 }
     let slim = nav < 120.0
     let done = written(s, w, now)
@@ -431,7 +390,6 @@ fn item(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, i: u64, step: Na
     v.describe(0u8, "$told ($state)")
 }
 
-/// Le geste de l'étape.
 priv fn primary(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, label: str, move msg: flash.view.Msg) {
     flash.view.kit.ink_button(mut v, "go", l, label, move msg)
 }
@@ -440,13 +398,10 @@ priv fn quiet(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, 
     flash.view.kit.button(mut v, key, l, label, .GhostMuted, move msg)
 }
 
-/// Les gestes, sur une ligne.
 priv fn row(mut v: ui.View<flash.view.Msg>, body: |mut ui.View<flash.view.Msg>| -> ()) {
     v.row("acts", ui.Box { gap: 12.0, align: .Center }) { mut v => body(mut v) }
 }
 
-/// Le raccourci, grandeur nature : c'est lui le geste de l'étape. Il s'allume
-/// pendant qu'on parle.
 fn caps(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, combo: str, lit: bool) {
     let t = l.t
     let (fill, ink, edge) = if lit { (t.fill, t.on_fill, t.rim) } else { (t.surface, t.ink, t.line) }
@@ -465,7 +420,6 @@ fn caps(mut v: ui.View<flash.view.Msg>, l: flash.view.kit.Look, combo: str, lit:
     v.describe(0u8, keys(combo, " + "))
 }
 
-/// Le même geste à la souris, avec les mots de la page Dictée.
 fn mouse(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look) {
     let name = if s.state == .Recording { "J'ai fini" } else { "Parler" }
     flash.view.kit.button(mut v, "mouse", l, name, .Neutral, .Welcome(.Mouse))
@@ -482,7 +436,6 @@ priv fn capturing(s: flash.view.Ui) -> bool {
     }
 }
 
-/// Un micro resté muet trop longtemps.
 priv fn deaf(s: flash.view.Ui, w: flash.view.Welcome) -> bool {
     match w.listening {
         .Some(since) => !w.voiced && std.num.max<u64>(s.now_ms, since) - since > flash.view.DEAF_MS
@@ -490,7 +443,6 @@ priv fn deaf(s: flash.view.Ui, w: flash.view.Welcome) -> bool {
     }
 }
 
-/// Ce que « Commencer » va télécharger.
 fn missing_mb(s: flash.view.Ui) -> u64 {
     let need = if s.lacks_head() { flash.view.catalog.PILOT_SIZE_MB } else { 0u64 }
     if s.model_ready() || s.at_hand() is .Some(_) { return need }
@@ -500,7 +452,6 @@ fn missing_mb(s: flash.view.Ui) -> u64 {
     need
 }
 
-/// La phrase sous la consigne.
 fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> str {
     let again = if s.s.record_mode == .Manual { ", parle, puis appuie encore" } else { " et parle" }
     let machine = flash.view.MACHINE
@@ -603,7 +554,6 @@ fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> 
     }
 }
 
-/// Le geste de l'étape, sous la phrase.
 fn acts(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
     let t = l.t
     match now {
@@ -632,8 +582,6 @@ fn acts(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome,
             }
         }
         .Key => if capturing(s) {
-            // La case prend la place du bouton « Changer », sous la même clé :
-            // elle a déjà le clavier.
             row(mut v) { mut v => flash.view.settings.capture_box(mut v, "change", l) }
         } else {
             let on = lit(s, w, now)

@@ -1,5 +1,3 @@
-/// Machine à états de la dictée. Ici la table et les noms ; le moteur garde la
-/// machine derrière son verrou.
 namespace flash.core
 
 pub fn SystemState.as_str(s: SystemState) -> str {
@@ -20,7 +18,6 @@ pub fn allowed(from: flash.core.SystemState, to: flash.core.SystemState) -> bool
         (.Recording, .Transcribing) | (.Recording, .Idle) => true,
         (.Transcribing, .Idle) => true,
         (.Paused, .Idle) => true,
-        // Mode Session (son du PC) : exclusif avec la dictée.
         (.Idle, .Session) | (.Session, .Idle) => true,
         _ => false,
     }
@@ -49,7 +46,6 @@ pub fn StateMachine.try_transition(mut m: StateMachine, target: flash.core.Syste
     accepted
 }
 
-/// `try_transition`, en prévenant `observer` de l'état accepté.
 pub fn StateMachine.try_transition_with(mut m: StateMachine, target: flash.core.SystemState, observer: flash.core.SystemState -> ()) -> bool needs { std.Log } {
     let accepted = m.try_transition(target)
     if accepted { observer(target) }

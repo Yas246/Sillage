@@ -7,9 +7,9 @@ test "chunk_waits_for_min_length" {
 
 test "chunk_cuts_on_pause_after_min_length" {
     let b: Vec<f32> = Vec.filled(MIN_CHUNK, 0.3)
-    assert !chunk_ready(b) // pas de pause : on attend
+    assert !chunk_ready(b)
     for _ in 0..CALM_WINDOW { b.push(0.0) }
-    assert chunk_ready(b) // pause après 20 s : on coupe
+    assert chunk_ready(b)
 }
 
 test "chunk_forced_at_max_length" {
@@ -26,7 +26,6 @@ test "accum_shifts_segments_to_session_time" {
     let two: Vec<f32> = Vec.filled(2 * RATE, 0.0)
     let one: Vec<f32> = Vec.filled(RATE, 0.0)
     assert acc.add(two, [seg(0, 1_500, " Un. ")])
-    // Tranche sans texte : la chronologie avance quand même.
     assert !acc.add(one, [])
     assert acc.add(one, [seg(200, 900, "Deux.")])
     assert acc.text == "Un. Deux."
@@ -73,7 +72,6 @@ test "summarize_diarized_session" {
 }
 
 test "summarize_plain_and_old_format_sessions" {
-    // Sans diarisation : texte brut ; ancien format : sans horodatage.
     let plain = summarize("s.txt", "[musique] Un deux trois.")
     assert plain.words == 4 && plain.speakers == 0
     assert plain.preview == "[musique] Un deux trois."
@@ -96,7 +94,7 @@ test "list_sorts_newest_first_and_ignores_other_files" {
         for e in list("sessions")? { names.push(e.name.clone()) }
         assert std.text.join(names, "|") == "session-2026-12-20_09-00-00.txt|session-2026-12-19_10-00-00.txt"
         std.sys.Fs.remove_tree("sessions")?
-        assert list("sessions")?.is_empty() // dossier absent : liste vide, pas d'erreur
+        assert list("sessions")?.is_empty()
     }
 }
 

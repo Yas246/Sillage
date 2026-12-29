@@ -1,4 +1,3 @@
-/// Aller à la ligne en français : ce qui ne se sépare pas, et ce qui se coupe.
 namespace flash.view.kit.tests
 
 const DUR: str = "\u{00A0}"
@@ -7,7 +6,6 @@ priv fn vue() -> ui.View<flash.view.Msg> { ui.View.new<flash.view.Msg>(64u64, 60
 
 priv fn police() -> ui.Font { flash.view.theme.ui_font(15.0, 22.0, 500u32) }
 
-/// Chaque morceau séparé par « | », l'espace dure par « _ ».
 priv fn vu(s: str) -> str { std.text.join(flash.view.kit.glue(s), "|").replace(DUR, "_") }
 
 test "names_and_quotes_stay_together" {
@@ -26,14 +24,12 @@ test "a_cut_text_closes_its_quote" {
     assert v.measure_text(court, police()) <= 260.0
     assert !court.contains(",…") && !court.contains(".…")
     assert flash.view.kit.fit(mut v, "Un mot", police(), 260.0) == "Un mot"
-    // Un guillemet qui s'ouvre plus loin que la place ne compte pas.
     let loin = "de Lomé est samedi à huit heures, et chacun vient avec sa liste, dans le classeur « Suivi des ventes » de la boutique. »"
     let la = flash.view.kit.fit(mut v, loin, police(), 300.0)
     assert la.starts_with("de Lomé") && la.ends_with("… »") && !la.contains("«") && v.measure_text(la, police()) <= 300.0
     let suite = "Je clique sur « Envoyer » dans la fenêtre où Paul Mensah a écrit hier soir, tout en bas de la page"
     let ici = flash.view.kit.fit(mut v, suite, police(), 300.0)
     assert ici.starts_with("Je clique") && ici.ends_with("…") && v.measure_text(ici, police()) <= 300.0
-    // Un seul mot plus long que la place : coupé, jamais vide.
     let dur = flash.view.kit.fit(mut v, std.text.repeat("é", 200u64), police(), 100.0)
     assert dur.ends_with("…") && v.measure_text(dur, police()) <= 100.0
 }
@@ -73,7 +69,6 @@ test "nothing_is_wider_than_its_line" {
             }
         }
         assert large > 100.0 && large <= 200.0
-        // Rien n'a disparu.
         assert tout.replace(" ", "") == s.replace(" ", "")
     }
 }

@@ -1,8 +1,3 @@
-// La diagonale de la page est une seule droite. Elle passe d'une partie à l'autre à des
-// endroits qui dépendent de leur hauteur, donc du texte : ce script mesure la page
-// construite, à 1440 de large, et écrit ces passages dans `index.astro`, la pente dans
-// `trace.ts`. Il faut Chrome. Après avoir changé un texte ou une hauteur :
-// npm run build && node ligne.mjs && npm run build
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -11,7 +6,6 @@ import { promisify } from "node:util";
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const here = (path) => new URL(path, import.meta.url);
 
-/** Où commence et finit ce qui touche la route, en pixels depuis le haut. */
 const measure = `<script>addEventListener("load", async () => {
   await document.fonts.ready;
   const y = (q, bas) => { const r = document.querySelector(q).getBoundingClientRect(); return (bas ? r.bottom : r.top) + scrollY; };
@@ -41,7 +35,6 @@ server.closeAllConnections();
 server.close();
 const y = JSON.parse(/mesures(\{.*?\})fin/u.exec(stdout)[1]);
 
-// Elle part du virage du titre (large de 92) et arrive à 46 du bord (large de 190).
 const LARGE = { haut: 92, bas: 190 };
 const haut = y.depart + 140;
 let pente = 0.3;

@@ -1,6 +1,3 @@
-/// Déclarations de transcribe.cpp 0.6.0 (vendor/include) et de la cale native.
-/// Les structures sont vérifiées contre `transcribe_abi_struct_size/align` par
-/// ffi_tests.blood : à refaire à chaque changement de version.
 namespace flash.speech
 
 pub const TRANSCRIBE_VERSION: str = "0.6.0"
@@ -13,8 +10,6 @@ const BACKEND_CPU: i32 = 1
 const BACKEND_CUDA: i32 = 5
 
 priv const STREAM_FAILED: i32 = 3
-
-// Les pointeurs sont des u64 : même taille, même alignement.
 
 @repr(C) @derive(Copy)
 struct ModelLoadParams {
@@ -136,9 +131,6 @@ struct DiarizeParams {
     family: u64 = 0
 }
 
-/// Les appels natifs. `main` et les tests la fournissent
-/// (`provide { flash.speech.Speech }`). Appelable depuis une tâche : chaque transcripteur possède son modèle et sa
-/// session, et n'a qu'un propriétaire à la fois.
 pub shareable extern service Speech {
     fn abi_struct_size(which: i32) -> u64 = "transcribe_abi_struct_size";
     fn abi_struct_align(which: i32) -> u64 = "transcribe_abi_struct_align";
@@ -198,8 +190,6 @@ pub shareable extern service Speech {
     fn threads() -> i32 = "flash_speech_threads";
 }
 
-/// Octets du moteur en texte. Comme `to_string_lossy` côté Rust : un octet
-/// invalide devient U+FFFD au lieu de faire échouer la dictée.
 fn lossy(bytes: [u8]) -> str {
     let out = std.bytes.Bytes.with_capacity(bytes.len())
     let at: u64 = 0
@@ -232,12 +222,10 @@ priv fn owned(text: u64) -> str needs { Speech } {
     }
 }
 
-/// Version de la bibliothèque liée, ex. « 0.6.0 ».
 pub fn version() -> str needs { Speech } {
     owned(Speech.version())
 }
 
-/// Mémoire physique du processus : (maintenant, maximum atteint), en octets.
 pub fn memory_footprint() -> (u64, u64) needs { Speech } {
     let now: [u64; 1] = [0]
     let peak: [u64; 1] = [0]
@@ -245,7 +233,6 @@ pub fn memory_footprint() -> (u64, u64) needs { Speech } {
     (now[0], peak[0])
 }
 
-/// « contexte: description (status N) », le texte des erreurs de la caisse Rust.
 fn status_message(context: str, status: i32) -> str needs { Speech } {
     "$context: ${owned(Speech.status_string(status))} (status $status)"
 }

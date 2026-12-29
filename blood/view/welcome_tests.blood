@@ -1,4 +1,3 @@
-/// L'introduction conduite au clavier et à la souris, sans fenêtre.
 namespace flash.view.welcome.tests
 
 priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) {
@@ -13,7 +12,6 @@ priv fn on(mut s: flash.view.Ui, move m: flash.view.Msg, move c: ui.Cmds<flash.v
 priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
     match flash.view.samples.scene(name, look, theme, "blue") {
         .Some(state) => move state
-        // Scène inconnue : la page vide fait échouer le test.
         .None => flash.view.Ui.new(flash.core.Settings {})
     }
 }
@@ -35,9 +33,6 @@ priv fn key(mut sc: ui.Scene<flash.view.Msg>, mut s: flash.view.Ui, k: ui.KeyIn,
     redraw(mut sc, s)
 }
 
-/// Sans hôte, `ui` compte 0,6 fois le corps par signe : la phrase du
-/// démarrage passerait à trois lignes qu'elle n'a pas à l'écran. 0,48, c'est
-/// la mesure d'Inter.
 priv layer Narrow(): ui.engine.MeasureTextHost {
     fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
         let signs = 0u64
@@ -48,7 +43,6 @@ priv layer Narrow(): ui.engine.MeasureTextHost {
     }
 }
 
-/// La place du nœud nommé `name`.
 priv fn at(sc: ui.Scene<flash.view.Msg>, name: str) -> Option<ui.Rect> {
     match flash.view.kit.node_of(sc, name) {
         .Some(node) => Option.Some(sc.slab.shown.presented[node])
@@ -59,12 +53,10 @@ priv fn at(sc: ui.Scene<flash.view.Msg>, name: str) -> Option<ui.Rect> {
 priv fn top(sc: ui.Scene<flash.view.Msg>, name: str) -> f32 {
     match at(sc, name) {
         .Some(r) => r.y
-        // Absent : une place qu'aucune page n'a.
         .None => -1.0
     }
 }
 
-/// La carte prise a-t-elle le clavier ?
 priv fn on_a_card(sc: ui.Scene<flash.view.Msg>) -> bool {
     match flash.view.kit.node_of(sc, "on") {
         .Some(node) => sc.focused() == sc.slab.v.decl.id[node]
@@ -79,8 +71,6 @@ priv fn at_step(s: flash.view.Ui, want: flash.view.Step) -> bool {
     }
 }
 
-/// Essayer les apparences au clavier : le focus et les aperçus restent en
-/// place quand toute la page change autour d'eux.
 test "looks_are_tried_without_losing_ones_place" {
     let s = demo("welcome-look", "net", "light")
     let sc = open(s, 1040.0, 720.0)
@@ -93,10 +83,8 @@ test "looks_are_tried_without_losing_ones_place" {
     }
     key(mut sc, mut s, .Right, none)
     assert s.s.look == "contraste"
-    // La carte prise s'appelle « on » : c'est maintenant celle de Contraste.
     let moved = top(sc, "on") - before
     assert moved > -2.0 && moved < 2.0
-    // Le focus a suivi : la flèche suivante revient à Net.
     assert on_a_card(sc)
     key(mut sc, mut s, .Right, none)
     assert s.s.look == "net"
@@ -105,8 +93,6 @@ test "looks_are_tried_without_losing_ones_place" {
     assert at_step(s, .Look)
 }
 
-/// Le 2026-12-26, la fin de l'introduction glissait et sautait d'une étape à
-/// l'autre.
 test "end_of_introduction_stays_still" {
     let looks = ["net", "contraste"]
     let widths: [f32; 2] = [1040.0, 680.0]
@@ -118,7 +104,6 @@ test "end_of_introduction_stays_still" {
             for scene in ["welcome-say", "welcome-said", "welcome-order", "welcome-start", "welcome-end"] {
                 let s = demo(scene, look, "light")
                 if s.welcome is .Some(w) {
-                    // Une phrase courte : une longue a le droit de prendre sa place.
                     let w = w.clone()
                     let said = if w.said is .Some(_) { Option.Some("Bonjour à tous.") } else { Option<str>.None }
                     s.welcome = Option.Some(flash.view.Welcome { said, ..move w })
@@ -142,7 +127,6 @@ test "end_of_introduction_stays_still" {
     }
 }
 
-/// « Changer de raccourci » : la case prend la place du bouton et le clavier.
 test "the_introduction_takes_a_new_shortcut" {
     let s = demo("welcome-key", "net", "dark")
     let sc = open(s, 1040.0, 720.0)
@@ -159,7 +143,6 @@ test "the_introduction_takes_a_new_shortcut" {
         if turn == 0u64 {
             key(mut sc, mut s, ui.KeyIn.F { n: 9u8 }, ui.Mods { opt: true })
         } else {
-            // Échap garde les anciennes.
             key(mut sc, mut s, .Escape, none)
         }
         assert s.capture is .None && s.s.hotkey == "alt+f9"
@@ -181,14 +164,11 @@ priv fn refused(s: flash.view.Ui) -> bool {
     }
 }
 
-/// Le 2026-12-27, le micro était coupé dans les Réglages et la page disait
-/// « Je n'entends rien » : elle dit le refus, puis repart toute seule.
 test "a_refused_microphone_is_named_and_recovers" {
     let s = demo("welcome-hello", "net", "light")
     s.probing = true
     let _ = flash.view.update(mut s, .ProbeFailed(flash.core.MIC_REFUSED.clone()))
     assert at_step(s, .Mic) && refused(s)
-    // Dit par la page, pas en plus par un message qui passe, et on réessaie.
     assert s.toast is .None && s.probing
     let again = false
     for _ in 0..4 {
@@ -199,13 +179,10 @@ test "a_refused_microphone_is_named_and_recovers" {
     assert again
     let _ = flash.view.update(mut s, .ProbeLevel(0.0))
     assert !refused(s)
-    // Un autre échec garde son message.
     let _ = flash.view.update(mut s, .ProbeFailed("Aucun micro détecté"))
     assert !refused(s) && s.toast is .Some(_) && !s.probing
 }
 
-/// Le 2026-12-27, « Ouvrir le micro » n'avançait jamais : l'app ne faisait
-/// battre la page que pour le test des réglages.
 test "a_voice_moves_the_introduction_past_the_microphone" {
     let s = demo("welcome-mic", "net", "light")
     assert at_step(s, .Mic) && !s.micro()
@@ -218,11 +195,9 @@ test "a_voice_moves_the_introduction_past_the_microphone" {
     s.now_ms += 1000u64
     s.tick_welcome()
     assert at_step(s, .Key)
-    // Le micro se referme avec l'étape.
     assert !s.micro()
 }
 
-/// Le fichier demandé, s'il y en a un.
 priv fn asked_for(fx: Vec<flash.view.Effect>) -> str {
     for e in fx {
         if e is .Download { id, .. } { return id.clone() }
@@ -230,8 +205,6 @@ priv fn asked_for(fx: Vec<flash.view.Effect>) -> str {
     ""
 }
 
-/// « They should go through everything that they need to do » (Alade,
-/// 2026-12-27) : un clic, et l'app a tout ce qu'il faut pour agir.
 test "one_click_brings_everything_the_app_needs_to_act" {
     let head = flash.view.catalog.PILOT_FILE
     let voice = flash.view.catalog.SUGGESTED[0]
@@ -241,9 +214,7 @@ test "one_click_brings_everything_the_app_needs_to_act" {
     let _ = flash.view.update(mut s, .DownloadStarted { repo: "r", id: voice.clone() })
     let _ = flash.view.update(mut s, .Progress { id: voice.clone(), done: 500_000_000u64, total: 574_000_000u64 })
     let .Some(before) = s.setup() else { assert false; return }
-    // Les deux fichiers comptent ensemble : le premier presque fini n'est pas la fin.
     assert before.share() < 0.2
-    // La voix arrivée, l'autre fichier part sans rien redemander.
     assert asked_for(flash.view.update(mut s, .Downloaded(voice.clone()))) == head
     let _ = flash.view.update(mut s, .DownloadStarted { repo: "r", id: head.clone() })
     let .Some(after) = s.setup() else { assert false; return }
@@ -252,7 +223,6 @@ test "one_click_brings_everything_the_app_needs_to_act" {
     assert asked_for(flash.view.update(mut s, .PilotReady(true))) == "" && s.setup() is .None && !s.lacks_head()
 }
 
-/// La voix déjà là, le clic va droit à ce qui manque ; un agent s'en passe.
 test "one_click_only_fetches_what_is_missing" {
     let s = demo("unfinished", "net", "light")
     s.welcome = .Some(flash.view.Welcome {})
@@ -263,13 +233,11 @@ test "one_click_only_fetches_what_is_missing" {
     assert asked_for(flash.view.update(mut other, .Welcome(.Begin))) == "" && !other.lacks_head()
 }
 
-/// Fermée avant la fin, l'introduction laisse un bouton sur la page d'accueil.
 test "an_unfinished_installation_is_one_click_away" {
     let s = demo("unfinished", "net", "light")
     let sc = open(s, 1040.0, 720.0)
     assert at(sc, "finish") is .Some(_)
     assert asked_for(flash.view.update(mut s, .FinishSetup)) == flash.view.catalog.PILOT_FILE
-    // En route, un second clic n'en lance pas un autre.
     let going = demo("finishing", "net", "light")
     assert asked_for(flash.view.update(mut going, .FinishSetup)) == ""
 }

@@ -1,6 +1,3 @@
-// La même cale que `flash_speech.m`, pour Windows : le rappel d'annulation, la
-// copie des chaînes du moteur, et la lecture des fichiers audio par Media
-// Foundation. Aucune décision ici.
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <errno.h>
@@ -16,24 +13,16 @@
 #include <string.h>
 #include "transcribe.h"
 
-// --- Carte graphique ----------------------------------------------------------
-// Sans pilote Vulkan, ggml doit rester sur le processeur : il lit cette variable
-// à son premier appel, donc on la pose avant `main`.
 __attribute__((constructor)) static void without_vulkan(void) {
     HMODULE driver = LoadLibraryExW(L"vulkan-1.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (driver == NULL) (void)_putenv_s("GGML_DISABLE_VULKAN", "1");
 }
-
-// --- Annulation --------------------------------------------------------------
-// Une case par transcripteur vivant, jamais libérée : un jeton gardé après le
-// déchargement ne touche plus rien. Mot : génération << 2 | occupée | annulée.
 
 #define SLOTS 64
 #define USED 2u
 #define CANCELLED 1u
 static _Atomic uint64_t slots[SLOTS];
 
-// Identifiant : génération << 8 | case. 0 = plus de case libre.
 uint64_t flash_speech_cancel_new(void) {
     for (uint64_t i = 0; i < SLOTS; i++) {
         uint64_t old = atomic_load(&slots[i]);
@@ -74,17 +63,12 @@ void flash_speech_cancel_install(struct transcribe_session *session, uint64_t id
     transcribe_set_abort_callback(session, cancel_requested, &slots[id & 0xff]);
 }
 
-// --- Chaînes -----------------------------------------------------------------
-
-// Copie au plus `cap` octets de `text` et retourne sa longueur entière.
 size_t flash_speech_copy_text(const char *text, uint8_t *out, size_t cap) {
     if (text == NULL) return 0;
     size_t n = strlen(text);
     if (cap > 0) memcpy(out, text, n < cap ? n : cap);
     return n;
 }
-
-// --- Fichiers audio ----------------------------------------------------------
 
 struct flash_speech_audio {
     IMFSourceReader *reader;
@@ -103,7 +87,6 @@ static bool media_ready(void) {
     BOOL first = FALSE;
     if (!InitOnceBeginInitialize(&once, 0, &first, NULL)) return false;
     if (!first) return true;
-    // Les éditions « N » de Windows n'ont pas Media Foundation.
     bool there = LoadLibraryExW(L"mfplat.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32) != NULL
         && LoadLibraryExW(L"mfreadwrite.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32) != NULL && SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE));
     InitOnceComplete(&once, there ? 0 : INIT_ONCE_INIT_FAILED, NULL);
@@ -121,8 +104,6 @@ static void audio_free(struct flash_speech_audio *audio) {
 
 static bool audio_more(struct flash_speech_audio *audio);
 
-// Codes : 0 ouvert, 1 fichier illisible (message rempli), 2 format inconnu,
-// 3 aucune piste, 4 décodeur.
 int flash_speech_audio_open(const char *path, uint64_t *out_handle, double *out_rate,
                             uint32_t *out_channels, int32_t *out_status,
                             uint8_t *message, size_t message_cap) {
@@ -163,15 +144,11 @@ int flash_speech_audio_open(const char *path, uint64_t *out_handle, double *out_
     IMFMediaType_Release(native);
     IMFSourceReader_SetStreamSelection(audio->reader, (DWORD)MF_SOURCE_READER_ALL_STREAMS, FALSE);
     IMFSourceReader_SetStreamSelection(audio->reader, FIRST_AUDIO, TRUE);
-    // Flottants entrelacés, au taux et au nombre de canaux du fichier : le
-    // mélange en mono et le rééchantillonnage se font en Blood.
     UINT32 rate = 0, channels = 0;
     r = MFCreateMediaType(&want);
     if (SUCCEEDED(r)) r = IMFMediaType_SetGUID(want, &MF_MT_MAJOR_TYPE, &MFMediaType_Audio);
     if (SUCCEEDED(r)) r = IMFMediaType_SetGUID(want, &MF_MT_SUBTYPE, &MFAudioFormat_Float);
     if (SUCCEEDED(r)) r = IMFSourceReader_SetCurrentMediaType(audio->reader, FIRST_AUDIO, NULL, want);
-    // Un AAC à bas débit s'annonce en stéréo au double du taux, puis le décodeur se
-    // corrige au premier morceau : on lit celui-ci avant de demander le format.
     if (SUCCEEDED(r)) (void)audio_more(audio);
     if (SUCCEEDED(r)) r = IMFSourceReader_GetCurrentMediaType(audio->reader, FIRST_AUDIO, &got);
     if (SUCCEEDED(r)) r = IMFMediaType_GetUINT32(got, &MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate);
@@ -190,7 +167,6 @@ int flash_speech_audio_open(const char *path, uint64_t *out_handle, double *out_
     return 0;
 }
 
-// Le morceau suivant du fichier dans `left` ; faux à la fin ou sur erreur.
 static bool audio_more(struct flash_speech_audio *audio) {
     for (;;) {
         DWORD flags = 0;
@@ -228,7 +204,6 @@ static bool audio_more(struct flash_speech_audio *audio) {
     }
 }
 
-// Nombre de trames lues ; 0 à la fin ou sur erreur.
 uint32_t flash_speech_audio_read(uint64_t handle, float *out, size_t cap) {
     struct flash_speech_audio *audio = (struct flash_speech_audio *)(uintptr_t)handle;
     size_t want = cap / audio->channels * audio->channels, done = 0;
@@ -245,9 +220,6 @@ uint32_t flash_speech_audio_read(uint64_t handle, float *out, size_t cap) {
 
 void flash_speech_audio_close(uint64_t handle) { audio_free((struct flash_speech_audio *)(uintptr_t)handle); }
 
-// Zéro laisse le moteur prendre tous les processeurs, huit au plus. Sans carte
-// graphique, la page se dessine sur les mêmes : chacun attend l'autre, et le même
-// fichier prend quatre fois plus de temps. On en garde un pour elle.
 int32_t flash_speech_threads(void) {
     DWORD_PTR ours = 0, all = 0;
     if (!GetProcessAffinityMask(GetCurrentProcess(), &ours, &all)) return 0;
@@ -256,9 +228,6 @@ int32_t flash_speech_threads(void) {
     return n >= 3 && n <= 8 ? n - 1 : 0;
 }
 
-// --- Aide aux tests ----------------------------------------------------------
-
-// Mémoire propre au processus et son maximum, en octets.
 void flash_speech_memory(uint64_t *footprint, uint64_t *peak) {
     PROCESS_MEMORY_COUNTERS_EX info = { .cb = sizeof info };
     *footprint = 0;

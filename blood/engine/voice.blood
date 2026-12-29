@@ -1,12 +1,7 @@
-/// Le modèle en mémoire, tenu par un seul fil (un transcripteur est linéaire) :
-/// il reçoit des tâches par une file et répond au moteur.
 namespace flash.engine
 
-/// Le dossier d'un modèle Nemotron ONNX n'a pas de moteur dans cette version.
 pub const NEMOTRON_UNSUPPORTED: str = "Ce modèle Nemotron (un dossier ONNX) ne se charge pas dans cette version. Choisis-en un autre dans la page Modèles."
 
-/// Ce qu'il faut savoir pour charger et lire, pris dans les réglages au moment
-/// de la demande.
 pub struct ModelSpec {
     pub model_name: str
     pub language: str
@@ -18,28 +13,21 @@ pub fn ModelSpec.of(s: flash.core.Settings) -> ModelSpec {
     ModelSpec { model_name: s.model_name.clone(), language: s.language.clone(), backend: s.engine_backend.clone(), threshold: s.vad_threshold }
 }
 
-/// Le faux modèle des essais.
 pub struct FakeVoice {
-    /// Vide : « ECHO n echantillons ».
     pub says: str = ""
     pub streaming: bool = false
     pub fails: str = ""
-    /// Durée d'une lecture, interrompue par l'annulation.
     pub delay_ms: u64 = 0
 }
 
-/// D'où viennent les modèles.
 pub enum Factory {
-    /// Le dossier `models/` de l'app et le cache Hugging Face.
     Models(Shelf)
     Fake(FakeVoice)
 }
 
 pub enum VoiceJob {
-    /// Charger en avance, ou recharger (`reload` : l'ancien part d'abord).
     Load { id: u64, spec: ModelSpec, reload: bool }
     Unload
-    /// Aperçu ou avance, en marge de l'enregistrement.
     Aside { id: u64, spec: ModelSpec, clip: Vec<f32>, upto: u64, pause: bool }
     Final { id: u64, spec: ModelSpec, audio: Vec<f32>, trim: bool }
     Timed { id: u64, spec: ModelSpec, samples: Vec<f32> }
@@ -49,7 +37,6 @@ pub enum VoiceJob {
 }
 
 pub enum VoiceReply {
-    /// Le modèle en mémoire a changé.
     Loaded { model: str, token: Option<flash.speech.CancelToken>, streaming: bool }
     Unloaded
     Load { id: u64, error: Option<str> }
@@ -83,7 +70,6 @@ priv fn release(move held: Option<flash.speech.GgufTranscriber>) needs { flash.s
     }
 }
 
-/// Garde `t` en mémoire ; ce qui occupait la place part.
 priv fn Voice.hold(mut v: Voice, move t: flash.speech.GgufTranscriber) needs { flash.speech.Speech } {
     release(std.mem.replace(mut v.gguf, .Some(move t)))
 }
@@ -96,7 +82,6 @@ pub fn Voice.unload(mut v: Voice) needs { flash.speech.Speech } {
 pub fn Voice.drop(move v: Voice) needs { flash.speech.Speech } {
     v.unload()
     let Voice { factory: _, gguf, loaded: _ } = move v
-    // `unload` vient de le vider.
     release(move gguf)
 }
 
@@ -108,7 +93,6 @@ priv fn load_gguf(shelf: Shelf, spec: ModelSpec) -> flash.speech.GgufTranscriber
     if flash.speech.detect_kind(path) == flash.speech.EngineKind.Nemotron {
         fail Refused { why: NEMOTRON_UNSUPPORTED }
     }
-    // « auto » n'est pas un code de langue : None = détection par le modèle.
     let language: Option<str> = if spec.language != "auto" && !spec.language.is_empty() { .Some(spec.language.clone()) } else { .None }
     try {
         flash.speech.GgufTranscriber.new_bin(path, spec.backend == "cpu", spec.backend == "cuda", move language)?
@@ -117,7 +101,6 @@ priv fn load_gguf(shelf: Shelf, spec: ModelSpec) -> flash.speech.GgufTranscriber
     }
 }
 
-/// Charge au besoin (1re dictée) ou recharge si le modèle configuré a changé.
 priv fn Voice.ensure_loaded(mut v: Voice, spec: ModelSpec, links: Links)
     needs { flash.speech.Speech, std.sys.Fs, std.Log }
     fails { Refused }
@@ -126,14 +109,12 @@ priv fn Voice.ensure_loaded(mut v: Voice, spec: ModelSpec, links: Links)
     match v.factory {
         .Models(shelf) => {
             let started = std.perf.now_ns()
-            // Le neuf d'abord : un échec garde l'ancien.
             let t = load_gguf(shelf, spec)?
             v.unload()
             let token = t.cancel_token()
             let streaming = t.supports_native_streaming()
             let on = t.backend()
             std.Log.info("modèle ${spec.model_name} chargé en ${(std.perf.now_ns() - started) / 1_000_000} ms sur $on")
-            // Sans carte graphique, lent jusqu'à preuve du contraire.
             links.slow.store(on.starts_with("CPU"), std.sync.Ordering.Release)
             v.hold(move t)
             v.loaded = spec.model_name.clone()
@@ -150,7 +131,6 @@ priv fn dead(links: Links, id: u64) -> bool { id <= links.dead_upto.load(std.syn
 
 priv fn cancelled() -> Refused { Refused { why: "inference failed: inférence annulée" } }
 
-/// Une lecture par le faux modèle.
 priv fn fake_read(fake: FakeVoice, samples: u64, links: Links, id: u64) -> str
     needs { std.sys.Clock }
     fails { Refused }
@@ -165,20 +145,15 @@ priv fn fake_read(fake: FakeVoice, samples: u64, links: Links, id: u64) -> str
     if fake.says.is_empty() { "ECHO $samples echantillons" } else { fake.says.clone() }
 }
 
-/// Ce qui sépare deux aperçus.
 pub const PREVIEW_NS: u64 = 2_000_000_000
 
-/// Une lecture chronométrée. Une lecture commencée ne s'arrête pas sur le champ : sur
-/// un PC lent, celle d'un aperçu retardait de trente secondes le texte demandé.
 priv fn Voice.paced(mut v: Voice, audio: [f32], links: Links, id: u64) -> str
     needs { flash.speech.Speech, std.Log, std.sys.Clock }
     fails { Refused }
 {
     let started = std.perf.now_ns()
     let out: Result<str, Refused> = try { .Ok(v.read(audio, links, id)?) } catch { e => .Err(e) }
-    // Whisper lit par fenêtres de trente secondes.
     let slow = std.perf.now_ns() - started > PREVIEW_NS * (audio.len() / 480_000 + 1)
-    // Une lecture interrompue tôt ne prouve rien.
     if slow || out is .Ok(_) { links.slow.store(slow, std.sync.Ordering.Release) }
     match move out {
         .Ok(text) => text,
@@ -186,7 +161,6 @@ priv fn Voice.paced(mut v: Voice, audio: [f32], links: Links, id: u64) -> str
     }
 }
 
-/// Une lecture annulable du modèle chargé.
 priv fn Voice.read(mut v: Voice, audio: [f32], links: Links, id: u64) -> str
     needs { flash.speech.Speech, std.Log, std.sys.Clock }
     fails { Refused }
@@ -195,8 +169,6 @@ priv fn Voice.read(mut v: Voice, audio: [f32], links: Links, id: u64) -> str
     let taken = std.mem.replace(mut v.gguf, .None)
     let .Some(t) = taken else { fail Refused { why: "aucun modèle chargé" } }
     let token = t.cancel_token()
-    // Remis à zéro AVANT de regarder si la tâche est abandonnée : une
-    // annulation arrivée entre les deux reste posée.
     if token is .Some(k) { k.reset() }
     let out: Result<str, str> = if dead(links, id) {
         .Err("inference failed: inférence annulée")
@@ -207,7 +179,6 @@ priv fn Voice.read(mut v: Voice, audio: [f32], links: Links, id: u64) -> str
             e => .Err("$e")
         }
     }
-    // Les appels suivants (aperçus, stream) partent propres.
     if token is .Some(k) { k.reset() }
     v.hold(move t)
     match out {
@@ -238,7 +209,6 @@ priv fn Voice.timed(mut v: Voice, samples: [f32], links: Links, id: u64) -> Vec<
     }
 }
 
-/// Le streaming natif du faux modèle : un aperçu par morceau reçu.
 priv fn fake_stream(fake: FakeVoice, feed: std.sync.Channel<Vec<f32>>, stop: std.sync.Atomic<bool>, links: Links, id: u64) -> (str, u64) {
     let fed: u64 = 0
     while true {
@@ -273,7 +243,6 @@ priv fn Voice.stream(mut v: Voice, slot: u64, links: Links, id: u64) -> (str, u6
     (move text, outcome.fed_samples)
 }
 
-/// Fait une tâche et y répond. Faux : il faut s'arrêter.
 pub fn Voice.handle(mut v: Voice, move job: VoiceJob, links: Links) -> bool
     needs { flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.Log }
 {
@@ -372,7 +341,6 @@ pub fn Voice.handle(mut v: Voice, move job: VoiceJob, links: Links) -> bool
     true
 }
 
-/// Le fil du modèle.
 pub fn voice_loop(move factory: Factory, links: Links)
     needs { flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.Log }
 {

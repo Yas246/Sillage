@@ -1,5 +1,3 @@
-# L'installateur d'une version déjà publiée, à partir de son .zip : sans reconstruire
-# l'app. Il ne publie rien, le fichier se prend dans les résultats.
 name: Installateur Windows
 
 on:

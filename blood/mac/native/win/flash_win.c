@@ -1,5 +1,3 @@
-// Pont Windows de ZeDriver : temps, fenêtres, clavier, souris, presse-papier et
-// sons. Les décisions sont prises en Blood.
 #include "flash_win.h"
 #include <mmsystem.h>
 #include <objbase.h>
@@ -8,8 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-// ---- Textes ----
 
 uint64_t flash_win_put(const wchar_t *text, uint8_t *out, size_t cap) {
     if (text == NULL || out == NULL || cap == 0) return 0;
@@ -41,11 +37,8 @@ void flash_win_com(void) {
     static _Thread_local bool ready;
     if (ready) return;
     ready = true;
-    // Déjà ouvert autrement par ce fil : ce qui existe suffit.
     (void)CoInitializeEx(NULL, COINIT_MULTITHREADED);
 }
-
-// ---- Réveil de l'interface ----
 
 static _Atomic uint32_t g_ui_thread;
 static _Atomic uint32_t g_awake;
@@ -58,10 +51,7 @@ void flash_win_wake_ui(void) {
     if (id != 0) PostThreadMessageW(id, WM_NULL, 0, 0);
 }
 
-// 1 si quelque chose est arrivé depuis la dernière question.
 uint32_t flash_win_awake(void) { return atomic_exchange(&g_awake, 0); }
-
-// ---- Temps ----
 
 int64_t flash_now_secs(void) { return (int64_t)time(NULL); }
 
@@ -70,7 +60,6 @@ uint64_t flash_monotonic_ms(void) { return GetTickCount64(); }
 void flash_sleep_ms(uint64_t ms) { Sleep(ms > 0xFFFFFFFEu ? 0xFFFFFFFEu : (DWORD)ms); }
 
 void flash_local_time(int64_t secs, int32_t *out, size_t n) {
-    // FILETIME : intervalles de 100 ns depuis 1601.
     ULARGE_INTEGER ticks = { .QuadPart = (ULONGLONG)((secs + 11644473600LL) * 10000000LL) };
     FILETIME file = { .dwLowDateTime = ticks.LowPart, .dwHighDateTime = ticks.HighPart };
     SYSTEMTIME utc = { 0 }, here = { 0 };
@@ -79,8 +68,6 @@ void flash_local_time(int64_t secs, int32_t *out, size_t n) {
     int32_t all[6] = { here.wYear, here.wMonth, here.wDay, here.wHour, here.wMinute, here.wSecond };
     for (size_t i = 0; i < n && i < 6; i++) out[i] = all[i];
 }
-
-// ---- Écrans ----
 
 static double scale_of(HMONITOR monitor) {
     UINT x = 96, y = 96;
@@ -128,9 +115,6 @@ POINT flash_win_to_pixels(double x, double y) {
     return l.at;
 }
 
-// ---- Accord, fenêtres, système ----
-
-// Windows laisse toute app écrire dans les autres : rien à demander.
 uint32_t flash_can_type(void) { return 1; }
 void flash_ask_to_type(void) {}
 
@@ -141,12 +125,10 @@ uint32_t flash_in_front(void) {
 }
 
 uint32_t flash_mouse_down(void) {
-    // Boutons échangés pour les gauchers : on lit le bouton physique qui clique.
     int key = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
     return (GetAsyncKeyState(key) & 0x8000) != 0 ? 1u : 0u;
 }
 
-// Rien à montrer dans les réglages du système : aucun accord n'y est demandé.
 uint32_t flash_settings_window(double *out, size_t n) {
     (void)out;
     (void)n;
@@ -171,19 +153,14 @@ uint64_t flash_bundle_id(uint8_t *out, size_t cap) {
     return 0;
 }
 
-// ---- Clavier ----
-
 #define COMMAND (1ull << 20)
 #define OPTION (1ull << 19)
 #define CONTROL (1ull << 18)
 #define SHIFT (1ull << 17)
-// Une touche déjà donnée en code Windows (`flash_key_for`).
 #define DIRECT 0x1000u
 
 WORD flash_win_key(uint32_t code) {
     if (code >= DIRECT) return (WORD)(code & 0xFFu);
-    // Les positions du clavier Mac, dans l'ordre des codes. Les lettres suivent
-    // la disposition de la personne : A est A, en AZERTY aussi.
     static const WORD keys[128] = {
         [0] = 'A', [1] = 'S', [2] = 'D', [3] = 'F', [4] = 'H', [5] = 'G', [6] = 'Z', [7] = 'X', [8] = 'C', [9] = 'V',
         [11] = 'B', [12] = 'Q', [13] = 'W', [14] = 'E', [15] = 'R', [16] = 'Y', [17] = 'T',
@@ -194,7 +171,6 @@ WORD flash_win_key(uint32_t code) {
         [48] = VK_TAB, [49] = VK_SPACE, [50] = VK_OEM_3, [51] = VK_BACK, [53] = VK_ESCAPE,
         [64] = VK_F17, [65] = VK_DECIMAL, [67] = VK_MULTIPLY, [69] = VK_ADD, [75] = VK_DIVIDE, [78] = VK_SUBTRACT,
         [79] = VK_F18, [80] = VK_F19,
-        // Un pavé de PC n'a pas de « = » : Entrée y fait le total.
         [81] = VK_RETURN,
         [82] = VK_NUMPAD0, [83] = VK_NUMPAD1, [84] = VK_NUMPAD2, [85] = VK_NUMPAD3, [86] = VK_NUMPAD4, [87] = VK_NUMPAD5,
         [88] = VK_NUMPAD6, [89] = VK_NUMPAD7, [90] = VK_F20, [91] = VK_NUMPAD8, [92] = VK_NUMPAD9,
@@ -234,7 +210,6 @@ static INPUT unit(uint16_t code, bool down) {
 
 static bool send_all(INPUT *all, UINT n) { return n == 0 || SendInput(n, all, sizeof *all) == n; }
 
-// Les touches du raccourci encore enfoncées changeraient ce qu'on tape.
 static UINT let_go(INPUT *out, uint64_t flags) {
     static const struct { WORD key; uint64_t wanted; } held[8] = {
         { VK_LCONTROL, COMMAND | CONTROL }, { VK_RCONTROL, COMMAND | CONTROL }, { VK_LSHIFT, SHIFT }, { VK_RSHIFT, SHIFT },
@@ -261,8 +236,6 @@ uint32_t flash_post_key(uint32_t code, uint32_t down, uint64_t flags, const uint
     if (down) n += let_go(all, flags);
     if (len > 0) {
         for (size_t i = 0; i < len && n < 78; i++) {
-            // Une fin de ligne écrite comme un caractère est ignorée par bien des
-            // apps : c'est la touche qu'elles attendent.
             if (text[i] == '\n') all[n++] = stroke(VK_RETURN, down != 0);
             else if (text[i] != '\r') all[n++] = unit(text[i], down != 0);
         }
@@ -276,12 +249,10 @@ uint32_t flash_post_key(uint32_t code, uint32_t down, uint64_t flags, const uint
     return send_all(all, n) ? 1u : 0u;
 }
 
-// Pour l'app `pid` seulement : si une autre est passée devant, rien ne part.
 uint32_t flash_post_key_in(int32_t pid, uint32_t code, uint32_t down, uint64_t flags) {
     DWORD front = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &front);
     if (front != (DWORD)pid) return 0;
-    // Le pavé numérique n'est pas un modificateur ici.
     flags &= COMMAND | OPTION | CONTROL | SHIFT;
     bool escape = flash_win_key(code) == VK_ESCAPE;
     if (escape && down) flash_win_hotkeys_pause(true);
@@ -299,8 +270,6 @@ int32_t flash_key_for(uint32_t letter) {
     if (found == -1) return -1;
     return (int32_t)(DIRECT | ((uint32_t)found & 0xFFu));
 }
-
-// ---- Souris ----
 
 static bool mouse(DWORD what, double x, double y, DWORD data) {
     POINT at = flash_win_to_pixels(x, y);
@@ -324,7 +293,6 @@ static DWORD button(bool down) {
 }
 
 static bool click(double x, double y) {
-    // Un bouton enfoncé est toujours relâché.
     bool down = mouse(button(true), x, y, 0);
     bool up = mouse(button(false), x, y, 0);
     return down && up;
@@ -345,7 +313,6 @@ uint32_t flash_mouse_at(double *out, size_t n) {
 
 uint32_t flash_drag(double x, double y, double to_x, double to_y) {
     if (!mouse(0, x, y, 0) || !mouse(button(true), x, y, 0)) return 0;
-    // Bien des apps ne commencent à glisser qu'après un temps et un petit trajet.
     Sleep(120);
     const int steps = 16;
     for (int i = 1; i <= steps; i++) {
@@ -356,14 +323,10 @@ uint32_t flash_drag(double x, double y, double to_x, double to_y) {
     return mouse(button(false), to_x, to_y, 0) ? 1u : 0u;
 }
 
-// `lines` négatif : vers le bas de la page. Un cran de molette fait 3 lignes.
 uint32_t flash_scroll(double x, double y, int32_t lines) {
     return mouse(0, x, y, 0) && mouse(MOUSEEVENTF_WHEEL, x, y, (DWORD)(lines * WHEEL_DELTA / 3)) ? 1u : 0u;
 }
 
-// ---- Presse-papier ----
-
-// Un presse-papier à nous (les essais) reste dans le programme.
 #define BOARDS 8
 static struct { char name[64]; char *text; size_t len; } g_boards[BOARDS];
 static SRWLOCK g_boards_lock = SRWLOCK_INIT;
@@ -385,7 +348,6 @@ static int board_at(const uint8_t *name, size_t len, bool make) {
 }
 
 static bool open_clipboard(void) {
-    // Une autre app le tient souvent quelques millisecondes.
     for (int i = 0; i < 20; i++) {
         if (OpenClipboard(NULL)) return true;
         Sleep(10);
@@ -429,7 +391,6 @@ uint32_t flash_pasteboard_write(const uint8_t *name, size_t name_len, const uint
     return copy != NULL ? 1u : 0u;
 }
 
-// Rend la taille du texte, -1 s'il n'y en a pas ; écrit ce qui tient.
 int64_t flash_pasteboard_read(const uint8_t *name, size_t name_len, uint8_t *out, size_t cap) {
     int64_t n = -1;
     if (name_len > 0) {
@@ -465,9 +426,6 @@ void flash_pasteboard_release(const uint8_t *name, size_t len) {
     ReleaseSRWLockExclusive(&g_boards_lock);
 }
 
-// ---- Sons ----
-
-// Bit 8 : activés ; bits 0..7 : volume (70 au départ).
 static _Atomic uint32_t g_sound = 256u | 70u;
 
 void flash_sound_set(uint32_t enabled, uint32_t volume) {

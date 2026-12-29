@@ -1,5 +1,3 @@
-// Micro : WASAPI, sur un fil à lui qui ne fait que mélanger en mono et ranger
-// dans un tampon sans verrou. Blood le vide. Les mêmes tranches que sur Mac.
 #include "flash_win.h"
 #include <audioclient.h>
 #include <avrt.h>
@@ -9,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RING (1u << 21) // échantillons : plus de 40 s à 48 kHz
+#define RING (1u << 21)
 #define CHUNKS (1u << 13)
 #define FRAMES 512u
 
@@ -32,7 +30,6 @@ typedef struct {
     int32_t stage, code;
 } Capture;
 
-// Côté producteur : ni allocation, ni verrou. `samples` NULL : du silence.
 static void push(Capture *c, const float *samples, size_t frames, uint32_t channels) {
     while (frames > 0) {
         uint32_t n = frames > FRAMES ? FRAMES : (uint32_t)frames;
@@ -85,15 +82,12 @@ static Capture *capture_new(void) {
     return c;
 }
 
-// ---- Les appareils ----
-
 static IMMDeviceEnumerator *devices(void) {
     IMMDeviceEnumerator *all = NULL;
     flash_win_com();
     return SUCCEEDED(CoCreateInstance(&kDevices, NULL, CLSCTX_ALL, &kIDevices, (void **)&all)) ? all : NULL;
 }
 
-// Le nom montré par Windows ; à rendre avec `free`.
 static wchar_t *name_of(IMMDevice *device) {
     IPropertyStore *store = NULL;
     wchar_t *found = NULL;
@@ -106,7 +100,6 @@ static wchar_t *name_of(IMMDevice *device) {
     return found;
 }
 
-// Les micros branchés, un nom par ligne ; `found` reçoit celui qui porte `wanted`.
 static uint64_t inputs(const wchar_t *wanted, IMMDevice **found, uint8_t *out, size_t cap) {
     IMMDeviceEnumerator *all = devices();
     IMMDeviceCollection *list = NULL;
@@ -151,8 +144,6 @@ static bool denied(HKEY root, const wchar_t *under) {
     return RegGetValueW(root, under, L"Value", RRF_RT_REG_SZ, NULL, said, &size) == ERROR_SUCCESS && wcscmp(said, L"Deny") == 0;
 }
 
-// Comme sur Mac : 2 refusé, 3 permis. Windows ne pose pas la question à une app
-// classique : c'est ouvert, sauf si la personne l'a coupé dans ses réglages.
 uint32_t flash_mic_permission(void) {
 #define CONSENT L"Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
     bool off = denied(HKEY_LOCAL_MACHINE, CONSENT) || denied(HKEY_CURRENT_USER, CONSENT) || denied(HKEY_CURRENT_USER, CONSENT L"\\NonPackaged");
@@ -170,8 +161,6 @@ uint64_t flash_default_input(uint8_t *out, size_t cap) {
     IMMDevice_Release(device);
     return n;
 }
-
-// ---- La capture ----
 
 static HRESULT failed_at(Capture *c, int32_t stage, HRESULT r) {
     if (FAILED(r)) {
@@ -202,7 +191,6 @@ static DWORD WINAPI capture(void *user) {
     if (SUCCEEDED(r)) {
         c->rate = mix->nSamplesPerSec;
         c->channels = mix->nChannels;
-        // Toujours des flottants, au taux et aux canaux de l'appareil.
         WAVEFORMATEXTENSIBLE want = { 0 };
         want.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
         want.Format.nChannels = mix->nChannels;
@@ -239,7 +227,6 @@ static DWORD WINAPI capture(void *user) {
                 IAudioCaptureClient_ReleaseBuffer(from, frames);
                 got = IAudioCaptureClient_GetNextPacketSize(from, &next);
             }
-            // Micro débranché : Blood voit qu'il n'arrive plus rien.
             if (FAILED(got)) break;
         }
         IAudioClient_Stop(client);
@@ -253,8 +240,6 @@ static DWORD WINAPI capture(void *user) {
     return 0;
 }
 
-// `error` : étape (1 pas de micro, 2 introuvable, 3 config, 4 ouverture,
-// 5 démarrage) puis le code de Windows.
 uint64_t flash_audio_start(const uint8_t *name, size_t len, uint32_t *rate, size_t rate_n, int32_t *error, size_t error_n) {
     if (rate_n < 1 || error_n < 2) return 0;
     Capture *c = capture_new();
@@ -295,7 +280,6 @@ static bool waiting(Capture *c) {
     return atomic_load_explicit(&c->pushed, memory_order_acquire) != atomic_load_explicit(&c->popped, memory_order_relaxed);
 }
 
-// La tranche suivante (au plus 512 échantillons) ; 0 s'il n'y en a pas.
 uint64_t flash_audio_read(uint64_t handle, float *out, size_t cap) {
     Capture *c = (Capture *)(uintptr_t)handle;
     if (c == NULL || !waiting(c)) return 0;
@@ -320,7 +304,6 @@ uint32_t flash_audio_wait(uint64_t handle, uint64_t timeout_ms) {
     return 1;
 }
 
-// Rien à surveiller par un descripteur sur Windows : `flash_audio_wait` suffit.
 int32_t flash_audio_fd(uint64_t handle) {
     (void)handle;
     return -1;
@@ -331,7 +314,6 @@ uint64_t flash_audio_dropped(uint64_t handle) {
     return c == NULL ? 0 : atomic_load(&c->dropped);
 }
 
-// Arrête le micro ; ce qui est déjà rangé reste à lire.
 void flash_audio_stop(uint64_t handle) {
     Capture *c = (Capture *)(uintptr_t)handle;
     if (c == NULL || c->thread == NULL) return;

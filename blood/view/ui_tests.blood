@@ -1,8 +1,5 @@
-/// L'interface tournée sans fenêtre : chaque scène faite, en deux tailles et
-/// dans les deux thèmes, plus les règles de design à ne pas perdre.
 namespace flash.view.tests
 
-/// Les scènes dont la page est portée. Les autres s'ajoutent avec leur page.
 priv const DONE: [str; 69] = [
     "home", "fresh", "drop", "long", "recording", "preview", "meter", "writing", "paused", "first", "downloading",
     "file", "file-failed", "history", "history-empty", "history-full", "history-open", "history-link",
@@ -22,14 +19,10 @@ priv fn draw(s: flash.view.Ui, mut v: ui.View<flash.view.Msg>) {
 priv fn demo(name: str, look: str, theme: str) -> flash.view.Ui {
     match flash.view.samples.scene(name, look, theme, "blue") {
         .Some(state) => move state
-        // Scène inconnue : la page vide fait échouer le test.
         .None => flash.view.Ui.new(flash.core.Settings {})
     }
 }
 
-/// Sans hôte, `ui` compte 0,6 fois le corps par signe. Gabarito est plus serrée qu'Inter
-/// (0,47 mesuré sur « Sessions passées ») : à 0,6, un titre déborderait ici et pas à
-/// l'écran. 0,5 garde de la marge ; le reste compte toujours 0,6.
 priv layer Serre(): ui.engine.MeasureTextHost {
     fn measure(handle: u64, text: [u8], size_pt: f32, face: u32) -> f32 {
         let signs = 0u64
@@ -41,7 +34,6 @@ priv layer Serre(): ui.engine.MeasureTextHost {
 }
 
 priv fn open(name: str, look: str, theme: str, width: f32, height: f32) -> ui.Scene<flash.view.Msg> {
-    // 300 dictées dans l'historique : des milliers de nœuds.
     let sc = ui.Scene.open<flash.view.Msg>(8192u64, width, height)
     sc.prefer(.Instant)
     let sh = ui.FakeShell {}
@@ -49,7 +41,6 @@ priv fn open(name: str, look: str, theme: str, width: f32, height: f32) -> ui.Sc
     sc
 }
 
-/// La même, aux largeurs de `Serre`.
 priv fn measured(name: str, look: str, theme: str, width: f32, height: f32) -> ui.Scene<flash.view.Msg> needs { ui.WindowHost, ui.engine.MeasureTextHost } {
     let sc = ui.Scene.open<flash.view.Msg>(8192u64, width, height)
     sc.prefer(.Instant)
@@ -75,9 +66,6 @@ priv fn shown(sc: ui.Scene<flash.view.Msg>) -> Vec<str> {
     out
 }
 
-/// Ce que l'app d'origine coupe exprès par « … » : une dictée dans la liste,
-/// le nom d'un modèle sous l'état, le nom d'un fichier, le nom d'un micro dans
-/// sa liste, les dictées de la miniature des apparences.
 priv fn cut_on_purpose(s: flash.view.Ui, text: str) -> bool {
     for d in s.history {
         if d.entry.text.replace("\n", " ") == text { return true }
@@ -91,19 +79,14 @@ priv fn cut_on_purpose(s: flash.view.Ui, text: str) -> bool {
     text == "Livraison à 14 h." || text == "Rappeler Kossi."
 }
 
-/// Rien qui déborde ni de texte coupé, pas de tiret cadratin.
 priv fn check(name: str, look: str, theme: str, width: f32, height: f32) -> u64 needs { std.sys.Stdio, ui.WindowHost, ui.engine.MeasureTextHost } {
     let sc = measured(name, look, theme, width, height)
     let texts = shown(sc)
-    // scène vide
     assert texts.len() >= 2u64
     for t in texts { assert !t.contains("—") }
-    // Aucun texte ne sort de la fenêtre à droite.
     for i in 0..sc.slab.v.decl.len() {
         if sc.slab.v.decl.text_len[i] == 0u32 { continue }
         let r = sc.slab.shown.presented[i]
-        // Sauf sous un bord qui le coupe avant la fenêtre : la miniature
-        // d'une apparence est rognée exprès, comme dans l'app d'origine.
         let c = sc.slab.shown.clip[i]
         assert r.x + r.w <= width + 1.0 || c.x + c.w < width - 1.0
     }
@@ -127,7 +110,6 @@ priv fn every_scene_fits(look: str) needs { std.sys.Stdio, ui.WindowHost, ui.eng
         }
         bad += check(name, look, "dark", 1600.0, 1000.0)
     }
-    // les défauts sont imprimés au-dessus
     assert bad == 0u64
 }
 
@@ -139,10 +121,8 @@ test "every_scene_fits_contraste" {
     provide { std.sys.Host, ui.WindowHost, Serre() } { every_scene_fits("contraste") }
 }
 
-/// Les scènes dont la page reste à porter doivent au moins se dessiner.
 test "every_other_scene_draws" {
     for name in flash.view.samples.SCENES {
-        // scène vide
         assert shown(open(name, "net", "dark", 1040.0, 720.0)).len() >= 2u64
     }
     assert shown(open(flash.view.samples.LAST_SCENE, "net", "dark", 1040.0, 720.0)).len() >= 2u64
@@ -157,8 +137,6 @@ test "preview_line_has_the_words_and_no_scrollbar" {
     assert found
 }
 
-/// Le thème « cahier » a été retiré le 2026-12-28 : qui l'avait choisi garde ses
-/// réglages et retrouve l'app en Net, partout.
 test "a_saved_cahier_opens_in_net" {
     let saved = flash.core.Settings.from_json(r#"{"look":"cahier","theme":"dark","accent":"green","welcomed":true}"#)
     let .Some(settings) = saved else { assert false; return }
@@ -169,7 +147,6 @@ test "a_saved_cahier_opens_in_net" {
     assert t.style == .Net && t.dark
     assert t.accent.r == net.accent.r && t.accent.g == net.accent.g && t.accent.b == net.accent.b
     for id in ["net", "contraste"] { assert flash.view.theme.Style.from_id(id).id() == id }
-    // Aux réglages comme dans l'introduction, la carte prise est celle de Net.
     for scene in ["look", "welcome-look"] {
         let sc = open(scene, "cahier", "light", 1040.0, 720.0)
         assert flash.view.kit.node_of(sc, "on") is .Some(_)
@@ -181,13 +158,11 @@ test "a_saved_cahier_opens_in_net" {
 
 test "every_accent_tints_the_voice" {
     let all = flash.view.theme.accents()
-    // Le jaune, puis les cinq d'avant.
     assert all.len() == 6u64
     for i in 0..6u64 {
         let a = flash.view.theme.Theme.new(.Net, true, all[i].id).accent
         for j in 0..i {
             let b = flash.view.theme.Theme.new(.Net, true, all[j].id).accent
-            // deux accents ont la même couleur
             assert a.r != b.r || a.g != b.g || a.b != b.b
         }
     }
@@ -209,18 +184,15 @@ test "introduction_moves_on_only_when_each_thing_is_done" {
     assert at(s, Option.None)
     s.welcome = .Some(flash.view.Welcome {})
     s.can_type = false
-    // un clic lance tout, le reste se fait pendant le téléchargement
     assert at(s, .Some(.Model))
     s.downloads.push(flash.view.Download { id: s.s.model_name.clone() })
     assert at(s, .Some(.Look))
     s.save(flash.view.Change.Look("contraste"))
-    // on peut en essayer plusieurs
     assert at(s, .Some(.Look))
     learn(mut s) { mut w => w.looked = true }
     assert at(s, .Some(.Mic))
     learn(mut s) { mut w => w.heard = true }
     let _ = s.pressed()
-    // un appui pour parler, un pour écrire
     assert at(s, .Some(.Key))
     let _ = s.pressed()
     assert at(s, .Some(.Type))
@@ -229,12 +201,10 @@ test "introduction_moves_on_only_when_each_thing_is_done" {
     s.on_said("  ")
     if s.welcome is .Some(w) { assert w.mute && w.said.is_none() }
     s.on_said("Bonjour.")
-    // sa phrase reste à l'écran
     assert at(s, .Some(.Say))
     learn(mut s) { mut w => w.kept = true }
     s.on_said("Ouvre la porte.")
     assert at(s, .Some(.Order))
-    // Le bug du 2026-12-26 : introduction fermée, le raccourci restait muet.
     let kept = match s.welcome {
         .Some(w) => w.clone()
         .None => flash.view.Welcome {}
@@ -242,20 +212,16 @@ test "introduction_moves_on_only_when_each_thing_is_done" {
     for w in [flash.view.Welcome {}, kept.clone()] {
         s.welcome = .Some(w.clone())
         assert !(s.lesson(true) is .None)
-        // hors de l'introduction, le raccourci dicte
         assert s.lesson(false) is .None
     }
     s.welcome = .Some(kept.clone())
     s.on_opened("Calculatrice")
-    // le démarrage avec la machine se demande, il ne s'impose pas
     assert at(s, .Some(.Start))
     s.autostart = true
-    // déjà réglé, on ne demande rien
     assert at(s, .Some(.End))
     s.autostart = false
     learn(mut s) { mut w => w.started = true }
     assert at(s, .Some(.End))
-    // Téléchargement abandonné : on revient au choix du modèle.
     s.downloads = []
     assert at(s, .Some(.Model))
 }

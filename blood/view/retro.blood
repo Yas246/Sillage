@@ -1,23 +1,12 @@
-/// Rétro en grand, dans les pages : 190 points à l'introduction, 96 sur une page vide. Il
-/// pend à un bord. Ses yeux disent si le micro est ouvert, rien d'autre.
-///
-/// Les nombres sont ceux de `website/src/mascotte.ts`, dans le dessin « grand » (56 points
-/// et plus) : le pied, la rotule, les deux éclats du verre. Les poses et les paupières
-/// viennent de `mascotte.blood`, qui le dessine dans la bande.
 namespace flash.view.retro
 
-/// La hauteur de son corps, et la largeur qu'il prend une fois penché, pour une taille de 1.
 const CORPS: f32 = 0.58
 const LARGE: f32 = 1.07
-/// Sous son menton quand il penche la tête.
 const JEU: f32 = 0.10
-/// Sa tige en entier.
 const TIGE: f32 = 0.31
 
-/// La hauteur prise sous le bord par un Rétro large de `taille`, à cette longueur de tige.
 pub fn hauteur(taille: f32, tige: f32) -> f32 { std.f32.ceil(taille * (TIGE * tige + CORPS + JEU)) }
 
-/// La largeur de sa place : il y est au milieu.
 pub fn largeur(taille: f32) -> f32 { std.f32.ceil(taille * LARGE) }
 
 @derive(Copy)
@@ -25,7 +14,6 @@ struct Encres {
     corps: ui.Color
     verre: ui.Color
     blanc: ui.Color
-    /// Ce qui le détache d'une page sombre ; rien sur une page claire.
     bord: Option<ui.Color>
 }
 
@@ -39,12 +27,9 @@ fn encres(t: flash.view.theme.Theme) -> Encres {
     }
 }
 
-/// Une seconde d'horloge pour ouvrir ou fermer les yeux : le ressort va de 0 à 1 et ne fait
-/// redessiner que pendant ce temps. « Réduire les animations » le pose d'un coup.
 const REVEIL: motion.Token = motion.Token { enter: motion.Spring { duration: 0.42, bounce: 0.0 }, exit: motion.Spring { duration: 0.72, bounce: 0.0 } }
 const VERS: motion.Token = motion.Token { enter: motion.Spring { duration: 0.3, bounce: 0.0 }, exit: motion.Spring { duration: 0.5, bounce: 0.0 } }
 
-/// Sa pose : `eveil` de 0 (il dort) à 1, `voix` de 0 (il attend) à 1 (il t'entend).
 fn pose(eveil: f32, voix: f32, montre: bool) -> flash.view.mascotte.Pose {
     let ouvert = flash.view.mascotte.entre_deux(flash.view.mascotte.pose(.Ecoute), flash.view.mascotte.pose(.Entend), voix, voix)
     if montre {
@@ -54,8 +39,6 @@ fn pose(eveil: f32, voix: f32, montre: bool) -> flash.view.mascotte.Pose {
     }
 }
 
-/// Rétro pendu au bord du haut de sa place. `eveil` : le micro est ouvert (`Ui.eveil`) ;
-/// `voix` : il t'entend.
 pub fn pend(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, taille: f32, tige: f32, eveil: bool, voix: bool) {
     let k = encres(t)
     let (w, h) = (largeur(taille), hauteur(taille, tige))
@@ -64,8 +47,6 @@ pub fn pend(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme,
         let a = v.spring("voix", if eveil && voix { 1.0 } else { 0.0 }, VERS)
         let p = flash.view.mascotte.Pose { tige, ..pose(e, a, eveil) }
         let r = repere(w / 2.0, p, taille)
-        // Trois images l'une sur l'autre : `ui` peint les surfaces d'une image avant ses
-        // traits, et ses yeux passent par-dessus son corps.
         v.canvas("corps", ui.Size { w, h }) { mut c, _ => corps(mut c, r, k) }
         v.canvas("yeux", ui.Size { w, h }) { mut c, _ =>
             blanc_de(mut c, r, p, false, k.blanc)
@@ -89,8 +70,6 @@ fn repere(x: f32, p: flash.view.mascotte.Pose, taille: f32) -> flash.view.mascot
     }
 }
 
-/// Le logo, à côté du nom : un portrait, les yeux ouverts, qui ne dit rien du micro. Dans
-/// Contraste, le même dessin en noir et blanc.
 pub fn logo(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme, size: f32) {
     if t.style == flash.view.theme.Style.Net {
         flash.view.guide.icon(mut v, key, size)
@@ -111,8 +90,6 @@ pub fn logo(mut v: ui.View<flash.view.Msg>, key: str, t: flash.view.theme.Theme,
     v.decorative()
 }
 
-/// Une page vide : il y dort à 96, pendu à son bord du haut, avec une phrase et ce qu'on
-/// peut faire. `eveil` : `Ui.eveil`, car ses yeux ne mentent pas ici non plus.
 pub fn vide(mut v: ui.View<flash.view.Msg>, key: str, l: flash.view.kit.Look, eveil: bool, name: str, body: str, action: |mut ui.View<flash.view.Msg>| -> ()) {
     let t = l.t
     let width = std.num.min<f32>(l.inner(), 400.0)
@@ -131,10 +108,8 @@ fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
 fn rond(width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: ui.CAP_ROUND } }
 
 fn corps(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, k: Encres) {
-    // Le liseré est la même silhouette, plus grande.
     if k.bord is .Some(b) { silhouette(mut c, r, 4.4, b) }
     silhouette(mut c, r, 0.0, k.corps)
-    // Deux éclats dans le verre.
     let eclats: [[f32; 3]; 2] = [[48.0, 18.0, 16.0], [69.5, 39.5, 7.0]]
     for i in 0..2u64 {
         let (a, b, l) = (eclats[i][0], eclats[i][1], eclats[i][2])
@@ -143,7 +118,6 @@ fn corps(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, k: Encres) {
     }
 }
 
-/// Le pied, la tige, la rotule et le miroir, `hors` unités plus grands.
 fn silhouette(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, hors: f32, ink: ui.Color) {
     let plus = hors * 2.0
     let e = r.e
@@ -151,7 +125,6 @@ fn silhouette(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, hors: f32, in
     c.line(pt(r.ox, 0.0), flash.view.mascotte.tete(r, 0.0, 10.0), ui.canvas.StrokeStyle { width: (16.0 + plus) * e, ink })
     let rotule = flash.view.mascotte.tete(r, 0.0, -3.0)
     c.line(rotule, pt(rotule.x + 0.01, rotule.y), rond((34.0 + plus) * e, ink))
-    // Le miroir : son contour en trait épais, tout entier dedans, puis de quoi le remplir.
     let all = flash.view.mascotte.CORPS
     let dedans: f32 = -7.0
     for s in 0..8u64 {
@@ -167,7 +140,6 @@ fn silhouette(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, hors: f32, in
     }
 }
 
-/// Un œil, mesuré : son milieu, son rayon, et ses deux paupières.
 @derive(Copy)
 struct Oeil { cx: f32, cy: f32, rayon: f32, creux: f32, plafond: f32, baisse: f32, pente: f32, reste: f32, signe: f32 }
 
@@ -186,7 +158,6 @@ fn oeil(p: flash.view.mascotte.Pose, droit: bool) -> Oeil {
     }
 }
 
-/// Le haut et le bas de ce qu'on voit de l'œil, `u` de -1 (son coin gauche) à 1.
 fn bords(o: Oeil, u: f32) -> (f32, f32) {
     let arc = std.f32.sqrt(std.num.max<f32>(0.0, 1.0 - u * u)) * o.rayon
     let bas = o.cy + std.num.min<f32>(arc, o.baisse + o.creux * arc)
@@ -194,8 +165,6 @@ fn bords(o: Oeil, u: f32) -> (f32, f32) {
     (std.num.min<f32>(haut, bas), bas)
 }
 
-/// Le blanc : tout ce qui est entre les deux paupières, colonne par colonne. Fermé, il
-/// reste un croissant.
 fn blanc_de(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, p: flash.view.mascotte.Pose, droit: bool, ink: ui.Color) {
     let N: u64 = 26u64
     let o = oeil(p, droit)
@@ -206,7 +175,6 @@ fn blanc_de(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, p: flash.view.m
         let x1 = o.cx + u * o.rayon
         let (h, b) = bords(o, u)
         let (h1, b1) = (flash.view.mascotte.tete(r, x1, h), flash.view.mascotte.tete(r, x1, b))
-        // Les côtés partagés sont nets, sinon un fil se verrait entre deux colonnes.
         if i > 1u64 { c.tri_solid(h0, b1, b0, ink, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA) }
         if i < N { c.tri_solid(h0, h1, b1, ink, ui.engine.TRI_SHARP_BC | ui.engine.TRI_SHARP_CA) }
         h0 = h1
@@ -221,7 +189,6 @@ fn pupille(mut c: ui.canvas.Ctx, r: flash.view.mascotte.Repere, p: flash.view.ma
     let jeu = (o.rayon - rp) * 0.94
     let px = o.cx + (p.x - o.signe * p.serre) * jeu
     let py = o.cy + p.y * jeu
-    // Une paupière qui passe devant la coupe.
     let (haut, bas) = bords(o, (px - o.cx) / o.rayon)
     let (a, b, m) = (flash.view.mascotte.tete(r, px, haut), flash.view.mascotte.tete(r, px, bas), flash.view.mascotte.tete(r, px, py))
     let large = o.rayon * r.e

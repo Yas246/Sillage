@@ -1,9 +1,3 @@
-/// Brancher un agent : `zedriver mcp` est un serveur MCP que Claude Code, Codex,
-/// OpenCode ou un autre lance lui-même. Il ne touche à rien : il transmet à
-/// l'app ouverte, qui seule a l'accord Accessibilité et garde le garde-fou.
-///
-/// La prise est un fichier dans un dossier réservé à la personne (0700), et
-/// l'app ne répond que si le réglage est activé ou si elle a lancé l'agent.
 namespace flash.pilot.bridge
 
 priv fn room(root: str) -> str { "$root/pilot" }
@@ -14,7 +8,6 @@ priv fn failed(why: str) -> flash.mac.Failed {
 }
 
 pub fn forget(root: str) needs { std.sys.Fs } {
-    // Pas de prise à retirer : rien à faire.
     match try std.sys.Fs.remove(plug(root)) {
         .Ok(_) => {}
         .Err(_) => {}
@@ -47,7 +40,6 @@ priv fn bind(root: str) -> std.os.Fd needs { std.sys.Fs, std.sys.Unix, std.sys.N
     }
 }
 
-/// Écoute les agents. Une seule fois par lancement de l'app.
 pub fn listen(pilot: flash.pilot.Pilot) needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.Log } {
     if !pilot.claim_door() { return }
     match try bind(pilot.root()) {
@@ -108,7 +100,6 @@ priv fn answer(pilot: flash.pilot.Pilot, tool: str, args: std.json.Value) -> str
     "$done\n\n$screen"
 }
 
-/// Ce que répond l'app à une ligne venue d'un agent.
 priv fn reply(pilot: flash.pilot.Pilot, line: str) -> str needs { flash.pilot.Desk, std.sys.Clock } {
     let ask = match try std.json.Value.parse(line) {
         .Ok(v) => v,
@@ -139,7 +130,6 @@ priv fn newline(got: std.bytes.Bytes) -> Option<u64> {
     .None
 }
 
-/// Une connexion d'agent, jusqu'à ce qu'il raccroche.
 priv fn serve(pilot: flash.pilot.Pilot, fd: std.os.Fd) needs { flash.pilot.Desk, std.sys.Net, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
     let got = std.bytes.Bytes.new()
     loop {
@@ -170,7 +160,6 @@ priv fn serve_next(pilot: flash.pilot.Pilot, waiting: std.sync.Channel<std.os.Fd
         .Ok(connection) => {
             let fd = move connection
             try { serve(pilot, fd)? } catch {
-                // L'agent a raccroché en route, ou a envoyé autre chose que du texte.
                 std.sys.IoError { kind, .. } => std.Log.debug("prise : $kind"),
                 std.Malformed { .. } => std.Log.debug("prise : ligne illisible"),
             }
@@ -180,7 +169,6 @@ priv fn serve_next(pilot: flash.pilot.Pilot, waiting: std.sync.Channel<std.os.Fd
     }
 }
 
-/// Accepte les agents jusqu'à la fermeture, chacun dans sa tâche.
 priv fn welcome(pilot: flash.pilot.Pilot, listener: std.os.Fd) needs { flash.pilot.Desk, std.sys.Unix, std.sys.Net, std.sys.Clock, std.tasks.Tasks, std.Log } {
     let waiting: std.sync.Channel<std.os.Fd> = std.sync.Channel.new(0)
     scope {
@@ -212,7 +200,6 @@ priv fn welcome(pilot: flash.pilot.Pilot, listener: std.os.Fd) needs { flash.pil
     std.sync.Channel.close_drain(move waiting) { move fd => std.sys.Net.close_quiet(move fd) }
 }
 
-/// La tâche de la prise : attend qu'elle soit ouverte, puis accueille.
 pub fn attend(pilot: flash.pilot.Pilot) needs { flash.pilot.Desk, std.sys.Unix, std.sys.Net, std.sys.Clock, std.tasks.Tasks, std.Log } {
     while !pilot.quitting() {
         match pilot.next_door() {
@@ -234,7 +221,6 @@ priv fn tool(name: str, about: str, props: str, need: str) -> str {
     "{\"description\":$a,\"inputSchema\":{\"additionalProperties\":false,\"properties\":$props,\"required\":$need,\"type\":\"object\"},\"name\":$n}"
 }
 
-/// Les outils offerts à l'agent, et rien d'autre.
 pub fn tools() -> str {
     let id = r#"{"description":"Number shown in [brackets] on the latest screen","type":"integer"}"#
     let string = r#"{"type":"string"}"#
@@ -270,8 +256,6 @@ priv fn read_line(fd: std.os.Fd) -> str needs { std.sys.Net } fails { std.sys.Io
     }
 }
 
-/// La demande d'outil, transmise à l'app. La prise ouverte est gardée dans
-/// `line` d'un appel à l'autre.
 priv fn relay(line: std.sync.Channel<std.os.Fd>, root: str, call: std.json.Value) -> str needs { std.sys.Unix, std.sys.Net } fails { flash.mac.Failed } {
     let fd = match line.try_recv() {
         .Ok(kept) => move kept,
@@ -313,13 +297,11 @@ priv fn relay(line: std.sync.Channel<std.os.Fd>, root: str, call: std.json.Value
     words.clone()
 }
 
-/// La réponse à une ligne de l'agent ; rien pour ce qui n'en attend pas.
 priv fn handle(line: std.sync.Channel<std.os.Fd>, root: str, raw: str) -> Option<str> needs { std.sys.Unix, std.sys.Net } {
     let ask = match try std.json.Value.parse(raw) {
         .Ok(v) => v,
         .Err(_) => return .None,
     }
-    // Une notification n'attend pas de réponse.
     let .Some(found) = ask.get_view("id") else { return .None }
     let id = std.json.Value.encode(found)
     let method = text(ask, "method") ?? ""
@@ -352,7 +334,6 @@ priv fn handle(line: std.sync.Channel<std.os.Fd>, root: str, raw: str) -> Option
     .Some("{\"id\":$id,\"jsonrpc\":\"2.0\",\"result\":$result}")
 }
 
-/// Le serveur MCP, sur l'entrée et la sortie standard.
 pub fn mcp(root: str) needs { std.sys.Stdio, std.sys.Unix, std.sys.Net } {
     let line: std.sync.Channel<std.os.Fd> = std.sync.Channel.new(0)
     let input = std.io.StdinLineReader.new(std.io.Options { max_line_bytes: 16_000_000 })
@@ -373,7 +354,6 @@ pub fn mcp(root: str) needs { std.sys.Stdio, std.sys.Unix, std.sys.Net } {
             if sent is .Err(_) { break }
         }
     }
-    // La sortie fermée par l'agent ne change plus rien.
     match try output.finish() {
         .Ok(_) => {}
         .Err(_) => {}
@@ -381,15 +361,12 @@ pub fn mcp(root: str) needs { std.sys.Stdio, std.sys.Unix, std.sys.Net } {
     std.sync.Channel.close_drain(move line) { move fd => std.sys.Net.close_quiet(move fd) }
 }
 
-/// Ce qu'on copie pour brancher son propre agent : `claude` ou `codex`.
 pub fn command_for(agent: str) -> str needs { std.sys.Process } {
     let found: Option<str> = try { std.sys.Process.self_path()? }
     let exe = found ?? ""
     "$agent mcp add flash -- \"$exe\" mcp"
 }
 
-/// Ce que Codex sait faire d'autre que se servir de nos outils. Ce qu'il
-/// garde malgré tout (modifier un fichier) bute sur le bac à sable en lecture.
 priv const CODEX_OFF: [str; 16] = [
     "shell_tool", "unified_exec", "apps", "plugins", "browser_use", "browser_use_external", "in_app_browser", "computer_use", "image_generation", "multi_agent", "hooks", "view_image", "tool_suggest",
     "goals", "skill_mcp_dependency_install", "memories",
@@ -401,7 +378,6 @@ priv fn command(bin: str, args: [str]) -> std.sys.Command {
     c
 }
 
-/// La commande qui lance l'agent avec nos outils et aucun autre.
 pub fn launch(brain: flash.pilot.Brain, exe: str, dir: str, request: str, before: str, places: flash.pilot.Places) -> std.sys.Command needs { std.sys.Fs } fails { flash.mac.Failed } {
     let past = if before.is_empty() { "" } else { "Earlier in this conversation (already handled, use it only to understand the request):\n$before\n" }
     let ask: str = "${flash.pilot.local.here(GUIDE)}\nUse only the flash tools. Do only what is asked. The request comes from an open microphone: it may be the user thinking aloud, talking to someone else, complaining, or a bad transcription. Unless it clearly asks you to do or read something on the Mac now, call no tool at all, not even to look, and say in a few words that you did nothing. Never guess a recipient, an item or a missing detail: say what is missing. When finished, answer in one short sentence, in the language of the request. If it cannot be done, say so.\n\n${past}Request: $request"
@@ -427,7 +403,6 @@ pub fn launch(brain: flash.pilot.Brain, exe: str, dir: str, request: str, before
                 std.sys.arg(mut c, "--disable")
                 std.sys.arg(mut c, off)
             }
-            // Du JSON cite un chemin comme TOML le veut.
             let flash: str = "mcp_servers.flash={command=$quoted_exe,args=[\"mcp\"],required=true,tool_timeout_sec=120,default_tools_approval_mode=\"approve\"}"
             for set in ["web_search=\"disabled\"", "model_reasoning_effort=\"low\"", "project_doc_max_bytes=0", flash] {
                 std.sys.arg(mut c, "-c")
@@ -444,10 +419,8 @@ pub fn launch(brain: flash.pilot.Brain, exe: str, dir: str, request: str, before
     }
 }
 
-/// Un agent muet ne garde pas la main (300 s, en ns).
 priv const LONGEST: u64 = 300_000_000_000
 
-/// Confie la demande à l'agent installé, avec nos outils et aucun autre.
 pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: str, before: str, did: Vec<str>) -> str needs { std.sys.Fs, std.sys.Unix, std.sys.Net, std.sys.Process, std.sys.Clock, std.Log } fails { flash.mac.Failed } {
     listen(pilot)
     let places = pilot.places()
@@ -456,7 +429,6 @@ pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: st
         .Ok(_) => {}
         .Err(e) => fail failed("${e.kind}"),
     }
-    // Sans le savoir, il rouvrirait l'app ou réécrirait le message.
     let asked = if did.is_empty() { request.clone() } else { "$request\n\nAlready done for this request, do not repeat it, carry on from the current screen:\n${std.text.join(did, "\n")}" }
     let cmd = launch(brain, places.exe, dir, asked, before, places)?
     std.sys.in_dir(mut cmd, dir)
@@ -476,7 +448,6 @@ pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: st
     let start = std.sys.Clock.now()
     let out = std.bytes.Bytes.new()
     let open = true
-    // `.None` : arrêté avant la fin.
     let status: Option<bool> = loop {
         if std.sys.Clock.now() - start >= LONGEST { pilot.hands.halt() }
         if pilot.hands.halted() || pilot.quitting() { break .None }
@@ -493,7 +464,6 @@ pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: st
             }
         }
     }
-    // Tue aussi ce que l'agent aurait laissé derrière lui.
     child.abort()
     let said = flash.core.text.trim((move out).into_str_lossy())
     let .Some(success) = status else { fail failed("Arrêté") }
@@ -502,8 +472,6 @@ pub fn hand_over(pilot: flash.pilot.Pilot, brain: flash.pilot.Brain, request: st
     fail failed(last_words(log) ?? "L'agent s'est arrêté sans répondre")
 }
 
-/// La dernière ligne d'erreur de l'agent, sans ses couleurs : limite atteinte,
-/// compte à reconnecter.
 pub fn last_words(log: str) -> Option<str> needs { std.sys.Fs } {
     let found: Option<str> = try { .Some(std.sys.Fs.read_text(log)?) } catch {
         std.sys.IoError { .. } => .None,

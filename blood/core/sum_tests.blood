@@ -27,7 +27,6 @@ test "a_sum_said_out_loud_is_understood" {
         ("Fais-moi 10 - 4 s'il te plaît", "10-4"),
         ("2 plus 3 fois 4", "2+3*4"),
         ("plus 50", "+50"),
-        // Plus qu'une opération, ou pas une opération.
         ("Écris 200 plus 100 dans la note", "non"),
         ("Ouvre la calculatrice", "non"),
         ("Ouvre 2 fois la fenêtre", "non"),

@@ -1,5 +1,3 @@
-/// La page Sessions : les tests de l'app d'origine, puis chaque geste. Le banc
-/// est dans `history_tests.blood`.
 namespace flash.view.pages.tests
 
 test "a_turn_gives_who_and_when" {
@@ -25,8 +23,6 @@ test "a_long_session_is_cut_between_sentences_and_loses_nothing" {
     assert one.len() == 1u64 && one[0u64] == "ok"
 }
 
-// `ui` n'a pas de texte sélectionnable : « tout sélectionner » puis copier
-// devient un clic sur le texte puis Cmd+C, qui copie tout.
 test "selecting_everything_copies_who_and_when" {
     provide { std.sys.Host } {
         let (sc, a) = start(demo("session-past"), 1040.0, 720.0)
@@ -73,7 +69,6 @@ test "a_past_session_opens_reads_and_closes" {
         assert opened && revealed && folder
         click(mut sc, mut a, "close")
         assert a.ui.session_open.is_none()
-        // sans lecture, on revoit ce qui sera écouté
         assert page(sc).contains("Ce qui est écouté")
     }
 }
@@ -120,7 +115,6 @@ test "live_text_can_be_copied_and_stays_on_the_last_words" {
         }
         let view = rect(sc, "live-scroll")
         let sheet = rect(sc, "transcript")
-        // la fin du texte est à l'écran
         assert sheet.y < view.y && sheet.y + sheet.h <= view.y + view.h + 1.0
     }
 }

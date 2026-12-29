@@ -1,6 +1,3 @@
-// Ce que Windows règle lui-même : luminosité, apparence, Wi-Fi, Bluetooth, mode
-// avion, son, lecture, fenêtres. Lire et poser une valeur, rien de plus : où
-// aller, attendre et vérifier est en Blood (`system.blood`).
 #include "flash_win.h"
 #include <endpointvolume.h>
 #include <mmdeviceapi.h>
@@ -14,11 +11,8 @@
 #include <string.h>
 #include <wbemcli.h>
 
-// Les mêmes numéros que `Setting` en Blood.
 enum { LIGHT = 0, DARK = 1, WIFI = 2, BLUETOOTH = 3, AIRPLANE = 4, SOUND = 5, SILENCE = 6 };
 enum { ABSENT = -1, REFUSED = -2 };
-
-// ---- Luminosité : l'écran d'un portable ----
 
 static const GUID kLocator = { 0x4590f811, 0x1d3a, 0x11d0, { 0x89, 0x1f, 0x00, 0xaa, 0x00, 0x4b, 0x2e, 0x24 } };
 static const GUID kILocator = { 0xdc12a687, 0x737f, 0x11cf, { 0x88, 0x4d, 0x00, 0xaa, 0x00, 0x4b, 0x2e, 0x24 } };
@@ -76,7 +70,6 @@ static bool put(IWbemClassObject *into, const wchar_t *name, VARTYPE type, int32
     if (type == VT_UI1) v.bVal = (BYTE)value;
     else v.lVal = value;
     if (SUCCEEDED(IWbemClassObject_Put(into, name, 0, &v, 0))) return true;
-    // Certains Windows ne prennent que l'entier ordinaire.
     v.vt = VT_I4;
     v.lVal = value;
     return SUCCEEDED(IWbemClassObject_Put(into, name, 0, &v, 0));
@@ -111,8 +104,6 @@ static bool set_panel_light(int32_t value) {
     IWbemServices_Release(service);
     return did;
 }
-
-// ---- Luminosité : un écran branché, par son câble ----
 
 typedef struct {
     int32_t want;
@@ -154,13 +145,10 @@ static bool set_light(int32_t value) {
     return m.did;
 }
 
-// ---- Apparence ----
-
 static const wchar_t kThemes[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 
 static int32_t dark(void) {
     DWORD light_apps = 1, size = sizeof light_apps;
-    // Jamais choisi : Windows est clair.
     if (RegGetValueW(HKEY_CURRENT_USER, kThemes, L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light_apps, &size) != ERROR_SUCCESS) return 0;
     return light_apps == 0 ? 1 : 0;
 }
@@ -173,11 +161,6 @@ static bool set_dark(int32_t value) {
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 200, &ignored);
     return ok;
 }
-
-// ---- Objets de Windows 10 (radios, lecture) ----
-//
-// Leurs en-têtes ne sont pas dans tous les kits : seules les places utiles de
-// chaque table sont nommées. Les six premières sont communes à tous.
 
 typedef void *HSTRING_;
 HRESULT WINAPI WindowsCreateString(const wchar_t *text, UINT32 len, HSTRING_ *out);
@@ -211,7 +194,6 @@ static Object *factory(const wchar_t *name, const GUID *iid) {
     return found;
 }
 
-// Attend la fin de l'opération, au plus `ms`, et prend son résultat. La rend.
 static bool finished(Object *operation, DWORD ms, void *out) {
     if (operation == NULL) return false;
     Object *info = NULL;
@@ -226,14 +208,10 @@ static bool finished(Object *operation, DWORD ms, void *out) {
     return ok;
 }
 
-// ---- Wi-Fi, Bluetooth ----
-
 static const GUID kRadios = { 0x5fb6a12e, 0x67cb, 0x46ae, { 0xaa, 0xe9, 0x65, 0x91, 0x9f, 0x86, 0xef, 0xf4 } };
 enum { RADIO_WIFI = 1, RADIO_BLUETOOTH = 3 };
 enum { RADIO_ON = 1, RADIO_OFF = 2 };
 
-// `want` : -1 pour lire seulement, sinon 1 ou 0. Rend l'état trouvé : allumé si
-// un seul des appareils l'est.
 static int32_t radio(int32_t kind, int32_t want) {
     Object *all = factory(L"Windows.Devices.Radios.Radio", &kRadios);
     if (all == NULL) return ABSENT;
@@ -262,14 +240,9 @@ static int32_t radio(int32_t kind, int32_t want) {
         drop(list);
     }
     drop(all);
-    // 1 : permis. Sinon Windows a dit non, pour cette app ou pour toutes.
     return state >= 0 && want >= 0 && allowed != 1 ? REFUSED : state;
 }
 
-// ---- Mode avion ----
-
-// Le service de Windows derrière le bouton « Mode avion ». Pas documenté : s'il
-// disparaît, le mode avion est dit absent, rien d'autre n'est essayé.
 static const GUID kAirplane = { 0x581333f6, 0x28db, 0x41be, { 0xbc, 0x7a, 0xff, 0x20, 0x1f, 0x12, 0xf3, 0xf6 } };
 static const GUID kIAirplane = { 0xdb3afbfb, 0x08e6, 0x46c6, { 0xaa, 0x70, 0xbf, 0x9a, 0x34, 0xc3, 0x0a, 0xb7 } };
 typedef HRESULT(STDMETHODCALLTYPE *AirplaneReads)(Object *, int32_t *, int32_t *, int32_t *);
@@ -297,8 +270,6 @@ static bool set_airplane(int32_t value) {
     drop(service);
     return SUCCEEDED(r);
 }
-
-// ---- Son ----
 
 static const GUID kDevices = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } };
 static const GUID kIDevices = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } };
@@ -348,7 +319,6 @@ static bool set_silence(int32_t value) {
     if (volume == NULL) return false;
     HRESULT r = IAudioEndpointVolume_SetMute(volume, value != 0, NULL);
     IAudioEndpointVolume_Release(volume);
-    // S_FALSE : il était déjà comme on le voulait.
     return SUCCEEDED(r);
 }
 
@@ -380,12 +350,9 @@ uint32_t flash_system_set(uint32_t what, int32_t value) {
     return ok ? 1u : 0u;
 }
 
-// ---- Lecture ----
-
 static const GUID kSessions = { 0x2050c4ee, 0x11a0, 0x57de, { 0xae, 0xd7, 0xc9, 0x7c, 0x70, 0x33, 0x82, 0x45 } };
 enum { MEDIA_PLAYING = 4 };
 
-// L'app que Windows montre dans ses commandes de lecture : Spotify, un site.
 static Object *player(void) {
     Object *all = factory(L"Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager", &kSessions);
     if (all == NULL) return NULL;
@@ -398,7 +365,6 @@ static Object *player(void) {
     return session;
 }
 
-// 1 : ça joue ; 0 : en pause ou rien.
 int32_t flash_media_state(void) {
     Object *session = player(), *info = NULL;
     if (session == NULL) return 0;
@@ -411,7 +377,6 @@ int32_t flash_media_state(void) {
     return status == MEDIA_PLAYING ? 1 : 0;
 }
 
-// 0 lecture, 1 pause, 2 suivant, 3 précédent.
 uint32_t flash_media_do(uint32_t what) {
     static const int kPlace[4] = { 10, 11, 16, 17 };
     Object *session = player(), *operation = NULL;
@@ -425,8 +390,6 @@ uint32_t flash_media_do(uint32_t what) {
     return ok ? 1u : 0u;
 }
 
-// ---- Fenêtres ----
-
 static HWND front_window(int32_t pid) {
     HWND window = GetForegroundWindow();
     DWORD its = 0;
@@ -436,7 +399,6 @@ static HWND front_window(int32_t pid) {
     return (int32_t)its == pid ? window : NULL;
 }
 
-// 0 normale, 1 agrandie, 2 plein écran, -1 aucune.
 int32_t flash_window_state(int32_t pid) {
     HWND window = front_window(pid);
     if (window == NULL) return -1;
@@ -447,7 +409,6 @@ int32_t flash_window_state(int32_t pid) {
     return EqualRect(&at, &screen.rcMonitor) ? 2 : 0;
 }
 
-// Vers 0 normale, 1 agrandie, 2 plein écran.
 uint32_t flash_window_do(int32_t pid, uint32_t to) {
     HWND window = front_window(pid);
     if (window == NULL) return 0;
@@ -460,7 +421,6 @@ uint32_t flash_window_do(int32_t pid, uint32_t to) {
         ShowWindowAsync(window, SW_RESTORE);
         return 1;
     }
-    // F11 : le plein écran des navigateurs, de l'Explorateur et de bien des apps.
     INPUT keys[2] = { { .type = INPUT_KEYBOARD, .ki = { .wVk = VK_F11 } }, { .type = INPUT_KEYBOARD, .ki = { .wVk = VK_F11, .dwFlags = KEYEVENTF_KEYUP } } };
     return SendInput(2, keys, sizeof keys[0]) == 2 ? 1u : 0u;
 }
@@ -475,7 +435,6 @@ uint32_t flash_desktop_shown(void) {
 static const GUID kShell = { 0x13709620, 0xc279, 0x11ce, { 0xa4, 0x9e, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00 } };
 static const GUID kIShell4 = { 0xefd84b2d, 0x4bcf, 0x4298, { 0xbe, 0x25, 0xeb, 0x54, 0x2a, 0x59, 0xfb, 0xda } };
 
-// Comme le bord de la barre des tâches ; le même geste remet les fenêtres.
 uint32_t flash_desktop(uint32_t show) {
     if (flash_desktop_shown() == show) return 1;
     flash_win_com();

@@ -1,20 +1,10 @@
-/// La main de celui qui pilote : un disque à lui, qui va vers ce qu'il touche
-/// avant de le toucher, et une note pour une réponse trop longue pour la bande.
-/// Tous deux ont les couleurs de la bande, et laissent passer les clics comme elle.
-///
-/// L'app ouvre deux fenêtres `OverlayHud { ignores_mouse: true }` : `pointer`
-/// (`SIZE`) qu'elle déplace avec `glide` et `origin`, et `note` (`NOTE`) posée
-/// en haut à droite.
 namespace flash.view.pointer
 
 pub const SIZE: (f32, f32) = (52.0, 52.0)
-/// Le point touché, au milieu du disque, dans sa petite fenêtre.
 pub const TOUCHE: (f32, f32) = (26.0, 26.0)
 pub const NOTE: (f32, f32) = (396.0, 320.0)
 pub const EDGE: f32 = 18.0
-/// L'écran d'un petit portable.
 const ECRAN: (f32, f32) = (1440.0, 900.0)
-/// Les pas du trajet, répartis sur `flash.pilot` « REACH ».
 pub const STEPS: u32 = 12
 
 pub struct Mark {
@@ -22,9 +12,7 @@ pub struct Mark {
     pub system_dark: bool = true
     pub look: flash.view.theme.Style = flash.view.theme.Style.Net
     pub said: str = ""
-    /// Le texte auquel la personne va dire oui : la note grandit pour le montrer en entier.
     pub entier: bool = false
-    /// La largeur et la hauteur de l'écran où elle est posée.
     pub ecran: (f32, f32) = ECRAN
 }
 
@@ -34,8 +22,6 @@ pub fn Mark.new() -> Mark {
 
 fn Mark.sombre(s: Mark) -> bool { flash.view.theme.is_dark(s.theme, s.system_dark) }
 
-/// Où est la main au pas `step` (de 0 à `STEPS`) : elle part vite et se pose
-/// doucement.
 pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
     let (fx, fy) = from
     let (tx, ty) = to
@@ -44,23 +30,17 @@ pub fn glide(from: (f64, f64), to: (f64, f64), step: u32) -> (f64, f64) {
     (fx + (tx - fx) * t, fy + (ty - fy) * t)
 }
 
-/// Le coin haut gauche de la fenêtre pour que le disque soit posé en `at`.
 pub fn origin(at: (f64, f64)) -> (f32, f32) {
     let (x, y) = at
     (x.to_f32() - TOUCHE.0, y.to_f32() - TOUCHE.1)
 }
 
-/// La fenêtre de la main.
 pub fn pointer(mut v: ui.View<flash.view.Msg>, s: Mark) {
     hand(mut v, "pointer", s)
 }
 
-/// La main, dans une boîte de `SIZE` : un disque cerné, comme dans le film, sans flèche. Le
-/// cerne et son bord tranchent l'un avec l'autre : elle se voit sur du blanc, sur du noir et
-/// sur une page chargée.
 pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let t = flash.view.theme.bande(s.look, s.sombre())
-    // Le disque, son bord et son cœur.
     let (d, bord, coeur): (f32, f32, f32) = match s.look {
         .Net => (28.0, 1.5, 16.0)
         .Contraste => (34.0, 3.0, 22.0)
@@ -73,24 +53,16 @@ pub fn hand(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     }
 }
 
-/// La largeur du texte dans une colonne, le blanc entre deux, et celui du bord de la carte.
 const COLONNE: f32 = NOTE.0 - EDGE * 2.0 - 36.0
 const ENTRE: f32 = 26.0
 const BORD: (f32, f32) = (18.0, 15.0)
-/// Ce qu'une note entière laisse libre en hauteur : la bande, sur le même côté ou en face.
 pub const LAISSE: f32 = 282.0
 
-/// Une ligne plus longue se lit mal : l'œil perd le début de la suivante.
 const LARGE: f32 = 460.0
 
-/// Comment se pose un texte entier : ses lettres, ses colonnes, leur largeur, et combien de
-/// lignes chacune.
 @derive(Copy)
 struct Pose { font: ui.Font, colonnes: u64, large: f32, lignes: u64, tout: bool }
 
-/// La première qui le montre en entier : une colonne, puis deux ou trois, puis des colonnes
-/// plus larges, jusqu'aux bords de l'écran. Des lettres de 13 points seulement après, jamais
-/// moins. `au_plus` compte les lignes d'un texte dans une largeur.
 fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font, f32| -> u64) -> Pose {
     let grand = flash.view.theme.Theme.new(look, true, "blue").label()
     let petit = flash.view.theme.ui_font(13.0, 19.0, 500u32)
@@ -112,8 +84,6 @@ fn pose(look: flash.view.theme.Style, ecran: (f32, f32), au_plus: |ui.Font, f32|
     out
 }
 
-/// La note montre-t-elle tout ce texte sur un écran de cette taille, dans les deux
-/// apparences ? Compté sans rien dessiner, et jamais trop peu : à « oui », rien n'est coupé.
 pub fn note_tient(texte: str, ecran: (f32, f32)) -> bool {
     for look in flash.view.theme.ALL {
         if !pose(look, ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(texte, f.size_pt, w).len()).tout { return false }
@@ -121,7 +91,6 @@ pub fn note_tient(texte: str, ecran: (f32, f32)) -> bool {
     true
 }
 
-/// La taille de la fenêtre de la note : `NOTE`, ou ce qu'il faut à un texte entier.
 pub fn note_taille(s: Mark) -> (f32, f32) {
     if !s.entier { return NOTE }
     let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
@@ -129,18 +98,15 @@ pub fn note_taille(s: Mark) -> (f32, f32) {
     (p.large * c + ENTRE * (c - 1.0) + (BORD.0 + EDGE) * 2.0, p.lignes.to_f32() * p.font.line_height + (BORD.1 + EDGE) * 2.0)
 }
 
-/// La fenêtre de la note.
 pub fn note(mut v: ui.View<flash.view.Msg>, s: Mark) {
     if s.entier { whole(mut v, "page", s) } else { page(mut v, "page", s) }
 }
 
-/// Le texte entier d'un accord, posé comme `note_taille` l'a prévu, à droite de sa fenêtre.
 pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let p = pose(s.look, s.ecran, |f: ui.Font, w: f32| flash.view.kit.lignes_sures(s.said, f.size_pt, w).len())
     let all = flash.view.kit.lignes_sures(s.said, p.font.size_pt, p.large)
     let place = p.lignes * p.colonnes
     if all.len() > place {
-        // Trop long, malgré tout : elle le dit, au lieu de couper en silence.
         while all.len() >= std.num.max<u64>(place, 2u64) { let _ = all.pop() ?? "" }
         all.push("[…] La suite ne tient pas ici.")
     }
@@ -163,7 +129,6 @@ pub fn whole(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     }
 }
 
-/// La note : au plus dix lignes, dans la largeur de `NOTE`.
 pub fn page(mut v: ui.View<flash.view.Msg>, key: str, s: Mark) {
     let width = NOTE.0 - EDGE * 2.0
     v.col(key, ui.Box { w: .Fixed { pt: NOTE.0 }, pad: ui.Insets.all(EDGE) }) { mut v =>
