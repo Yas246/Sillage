@@ -476,12 +476,28 @@ static const GUID kShell = { 0x13709620, 0xc279, 0x11ce, { 0xa4, 0x9e, 0x44, 0x4
 static const GUID kIShell4 = { 0xefd84b2d, 0x4bcf, 0x4298, { 0xbe, 0x25, 0xeb, 0x54, 0x2a, 0x59, 0xfb, 0xda } };
 
 // Comme le bord de la barre des tâches ; le même geste remet les fenêtres.
+// Sur une vraie machine, ToggleDesktop réussit mais ne remet pas toujours les
+// fenêtres : ici il ne revenait jamais de l'état « bureau montré ». On injecte
+// Win+D, qui bascule dans les deux sens, et on attend l'état demandé.
 uint32_t flash_desktop(uint32_t show) {
-    if (flash_desktop_shown() == show) return 1;
-    flash_win_com();
-    IShellDispatch4 *shell = NULL;
-    if (FAILED(CoCreateInstance(&kShell, NULL, CLSCTX_ALL, &kIShell4, (void **)&shell))) return 0;
-    HRESULT r = IShellDispatch4_ToggleDesktop(shell);
-    IShellDispatch4_Release(shell);
-    return SUCCEEDED(r) ? 1u : 0u;
+    for (uint32_t essai = 0; essai < 2; essai++) {
+        if (flash_desktop_shown() == show) return 1;
+        INPUT e[4] = { 0 };
+        e[0].type = INPUT_KEYBOARD;
+        e[0].ki.wVk = VK_LWIN;
+        e[1].type = INPUT_KEYBOARD;
+        e[1].ki.wVk = 0x44; /* D */
+        e[2].type = INPUT_KEYBOARD;
+        e[2].ki.wVk = 0x44;
+        e[2].ki.dwFlags = KEYEVENTF_KEYUP;
+        e[3].type = INPUT_KEYBOARD;
+        e[3].ki.wVk = VK_LWIN;
+        e[3].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(4, e, sizeof *e);
+        for (uint32_t i = 0; i < 10; i++) {
+            Sleep(100);
+            if (flash_desktop_shown() == show) return 1;
+        }
+    }
+    return 0;
 }

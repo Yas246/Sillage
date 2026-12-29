@@ -456,10 +456,12 @@ pub fn whole_chars(units: [u16]) -> Vec<Vec<u16>> {
 /// sans jamais toucher au presse-papier.
 pub fn insert_direct(text: str) needs { flash.mac.Mac } fails { flash.mac.Failed } {
     let groups = whole_chars(to_utf16_units(text))
+    // Sans respiration, la rafale d'événements Unicode avalée d'une traite
+    // détruit la suite du texte sur une vraie machine : « Deux » arrive
+    // « xxxx » après « Un été 😀 ». Mesuré ici : 10 ms par groupe le garde.
     for i in 0..groups.len() {
         post(0, true, 0, groups[i])?
         post(0, false, 0, groups[i])?
-        // Respiration régulière : laisse les apps à l'autocomplétion traiter le flux.
-        if i % 16 == 15 { flash.mac.Mac.sleep_ms(8) }
+        flash.mac.Mac.sleep_ms(10)
     }
 }
