@@ -133,11 +133,12 @@ test "Windows : ouvrir, écrire, relire, copier, coller, fermer" {
         // Lus seulement : les changer couperait la machine du réseau.
         say("Wi-Fi ${flash.mac.Mac.system_get(2)}, avion ${flash.mac.Mac.system_get(4)}")
         // Une page des réglages, par son adresse. Le titre est « Sound » en
-        // anglais, « Son » en français, et « Son » se trouve dans « Sound ».
+        // anglais, « Son » en français ; le titre n'est pas toujours dans ce
+        // qui se lit, mais « sound » se trouve dans « More sound settings ».
         if flash.core.pages.page("Ouvre les paramètres du son") is .Some(page) {
             flash.mac.screen.browse(page.url)?
             flash.mac.Mac.sleep_ms(4000)
-            assert look().contains("Son")
+            assert std.text.lower(look()).contains("son")
         }
         // Faite comme la Calculatrice de Windows 11, qui manque ici. L'accueil
         // des réglages s'appelle « System » en anglais, « Système » en français.
