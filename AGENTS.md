@@ -398,6 +398,8 @@ certaines notes ci-dessous citent.
     personne ou d'une mise à jour. Aucun identifiant, rien de ce qui est dit, écrit ou
     affiché. Un envoi raté se refait à l'usage suivant ; `usage.json` retient ce qui est parti.
   - Réglages > Aide et données l'arrête. Rien ne part en mode `FLASH_SAFE`.
+  - Depuis ce compte, ni l'app ni le site ne disent « rien ne part sur internet » : on dit que
+    la voix, les messages et l'écran ne quittent pas l'ordinateur, ce qui est vrai.
   - Les chiffres vont dans un site Owlee à part, « ZeDriver app » (`usage.SITE`), pour ne pas
     se mêler aux visites de la page. Dans ses réglages, « Accept events without an Origin »
     doit rester coché : une app n'envoie pas d'adresse d'origine, et Owlee la refuse sans ça.

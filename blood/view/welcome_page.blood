@@ -459,7 +459,7 @@ fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> 
         .Look => "Toute l'app la prend. Tu pourras en changer dans les réglages."
         .Model => {
             let need = missing_mb(s)
-            let private = if s.s.pilot_brain == "local" { " Tout se passe sur $machine, rien ne part sur internet." } else { "" }
+            let private = if s.s.pilot_brain == "local" { " Ta voix et ton écran ne quittent pas $machine." } else { "" }
             if need == 0u64 {
                 "$DOES$private"
             } else {
