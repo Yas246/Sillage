@@ -271,6 +271,8 @@ certaines notes ci-dessous citent.
   Application », `FLASH_NOTARY` le profil `notarytool` rangé dans le trousseau : `bundle.sh`
   signe, fait approuver par Apple et colle l'accord à l'app et au `.dmg`. Sans les deux, le
   Mac avertit encore à l'ouverture. Ni certificat ni mot de passe dans le dépôt : il est public.
+  - La 0.4.15 est la première approuvée (2026-12-30), avec le profil `zedriver`. Le certificat
+    expire le 1er février 2027 : il en faut un nouveau (G2) pour signer après cette date.
 - **En conversation, le micro ne se ferme plus entre deux phrases** (2026-12-28) : une
   phrase finie se lit pendant que la suivante s'enregistre (`DictationEngine.cut`). Les
   phrases se concluent dans l'ordre, une à la fois, et chacune attend que l'app ait traité

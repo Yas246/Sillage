@@ -17,7 +17,7 @@ function round(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-export const SLOPE = 0.338;
+export const SLOPE = 0.331;
 
 export const START = {
   width: 1440,
