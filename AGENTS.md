@@ -278,6 +278,8 @@ certaines notes ci-dessous citent.
   la page « Code signing policy » du README et `PRIVACY.md`, un choix dans l'installation,
   deux facteurs sur GitHub pour chaque membre, et un accord à la main pour chaque version.
   Tant que la demande n'est pas acceptée, on n'écrit nulle part que Windows est signé.
+  Leur formulaire exige que la page de téléchargement les nomme : c'est le pied de page du site,
+  à changer avec le README le jour de leur réponse.
 - **En conversation, le micro ne se ferme plus entre deux phrases** (2026-12-28) : une
   phrase finie se lit pendant que la suivante s'enregistre (`DictationEngine.cut`). Les
   phrases se concluent dans l'ordre, une à la fois, et chacune attend que l'app ait traité
