@@ -22,8 +22,10 @@ priv fn sent(path: str) -> Vec<str> needs { std.sys.Fs } {
     out
 }
 
-priv fn reaches(path: str, n: u64) -> bool needs { std.sys.Fs, std.sys.Clock } {
-    let end = std.perf.now_ns() + 10_000_000_000
+priv fn reaches(path: str, n: u64) -> bool needs { std.sys.Fs, std.sys.Clock } { reaches_within(path, n, 10_000_000_000) }
+
+priv fn reaches_within(path: str, n: u64, limit_ns: u64) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let end = std.perf.now_ns() + limit_ns
     while std.perf.now_ns() < end {
         if sent(path).len() >= n { return true }
         std.sys.Clock.sleep(std.time.millis(20))
@@ -31,7 +33,7 @@ priv fn reaches(path: str, n: u64) -> bool needs { std.sys.Fs, std.sys.Clock } {
     false
 }
 
-priv fn day_of_use(dir: str, at: str, presses: u64, move settings: flash.core.Settings, enough: (Controller) -> bool) -> bool
+priv fn day_of_use(dir: str, at: str, informed: bool, presses: u64, move settings: flash.core.Settings, enough: (Controller) -> bool) -> bool
     needs { Desk, Pipe, flash.mac.Mac, flash.speech.Speech, std.sys.Fs, std.sys.Clock, std.sys.Random, std.Log, flash.core.logging.Control, std.tasks.Tasks }
     fails { std.sys.IoError, Refused }
 {
@@ -40,6 +42,7 @@ priv fn day_of_use(dir: str, at: str, presses: u64, move settings: flash.core.Se
         let engine = fork { c.run() }
         let seen: Vec<AppEvent> = []
         let ok = true
+        if informed { c.informed() }
         for _i in 0..presses {
             ok = ok && press(c, mut seen)
             c.cancel_recording()
@@ -55,7 +58,7 @@ priv fn day_of_use(dir: str, at: str, presses: u64, move settings: flash.core.Se
 }
 
 @timeout(ms: 60000)
-test "an install is counted once, a day of use once, and only when it is allowed" {
+test "an install is counted once, a day of use once, and only when the person was told and allows it" {
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("flash_count_")?
         defer std.r#test.TempDir.close_quiet(move tmp)
@@ -66,17 +69,20 @@ test "an install is counted once, a day of use once, and only when it is allowed
         let refused = std.path.join(tmp.path(), "refused.txt")
         let usage = std.path.join(tmp.path(), "usage.json")
         provide { std.tasks.PoolTasks, flash.core.logging.File(log, log, .Off), flash.mac.Mac, flash.speech.Speech, Pipe, FakeDesk } {
-            assert day_of_use(tmp.path(), "$base/open", 1, flash.core.Settings { usage_count: false }, { _c => true })?
+            assert day_of_use(tmp.path(), "$base/open", true, 1, flash.core.Settings { usage_count: false }, { _c => true })?
             assert sent(got).is_empty() && sent(usage).is_empty()
 
-            assert day_of_use(tmp.path(), "$base/closed", 0, flash.core.Settings {}, { _c => reaches(refused, 1) })?
+            assert day_of_use(tmp.path(), "$base/open", false, 0, flash.core.Settings {}, { _c => !reaches_within(got, 1, 700_000_000) })?
+            assert sent(got).is_empty() && sent(usage).is_empty()
+
+            assert day_of_use(tmp.path(), "$base/closed", true, 0, flash.core.Settings {}, { _c => reaches(refused, 1) })?
             assert sent(usage).is_empty()
 
-            assert day_of_use(tmp.path(), "$base/open", 0, flash.core.Settings {}, { _c => reaches(got, 1) })?
+            assert day_of_use(tmp.path(), "$base/open", true, 0, flash.core.Settings {}, { _c => reaches(got, 1) })?
             assert sent(got)[0].contains("\"type\":\"installe\"") && sent(got)[0].contains("\"nouveau\":\"oui\"")
 
-            assert day_of_use(tmp.path(), "$base/open", 3, flash.core.Settings { welcomed: true }, { _c => reaches(got, 2) })?
-            assert day_of_use(tmp.path(), "$base/open", 2, flash.core.Settings { welcomed: true }, { _c => true })?
+            assert day_of_use(tmp.path(), "$base/open", false, 3, flash.core.Settings { welcomed: true }, { _c => reaches(got, 2) })?
+            assert day_of_use(tmp.path(), "$base/open", false, 2, flash.core.Settings { welcomed: true }, { _c => true })?
             let all = sent(got)
             assert all.len() == 2 && all[1].contains("\"type\":\"actif\"")
             assert all[1].starts_with("application/json ${flash.core.usage.agent()} None {")

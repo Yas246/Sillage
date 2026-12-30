@@ -294,6 +294,7 @@ pub enum Effect {
     PickAudioFile
     ToggleRecording
     CancelRecording
+    Informed
     TalkOpen
     TalkClose
     TogglePause

@@ -13,6 +13,14 @@ Site et téléchargement : https://zedriver.zecreator.com
 
 Construire l'app Mac (puce Apple, Xcode et CMake) : `cd blood && ./bundle.sh`. L'app Windows est construite par `.github/workflows/windows.yml`. Les règles du projet sont dans [AGENTS.md](AGENTS.md).
 
+## Vie privée
+
+Ta voix, tes messages et ton écran restent sur ton ordinateur, sauf si tu choisis un autre assistant. ZeDriver compte ses utilisateurs, sans savoir qui ils sont, et tu peux refuser. Le détail est dans la [politique de confidentialité](PRIVACY.md) (en anglais).
+
+## Signature du code
+
+Sur Mac, l'app est signée et approuvée par Apple. Sur Windows, elle ne l'est pas encore : la demande à SignPath Foundation se prépare. Le détail est dans le [README anglais](README.md#code-signing-policy).
+
 ## Licence
 
 MIT, voir [LICENSE](LICENSE).

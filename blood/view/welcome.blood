@@ -176,6 +176,7 @@ pub fn Ui.close_welcome(mut ui: Ui) {
     ui.welcome = Option.None
     ui.select = Option.None
     ui.save(.Welcomed)
+    ui.emit(Effect.Informed)
     ui.teach()
     ui.go(.Home)
 }
@@ -266,6 +267,7 @@ pub fn Ui.at_hand(ui: Ui) -> Option<str> {
 }
 
 fn Ui.begin(mut ui: Ui) {
+    ui.emit(Effect.Informed)
     ui.setting_up = true
     ui.got = 0
     if ui.model_ready() || ui.at_hand() is .Some(_) { ui.fetch_head() }

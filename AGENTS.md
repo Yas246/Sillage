@@ -273,6 +273,11 @@ certaines notes ci-dessous citent.
   Mac avertit encore à l'ouverture. Ni certificat ni mot de passe dans le dépôt : il est public.
   - La 0.4.15 est la première approuvée (2026-12-30), avec le profil `zedriver`. Le certificat
     expire le 1er février 2027 : il en faut un nouveau (G2) pour signer après cette date.
+- **La version Windows se signera par SignPath Foundation** (Alade, 2026-12-30 : « do as you
+  wish ») : gratuit pour un projet libre, et leur nom s'affiche comme éditeur. Leurs règles :
+  la page « Code signing policy » du README et `PRIVACY.md`, un choix dans l'installation,
+  deux facteurs sur GitHub pour chaque membre, et un accord à la main pour chaque version.
+  Tant que la demande n'est pas acceptée, on n'écrit nulle part que Windows est signé.
 - **En conversation, le micro ne se ferme plus entre deux phrases** (2026-12-28) : une
   phrase finie se lit pendant que la suivante s'enregistre (`DictationEngine.cut`). Les
   phrases se concluent dans l'ordre, une à la fois, et chacune attend que l'app ait traité
@@ -394,12 +399,15 @@ certaines notes ci-dessous citent.
 - **L'app se compte aussi chez Owlee** (Alade, 2026-12-29 : « I would like to add a tracking
   tool to know the daily active user and the number of install. is there a server on owlee
   that can handle », puis « the next thing will be the tracking installed inside »).
-  `core/usage.blood` envoie `installe` une fois, au premier lancement, et `actif` une fois par
+  `core/usage.blood` envoie `installe` une fois, et `actif` une fois par
   jour, la première fois qu'on parle ce jour-là. Compter ces envois donne les deux chiffres.
   - Seuls partent la version, le système et, pour `installe`, s'il s'agit d'une nouvelle
     personne ou d'une mise à jour. Aucun identifiant, rien de ce qui est dit, écrit ou
     affiché. Un envoi raté se refait à l'usage suivant ; `usage.json` retient ce qui est parti.
   - Réglages > Aide et données l'arrête. Rien ne part en mode `FLASH_SAFE`.
+  - Le choix est sur la première page de l'introduction (0.4.16), et rien ne part avant
+    « Commencer » ou « Passer l'introduction » (`Effect.Informed`). SignPath l'exige, et c'est
+    plus honnête. Ce qui change ici change aussi dans `PRIVACY.md`.
   - Depuis ce compte, ni l'app ni le site ne disent « rien ne part sur internet » : on dit que
     la voix, les messages et l'écran ne quittent pas l'ordinateur, ce qui est vrai.
   - Les chiffres vont dans un site Owlee à part, « ZeDriver app » (`usage.SITE`), pour ne pas

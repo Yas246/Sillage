@@ -438,8 +438,9 @@ priv fn usage_loop(c: Controller, newcomer: bool) needs { flash.mac.Mac, std.sys
     let kept: Option<str> = try { std.sys.Fs.read_text(path)? }
     let counted = flash.core.usage.Counted.read(kept ?? "")
     let used = false
+    let informed = !newcomer
     loop {
-        if c.links.settings().usage_count {
+        if informed && c.links.settings().usage_count {
             let day = flash.core.usage.day_of(std.sys.Clock.now())
             for event in counted.due(day, used) {
                 if !flash.mac.models.http_post(c.setup.count_at, flash.core.usage.body(event, c.setup.count_for, newcomer), flash.core.usage.agent()) { continue }
@@ -451,8 +452,14 @@ priv fn usage_loop(c: Controller, newcomer: bool) needs { flash.mac.Mac, std.sys
             }
         }
         let job: UsageJob = try { c.links.usage.recv()? } catch { std.sync.ChannelClosed => UsageJob.Quit }
-        if job is .Quit { return }
-        used = true
+        match job {
+            .Quit => return
+            .Informed => informed = true
+            .Used => {
+                informed = true
+                used = true
+            }
+        }
     }
 }
 

@@ -554,6 +554,20 @@ fn about_text(s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step) -> 
     }
 }
 
+fn counting(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, l: flash.view.kit.Look, cw: f32) {
+    let name = "Me compter parmi les utilisateurs"
+    let width = std.num.min<f32>(560.0, cw) - 48.0
+    v.row("count", ui.Box { gap: 12.0, pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.col("choice", ui.Box { w: .Fixed { pt: 36.0 }, pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+            flash.view.kit.switch(mut v, "on", l, name, s.s.usage_count, .Change(.UsageCount(!s.s.usage_count)))
+        }
+        v.col("why", ui.Box { gap: 2.0 }) { mut v =>
+            flash.view.kit.para(mut v, "name", name, l.t.body(), l.t.ink, width)
+            flash.view.kit.para(mut v, "what", "ZeDriver envoie sa version et ton système. Jamais ta voix, tes textes ni ton écran.", l.t.small(), l.t.muted, width)
+        }
+    }
+}
+
 fn acts(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome, now: flash.view.Step, l: flash.view.kit.Look, cw: f32) {
     let t = l.t
     match now {
@@ -565,7 +579,10 @@ fn acts(mut v: ui.View<flash.view.Msg>, s: flash.view.Ui, w: flash.view.Welcome,
                 flash.view.looks.lighting(mut v, "lighting", s, l)
             }
         }
-        .Model => row(mut v) { mut v => primary(mut v, l, "Commencer", .Welcome(.Begin)) }
+        .Model => {
+            row(mut v) { mut v => primary(mut v, l, "Commencer", .Welcome(.Begin)) }
+            counting(mut v, s, l, cw)
+        }
         .Mic => if w.listening is .None {
             row(mut v) { mut v => primary(mut v, l, "Ouvrir le micro", .Welcome(.Listen)) }
         } else if w.refused {

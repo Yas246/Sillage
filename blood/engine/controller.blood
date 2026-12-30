@@ -197,6 +197,8 @@ priv fn write_settings(path: str, s: flash.core.Settings) needs { std.sys.Fs, st
     }
 }
 
+pub fn Controller.informed(c: Controller) { let _ = c.links.usage.send(UsageJob.Informed) }
+
 pub fn Controller.save_settings(c: Controller, new: flash.core.Settings)
     needs { Desk, std.sys.Fs, std.Log, flash.core.logging.Control }
     fails { Refused }
