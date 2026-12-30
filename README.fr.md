@@ -19,7 +19,7 @@ Ta voix, tes messages et ton écran restent sur ton ordinateur, sauf si tu chois
 
 ## Signature du code
 
-Sur Mac, l'app est signée et approuvée par Apple. Sur Windows, elle ne l'est pas encore : la demande à SignPath Foundation se prépare. Le détail est dans le [README anglais](README.md#code-signing-policy).
+Sur Mac, l'app est signée et approuvée par Apple. Sur Windows, elle ne l'est pas encore : la demande à SignPath Foundation est envoyée. Le détail est dans le [README anglais](README.md#code-signing-policy).
 
 ## Licence
 

@@ -277,7 +277,8 @@ certaines notes ci-dessous citent.
   wish ») : gratuit pour un projet libre, et leur nom s'affiche comme éditeur. Leurs règles :
   la page « Code signing policy » du README et `PRIVACY.md`, un choix dans l'installation,
   deux facteurs sur GitHub pour chaque membre, et un accord à la main pour chaque version.
-  Tant que la demande n'est pas acceptée, on n'écrit nulle part que Windows est signé.
+  Demande envoyée par Alade le 2026-12-30. Tant qu'elle n'est pas acceptée, on n'écrit nulle
+  part que Windows est signé.
   Leur formulaire exige que la page de téléchargement les nomme : c'est le pied de page du site,
   à changer avec le README le jour de leur réponse.
 - **En conversation, le micro ne se ferme plus entre deux phrases** (2026-12-28) : une

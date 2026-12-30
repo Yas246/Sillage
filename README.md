@@ -20,7 +20,7 @@ Your voice, your messages and your screen stay on your computer by default. ZeDr
 ## Code signing policy
 
 - **Mac:** releases are signed with a Developer ID certificate and notarized by Apple.
-- **Windows:** releases are not signed yet. We are applying to SignPath Foundation. Once accepted: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+- **Windows:** releases are not signed yet. We have applied to SignPath Foundation. Once accepted: free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 - Windows releases are built from this repository by [GitHub Actions](.github/workflows/windows.yml).
 - Committers and reviewers: [devalade](https://github.com/devalade), [Yas246](https://github.com/Yas246)
 - Approvers: [devalade](https://github.com/devalade), [Yas246](https://github.com/Yas246)
